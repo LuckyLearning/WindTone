@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,7 +32,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,6 +85,11 @@ internal class SonglistUiState {
     var source by mutableStateOf(OnlineSonglists.SOURCES.first())
     var groups by mutableStateOf<List<OnlineSonglists.TagGroup>>(emptyList())
     var groupIndex by mutableIntStateOf(0)
+    /**
+     * 类别区是否展开。默认折叠：只显示当前类别标题 + 该组标签，保证歌单列表还在屏内；
+     * 展开后按类别纵向列出全部标题 + 各自标签、组间分隔线，限高内部滚动。
+     */
+    var categoriesExpanded by mutableStateOf(false)
     /** 空字符串 = 「全部/推荐」档：无分类，酷我/QQ 排序只在这一档生效 */
     var tagId by mutableStateOf("")
     /** 当前排序。切平台时回退到该平台默认；选了具体分类时酷我/QQ 回退到默认 */
@@ -362,66 +371,119 @@ internal fun SonglistPane(
             }
 
             if (state.groups.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // 「全部」= 无分类推荐档。酷我/QQ 的排序只在这一档生效，
-                    // 必须让用户能回到这里，否则排序入口永远进不去。
-                    item {
-                        FilterChip(
-                            selected = state.tagId.isBlank(),
-                            onClick = { state.tagId = "" },
-                            label = {
-                                Text(
-                                    stringResource(R.string.online_sort_all),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            },
-                        )
-                    }
-                    items(state.groups.indices.toList()) { index ->
-                        val group = state.groups[index]
-                        FilterChip(
-                            // 分组选中要看具体标签：选了「全部」时不能还亮着某一组
-                            selected = state.tagId.isNotBlank() &&
-                                group.tags.any { it.id == state.tagId },
-                            onClick = {
-                                state.groupIndex = index
-                                val first = group.tags.firstOrNull()?.id.orEmpty()
-                                state.tagId = first
-                                // 酷我/QQ 换到具体分类后排序参数失效，回退默认并让排序行消失
-                                if (first.isNotBlank() && OnlineSonglists.sortNeedsNoTag(state.source)) {
-                                    state.sort = OnlineSonglists.defaultSort(state.source)
-                                }
-                            },
-                            label = {
-                                Text(group.name, style = MaterialTheme.typography.labelMedium)
-                            },
-                        )
+                // 类别区：折叠时只显示当前类别标题 + 该组标签；展开时按组纵向铺开，
+                // 每组一个标题 + 自己的标签（自动折行、不横向滚动），组间分隔线，限高内部滚动。
+                // 标签 chip 点击逻辑两态共用，抽成局部函数避免两份漂移。
+                fun selectTag(index: Int, tagId: String) {
+                    state.groupIndex = index
+                    if (state.tagId != tagId) {
+                        state.tagId = tagId
+                        // 酷我/QQ 换到具体分类后排序参数失效，回退默认并让排序行消失
+                        if (tagId.isNotBlank() && OnlineSonglists.sortNeedsNoTag(state.source)) {
+                            state.sort = OnlineSonglists.defaultSort(state.source)
+                        }
                     }
                 }
-                val tags = state.groups.getOrNull(state.groupIndex)?.tags.orEmpty()
-                // 标签数量不固定（酷我一组常有三四十个），LazyRow 只能横向滚、要逐个划过去找。
-                // 换成 FlowRow：一行放不下就自动折行，全部标签一眼可见。项目里已在场景 chip / 设置页
-                // 大量使用同一范式（见 SceneChips.kt），这里保持一致。
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+
+                // 「全部」= 无分类推荐档。酷我/QQ 排序只在这一档生效，必须始终可达。
+                val allChip: @Composable () -> Unit = {
+                    FilterChip(
+                        selected = state.tagId.isBlank(),
+                        onClick = { state.tagId = "" },
+                        label = {
+                            Text(
+                                stringResource(R.string.online_sort_all),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        },
+                    )
+                }
+
+                // 展开/收起按钮：文字即说明，避免引入 extended 图标库
+                val expandLabel = if (state.categoriesExpanded)
+                    stringResource(R.string.online_categories_collapse)
+                else stringResource(R.string.online_categories_expand)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { state.categoriesExpanded = !state.categoriesExpanded }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    tags.forEach { tag ->
-                        FilterChip(
-                            selected = state.tagId == tag.id,
-                            onClick = {
-                                if (state.tagId != tag.id) {
-                                    state.tagId = tag.id
-                                    if (OnlineSonglists.sortNeedsNoTag(state.source)) {
-                                        state.sort = OnlineSonglists.defaultSort(state.source)
-                                    }
+                    Text(
+                        expandLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+
+                if (state.categoriesExpanded) {
+                    // 展开态限高 + 内部滚动：否则酷我一堆分类铺开会把歌单列表挤出屏外
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        allChip()
+                        state.groups.forEachIndexed { index, group ->
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text(
+                                group.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                group.tags.forEach { tag ->
+                                    FilterChip(
+                                        selected = state.tagId == tag.id,
+                                        onClick = { selectTag(index, tag.id) },
+                                        label = {
+                                            Text(tag.name, style = MaterialTheme.typography.labelSmall)
+                                        },
+                                    )
                                 }
-                            },
-                            label = {
-                                Text(tag.name, style = MaterialTheme.typography.labelSmall)
-                            },
-                        )
+                            }
+                        }
+                    }
+                } else {
+                    // 折叠态：只显示当前类别的标题 + 标签，保持歌单列表在屏内
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        allChip()
+                        state.groups.getOrNull(state.groupIndex)?.let { group ->
+                            Text(
+                                group.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    val tags = state.groups.getOrNull(state.groupIndex)?.tags.orEmpty()
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        tags.forEach { tag ->
+                            FilterChip(
+                                selected = state.tagId == tag.id,
+                                onClick = { selectTag(state.groupIndex, tag.id) },
+                                label = {
+                                    Text(tag.name, style = MaterialTheme.typography.labelSmall)
+                                },
+                            )
+                        }
                     }
                 }
             }

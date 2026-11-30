@@ -321,6 +321,46 @@ class SonglistLoadTest {
         assertTrue("排序应进入缓存键", state.loadedKey?.endsWith("HOT") == true)
     }
 
+    /**
+     * 类别区默认折叠只显示当前组标题；点展开后按组铺开全部标题（类别区折叠布局回归点）。
+     */
+    @Test
+    fun categoriesFoldShowsOnlyCurrentGroupAndExpandShowsAll() {
+        val state = SonglistUiState().apply { source = "kg" }
+        compose.setContent {
+            val grid = rememberLazyGridState()
+            MusicPlayerTheme {
+                SonglistPane(
+                    state = state,
+                    gridState = grid,
+                    onOpen = {},
+                    gateway = SonglistGateway(
+                        tags = {
+                            listOf(
+                                OnlineSonglists.TagGroup("热门", listOf(OnlineSonglists.Tag("12", "经典"))),
+                                OnlineSonglists.TagGroup("怀旧", listOf(OnlineSonglists.Tag("34", "老歌"))),
+                            )
+                        },
+                        list = { _, _, _, _ ->
+                            OnlineSonglists.SheetPage(listOf(sheet(1)), 1, false)
+                        },
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { !state.loading && state.sheets.isNotEmpty() }
+        // 折叠态：当前组「热门」在、另一组「怀旧」的标题与标签都不在
+        compose.onNodeWithText("热门").assertIsDisplayed()
+        compose.onNodeWithText("怀旧").assertDoesNotExist()
+        compose.onNodeWithText("老歌").assertDoesNotExist()
+        // 点展开：两组标题与标签都在
+        compose.onNodeWithText("展开全部分类").performClick()
+        compose.onNodeWithText("热门").assertIsDisplayed()
+        compose.onNodeWithText("怀旧").assertIsDisplayed()
+        compose.onNodeWithText("老歌").assertIsDisplayed()
+    }
+
     private fun sheet(id: Int) = OnlineSonglists.Sheet(
         source = "kw",
         id = id.toString(),

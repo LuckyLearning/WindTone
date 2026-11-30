@@ -2249,6 +2249,8 @@
     <string name="online_sort_hot_collect">热藏</string>
     <string name="online_sort_rise">飙升</string>
     <string name="online_sort_all">全部</string>
+    <string name="online_categories_expand">展开全部分类</string>
+    <string name="online_categories_collapse">收起分类</string>
     <string name="online_save_to_list">收进我的列表</string>
     <string name="online_saving">保存中…</string>
     <string name="online_saved_to_list">已收进我的列表「%1$s」</string>
