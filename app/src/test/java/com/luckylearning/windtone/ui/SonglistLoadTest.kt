@@ -61,7 +61,7 @@ class SonglistLoadTest {
                                 ),
                             )
                         },
-                        list = { _, _, _ ->
+                        list = { _, _, _, _ ->
                             OnlineSonglists.SheetPage(
                                 listOf(OnlineSonglists.Sheet("kw", "1", "夏日歌单", author = "听风")),
                                 1,
@@ -100,7 +100,7 @@ class SonglistLoadTest {
                             )
                         },
                         // 比页面的 12 秒上限更久。测试时钟是虚拟的，不真等 12 秒。
-                        list = { _, _, _ ->
+                        list = { _, _, _, _ ->
                             delay(60_000)
                             OnlineSonglists.SheetPage(emptyList(), 1, false)
                         },
@@ -134,7 +134,7 @@ class SonglistLoadTest {
                                 ),
                             )
                         },
-                        list = { _, _, page ->
+                        list = { _, _, page, _ ->
                             synchronized(requested) { requested.add(page) }
                             when (page) {
                                 1 -> OnlineSonglists.SheetPage(
@@ -213,7 +213,7 @@ class SonglistLoadTest {
                             delay(60_000)
                             emptyList()
                         },
-                        list = { _, _, page -> OnlineSonglists.SheetPage(emptyList(), page, false) },
+                        list = { _, _, page, _ -> OnlineSonglists.SheetPage(emptyList(), page, false) },
                     ),
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -248,7 +248,7 @@ class SonglistLoadTest {
                                 ),
                             )
                         },
-                        list = { _, _, page ->
+                        list = { _, _, page, _ ->
                             if (!recovered.get()) {
                                 // 数据层把网络失败收成带 error 的页，不是「真没有歌单」
                                 OnlineSonglists.SheetPage(emptyList(), page, false, error = "network")
@@ -271,6 +271,54 @@ class SonglistLoadTest {
         compose.onNodeWithText("重试").performClick()
         compose.waitUntil(timeoutMillis = 5_000) { state.sheets.isNotEmpty() && !state.loading }
         compose.onNodeWithText("恢复的歌单").assertIsDisplayed()
+    }
+
+    /**
+     * 切换排序必须把 sort 传到请求层并重新拉第一页 —— 否则 key 短路会让
+     * 排序 chip 点了没反应（1.3.16 排序功能的回归点）。
+     */
+    @Test
+    fun changingSortSendsSortToGatewayAndReloads() {
+        val state = SonglistUiState().apply { source = "kg" }
+        val seenSorts = mutableListOf<OnlineSonglists.Sort>()
+        compose.setContent {
+            val grid = rememberLazyGridState()
+            MusicPlayerTheme {
+                SonglistPane(
+                    state = state,
+                    gridState = grid,
+                    onOpen = {},
+                    gateway = SonglistGateway(
+                        tags = {
+                            listOf(
+                                OnlineSonglists.TagGroup(
+                                    "热门",
+                                    listOf(OnlineSonglists.Tag("12", "经典")),
+                                ),
+                            )
+                        },
+                        list = { _, _, _, sort ->
+                            synchronized(seenSorts) { seenSorts.add(sort) }
+                            OnlineSonglists.SheetPage(
+                                listOf(OnlineSonglists.Sheet("kg", "1", "酷狗歌单")),
+                                1,
+                                false,
+                            )
+                        },
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { !state.loading && state.sheets.isNotEmpty() }
+        // 酷狗默认推荐；点「最热」应重新请求并带上 HOT。
+        // 注意不能只等 state.sort：赋值是同步的，LaunchedEffect 要等下次重组才跑，
+        // 那样断言会在请求真正发出之前执行（曾导致这条测试假失败）。等请求到达网关为准。
+        compose.onNodeWithText("最热").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            synchronized(seenSorts) { seenSorts.contains(OnlineSonglists.Sort.HOT) }
+        }
+        assertTrue("排序应进入缓存键", state.loadedKey?.endsWith("HOT") == true)
     }
 
     private fun sheet(id: Int) = OnlineSonglists.Sheet(

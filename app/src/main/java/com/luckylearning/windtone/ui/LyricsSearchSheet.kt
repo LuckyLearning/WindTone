@@ -1,5 +1,9 @@
 package com.luckylearning.windtone.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +47,14 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.online.LyricsSearch
 import com.luckylearning.windtone.lyrics.Lyrics
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** 「切换中 / 已切换」最短可见时长，取全站快动效令牌，避免一帧闪过看不见 */
+private const val LyricsSwitchMinMs: Long = SettingsMotion.FadeMs.toLong()
+
+/** 候选行右侧的状态：取词中 / 写入中 / 已生效 / 待操作 */
+private enum class SearchRowState { FETCHING, SWITCHING, APPLIED, IDLE }
 
 /**
  * 搜索歌词：当前歌词缺失或明显对不上时的手动换词入口。
@@ -78,6 +89,8 @@ internal fun LyricsSearchSheet(
     var appliedKey by remember { mutableStateOf<String?>(null) }
     var selectedLyrics by remember { mutableStateOf<Lyrics?>(null) }
     var fetchingKey by remember { mutableStateOf<String?>(null) }
+    /** 正在把选中的歌词写入播放器。与 fetching 分开：取词是网络等待，切换是真正生效的那一下 */
+    var switchingKey by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<Int?>(null) }
 
     fun runSearch() {
@@ -88,6 +101,7 @@ internal fun LyricsSearchSheet(
         selectedKey = null
         appliedKey = null
         selectedLyrics = null
+        switchingKey = null
         scope.launch {
             results = runCatching { LyricsSearch.search(q) }.getOrDefault(emptyList())
             searching = false
@@ -97,7 +111,7 @@ internal fun LyricsSearchSheet(
 
     /** 点候选即应用；失败（取不到词 / 已切歌）只提示，不动当前歌词。 */
     fun selectCandidate(candidate: LyricsSearch.Candidate) {
-        if (fetchingKey != null) return
+        if (fetchingKey != null || switchingKey != null) return
         fetchingKey = candidate.key
         message = null
         scope.launch {
@@ -112,7 +126,15 @@ internal fun LyricsSearchSheet(
                 message = R.string.lyrics_search_failed
                 return@launch
             }
-            if (onApply(text)) {
+            // 真正生效那一下也走可见的「切换中」：onApply 是同步的，一帧就结束，
+            // 若不强制停一个动效时长，用户点完只会看到歌词瞬换，看不出在做什么。
+            // 只保证「切换中」这一态本身的可见时长，不把前面的网络取词算进来——
+            // 网络慢时用户早就在转圈了，切换态再拖反而显得卡顿。
+            switchingKey = candidate.key
+            val applied = onApply(text)
+            delay(LyricsSwitchMinMs)
+            switchingKey = null
+            if (applied) {
                 selectedKey = candidate.key
                 appliedKey = candidate.key
                 selectedLyrics = parsed
@@ -128,6 +150,7 @@ internal fun LyricsSearchSheet(
         selectedKey = null
         appliedKey = null
         selectedLyrics = null
+        switchingKey = null
         message = null
         if (query.isNotBlank()) runSearch()
     }
@@ -222,47 +245,69 @@ internal fun LyricsSearchSheet(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        when {
-                            fetching -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            applied -> Text(
-                                stringResource(R.string.lyrics_search_current),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            else -> Text(
-                                stringResource(R.string.lyrics_search_switch),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        // 取词 / 切换 / 结果三态用淡入淡出过渡，点候选后不会「一帧没动静」
+                        AnimatedContent(
+                            targetState = when {
+                                fetching -> SearchRowState.FETCHING
+                                switchingKey == candidate.key -> SearchRowState.SWITCHING
+                                applied -> SearchRowState.APPLIED
+                                else -> SearchRowState.IDLE
+                            },
+                            transitionSpec = { SettingsMotion.titleFade() },
+                            label = "lyrics-switch-row",
+                        ) { rowState ->
+                            when (rowState) {
+                                SearchRowState.FETCHING,
+                                SearchRowState.SWITCHING,
+                                -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                SearchRowState.APPLIED -> Text(
+                                    stringResource(R.string.lyrics_search_current),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                SearchRowState.IDLE -> Text(
+                                    stringResource(R.string.lyrics_search_switch),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
             }
-            selectedLyrics?.let { lyrics ->
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                ) {
-                    Column(
-                        Modifier
-                            .heightIn(max = 130.dp)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+            // 预览随「已生效的那一份」做淡入淡出：换词时能看到预览整块换掉，
+            // 而不是文字瞬间替换、看不出发生了什么。
+            AnimatedContent(
+                targetState = appliedKey?.let { key -> selectedLyrics?.let { key to it } },
+                transitionSpec = { SettingsMotion.titleFade() },
+                label = "lyrics-switch-preview",
+            ) { preview ->
+                preview?.let { (_, lyrics) ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
                     ) {
-                        Text(
-                            stringResource(R.string.lyrics_search_preview, lyrics.lines.size),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            lyrics.lines.take(8).joinToString("\n") { it.text.ifBlank { " " } },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                        Column(
+                            Modifier
+                                .heightIn(max = 130.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.lyrics_search_preview, lyrics.lines.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                lyrics.lines.take(8).joinToString("\n") { it.text.ifBlank { " " } },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
                 }
             }

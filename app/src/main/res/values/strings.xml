@@ -2242,6 +2242,13 @@
     <string name="online_retry">重试</string>
     <string name="online_sheet_song_count">%1$d 首</string>
     <string name="online_sheet_default_name">在线歌单</string>
+    <!-- 在线歌单排序：各家服务端支持的能力不同，只显示当前平台真正生效的项 -->
+    <string name="online_sort_recommend">推荐</string>
+    <string name="online_sort_hot">最热</string>
+    <string name="online_sort_new">最新</string>
+    <string name="online_sort_hot_collect">热藏</string>
+    <string name="online_sort_rise">飙升</string>
+    <string name="online_sort_all">全部</string>
     <string name="online_save_to_list">收进我的列表</string>
     <string name="online_saving">保存中…</string>
     <string name="online_saved_to_list">已收进我的列表「%1$s」</string>

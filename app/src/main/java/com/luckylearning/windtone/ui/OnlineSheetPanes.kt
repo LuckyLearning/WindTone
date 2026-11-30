@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -79,7 +81,10 @@ internal class SonglistUiState {
     var source by mutableStateOf(OnlineSonglists.SOURCES.first())
     var groups by mutableStateOf<List<OnlineSonglists.TagGroup>>(emptyList())
     var groupIndex by mutableIntStateOf(0)
+    /** 空字符串 = 「全部/推荐」档：无分类，酷我/QQ 排序只在这一档生效 */
     var tagId by mutableStateOf("")
+    /** 当前排序。切平台时回退到该平台默认；选了具体分类时酷我/QQ 回退到默认 */
+    var sort by mutableStateOf(OnlineSonglists.defaultSort(OnlineSonglists.SOURCES.first()))
     var sheets by mutableStateOf<List<OnlineSonglists.Sheet>>(emptyList())
     var page by mutableIntStateOf(1)
     var hasMore by mutableStateOf(false)
@@ -104,9 +109,18 @@ internal class SonglistUiState {
     /** 点「重试」时 +1，让两个 effect 重跑一遍 */
     var retryTick by mutableIntStateOf(0)
 
+    /**
+     * 缓存键：默认排序沿用旧格式 `平台|分类`，非默认排序追一段 `|SORT`。
+     * 这样切排序会让 effect 重跑去拉新数据，同时不动已有测试里对默认键的断言。
+     */
+    fun buildKey(source: String, tagId: String, sort: OnlineSonglists.Sort): String =
+        if (sort == OnlineSonglists.defaultSort(source)) "$source|$tagId"
+        else "$source|$tagId|${sort.name}"
+
     /** 清掉「已加载」标记并重来一次；分类缓存命中时不会再打网络 */
     fun retry() {
         tagId = ""
+        sort = OnlineSonglists.defaultSort(source)
         groups = emptyList()
         tagsLoadedFor = null
         loadedKey = null
@@ -133,12 +147,12 @@ private data class ScrollTail(
 
 internal class SonglistGateway(
     val tags: suspend (String) -> List<OnlineSonglists.TagGroup>,
-    val list: suspend (String, String, Int) -> OnlineSonglists.SheetPage,
+    val list: suspend (String, String, Int, OnlineSonglists.Sort) -> OnlineSonglists.SheetPage,
 ) {
     companion object {
         val Default = SonglistGateway(
             tags = { OnlineSonglists.tags(it) },
-            list = { source, tagId, page -> OnlineSonglists.list(source, tagId, page) },
+            list = { source, tagId, page, sort -> OnlineSonglists.list(source, tagId, page, sort) },
         )
     }
 }
@@ -150,7 +164,7 @@ internal class SonglistGateway(
  * 榜单走同一条「整组入队」实现，否则三处各写一份，早晚会出现「这个入口能连播、
  * 那个入口只播一首」的不一致。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun SonglistPane(
     state: SonglistUiState,
@@ -172,6 +186,8 @@ internal fun SonglistPane(
         // 先把上一家平台的东西清干净。tagId 若留着，下面那个 effect 会拿着
         // 「新平台 + 旧平台的 tag」发一次注定失败的请求，白等十几秒。
         state.tagId = ""
+        // 换平台回退到该平台默认排序（酷我=最新，其余=推荐）
+        state.sort = OnlineSonglists.defaultSort(state.source)
         state.groups = emptyList()
         state.sheets = emptyList()
         state.page = 1
@@ -203,7 +219,9 @@ internal fun SonglistPane(
 
         // 该平台没有分类（或分类接口挂了）：不传 tagId 也有一批默认歌单
         try {
-            val r = withTimeoutOrNull(LIST_TIMEOUT_MS) { gateway.list(state.source, "", 1) }
+            val r = withTimeoutOrNull(LIST_TIMEOUT_MS) {
+                gateway.list(state.source, "", 1, state.sort)
+            }
             if (r == null || r.error != null) {
                 state.failed = true
                 state.error = AppStrings.s(R.string.online_sheet_load_failed)
@@ -213,18 +231,21 @@ internal fun SonglistPane(
                 state.hasMore = r.hasMore
                 if (r.items.isEmpty()) state.error = AppStrings.s(R.string.online_sheet_empty_list)
                 // 只有真拿到才记；失败/取消留空，下次进来还能再试
-                state.loadedKey = "${state.source}|"
+                state.loadedKey = state.buildKey(state.source, "", state.sort)
             }
         } finally {
             state.loading = false
         }
     }
 
-    // 换分类：结果整体替换（不是追加），页码回到 1，网格回到顶部。
+    // 换分类 / 换排序：结果整体替换（不是追加），页码回到 1，网格回到顶部。
     // 返回本页时 loadedKey 已等于当前 key，直接退出，保留列表与滚动位置。
-    LaunchedEffect(state.source, state.tagId, state.retryTick) {
-        if (state.tagId.isBlank()) return@LaunchedEffect
-        val key = "${state.source}|${state.tagId}"
+    LaunchedEffect(state.source, state.tagId, state.sort, state.retryTick, state.groups) {
+        // groups 还没取到时由第一个 effect 负责（分类超时 → 不传 tagId 拉默认歌单）。
+        // groups 已取到但用户选了「全部/推荐」（tagId 空）时，这里也要能拉推荐档，
+        // 否则点了「全部」什么都不加载。
+        if (state.groups.isEmpty()) return@LaunchedEffect
+        val key = state.buildKey(state.source, state.tagId, state.sort)
         if (state.loadedKey == key) return@LaunchedEffect
         state.loading = true
         state.error = null
@@ -236,7 +257,9 @@ internal fun SonglistPane(
         // 布局又要等 loading 变 false 才会发生 —— 协程停在 scrollToItem，
         // finally 跑不到，骨架就永远留着。滚回顶部放到数据已经显示之后。
         try {
-            val r = withTimeoutOrNull(LIST_TIMEOUT_MS) { gateway.list(state.source, state.tagId, 1) }
+            val r = withTimeoutOrNull(LIST_TIMEOUT_MS) {
+                gateway.list(state.source, state.tagId, 1, state.sort)
+            }
             if (r == null || r.error != null) {
                 state.failed = true
                 state.error = AppStrings.s(R.string.online_sheet_load_failed)
@@ -263,7 +286,7 @@ internal fun SonglistPane(
             try {
                 val next = state.page + 1
                 val r = withTimeoutOrNull(LIST_TIMEOUT_MS) {
-                    gateway.list(state.source, state.tagId, next)
+                    gateway.list(state.source, state.tagId, next, state.sort)
                 }
                 // 用户已经换了分类：这次结果作废，不能拼到新列表后面
                 if (state.loadedKey != key) return@launch
@@ -340,13 +363,34 @@ internal fun SonglistPane(
 
             if (state.groups.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // 「全部」= 无分类推荐档。酷我/QQ 的排序只在这一档生效，
+                    // 必须让用户能回到这里，否则排序入口永远进不去。
+                    item {
+                        FilterChip(
+                            selected = state.tagId.isBlank(),
+                            onClick = { state.tagId = "" },
+                            label = {
+                                Text(
+                                    stringResource(R.string.online_sort_all),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            },
+                        )
+                    }
                     items(state.groups.indices.toList()) { index ->
                         val group = state.groups[index]
                         FilterChip(
-                            selected = state.groupIndex == index,
+                            // 分组选中要看具体标签：选了「全部」时不能还亮着某一组
+                            selected = state.tagId.isNotBlank() &&
+                                group.tags.any { it.id == state.tagId },
                             onClick = {
                                 state.groupIndex = index
-                                group.tags.firstOrNull()?.id?.let { state.tagId = it }
+                                val first = group.tags.firstOrNull()?.id.orEmpty()
+                                state.tagId = first
+                                // 酷我/QQ 换到具体分类后排序参数失效，回退默认并让排序行消失
+                                if (first.isNotBlank() && OnlineSonglists.sortNeedsNoTag(state.source)) {
+                                    state.sort = OnlineSonglists.defaultSort(state.source)
+                                }
                             },
                             label = {
                                 Text(group.name, style = MaterialTheme.typography.labelMedium)
@@ -355,13 +399,53 @@ internal fun SonglistPane(
                     }
                 }
                 val tags = state.groups.getOrNull(state.groupIndex)?.tags.orEmpty()
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(tags) { tag ->
+                // 标签数量不固定（酷我一组常有三四十个），LazyRow 只能横向滚、要逐个划过去找。
+                // 换成 FlowRow：一行放不下就自动折行，全部标签一眼可见。项目里已在场景 chip / 设置页
+                // 大量使用同一范式（见 SceneChips.kt），这里保持一致。
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    tags.forEach { tag ->
                         FilterChip(
                             selected = state.tagId == tag.id,
-                            onClick = { if (state.tagId != tag.id) state.tagId = tag.id },
+                            onClick = {
+                                if (state.tagId != tag.id) {
+                                    state.tagId = tag.id
+                                    if (OnlineSonglists.sortNeedsNoTag(state.source)) {
+                                        state.sort = OnlineSonglists.defaultSort(state.source)
+                                    }
+                                }
+                            },
                             label = {
                                 Text(tag.name, style = MaterialTheme.typography.labelSmall)
+                            },
+                        )
+                    }
+                }
+            }
+
+            // 排序行：只列当前平台服务端真正生效的项。
+            // 酷狗全档可用；酷我/QQ 仅在「全部/推荐」档显示，选中具体标签就隐藏。
+            val sorts = OnlineSonglists.sorts(state.source)
+            val sortVisible = sorts.isNotEmpty() &&
+                (!OnlineSonglists.sortNeedsNoTag(state.source) || state.tagId.isBlank())
+            if (sortVisible) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    sorts.forEach { opt ->
+                        FilterChip(
+                            selected = state.sort == opt,
+                            onClick = { if (state.sort != opt) state.sort = opt },
+                            label = {
+                                Text(
+                                    stringResource(opt.labelRes()),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
                             },
                         )
                     }

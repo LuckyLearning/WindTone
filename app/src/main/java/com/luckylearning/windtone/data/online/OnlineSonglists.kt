@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.data.online
 
 import android.util.Log
+import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.source.Quality
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,56 @@ object OnlineSonglists {
     private const val DETAIL_PAGE = 100
 
     val SOURCES: List<String> = listOf("kw", "tx", "kg", "mg")
+
+    /**
+     * 在线歌单的服务端排序语义。各家参数值不同（见 [sorts] / `fetchList`），
+     * UI 只认这个统一枚举，具体 id 在数据层按平台映射。
+     *
+     * 2026-11-30 逐家实测 + 洛雪原版 sortList 对照：
+     * - 酷狗 `getSpecial?t=<id>`：推荐 5 / 最热 6 / 最新 7 / 热藏 3 / 飙升 8，**分类下也生效**；
+     * - 酷我 `getRcmPlayList?order=<id>`：最新 new / 最热 hot，仅「无分类」推荐档生效；
+     * - QQ：推荐走 GetRecommendWhole，最热 category_id=3、最新 category_id=2（实测是不同内容池），仅推荐档生效；
+     * - 咪咕原版把排序注释掉了，没有排序参数。
+     */
+    enum class Sort {
+        /** 推荐（接口默认顺序） */
+        RECOMMEND,
+        /** 最热（播放量优先） */
+        HOT,
+        /** 最新（发布时间优先） */
+        NEW,
+        /** 热藏（酷狗独有） */
+        HOT_COLLECT,
+        /** 飙升（酷狗独有） */
+        RISE,
+        ;
+
+        /** 文案走资源，UI 里不写死中文（与 SourceMode.labelRes() 同一约定） */
+        fun labelRes(): Int = when (this) {
+            RECOMMEND -> R.string.online_sort_recommend
+            HOT -> R.string.online_sort_hot
+            NEW -> R.string.online_sort_new
+            HOT_COLLECT -> R.string.online_sort_hot_collect
+            RISE -> R.string.online_sort_rise
+        }
+    }
+
+    /** 该平台可用的排序项；空列表 = 界面不放排序入口。顺序即 UI 显示顺序。 */
+    fun sorts(source: String): List<Sort> = when (source) {
+        "kw" -> listOf(Sort.NEW, Sort.HOT) // 酷我 sortList 只有最新/最热，默认最新
+        "tx" -> listOf(Sort.RECOMMEND, Sort.HOT, Sort.NEW)
+        "kg" -> listOf(Sort.RECOMMEND, Sort.HOT, Sort.NEW, Sort.HOT_COLLECT, Sort.RISE)
+        else -> emptyList()
+    }
+
+    /** 换平台时回退到的默认排序。酷我没有「推荐」，默认走最新。 */
+    fun defaultSort(source: String): Sort = when (source) {
+        "kw" -> Sort.NEW
+        else -> Sort.RECOMMEND
+    }
+
+    /** 排序是否只在「无分类/推荐」档生效；酷狗全档生效，其余两家仅在推荐档。 */
+    fun sortNeedsNoTag(source: String): Boolean = source == "kw" || source == "tx"
 
     data class Tag(val id: String, val name: String)
 
@@ -82,12 +133,13 @@ object OnlineSonglists {
         groups
     }
 
-    suspend fun list(source: String, tagId: String, page: Int): SheetPage = withContext(Dispatchers.IO) {
-        runCatching { fetchList(source, tagId, page) }
-            .onFailure { Log.w(TAG, "歌单列表失败 $source/$tagId#$page: ${it.message}") }
-            // 失败不能吞成「正常空页」：界面靠 error 区分要不要给重试按钮
-            .getOrElse { SheetPage(emptyList(), page, false, error = it.message ?: "failed") }
-    }
+    suspend fun list(source: String, tagId: String, page: Int, sort: Sort = Sort.RECOMMEND): SheetPage =
+        withContext(Dispatchers.IO) {
+            runCatching { fetchList(source, tagId, page, sort) }
+                .onFailure { Log.w(TAG, "歌单列表失败 $source/$tagId#$page/$sort: ${it.message}") }
+                // 失败不能吞成「正常空页」：界面靠 error 区分要不要给重试按钮
+                .getOrElse { SheetPage(emptyList(), page, false, error = it.message ?: "failed") }
+        }
 
     suspend fun detail(source: String, id: String, page: Int = 1): Detail = withContext(Dispatchers.IO) {
         runCatching { fetchDetail(source, id, page) }
@@ -207,28 +259,65 @@ object OnlineSonglists {
 
     // ---------------------------------------------------------------- 歌单列表
 
-    private fun fetchList(source: String, tagId: String, page: Int): SheetPage = when (source) {
+    private fun fetchList(source: String, tagId: String, page: Int, sort: Sort): SheetPage = when (source) {
         "kw" -> {
-            // tagId 形如 `173-10000`，接口只要前半段 id
-            val id = tagId.substringBefore('-')
-            parseKwSheets(
-                httpGet(
-                    "http://wapi.kuwo.cn/api/pc/classify/playlist/getTagPlayList?loginUid=0&loginSid=0" +
-                        "&appUid=76039576&pn=$page&id=$id&rn=$LIST_PAGE",
-                ),
+            if (tagId.isBlank()) {
+                // 无分类 = 推荐档：order 排序生效（实测 hot/new 顺序不同）。接口结构与
+                // getTagPlayList 一致（data.data[]，digest=8），直接复用同一解析器。
+                val order = if (sort == Sort.HOT) "hot" else "new"
+                parseKwSheets(
+                    httpGet(
+                        "http://wapi.kuwo.cn/api/pc/classify/playlist/getRcmPlayList?loginUid=0&loginSid=0" +
+                            "&appUid=76039576&&pn=$page&rn=$LIST_PAGE&order=$order",
+                    ),
+                    page,
+                )
+            } else {
+                // 分类档：酷我 getTagPlayList 没有排序参数（传 order 实测无变化）
+                val id = tagId.substringBefore('-')
+                parseKwSheets(
+                    httpGet(
+                        "http://wapi.kuwo.cn/api/pc/classify/playlist/getTagPlayList?loginUid=0&loginSid=0" +
+                            "&appUid=76039576&pn=$page&id=$id&rn=$LIST_PAGE",
+                    ),
+                    page,
+                )
+            }
+        }
+        "tx" -> {
+            if (tagId.isBlank()) {
+                when (sort) {
+                    Sort.RECOMMEND -> {
+                        // 推荐档走 GetRecommendWhole，返回结构 FeedRsp.List[].Playlist.basic，
+                        // 与分类档的 content.v_item[].basic 不同，单独解析
+                        val body = """{"comm":{"cv":1602,"ct":20},"playlist":""" +
+                            """"module":"music.playlist.PlaylistSquare","method":"GetRecommendWhole",""" +
+                            """"param":{"IsReqFeed":true,"FeedReq":{"From":${(page - 1) * LIST_PAGE},"Size":$LIST_PAGE}}}"""
+                        parseTxRecommendSheets(httpGet(txUrl(body)), page)
+                    }
+                    // 最热=3 / 最新=2：实测是两个不同的分类内容池，仍是分类档那一套结构
+                    Sort.HOT -> parseTxCategorySheets(3, page)
+                    Sort.NEW -> parseTxCategorySheets(2, page)
+                    else -> parseTxCategorySheets(3, page)
+                }
+            } else {
+                parseTxCategorySheets(tagId.toIntOrNull() ?: 0, page)
+            }
+        }
+        "kg" -> {
+            // 酷狗 t 是排序位（洛雪 sortList：推荐5/最热6/最新7/热藏3/飙升8），分类档也生效
+            val t = when (sort) {
+                Sort.HOT -> 6
+                Sort.NEW -> 7
+                Sort.HOT_COLLECT -> 3
+                Sort.RISE -> 8
+                else -> 5
+            }
+            parseKgSheets(
+                httpGet("http://www2.kugou.kugou.com/yueku/v9/special/getSpecial?is_ajax=1&cdn=cdn&t=$t&c=$tagId&p=$page"),
                 page,
             )
         }
-        "tx" -> {
-            val body = """{"comm":{"cv":1602,"ct":20},"playlist":{"method":"get_category_content",""" +
-                """"param":{"titleid":${tagId.toIntOrNull() ?: 0},"caller":"0","category_id":${tagId.toIntOrNull() ?: 0},""" +
-                """"size":$LIST_PAGE,"page":${page - 1},"use_page":1},"module":"playlist.PlayListCategoryServer"}}"""
-            parseTxSheets(httpGet(txUrl(body)), page)
-        }
-        "kg" -> parseKgSheets(
-            httpGet("http://www2.kugou.kugou.com/yueku/v9/special/getSpecial?is_ajax=1&cdn=cdn&t=5&c=$tagId&p=$page"),
-            page,
-        )
         "mg" -> parseMgSheets(
             httpGet(
                 "https://app.c.nf.migu.cn/pc/v1.0/template/musiclistplaza-listbytag/release" +
@@ -238,6 +327,43 @@ object OnlineSonglists {
             page,
         )
         else -> SheetPage(emptyList(), page, false)
+    }
+
+    /** QQ 分类档请求（排序 id 也走这里，实测最热=3、最新=2） */
+    private fun parseTxCategorySheets(categoryId: Int, page: Int): SheetPage {
+        val body = """{"comm":{"cv":1602,"ct":20},"playlist":{"method":"get_category_content",""" +
+            """"param":{"titleid":$categoryId,"caller":"0","category_id":$categoryId,""" +
+            """"size":$LIST_PAGE,"page":${page - 1},"use_page":1},"module":"playlist.PlayListCategoryServer"}}"""
+        return parseTxSheets(httpGet(txUrl(body)), page)
+    }
+
+    /** QQ 推荐档（GetRecommendWhole）：FeedRsp.List[].Playlist.basic */
+    internal fun parseTxRecommendSheets(text: String, page: Int): SheetPage {
+        val root = rootOf(text) ?: return SheetPage(emptyList(), page, false)
+        if (root.optInt("code") != 0) return SheetPage(emptyList(), page, false)
+        val feed = root.optJSONObject("playlist")?.optJSONObject("data")?.optJSONObject("FeedRsp")
+            ?: return SheetPage(emptyList(), page, false)
+        val list = feed.optJSONArray("List") ?: return SheetPage(emptyList(), page, false)
+        val out = mutableListOf<Sheet>()
+        for (i in 0 until list.length()) {
+            val basic = list.optJSONObject(i)?.optJSONObject("Playlist")?.optJSONObject("basic") ?: continue
+            val id = basic.optString("tid")
+            if (id.isBlank()) continue
+            val cover = basic.optJSONObject("cover")
+            out += Sheet(
+                source = "tx",
+                id = id,
+                name = BuiltInSearch.decodeName(basic.optString("title")),
+                cover = cover?.optString("medium_url").orEmpty()
+                    .ifBlank { cover?.optString("default_url").orEmpty() }
+                    .ifBlank { cover?.optString("big_url").orEmpty() },
+                author = BuiltInSearch.decodeName(basic.optJSONObject("creator")?.optString("nick").orEmpty()),
+                playCount = formatCount(basic.optLong("play_cnt")),
+                desc = BuiltInSearch.decodeName(basic.optString("desc")).replace("<br>", "\n"),
+            )
+        }
+        val hasMore = feed.optBoolean("HasMore")
+        return SheetPage(out, page, hasMore)
     }
 
     internal fun parseKwSheets(text: String, page: Int): SheetPage {

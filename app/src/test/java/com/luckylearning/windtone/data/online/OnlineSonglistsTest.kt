@@ -165,6 +165,62 @@ class OnlineSonglistsTest {
         assertTrue(page.hasMore)
     }
 
+    // ---------------------------------------------------------------- 排序
+
+    @Test
+    fun sortCapabilitiesMatchRealServerSupport() {
+        // 酷狗 t 排序全档生效（2026-11-30 实测 5/6/7/3/8 均返回不同列表）
+        assertEquals(
+            listOf(
+                OnlineSonglists.Sort.RECOMMEND,
+                OnlineSonglists.Sort.HOT,
+                OnlineSonglists.Sort.NEW,
+                OnlineSonglists.Sort.HOT_COLLECT,
+                OnlineSonglists.Sort.RISE,
+            ),
+            OnlineSonglists.sorts("kg"),
+        )
+        // 酷我只有最新/最热，且只在无分类推荐档生效
+        assertEquals(
+            listOf(OnlineSonglists.Sort.NEW, OnlineSonglists.Sort.HOT),
+            OnlineSonglists.sorts("kw"),
+        )
+        // QQ 有推荐/最热/最新，同样只在推荐档生效
+        assertEquals(
+            listOf(OnlineSonglists.Sort.RECOMMEND, OnlineSonglists.Sort.HOT, OnlineSonglists.Sort.NEW),
+            OnlineSonglists.sorts("tx"),
+        )
+        // 咪咕原版没有排序，不放入口
+        assertTrue(OnlineSonglists.sorts("mg").isEmpty())
+        assertTrue(OnlineSonglists.sortNeedsNoTag("kw"))
+        assertTrue(OnlineSonglists.sortNeedsNoTag("tx"))
+        assertTrue(!OnlineSonglists.sortNeedsNoTag("kg"))
+        assertEquals(OnlineSonglists.Sort.NEW, OnlineSonglists.defaultSort("kw"))
+        assertEquals(OnlineSonglists.Sort.RECOMMEND, OnlineSonglists.defaultSort("kg"))
+    }
+
+    @Test
+    fun txRecommendSheetsReadFeedRspList() {
+        // QQ 推荐档是 FeedRsp.List[].Playlist.basic，与分类档 content.v_item[].basic 不同层
+        val json = """
+            {"code":0,"playlist":{"code":0,"data":{"FeedRsp":{"HasMore":true,"List":[
+              {"Playlist":{"basic":{"tid":7884463000,"title":"抖音热歌","play_cnt":49896185,
+                "creator":{"nick":"反派大魔王"},"cover":{"medium_url":"https://p.y.qq.com/r.jpg"},
+                "desc":"热歌<br>精选"}}}
+            ]}}}}
+        """.trimIndent()
+        val page = OnlineSonglists.parseTxRecommendSheets(json, 1)
+        assertEquals(1, page.items.size)
+        val sheet = page.items[0]
+        assertEquals("7884463000", sheet.id)
+        assertEquals("抖音热歌", sheet.name)
+        assertEquals("反派大魔王", sheet.author)
+        assertEquals("https://p.y.qq.com/r.jpg", sheet.cover)
+        assertEquals("4989.6万", sheet.playCount)
+        assertEquals("热歌\n精选", sheet.desc)
+        assertTrue(page.hasMore)
+    }
+
     // ---------------------------------------------------------------- 歌单详情
 
     @Test
