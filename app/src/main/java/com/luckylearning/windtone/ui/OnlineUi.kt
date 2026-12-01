@@ -3,6 +3,8 @@ package com.luckylearning.windtone.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +48,9 @@ import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.data.online.OnlineCover
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.Radius
+import com.luckylearning.windtone.ui.theme.Spacing
+import com.luckylearning.windtone.ui.theme.windShadow
 import kotlinx.coroutines.delay
 
 /**
@@ -61,7 +66,7 @@ import kotlinx.coroutines.delay
  * - 加载优先用骨架（列表/网格），只有「整页一次性的等待」才用转圈。
  */
 
-/** 统一卡片：16dp 圆角、`surfaceContainerLow` 底色、可选点击。 */
+/** 统一卡片：14dp（Radius.m）圆角 + 靛蓝轻投影 + `surfaceContainerLow` 底色，可选点击。 */
 @Composable
 internal fun LxCard(
     modifier: Modifier = Modifier,
@@ -70,15 +75,44 @@ internal fun LxCard(
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(Radius.m)
     Column(
         modifier
             .fillMaxWidth()
+            .windShadow(level = 1, shape = shape)
             .clip(shape)
             .background(color)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(contentPadding),
         content = content,
+    )
+}
+
+/**
+ * 洛雪页统一筛选 chip：10dp（Radius.s）圆角 + 规范选中色。
+ *
+ * `secondary-container` 是第七章给筛选 chip 的选中色；圆角走五档令牌，
+ * 不再由 Material 默认值在深浅主题之间漂移。
+ */
+@Composable
+internal fun LxFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        enabled = enabled,
+        label = label,
+        shape = RoundedCornerShape(Radius.s),
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+        modifier = modifier,
     )
 }
 
@@ -130,7 +164,7 @@ internal fun LxCountPill(count: Int) {
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(RoundedCornerShape(Radius.pill))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 8.dp, vertical = 2.dp),
     )
@@ -144,7 +178,7 @@ internal fun LxChipRow(
 ) {
     LazyRow(
         modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         content = content,
     )
 }
@@ -165,7 +199,7 @@ internal fun LxCover(
     name: String,
     targetPx: Int,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(14.dp),
+    shape: Shape = RoundedCornerShape(Radius.m),
     initialSize: TextUnit = 28.sp,
     staggerMs: Long = 0L,
 ) {
@@ -193,7 +227,7 @@ internal fun LxTrackCover(
     track: OnlineTrack,
     targetPx: Int,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(12.dp),
+    shape: Shape = RoundedCornerShape(Radius.s),
     initialSize: TextUnit = 16.sp,
     staggerMs: Long = 0L,
 ) {
@@ -259,13 +293,13 @@ internal fun LxListSkeleton(
 ) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
         repeat(rows) { index ->
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(Radius.m))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -273,7 +307,7 @@ internal fun LxListSkeleton(
                 Box(
                     Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(Radius.s))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 )
                 Spacer(Modifier.width(12.dp))
@@ -295,22 +329,22 @@ internal fun LxGridSkeleton(
 ) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
         repeat(rows) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 repeat(2) {
                     Column(Modifier.weight(1f)) {
                         Box(
                             Modifier
                                 .fillMaxWidth()
                                 .height(150.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(Radius.m))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(Spacing.s))
                         SkeletonBar(widthFraction = 0.72f)
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(Spacing.xs + 2.dp))
                         SkeletonBar(widthFraction = 0.42f, height = 9.dp)
                     }
                 }
@@ -325,7 +359,7 @@ private fun SkeletonBar(widthFraction: Float, height: androidx.compose.ui.unit.D
         Modifier
             .fillMaxWidth(widthFraction)
             .height(height)
-            .clip(RoundedCornerShape(999.dp))
+            .clip(RoundedCornerShape(Radius.pill))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     )
 }

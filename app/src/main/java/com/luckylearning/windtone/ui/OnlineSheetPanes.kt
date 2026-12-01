@@ -40,7 +40,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +69,8 @@ import com.luckylearning.windtone.data.online.BuiltInSearch
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.Radius
+import com.luckylearning.windtone.ui.theme.Spacing
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -364,9 +365,9 @@ internal fun SonglistPane(
                 .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 items(OnlineSonglists.SOURCES) { id ->
-                    FilterChip(
+                    LxFilterChip(
                         selected = state.source == id,
                         onClick = { if (state.source != id) state.source = id },
                         label = {
@@ -435,7 +436,7 @@ internal fun SonglistPane(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(RoundedCornerShape(Radius.pill))
                                     .background(MaterialTheme.colorScheme.primaryContainer)
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             )
@@ -468,10 +469,10 @@ internal fun SonglistPane(
                                 .fillMaxWidth()
                                 .heightIn(max = 320.dp)
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.s),
                         ) {
                             // 「全部」= 无分类推荐档。酷我/QQ 排序只在这一档生效，必须可达。
-                            FilterChip(
+                            LxFilterChip(
                                 selected = state.tagId.isBlank(),
                                 onClick = { state.tagId = "" },
                                 label = {
@@ -482,7 +483,7 @@ internal fun SonglistPane(
                                 },
                             )
                             state.groups.forEachIndexed { index, group ->
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(
                                             Modifier
@@ -500,11 +501,11 @@ internal fun SonglistPane(
                                     }
                                     FlowRow(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.s),
                                     ) {
                                         group.tags.forEach { tag ->
-                                            FilterChip(
+                                            LxFilterChip(
                                                 selected = state.tagId == tag.id,
                                                 onClick = { selectTag(index, tag.id) },
                                                 label = {
@@ -534,11 +535,11 @@ internal fun SonglistPane(
             if (sortVisible) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     sorts.forEach { opt ->
-                        FilterChip(
+                        LxFilterChip(
                             selected = state.sort == opt,
                             onClick = { if (state.sort != opt) state.sort = opt },
                             label = {
@@ -581,8 +582,8 @@ internal fun SonglistPane(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                         .testTag("sheet-grid"),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.m),
                     contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                 ) {
                     itemsIndexed(state.sheets, key = { _, sheet -> sheet.key }) { index, sheet ->
@@ -609,7 +610,7 @@ internal fun SonglistPane(
 private fun SheetCard(sheet: OnlineSonglists.Sheet, index: Int, onClick: () -> Unit) {
     Column(
         Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(Radius.m))
             .clickable(onClick = onClick),
     ) {
         LxCover(
@@ -618,7 +619,7 @@ private fun SheetCard(sheet: OnlineSonglists.Sheet, index: Int, onClick: () -> U
             name = sheet.name,
             targetPx = SHEET_COVER_PX,
             modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(Radius.m),
             initialSize = 30.sp,
             // 首屏卡片错峰 45ms：同一帧不再排 10 个请求，滑起来更顺
             staggerMs = (index % 6) * 45L,
@@ -681,13 +682,13 @@ internal fun SheetDetailPane(
             LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 12.dp),
             state = listState,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         ) {
             item(key = "head") {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(Radius.l),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -720,7 +721,7 @@ internal fun SheetDetailPane(
                             Button(
                                 onClick = onSaveToList,
                                 enabled = !saving && !saved,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(Radius.m),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             ) {
                                 if (saving) {
@@ -766,7 +767,7 @@ private fun SheetCoverLarge(sheet: OnlineSonglists.Sheet) {
         name = sheet.name,
         targetPx = SHEET_COVER_LARGE_PX,
         modifier = Modifier.size(96.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(Radius.m),
         initialSize = 30.sp,
     )
 }

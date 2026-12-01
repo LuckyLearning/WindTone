@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.online.OnlineLists
+import com.luckylearning.windtone.ui.theme.Spacing
 
 /**
  * 洛雪源的「我的列表」分区。
@@ -56,7 +57,7 @@ internal fun MyListsPane(
             LxEmptyPane(title = stringResource(R.string.online_mine_empty))
         else -> LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         ) {
             // 「最近播放」固定排第一：按时间自动生成，不属于用户自建列表
@@ -164,7 +165,7 @@ internal fun MyListDetailPane(
         songs.isEmpty() -> LxEmptyPane(title = stringResource(emptyTitleRes))
         else -> LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         ) {
             // 用 itemsIndexed 直接拿下标：旧写法每行 indexOfFirst 全表线性查找，

@@ -259,6 +259,108 @@
   </div>
 </section>
 
+<section class="sec" id="sec-lx">
+  <div class="sec-hd"><h2>九·B、洛雪模式在线页（设计补齐）</h2><span>OnlinePage.kt · OnlineSheetPanes.kt · LxNavigation.kt · 对齐 v1.3.18</span></div>
+  <p class="note"><b>视觉基准：</b>色板 / 圆角 / 投影全部取自第七章。洛雪五页共用同一套：卡片 14dp + 靛蓝轻投影，选中 chip 用 <code>secondary-container</code>，搜索栏为玻璃底 + 彩色描边，导航激活态与空态圆用风之渐变。<br><b>Compose 位置：</b>卡片 / chip / 骨架 / 空态在 <code>OnlineUi.kt</code>；页面壳与搜索在 <code>OnlinePage.kt</code>；分类筛选在 <code>OnlineSheetPanes.kt</code>。</p>
+  <div class="board">
+<figure class="fig" id="scr-lx-search">
+  <div class="cap"><b>㉟A 洛雪 · 搜索</b><em>OnlinePage.kt · SearchBody（玻璃搜索栏 + 平台 chip + 结果分组）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="detail-hd"><button class="ibtn"><svg class="ic ic-20"><use href="#i-back"/></svg></button><div class="dh-main"><div class="detail-title">搜索</div></div><button class="ibtn"><svg class="ic ic-20"><use href="#i-menu"/></svg></button></div>
+      <div style="margin:2px 12px 10px;padding:10px;border-radius:20px;background:var(--glass-bg);border:1px solid var(--glass-bd);box-shadow:var(--sh-2)">
+        <div style="border:1px solid var(--outline);border-radius:14px;padding:9px 12px;font-size:13px;color:var(--on-surface-variant)">搜歌名 / 歌手 / 专辑</div>
+        <button class="btn" style="margin-top:10px;height:40px;font-size:13px">搜索</button>
+      </div>
+      <div style="display:flex;gap:8px;margin:0 12px 10px"><span class="fchip on">全部</span><span class="fchip">酷音乐</span><span class="fchip">咪咕</span></div>
+      <div class="list">
+        <div class="section-label">酷音乐 · 3 首</div>
+        <div class="song-row"><div class="cov cov-48 c1"><svg><use href="#i-note"/></svg></div><div class="song-main"><div class="song-title">晴天</div><div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">词</span></div></div><button class="ibtn sm"><svg class="ic ic-18"><use href="#i-play"/></svg></button></div>
+        <div class="song-row"><div class="cov cov-48 c2"><svg><use href="#i-note"/></svg></div><div class="song-main"><div class="song-title">断桥残雪</div><div class="song-sub"><span>许嵩</span></div></div><button class="ibtn sm"><svg class="ic ic-18"><use href="#i-play"/></svg></button></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>要点：</b>搜索栏走玻璃令牌（无真模糊时用高不透明度近似），主键 20dp 圆角；结果按平台分组，标题左侧主色竖条。</p>
+</figure>
+
+<figure class="fig" id="scr-lx-sheets">
+  <div class="cap"><b>㉟B 洛雪 · 在线歌单</b><em>OnlineSheetPanes.kt · SonglistPane（分类面板 + 两列封面网格）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="detail-hd"><div class="dh-main"><div class="detail-title">在线歌单</div></div></div>
+      <div style="margin:2px 12px 10px;padding:12px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1)">
+        <div style="display:flex;align-items:center;gap:8px"><i style="width:3px;height:14px;border-radius:999px;background:var(--primary)"></i><b style="font-size:14px">分类筛选</b><span class="sp"></span><span style="font-size:12px;color:var(--primary)">收起分类 ▴</span></div>
+        <div style="border-top:1px solid var(--outline);margin:10px 0;"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="fchip on">全部</span><span class="fchip">短视频</span><span class="fchip">经典</span><span class="fchip">情歌</span><span class="fchip">BGM</span></div>
+      </div>
+      <div style="display:flex;gap:8px;margin:0 12px 10px"><span class="fchip on">推荐</span><span class="fchip">最热</span><span class="fchip">最新</span></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 12px">
+        <div><div class="cov cov-292 c3" style="width:100%;height:110px;box-shadow:none"></div><div style="font-size:13px;margin-top:6px">抖音热歌榜</div></div>
+        <div><div class="cov cov-292 c4" style="width:100%;height:110px;box-shadow:none"></div><div style="font-size:13px;margin-top:6px">华语经典</div></div>
+        <div><div class="cov cov-292 c5" style="width:100%;height:110px;box-shadow:none"></div><div style="font-size:13px;margin-top:6px">深夜情歌</div></div>
+        <div><div class="cov cov-292 c6" style="width:100%;height:110px;box-shadow:none"></div><div style="font-size:13px;margin-top:6px">车载 BGM</div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>要点：</b>分类收起后只剩入口行；展开按组铺开、组间分隔线、标签 10dp 圆角自动折行；封面占位走六档确定性渐变。</p>
+</figure>
+
+<figure class="fig" id="scr-lx-boards">
+  <div class="cap"><b>㉟C 洛雪 · 排行榜</b><em>OnlinePage.kt · RankBoardPane（榜单列表 + 详情）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="detail-hd"><div class="dh-main"><div class="detail-title">排行榜</div><div class="detail-sub">服务端真实榜单</div></div></div>
+      <div style="display:flex;gap:8px;margin:2px 12px 10px"><span class="fchip on">酷音乐</span><span class="fchip">QQ</span><span class="fchip">咪咕</span></div>
+      <div class="list">
+        <div class="group-row"><div class="pill-n" style="border-radius:14px;background:var(--primary);color:var(--on-primary)">1</div><div class="cov cov-48 c1"><svg><use href="#i-note"/></svg></div><div class="group-main"><div class="group-title">飙升榜</div><div class="group-sub">100 首 · 每小时更新</div></div></div>
+        <div class="group-row"><div class="pill-n" style="border-radius:14px;background:var(--secondary-container);color:var(--on-secondary-container)">2</div><div class="cov cov-48 c2"><svg><use href="#i-note"/></svg></div><div class="group-main"><div class="group-title">热歌榜</div><div class="group-sub">100 首</div></div></div>
+        <div class="group-row"><div class="pill-n" style="border-radius:14px;background:var(--secondary-container);color:var(--on-secondary-container)">3</div><div class="cov cov-48 c7"><svg><use href="#i-note"/></svg></div><div class="group-main"><div class="group-title">原创榜</div><div class="group-sub">100 首</div></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>要点：</b>名次徽标 14dp 圆角，第一档用 primary 强调；行卡与在线歌单共用 14dp + 靛蓝轻投影。</p>
+</figure>
+
+<figure class="fig" id="scr-lx-mine">
+  <div class="cap"><b>㉟D 洛雪 · 我的列表</b><em>OnlineMinePanes.kt · MyListsPane（收进来的列表 / 最近播放 / 下载）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="detail-hd"><div class="dh-main"><div class="detail-title">我的列表</div></div></div>
+      <div class="list" style="padding:4px 12px">
+        <div class="cat-row"><div class="cat-ic"><svg class="ic ic-20"><use href="#i-heart"/></svg></div><div class="cat-main"><div class="cat-t">我喜欢的</div><div class="cat-s">12 首 · 在线</div></div><span class="pill-n">›</span></div>
+        <div class="cat-row"><div class="cat-ic"><svg class="ic ic-20"><use href="#i-queue"/></svg></div><div class="cat-main"><div class="cat-t">最近播放</div><div class="cat-s">仅在线曲目</div></div><span class="pill-n">›</span></div>
+        <div class="cat-row"><div class="cat-ic"><svg class="ic ic-20"><use href="#i-folder"/></svg></div><div class="cat-main"><div class="cat-t">边播边存</div><div class="cat-s">下载目录里的音频</div></div><span class="pill-n">›</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>要点：</b>列表入口卡用 <code>surface-container-low</code> + 14dp 圆角；「歌单」只指平台公开歌单，这里文案一律「列表」。</p>
+</figure>
+
+<figure class="fig" id="scr-lx-sources">
+  <div class="cap"><b>㉟E 洛雪 · 音源管理</b><em>OnlinePage.kt · SourceManagerPage（脚本列表 / 平台选择 / 导入）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="detail-hd"><div class="dh-main"><div class="detail-title">音源管理</div></div></div>
+      <div class="list" style="padding:4px 12px">
+        <div style="background:var(--c-low);border-radius:14px;padding:12px;box-shadow:var(--sh-1);margin-bottom:10px">
+          <div style="font-size:14px;font-weight:700">已加载 3 个音源</div>
+          <div style="font-size:11px;color:var(--on-surface-variant);line-height:1.5;margin-top:4px">脚本只在本地运行；搜索词直传对应平台。</div>
+        </div>
+        <div class="group-row"><div class="cat-ic"><svg class="ic ic-20"><use href="#i-note"/></svg></div><div class="group-main"><div class="group-title">洛雪音源.js</div><div class="group-sub">v1.0 · 酷音乐 / QQ / 咪咕</div></div><div class="switch on"><i></i></div></div>
+        <button class="btn ghost" style="margin-top:10px">导入脚本</button>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>要点：</b>概览卡与列表卡同档圆角 / 投影；开关走 primary 令牌；导入按钮 ghost 样式与第七章一致。</p>
+</figure>
+  </div>
+</section>
+
   <div class="pagenav">
     <a href="06-car.html">← 车机版</a>
     <a href="index.html">↑ 全部屏</a>

@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -46,7 +47,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,6 +81,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalUiFormFactor
+import com.luckylearning.windtone.ui.theme.Radius
+import com.luckylearning.windtone.ui.theme.Spacing
+import com.luckylearning.windtone.ui.theme.glassContainerColor
+import com.luckylearning.windtone.ui.theme.isDarkScheme
+import com.luckylearning.windtone.ui.theme.windShadow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
@@ -605,6 +611,7 @@ internal fun OnlinePage(
             )
         }
         TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = glassContainerColor()),
             title = {
                 AnimatedContent(
                     targetState = title,
@@ -888,9 +895,13 @@ private fun SearchBody(
     Column(Modifier.fillMaxSize()) {
         // 搜索区做成一张卡：输入框与按钮同属一个容器，避免两个控件各自为政
         Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            shape = RoundedCornerShape(Radius.l),
+            color = glassContainerColor(),
+            border = BorderStroke(1.dp, AppVisual.glassBorder(isDarkScheme())),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .windShadow(level = 2, shape = RoundedCornerShape(Radius.l)),
         ) {
             Row(
                 Modifier.padding(8.dp),
@@ -901,14 +912,14 @@ private fun SearchBody(
                     onValueChange = onKeyword,
                     placeholder = { Text(stringResource(R.string.online_search_hint)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radius.m),
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = onSearch,
                     enabled = !searching,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radius.l),
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                 ) {
                     Text(if (searching) stringResource(R.string.online_searching) else stringResource(R.string.online_search))
@@ -1043,12 +1054,12 @@ private fun BoardsList(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { board ->
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(Radius.m),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 64.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(Radius.m))
                                     .clickable { onOpen(board) },
                             ) {
                                 Column(
@@ -1118,7 +1129,7 @@ private fun BoardDetail(
         ) {
             item(key = "head") {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(Radius.l),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1164,10 +1175,10 @@ private fun SourceFilterRow(
     val options = listOf("all") + BuiltInSearch.SOURCES
     LazyRow(
         modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
         items(options) { id ->
-            FilterChip(
+            LxFilterChip(
                 selected = selected == id,
                 onClick = { onSelect(id) },
                 label = {
@@ -1200,11 +1211,11 @@ private fun SourceStatusBanner(
     if (report.sources.isEmpty()) {
         Surface(
             color = MaterialTheme.colorScheme.errorContainer,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(Radius.m),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(Radius.m))
                 .clickable(onClick = onManage),
         ) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -1298,10 +1309,10 @@ internal fun TrackRow(
     Box {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(Radius.m),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(Radius.m))
                 .combinedClickable(onClick = onPlay, onLongClick = { menu = true }),
         ) {
         Row(
@@ -1314,7 +1325,7 @@ internal fun TrackRow(
                 track = track,
                 targetPx = COVER_PX,
                 modifier = Modifier.size(48.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(Radius.m),
                 initialSize = 16.sp,
                 staggerMs = staggerMs,
             )
@@ -1442,7 +1453,7 @@ private fun SourceManagerPage(
                 label = { Text(stringResource(R.string.online_source_url_hint)) },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(Radius.m),
             )
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
