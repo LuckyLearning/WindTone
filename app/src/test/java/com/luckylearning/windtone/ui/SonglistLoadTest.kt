@@ -322,10 +322,11 @@ class SonglistLoadTest {
     }
 
     /**
-     * 类别区默认折叠只显示当前组标题；点展开后按组铺开全部标题（类别区折叠布局回归点）。
+     * 类别区默认折叠只留一行入口：不露「全部」、不露任何分组标题或标签；
+     * 点展开后按组铺开全部标题与标签（类别区折叠布局回归点）。
      */
     @Test
-    fun categoriesFoldShowsOnlyCurrentGroupAndExpandShowsAll() {
+    fun categoriesFoldHidesAllChipsAndExpandShowsAllGroups() {
         val state = SonglistUiState().apply { source = "kg" }
         compose.setContent {
             val grid = rememberLazyGridState()
@@ -350,15 +351,23 @@ class SonglistLoadTest {
             }
         }
         compose.waitUntil(timeoutMillis = 5_000) { !state.loading && state.sheets.isNotEmpty() }
-        // 折叠态：当前组「热门」在、另一组「怀旧」的标题与标签都不在
-        compose.onNodeWithText("热门").assertIsDisplayed()
+        // 折叠态：只剩入口行，「全部」chip、分组标题、标签都不该露出来
+        compose.onNodeWithText("分类筛选").assertIsDisplayed()
+        compose.onNodeWithText("展开全部分类").assertIsDisplayed()
+        compose.onNodeWithText("全部").assertDoesNotExist()
+        compose.onNodeWithText("热门").assertDoesNotExist()
         compose.onNodeWithText("怀旧").assertDoesNotExist()
         compose.onNodeWithText("老歌").assertDoesNotExist()
-        // 点展开：两组标题与标签都在
+        // 点展开：两组标题、标签与「全部」都在
         compose.onNodeWithText("展开全部分类").performClick()
+        compose.onNodeWithText("全部").assertIsDisplayed()
         compose.onNodeWithText("热门").assertIsDisplayed()
         compose.onNodeWithText("怀旧").assertIsDisplayed()
         compose.onNodeWithText("老歌").assertIsDisplayed()
+        // 再收起：标签重新隐藏
+        compose.onNodeWithText("收起分类").performClick()
+        compose.onNodeWithText("热门").assertDoesNotExist()
+        compose.onNodeWithText("全部").assertDoesNotExist()
     }
 
     private fun sheet(id: Int) = OnlineSonglists.Sheet(

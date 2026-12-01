@@ -2249,6 +2249,7 @@
     <string name="online_sort_hot_collect">热藏</string>
     <string name="online_sort_rise">飙升</string>
     <string name="online_sort_all">全部</string>
+    <string name="online_categories_title">分类筛选</string>
     <string name="online_categories_expand">展开全部分类</string>
     <string name="online_categories_collapse">收起分类</string>
     <string name="online_save_to_list">收进我的列表</string>

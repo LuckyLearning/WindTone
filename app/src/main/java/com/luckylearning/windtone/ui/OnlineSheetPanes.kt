@@ -1,5 +1,8 @@
 package com.luckylearning.windtone.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +31,10 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed as listItemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,9 +42,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
@@ -61,6 +69,7 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.BuiltInSearch
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.data.online.source.OnlineTrack
+import com.luckylearning.windtone.ui.theme.AppVisual
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -371,9 +380,10 @@ internal fun SonglistPane(
             }
 
             if (state.groups.isNotEmpty()) {
-                // 类别区：折叠时只显示当前类别标题 + 该组标签；展开时按组纵向铺开，
-                // 每组一个标题 + 自己的标签（自动折行、不横向滚动），组间分隔线，限高内部滚动。
-                // 标签 chip 点击逻辑两态共用，抽成局部函数避免两份漂移。
+                // 类别区：整块走洛雪模式的 LxCard（16dp 圆角 / surfaceContainerLow），
+                // 折叠态只剩一行入口，不露「全部」和任何分组标题、标签；
+                // 展开态按组纵向铺开，标题带主色竖条、组间分隔线、标签自动折行且限高内滚。
+                // 标签 chip 的点击逻辑两态共用，抽成局部函数避免两份漂移。
                 fun selectTag(index: Int, tagId: String) {
                     state.groupIndex = index
                     if (state.tagId != tagId) {
@@ -385,104 +395,132 @@ internal fun SonglistPane(
                     }
                 }
 
-                // 「全部」= 无分类推荐档。酷我/QQ 排序只在这一档生效，必须始终可达。
-                val allChip: @Composable () -> Unit = {
-                    FilterChip(
-                        selected = state.tagId.isBlank(),
-                        onClick = { state.tagId = "" },
-                        label = {
-                            Text(
-                                stringResource(R.string.online_sort_all),
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        },
-                    )
-                }
-
-                // 展开/收起按钮：文字即说明，避免引入 extended 图标库
+                val selectedName = state.groups.getOrNull(state.groupIndex)?.tags
+                    ?.firstOrNull { it.id == state.tagId }?.name
+                val arrowRotation by animateFloatAsState(
+                    targetValue = if (state.categoriesExpanded) 180f else 0f,
+                    animationSpec = tween(
+                        durationMillis = AppVisual.Motion.FastMs,
+                        easing = AppVisual.Motion.Ease,
+                    ),
+                )
                 val expandLabel = if (state.categoriesExpanded)
                     stringResource(R.string.online_categories_collapse)
                 else stringResource(R.string.online_categories_expand)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { state.categoriesExpanded = !state.categoriesExpanded }
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        expandLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
 
-                if (state.categoriesExpanded) {
-                    // 展开态限高 + 内部滚动：否则酷我一堆分类铺开会把歌单列表挤出屏外
-                    Column(
+                LxCard(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
+                    Row(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 320.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        allChip()
-                        state.groups.forEachIndexed { index, group ->
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Text(
-                                group.name,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                group.tags.forEach { tag ->
-                                    FilterChip(
-                                        selected = state.tagId == tag.id,
-                                        onClick = { selectTag(index, tag.id) },
-                                        label = {
-                                            Text(tag.name, style = MaterialTheme.typography.labelSmall)
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    // 折叠态：只显示当前类别的标题 + 标签，保持歌单列表在屏内
-                    Row(
-                        Modifier.fillMaxWidth(),
+                            .clickable { state.categoriesExpanded = !state.categoriesExpanded },
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        allChip()
-                        state.groups.getOrNull(state.groupIndex)?.let { group ->
+                        Box(
+                            Modifier
+                                .size(width = 3.dp, height = 16.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.online_categories_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        // 折叠态保留「当前选了哪个标签」的轻提示；无名时不显示「全部」/组名
+                        if (!state.categoriesExpanded && !selectedName.isNullOrBlank()) {
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                group.name,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            expandLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Filled.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .graphicsLayer { rotationZ = arrowRotation },
+                        )
                     }
-                    val tags = state.groups.getOrNull(state.groupIndex)?.tags.orEmpty()
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        tags.forEach { tag ->
+
+                    if (state.categoriesExpanded) {
+                        HorizontalDivider(
+                            Modifier.padding(vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                        // 展开态限高 + 内部滚动：否则酷我一堆分类铺开会把歌单列表挤出屏外
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            // 「全部」= 无分类推荐档。酷我/QQ 排序只在这一档生效，必须可达。
                             FilterChip(
-                                selected = state.tagId == tag.id,
-                                onClick = { selectTag(state.groupIndex, tag.id) },
+                                selected = state.tagId.isBlank(),
+                                onClick = { state.tagId = "" },
                                 label = {
-                                    Text(tag.name, style = MaterialTheme.typography.labelSmall)
+                                    Text(
+                                        stringResource(R.string.online_sort_all),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
                                 },
                             )
+                            state.groups.forEachIndexed { index, group ->
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            Modifier
+                                                .size(width = 3.dp, height = 12.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            group.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        group.tags.forEach { tag ->
+                                            FilterChip(
+                                                selected = state.tagId == tag.id,
+                                                onClick = { selectTag(index, tag.id) },
+                                                label = {
+                                                    Text(
+                                                        tag.name,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                if (index != state.groups.lastIndex) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+                            }
                         }
                     }
                 }
