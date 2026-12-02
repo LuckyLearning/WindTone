@@ -1,0 +1,39 @@
+package com.luckylearning.windtone.data
+
+import com.luckylearning.windtone.data.db.MusicDb
+
+/**
+ * 搜索历史（本地曲库搜索与在线搜索**共用一份**）。
+ *
+ * 为什么不各存一份：用户心智里「搜过的词」只有一套，在线搜完切回本地还要再记一遍没有意义；
+ * 共用同一张 `search_history` 表也避免新增表 / 数据库版本升级。
+ *
+ * 所有方法都返回最新列表，调用方拿到就能直接更新界面，不必再查一次。
+ */
+object SearchHistoryStore {
+
+    /** 历史只留最近 10 条：再多就把搜索页顶满，且老词几乎不会再点 */
+    const val LIMIT = 10
+
+    suspend fun recent(db: MusicDb): List<String> = db.searchHistoryDao().recent(LIMIT)
+
+    /** 记录一次搜索：已存在则置顶并累加 hits，超出上限裁掉最老的 */
+    suspend fun record(db: MusicDb, query: String): List<String> {
+        val q = query.trim()
+        if (q.isEmpty()) return recent(db)
+        db.searchHistoryDao().add(q, System.currentTimeMillis())
+        db.searchHistoryDao().trim(LIMIT)
+        return recent(db)
+    }
+
+    /** 删除单条 */
+    suspend fun delete(db: MusicDb, query: String): List<String> {
+        db.searchHistoryDao().delete(query)
+        return recent(db)
+    }
+
+    /** 清空全部 */
+    suspend fun clear(db: MusicDb) {
+        db.searchHistoryDao().clear()
+    }
+}

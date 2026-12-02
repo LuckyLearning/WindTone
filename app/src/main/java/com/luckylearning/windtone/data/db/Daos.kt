@@ -435,7 +435,7 @@ interface PlayerStateDao {
 @Dao
 interface SearchHistoryDao {
 
-    @Query("SELECT query FROM search_history ORDER BY usedAt DESC LIMIT :limit")
+    @Query("SELECT query FROM search_history ORDER BY usedAt DESC, rowid DESC LIMIT :limit")
     suspend fun recent(limit: Int): List<String>
 
     @Query("INSERT OR IGNORE INTO search_history (query, usedAt, hits) VALUES (:query, :usedAt, 0)")
@@ -455,6 +455,10 @@ interface SearchHistoryDao {
         insertIfAbsent(query, usedAt)
         bumpQuery(query, usedAt)
     }
+
+    /** 删除单条（搜索页历史项右侧的 ×） */
+    @Query("DELETE FROM search_history WHERE query = :query")
+    suspend fun delete(query: String)
 
     /** 历史只保留最近若干条 */
     @Query("DELETE FROM search_history WHERE query NOT IN (SELECT query FROM search_history ORDER BY usedAt DESC LIMIT :keep)")

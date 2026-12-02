@@ -2212,6 +2212,8 @@
     <string name="online_group_count">%1$d 首</string>
     <string name="online_load_more">加载更多</string>
     <string name="online_more_no_more">没有更多了</string>
+    <string name="online_search_history">搜索历史</string>
+    <string name="cd_remove_history">删除这条历史</string>
     <string name="online_more_failed">加载失败，请重试</string>
     <string name="online_filter_all">全部</string>
     <string name="online_play_this">播放这首</string>

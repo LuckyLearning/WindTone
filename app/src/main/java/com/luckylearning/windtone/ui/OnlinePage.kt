@@ -16,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -40,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
@@ -75,6 +79,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -98,6 +103,7 @@ import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.db.PlaylistEntity
 import com.luckylearning.windtone.data.db.PlaylistSongEntity
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.data.SearchHistoryStore
 import com.luckylearning.windtone.data.online.BuiltInSearch
 import com.luckylearning.windtone.data.online.OnlineBoards
 import com.luckylearning.windtone.data.online.OnlineCover
@@ -165,6 +171,12 @@ internal fun OnlinePage(
     val app = context.applicationContext as? MusicApp
 
     var keyword by remember { mutableStateOf("") }
+    // 搜索历史与本地曲库共用 `search_history` 表：在线搜过的词切回本地也看得到，反之亦然。
+    val historyDb = remember { MusicDb.get(context.applicationContext) }
+    var searchHistory by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        searchHistory = withContext(Dispatchers.IO) { SearchHistoryStore.recent(historyDb) }
+    }
     var results by remember { mutableStateOf<List<BuiltInSearch.Result>>(emptyList()) }
     var searched by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
@@ -317,6 +329,11 @@ internal fun OnlinePage(
         // 旧搜索的在飞翻页不会再自己收尾，这里统一放掉，避免新结果第一页就点不动「加载更多」
         loadingMore.clear()
         scope.launch {
+            // 先记历史再搜：即使这次没有结果，用户也确实是搜过这个词。
+            // 写库失败不影响搜索本身，所以 runCatching 兜住。
+            runCatching {
+                withContext(Dispatchers.IO) { SearchHistoryStore.record(historyDb, q) }
+            }.onSuccess { searchHistory = it }
             val r = BuiltInSearch.search(
                 q,
                 sources = if (selectedSource == "all") BuiltInSearch.SOURCES else listOf(selectedSource),
@@ -881,6 +898,24 @@ internal fun OnlinePage(
                     results = results,
                     loadingMore = loadingMore,
                     onLoadMore = { loadMore(it) },
+                    history = searchHistory,
+                    onPickHistory = { q ->
+                        keyword = q
+                        doSearch()
+                    },
+                    onDeleteHistory = { q ->
+                        scope.launch {
+                            searchHistory = withContext(Dispatchers.IO) {
+                                SearchHistoryStore.delete(historyDb, q)
+                            }
+                        }
+                    },
+                    onClearHistory = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) { SearchHistoryStore.clear(historyDb) }
+                            searchHistory = emptyList()
+                        }
+                    },
                     favoriteKeys = favoriteKeys,
                     onPlay = { tracks, index -> playTracks(tracks, index) },
                     onFavorite = { toggleFavorite(it) },
@@ -904,6 +939,11 @@ private fun SearchBody(
     results: List<BuiltInSearch.Result>,
     loadingMore: Map<String, Boolean>,
     onLoadMore: (BuiltInSearch.Result) -> Unit,
+    /** 搜索历史（最新在前）；未搜索或输入框为空时展示 */
+    history: List<String> = emptyList(),
+    onPickHistory: (String) -> Unit = {},
+    onDeleteHistory: (String) -> Unit = {},
+    onClearHistory: () -> Unit = {},
     favoriteKeys: Set<String> = emptySet(),
     onPlay: (List<OnlineTrack>, Int) -> Unit,
     onFavorite: (OnlineTrack) -> Unit,
@@ -941,6 +981,15 @@ private fun SearchBody(
                     Text(if (searching) stringResource(R.string.online_searching) else stringResource(R.string.online_search))
                 }
             }
+        }
+        // 历史只在「还没搜」或「输入框已清空」时出现：搜完就让位给结果，不长期占屏。
+        if (history.isNotEmpty() && (keyword.isBlank() || !searched)) {
+            SearchHistoryRow(
+                history = history,
+                onPick = onPickHistory,
+                onDelete = onDeleteHistory,
+                onClear = onClearHistory,
+            )
         }
         SourceFilterRow(
             selected = selectedSource,
@@ -1009,6 +1058,71 @@ private fun SearchBody(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 搜索历史：标题 + 清空，下面按 `FlowRow` 自适应折行。
+ *
+ * 每一项是「文字 + 独立 ×」：整块点 = 用这个词重搜，× 只删这一条。
+ * 不能整块长按删除 —— 搜索页的主要动作是「再搜一次」，长按会把这件事藏起来。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchHistoryRow(
+    history: List<String>,
+    onPick: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.online_search_history),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
+            TextButton(
+                onClick = onClear,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+                Text(stringResource(R.string.common_clear), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            history.forEach { query ->
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.s))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .clickable { onPick(query) }
+                        .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        query,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 200.dp),
+                    )
+                    IconButton(onClick = { onDelete(query) }, modifier = Modifier.size(24.dp)) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.cd_remove_history),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp),
+                        )
                     }
                 }
             }
