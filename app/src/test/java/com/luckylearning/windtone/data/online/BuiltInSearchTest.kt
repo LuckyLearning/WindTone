@@ -50,4 +50,36 @@ class BuiltInSearchTest {
         assertTrue(BuiltInSearch.parseTx("""{"code":0,"music.search.SearchCgiService":{"code":2001}}""").isEmpty())
         assertTrue(BuiltInSearch.parseTx("not json").isEmpty())
     }
+
+
+    /**
+     * 回归真机 2026-12-01 两次 crash：`Key "kg:lx:kg:105151118" was already used`。
+     *
+     * 酷狗同一 Audioid 会在主列表 / Grp 里出现多次，hash 不同但 stableKey 只按
+     * songId 计算。旧实现按 `audioId+hash` 去重 → 两条相同 stableKey 进 LazyColumn
+     * 直接抛 IllegalArgumentException（搜索结果页 main 线程崩溃）。
+     */
+    @Test
+    fun parseKgDedupesSameSongIdWithDifferentHashes() {
+        val body = """
+            {"error_code":0,"data":{"lists":[
+              {"Audioid":"105151118","FileHash":"hashA","OriSongName":"晴天",
+               "Singers":[{"name":"周杰伦"}],"Duration":269,"AlbumName":"叶惠美",
+               "AlbumID":"1","FileSize":100},
+              {"Audioid":"105151118","FileHash":"hashB","OriSongName":"晴天",
+               "Singers":[{"name":"周杰伦"}],"Duration":269,"AlbumName":"叶惠美",
+               "AlbumID":"1","HQFileSize":200},
+              {"Audioid":"105151119","FileHash":"hashC","OriSongName":"稻香",
+               "Singers":[{"name":"周杰伦"}],"Duration":220,"AlbumName":"魔杰座",
+               "AlbumID":"2","FileSize":100}
+            ]}}
+        """.trimIndent()
+
+        val tracks = BuiltInSearch.parseKg(body)
+
+        assertEquals(2, tracks.size)
+        assertEquals("搜索结果里不允许出现重复 stableKey", 2, tracks.map { it.stableKey }.toSet().size)
+        assertEquals("lx:kg:105151118", tracks[0].stableKey)
+        assertEquals("lx:kg:105151119", tracks[1].stableKey)
+    }
 }

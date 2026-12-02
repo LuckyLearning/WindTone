@@ -2211,6 +2211,8 @@
     <string name="online_all_sources_failed">所有音源都失败了，请检查网络。</string>
     <string name="online_group_count">%1$d 首</string>
     <string name="online_load_more">加载更多</string>
+    <string name="online_more_no_more">没有更多了</string>
+    <string name="online_more_failed">加载失败，请重试</string>
     <string name="online_filter_all">全部</string>
     <string name="online_play_this">播放这首</string>
     <string name="online_favorite">加入收藏</string>

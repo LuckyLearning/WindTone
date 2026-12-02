@@ -322,7 +322,9 @@ internal fun OnlinePage(
                 sources = if (selectedSource == "all") BuiltInSearch.SOURCES else listOf(selectedSource),
             )
             if (gen != searchGen) return@launch
-            results = r
+            // 双保险：数据层已按 stableKey 去重，这里再兜一次，
+            // 避免任何来源把重复 key 带进 LazyColumn（真机重复 key 崩溃点）。
+            results = r.map { it.copy(tracks = it.tracks.distinctBy { it.stableKey }) }
             r.forEach { pages[it.source] = 1 }
             searching = false
             onOpenDetail(LxDetail.RESULTS)
@@ -345,11 +347,25 @@ internal fun OnlinePage(
                 if (gen != searchGen) return@launch
                 val fresh = more?.firstOrNull()?.tracks.orEmpty()
                 if (fresh.isNotEmpty()) {
+                    val merged = (group.tracks + fresh).distinctBy { it.stableKey }
+                    val added = merged.size - group.tracks.size
                     results = results.map { g ->
                         if (g.source != group.source) g
-                        else g.copy(tracks = (g.tracks + fresh).distinctBy { it.stableKey })
+                        else g.copy(tracks = merged)
                     }
                     pages[group.source] = next
+                    // 接口返回的全是已存在的歌：列表不变，必须明说，否则看起来「点了没反应」
+                    if (added == 0) {
+                        Toast.makeText(context, AppStrings.s(R.string.online_more_no_more), Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    // 请求失败与「确实没有更多」都要给反馈；原来静默 return 是用户投诉的直接原因
+                    val failed = more == null || more.firstOrNull()?.error != null
+                    Toast.makeText(
+                        context,
+                        AppStrings.s(if (failed) R.string.online_more_failed else R.string.online_more_no_more),
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
             } finally {
                 // 新搜索已经接管这些组时，不要把它刚设上的 loading 清掉
@@ -953,21 +969,24 @@ private fun SearchBody(
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     results.forEach { group ->
-                        if (group.tracks.isEmpty()) return@forEach
+                        // UI 层最后一道防线：即使数据层漏了重复，也不把重复 key 交给 LazyColumn。
+                        // 播放列表与 itemsIndexed 必须用同一份去重后的 tracks，否则索引会错位。
+                        val tracks = group.tracks.distinctBy { it.stableKey }
+                        if (tracks.isEmpty()) return@forEach
                         item(key = "head_${group.source}") {
                             LxSectionTitle(
                                 text = BuiltInSearch.SOURCE_NAMES[group.source] ?: group.source,
-                                count = group.tracks.size,
+                                count = tracks.size,
                             )
                         }
                         itemsIndexed(
-                            group.tracks,
+                            tracks,
                             key = { _, track -> "${group.source}:${track.stableKey}" },
                         ) { index, track ->
                             TrackRow(
                                 track = track,
                                 favorite = track.stableKey in favoriteKeys,
-                                onPlay = { onPlay(group.tracks, index) },
+                                onPlay = { onPlay(tracks, index) },
                                 onFavorite = { onFavorite(track) },
                                 staggerMs = (index % 8) * 30L,
                             )

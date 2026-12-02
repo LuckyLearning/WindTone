@@ -97,9 +97,10 @@ object BuiltInSearch {
                     "mg" -> parseMg(body)
                     else -> emptyList()
                 }
-                if (parsed.isNotEmpty()) {
-                    Log.i(TAG, "$source 搜索「$keyword」→ ${parsed.size} 首")
-                    return Result(source, parsed)
+                val unique = parsed.distinctBy { it.stableKey }
+                if (unique.isNotEmpty()) {
+                    Log.i(TAG, "$source 搜索「$keyword」→ ${unique.size} 首")
+                    return Result(source, unique)
                 }
                 lastError = "第 ${attempt + 1} 次返回空结果"
             } catch (e: Exception) {
@@ -175,11 +176,13 @@ object BuiltInSearch {
         return httpGet(url)
     }
 
-    private fun parseKg(body: String): List<OnlineTrack> {
+    internal fun parseKg(body: String): List<OnlineTrack> {
         val root = rootOf(body) ?: return emptyList()
         if (root.optInt("error_code", -1) != 0) return emptyList()
         val list = root.optJSONObject("data")?.optJSONArray("lists") ?: return emptyList()
         val out = mutableListOf<OnlineTrack>()
+        // key 必须按 songId（stableKey 的依据）去重，不能按 audioId+hash ——
+        // 同一 Audioid 的不同 hash 版本会生成相同 stableKey，列表里就是重复 key。
         val seen = HashSet<String>()
         for (i in 0 until list.length()) {
             val item = list.optJSONObject(i) ?: continue
@@ -194,7 +197,7 @@ object BuiltInSearch {
     private fun addKgItem(item: JSONObject, out: MutableList<OnlineTrack>, seen: MutableSet<String>) {
         val audioId = item.optString("Audioid")
         val hash = item.optString("FileHash")
-        if (audioId.isBlank() || !seen.add(audioId + hash)) return
+        if (audioId.isBlank() || !seen.add(audioId)) return
         val title = decodeName(item.optString("OriSongName")) +
             (item.optString("Suffix").takeIf { it.isNotBlank() }?.let { " $it" } ?: "")
         val artist = item.optJSONArray("Singers")?.let { arr ->
