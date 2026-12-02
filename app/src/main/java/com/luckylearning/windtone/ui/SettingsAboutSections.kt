@@ -65,11 +65,7 @@ internal fun AboutVersionSection(
         if (aboutTaps >= DEBUG_UNLOCK_TAPS) {
             aboutTaps = 0
             onDebugUnlocked(true)
-            Toast.makeText(
-                context,
-                AppStrings.s(R.string.debug_tools_are_now_visible),
-                Toast.LENGTH_SHORT,
-            ).show()
+            postNotice(AppStrings.s(R.string.debug_tools_are_now_visible))
         }
     }
 
@@ -219,7 +215,7 @@ internal fun BatteryHelpDialog(onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(onClick = {
                 clipboard.setText(AnnotatedString(steps))
-                Toast.makeText(context, copiedMsg, Toast.LENGTH_SHORT).show()
+                postNotice(copiedMsg)
             }) { Text(stringResource(R.string.battery_help_copy)) }
         },
         dismissButton = {

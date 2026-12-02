@@ -104,6 +104,7 @@ import com.luckylearning.windtone.data.SongFacts
 import com.luckylearning.windtone.data.overlayPresetLabel
 import com.luckylearning.windtone.state.overlayPresetParams
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.MotionPrefs
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 import com.luckylearning.windtone.ui.theme.adaptiveFormFactor
 import com.luckylearning.windtone.ui.theme.windShadow
@@ -1503,7 +1504,7 @@ internal fun CarVinylPane(
         while (true) {
             angle.animateTo(
                 targetValue = angle.value + 360f,
-                animationSpec = tween(durationMillis = 24_000, easing = LinearEasing),
+                animationSpec = tween(durationMillis = MotionPrefs.loopMs(24_000), easing = LinearEasing),
             )
             // 360° 与 0° 视觉等价，重置一下避免浮点无限累加后丢精度
             angle.snapTo(0f)

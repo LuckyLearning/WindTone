@@ -60,6 +60,8 @@ object AppVisual {
         const val FastMs = 180
         const val BaseMs = 260
         const val SlowMs = 400
+        /** 歌词行切换淡入淡出：规范 07-spec 明确 120ms，短于 Fast 以免盖过唱词节奏。 */
+        const val LyricMs = 120
         val Ease: Easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
     }
 

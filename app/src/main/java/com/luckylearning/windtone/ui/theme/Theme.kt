@@ -11,6 +11,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -187,13 +188,17 @@ fun MusicPlayerTheme(
     }
     // UI v2 阶段三：形态与密度在主题根部一次判定、全 App 只读这一份结果。
     // 放在 MaterialTheme 外层，保证所有子屏（含设置子页 / 播放页 / 弹层）都能读到。
+    // 动效缩放只在主题根部读一次系统「动画时长缩放」，子屏一律用 motionMs()。
+    val motionScale = rememberMotionScale()
     ProvideAdaptiveLayout(carMode = carMode, carHardware = carHardware) {
-        MaterialTheme(
-            colorScheme = colors,
-            shapes = AppShapes,
-            typography = AppTypography,
-        ) {
-            content()
+        CompositionLocalProvider(LocalMotionScale provides motionScale) {
+            MaterialTheme(
+                colorScheme = colors,
+                shapes = AppShapes,
+                typography = AppTypography,
+            ) {
+                content()
+            }
         }
     }
 }

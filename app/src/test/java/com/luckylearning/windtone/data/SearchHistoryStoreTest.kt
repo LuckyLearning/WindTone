@@ -82,4 +82,16 @@ class SearchHistoryStoreTest {
 
         assertTrue(SearchHistoryStore.recent(db).isEmpty())
     }
+
+    @Test
+    fun restoreBringsBackDeletedSnapshotInOrder() = runBlocking {
+        SearchHistoryStore.record(db, "晴天")
+        SearchHistoryStore.record(db, "稻香")
+        val snapshot = SearchHistoryStore.recent(db)
+
+        SearchHistoryStore.clear(db)
+        val restored = SearchHistoryStore.restore(db, snapshot)
+
+        assertEquals(snapshot, restored)
+    }
 }

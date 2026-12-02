@@ -159,7 +159,7 @@ internal fun BtAutoCarSettingsSection() {
             } else {
                 context.getString(R.string.bt_auto_car_added_ok)
             }
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            postNotice(msg)
         }) {
             Text(stringResource(R.string.bt_auto_car_add_connected))
         }

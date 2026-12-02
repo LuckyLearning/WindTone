@@ -13,7 +13,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,10 +41,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -227,6 +229,10 @@ fun MainScreen(
     // 侧边抽屉开合（v1.1.3：取代底部五视图导航）。只在曲库页出现，
     // 播放页 / 设置页这类全屏覆盖层在效果图里各有自己的返回按钮，没有汉堡入口。
     var drawerOpen by remember { mutableStateOf(false) }
+    // 抽屉手势的共享状态：三个页面（曲库 / 在线 / 云盘）与抽屉本体读同一个实例，
+    // 右滑时逐帧更新 progress，抽屉本体据此跟手位移。
+    val drawerOpener = remember { DrawerOpener() }
+    drawerOpener.onOpen = { drawerOpen = true }
     // 阿里云盘页（v1.1.75 升为一级入口）：与曲库视图互斥显示，抽屉里切换。
     var showAliyun by remember { mutableStateOf(false) }
     // 洛雪源页：与云盘、曲库三者互斥；默认随设置里的音源模式进入对应页面。
@@ -318,8 +324,14 @@ fun MainScreen(
 
     // 全局一次性提示（曲库 / 播放 / 维护都会往这条总线上发）
     LaunchedEffect(lib) {
-        lib.messages.collect { text ->
-            snackbarHostState.showSnackbar(text)
+        lib.messages.collect { notice ->
+            val result = snackbarHostState.showSnackbar(
+                message = notice.text,
+                actionLabel = notice.actionLabel,
+                duration = if (notice.actionLabel != null)
+                    SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) notice.action?.invoke()
         }
     }
 
@@ -513,32 +525,17 @@ fun MainScreen(
         Box(
             Modifier
                 .fillMaxSize()
-                // 右滑手势（v1.1.4）：在内容区**任意位置**向右滑动即可拉出侧边抽屉。
-                //
-                // 刻意不做成「从左边缘往右拖」：边缘手势的起手带只有十几 dp，
-                // 车机上单手够不着；而且屏幕左缘正是系统「返回」手势区，抢不过它。
-                //
-                // 用 `detectHorizontalDragGestures` 而不是自己解 `awaitPointerEvent`：
-                // 它自带水平方向的 touch-slop 判定，纵向滚动（LazyColumn）会自然赢下
-                // 手势竞争，列表照常滚，不会被这里截胡。
-                .pointerInput(drawerOpen, showSettings, player.playerExpanded, carMode) {
-                    // 覆盖层（播放页 / 设置页）打开时不再接管；抽屉已开的收起交给遮罩。
-                    // 车载模式下也不接管：车机触摸板误触率高，「右滑开抽屉」在车上只会添乱，
-                    // 而车机版根本没有抽屉入口（视图切换走顶部横向 Tab）。
-                    if (carMode || drawerOpen || showSettings || player.playerExpanded) return@pointerInput
-                    var dragged = 0f
-                    val threshold = 72.dp.toPx()
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragged = 0f },
-                        onDragCancel = { dragged = 0f },
-                        onDragEnd = {
-                            // 只认「够长的一次右滑」，避免把普通水平抖动当成手势
-                            if (dragged >= threshold) drawerOpen = true
-                            dragged = 0f
-                        },
-                        onHorizontalDrag = { _, amount -> dragged += amount },
-                    )
-                }
+                // 右滑开抽屉：在内容区**任意位置**向右滑即可。
+                // 刻意不做成「从左边缘往右拖」：边缘带只有十几 dp，车机单手够不着；
+                // 而且屏幕左缘是系统返回手势区，抢不过它。
+                // 统一走 drawerSwipe：纵向滚动自然赢下手势竞争，且拖动中抽屉逐帧跟手。
+                // 与在线 / 云盘页共用同一套跟手抽屉手势（含逐帧 progress）。
+                // 覆盖层（播放页 / 设置页）或车机形态下不接管：车机触摸板误触率高，
+                // 且车机版本来就没有抽屉入口（视图切换走顶部横向 Tab）。
+                .drawerSwipe(
+                    enabled = !carMode && !drawerOpen && !showSettings && !player.playerExpanded,
+                    opener = drawerOpener,
+                )
         ) {
             // P2-4：主内容区的分支收敛到纯函数（MainNavigation.kt），便于单测与扩展。
             when (
@@ -633,6 +630,9 @@ fun MainScreen(
     }
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        // 抽屉手势状态在根处提供一次：曲库 / 在线 / 云盘三页的右滑手势与抽屉本体
+        // 共用同一个实例，跟手进度才能从手指传到抽屉面板（逐帧位移）。
+        CompositionLocalProvider(LocalDrawerOpener provides drawerOpener) {
         // 整块内容抬到底部安全线之上：车机 Dock 会把它压住，也顺带修好手机三键导航
         // 盖住迷你播放条的老问题（surface 背景仍铺满全屏，不会露出黑边）。
         Box(Modifier.fillMaxSize().padding(bottom = bottomSafe)) {
@@ -1292,5 +1292,6 @@ fun MainScreen(
                 )
             }
         }
+        } // CompositionLocalProvider
     }
 }

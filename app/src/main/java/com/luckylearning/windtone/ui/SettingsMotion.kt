@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.unit.IntOffset
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.MotionPrefs
 
 /**
  * 设置页「下钻 / 返回」的**唯一**滑行动效（v1.2.9）。
@@ -47,8 +48,9 @@ internal object SettingsMotion {
 
     /** 页面切换的横向滑动。[forward] = 是否在往更深一层走（下钻）。 */
     fun slide(forward: Boolean): ContentTransform {
-        val slideSpec = tween<IntOffset>(SlideMs, easing = AppVisual.Motion.Ease)
-        val fadeSpec = tween<Float>(FadeMs, easing = AppVisual.Motion.Ease)
+        // transitionSpec 不是组合上下文，读进程快照（主题根部已同步系统动画缩放）。
+        val slideSpec = tween<IntOffset>(MotionPrefs.ms(SlideMs), easing = AppVisual.Motion.Ease)
+        val fadeSpec = tween<Float>(MotionPrefs.ms(FadeMs), easing = AppVisual.Motion.Ease)
         val enter = slideInHorizontally(slideSpec) { width ->
             if (forward) width else -width
         } + fadeIn(fadeSpec)
@@ -65,9 +67,10 @@ internal object SettingsMotion {
      * 标题与返回键同处一栏：标题若横向滑动，会从返回键上方「穿过去」，
      * 而标题长度又随页面变化（「设置」→「桌面悬浮歌词」），滑动时整栏会被撑得忽宽忽窄。
      */
-    fun titleFade(): ContentTransform =
-        fadeIn(tween(FadeMs, easing = AppVisual.Motion.Ease)) togetherWith
-            fadeOut(tween(FadeMs, easing = AppVisual.Motion.Ease))
+    fun titleFade(): ContentTransform {
+        val spec = tween<Float>(MotionPrefs.ms(FadeMs), easing = AppVisual.Motion.Ease)
+        return fadeIn(spec) togetherWith fadeOut(spec)
+    }
 }
 
 /**

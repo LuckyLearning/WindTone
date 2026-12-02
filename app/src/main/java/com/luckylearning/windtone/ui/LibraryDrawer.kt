@@ -1,11 +1,8 @@
 package com.luckylearning.windtone.ui
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,16 +27,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.SourceMode
 import com.luckylearning.windtone.state.LibraryView
+import androidx.compose.ui.unit.IntOffset
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.motionMs
 import com.luckylearning.windtone.ui.theme.windShadow
 
 /**
@@ -84,18 +85,33 @@ internal fun LibraryDrawer(
     onSelectLx: (LxSection) -> Unit = { onOpenOnline() },
     modifier: Modifier = Modifier,
 ) {
+    // 跟手：唯一的展开进度 0..1，既响应手指拖动（逐帧 snap），也响应 open 状态（平滑动画）。
+    // 三页共享同一个 opener，松手时抽屉从手指离开的位置继续滑到终点，不回跳重放。
+    val opener = LocalDrawerOpener.current
+    val drawerWidthPx = with(LocalDensity.current) { 280.dp.toPx() }
+    val expand = remember { Animatable(0f) }
+    val animSpec = tween<Float>(motionMs(AppVisual.Motion.BaseMs), easing = AppVisual.Motion.Ease)
+
+    // open 变化 / 松手：平滑滑到目标。拖动中跳过，交给下面的 progress effect。
+    LaunchedEffect(open, opener.dragging) {
+        if (!opener.dragging) expand.animateTo(if (open) 1f else 0f, animSpec)
+    }
+    // 拖动中：逐帧跟手，不做动画（动画会滞后于手指，产生「拖不动」的黏滞感）。
+    LaunchedEffect(opener.progress) {
+        if (opener.dragging) expand.snapTo(opener.progress)
+    }
+
+    val progress = expand.value
+    val visible = progress > 0f
+    val offsetX = (-drawerWidthPx * (1f - progress)).toInt()
+
     Box(modifier.fillMaxSize()) {
-        // ---------------------------------------------------------------- 遮罩
-        // 深色 .62 / 浅色 .34（效果图 --dim 两套主题各一个值）。
-        // 用当前配色方案的亮度反推明暗，而不是 isSystemInDarkTheme —— 主题可由
-        // 封面取色派生，那时候「系统是不是深色」跟实际画出来的是不是深色未必一致。
-        val darkScrim = MaterialTheme.colorScheme.background.luminance() < 0.5f
-        val scrimColor = Color.Black.copy(alpha = if (darkScrim) 0.62f else 0.34f)
-        AnimatedVisibility(
-            visible = open,
-            enter = fadeIn(animationSpec = tween(220)),
-            exit = fadeOut(animationSpec = tween(220)),
-        ) {
+        if (visible) {
+            // ---------------------------------------------------------------- 遮罩
+            // 深色 .62 / 浅色 .34（效果图 --dim 两套主题各一个值）。
+            // 用实际绘制亮度反推明暗，而非 isSystemInDarkTheme —— 主题可由封面取色派生。
+            val darkScrim = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val scrimColor = Color.Black.copy(alpha = (if (darkScrim) 0.62f else 0.34f) * progress)
             Box(
                 Modifier
                     .fillMaxSize()
@@ -105,30 +121,30 @@ internal fun LibraryDrawer(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = onClose,
-                    )
+                    ),
             )
-        }
 
-        // ---------------------------------------------------------------- 抽屉本体
-        AnimatedVisibility(
-            visible = open,
-            enter = slideInHorizontally(animationSpec = tween(220)) { -it },
-            exit = slideOutHorizontally(animationSpec = tween(220)) { -it },
-            modifier = Modifier.align(Alignment.CenterStart),
-        ) {
-            DrawerPanel(
-                currentView = currentView,
-                onSelectView = onSelectView,
-                onOpenScanScope = onOpenScanScope,
-                onOpenSettings = onOpenSettings,
-                onClose = onClose,
-                aliyunActive = aliyunActive,
-                onOpenAliyun = onOpenAliyun,
-                sourceMode = sourceMode,
-                onOpenOnline = onOpenOnline,
-                lxSection = lxSection,
-                onSelectLx = onSelectLx,
-            )
+            // ---------------------------------------------------------------- 抽屉本体
+            // 位移随 progress 逐帧变化：拖动跟手、松手平滑落位、点按钮开合同一套状态。
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .offset { IntOffset(offsetX, 0) }
+            ) {
+                DrawerPanel(
+                    currentView = currentView,
+                    onSelectView = onSelectView,
+                    onOpenScanScope = onOpenScanScope,
+                    onOpenSettings = onOpenSettings,
+                    onClose = onClose,
+                    aliyunActive = aliyunActive,
+                    onOpenAliyun = onOpenAliyun,
+                    sourceMode = sourceMode,
+                    onOpenOnline = onOpenOnline,
+                    lxSection = lxSection,
+                    onSelectLx = onSelectLx,
+                )
+            }
         }
     }
 }

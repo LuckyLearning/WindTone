@@ -72,7 +72,7 @@ internal fun SettingsOnlinePage(
             context.contentResolver.takePersistableUriPermission(uri, flags)
         }.isSuccess
         if (!granted) {
-            Toast.makeText(context, AppStrings.s(R.string.online_save_directory_pick_failed), Toast.LENGTH_SHORT).show()
+            postNotice(AppStrings.s(R.string.online_save_directory_pick_failed))
             return@rememberLauncherForActivityResult
         }
         val previous = saveDir
@@ -185,7 +185,7 @@ internal fun SettingsOnlinePage(
         onClick = {
             val ok = OnlineMediaCache.clear(context)
             used = OnlineMediaCache.sizeBytes(context)
-            Toast.makeText(context, if (ok) AppStrings.s(R.string.online_cache_cleared) else AppStrings.s(R.string.nothing_to_clear), Toast.LENGTH_SHORT).show()
+            postNotice(if (ok) AppStrings.s(R.string.online_cache_cleared) else AppStrings.s(R.string.nothing_to_clear))
         },
     )
     SwitchRow(
@@ -252,7 +252,7 @@ internal fun SettingsOnlinePage(
         checked = saving && saveDirPermissionOk,
         onCheckedChange = {
             if (it && !saveDirPermissionOk) {
-                Toast.makeText(context, AppStrings.s(R.string.online_save_directory_no_permission), Toast.LENGTH_SHORT).show()
+                postNotice(AppStrings.s(R.string.online_save_directory_no_permission))
             }
             saving = it
             prefs.onlineSaveToDirectory = it

@@ -22,7 +22,7 @@ import java.util.Locale
 object AppStrings {
 
     @Volatile
-    private var appContext: Context? = null
+    internal var appContext: Context? = null
 
     fun init(context: Context) {
         appContext = context.applicationContext
@@ -40,4 +40,27 @@ object AppStrings {
      */
     fun sLower(@StringRes id: Int, vararg args: Any): String =
         s(id, *args).lowercase(Locale.getDefault())
+}
+
+
+/**
+ * 把一次性提示发到全局 Snackbar 总线（替代散落各页的 `Toast.makeText`）。
+ *
+ * 只用于**能看见 MainScreen SnackbarHost 的页面**（设置 / 在线 / 播放器等）。
+ * 悬浮歌词这种独立窗口、或 SnackbarHost 不在组合里的场景（服务、BootDiag），
+ * 仍必须用 Toast —— 那里发到总线没人收，用户什么都看不到。
+ */
+internal fun postNotice(text: String) {
+    runCatching {
+        (AppStrings.appContext as? com.luckylearning.windtone.MusicApp)
+            ?.container?.messages?.post(text)
+    }
+}
+
+/** 带动作按钮（撤销）的提示，见 [postNotice] 的适用范围说明。 */
+internal fun postNoticeAction(text: String, actionLabel: String, action: () -> Unit) {
+    runCatching {
+        (AppStrings.appContext as? com.luckylearning.windtone.MusicApp)
+            ?.container?.messages?.postWithAction(text, actionLabel, action)
+    }
 }

@@ -3,6 +3,7 @@ package com.luckylearning.windtone.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.luckylearning.windtone.data.MessageBus
 import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.ReportFilter
 import com.luckylearning.windtone.data.model.Song
@@ -51,7 +52,7 @@ class LibraryViewModel private constructor(
     val library: StateFlow<LibraryUiState> = session.library
 
     /** 全局一次性提示（扫描完成 / 收藏成功 / 播放失败都走这里），界面收集后弹 Snackbar */
-    val messages: SharedFlow<String> = session.messages
+    val messages: SharedFlow<MessageBus.Notice> = session.messages
 
     init {
         // 行为类统一挂到本 ViewModel 的 viewModelScope 上：作用域与调度器

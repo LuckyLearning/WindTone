@@ -82,7 +82,7 @@ internal fun LxCard(
             .windShadow(level = 1, shape = shape)
             .clip(shape)
             .background(color)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick).pressScale() else Modifier)
             .padding(contentPadding),
         content = content,
     )

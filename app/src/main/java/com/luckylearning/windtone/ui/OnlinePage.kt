@@ -247,6 +247,8 @@ internal fun OnlinePage(
     val boardListState = rememberLazyListState()
     val boardDetailState = rememberLazyListState()
     val sheetDetailState = rememberLazyListState()
+    // 搜索结果列表：提到页面层，切到榜单/歌单再回来时保留滚动位置
+    val searchListState = rememberLazyListState()
 
     // 已经取过的榜单 / 歌单。返回列表再点同一项时复用结果，不重拉、不跳回顶部；
     // 换一项才清空并从头加载。
@@ -262,8 +264,10 @@ internal fun OnlinePage(
     // 并且让位给抽屉 / 设置 / 播放页（backEnabled）。根上不消费，Activity 回到桌面。
     BackHandler(enabled = backEnabled && !playerExpanded && canPop) { onBack() }
     // 最近播放是页面内的一层：后注册者优先，先关它，再退分区
-    BackHandler(enabled = recentOpen) { recentOpen = false }
-    BackHandler(enabled = downloadsOpen) { downloadsOpen = false }
+    // 这两个覆盖层必须让位给播放页：播放页在底下展开时若被它们吃掉返回，
+    // 用户按返回会关掉一层看不见的界面，以为「返回没反应」。
+    BackHandler(enabled = recentOpen && !playerExpanded) { recentOpen = false }
+    BackHandler(enabled = downloadsOpen && !playerExpanded) { downloadsOpen = false }
 
     // 栈把子页收起时，本地详情跟着收。切到别的分区时不擦掉底下那一帧的结果，
     // 返回还要看得到。
@@ -373,16 +377,12 @@ internal fun OnlinePage(
                     pages[group.source] = next
                     // 接口返回的全是已存在的歌：列表不变，必须明说，否则看起来「点了没反应」
                     if (added == 0) {
-                        Toast.makeText(context, AppStrings.s(R.string.online_more_no_more), Toast.LENGTH_SHORT).show()
+                        postNotice(AppStrings.s(R.string.online_more_no_more))
                     }
                 } else {
                     // 请求失败与「确实没有更多」都要给反馈；原来静默 return 是用户投诉的直接原因
                     val failed = more == null || more.firstOrNull()?.error != null
-                    Toast.makeText(
-                        context,
-                        AppStrings.s(if (failed) R.string.online_more_failed else R.string.online_more_no_more),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    postNotice(AppStrings.s(if (failed) R.string.online_more_failed else R.string.online_more_no_more))
                 }
             } finally {
                 // 新搜索已经接管这些组时，不要把它刚设上的 loading 清掉
@@ -408,7 +408,7 @@ internal fun OnlinePage(
                 sourcesReady = true
             }
             if (OnlineSourceRegistry.isEmpty) {
-                Toast.makeText(context, AppStrings.s(R.string.online_need_source_toast), Toast.LENGTH_LONG).show()
+                postNotice(AppStrings.s(R.string.online_need_source_toast))
                 onSelectSection(LxSection.SOURCES)
                 return@launch
             }
@@ -416,7 +416,7 @@ internal fun OnlinePage(
                 runCatching { OnlineLibrary(context).upsertAll(tracks) }.getOrDefault(emptyList())
             }
             if (songs.isEmpty()) {
-                Toast.makeText(context, AppStrings.s(R.string.online_error_title), Toast.LENGTH_SHORT).show()
+                postNotice(AppStrings.s(R.string.online_error_title))
                 return@launch
             }
             onPlay(songs, index.coerceIn(0, songs.size - 1))
@@ -525,22 +525,14 @@ internal fun OnlinePage(
             if (sheetKey != key) return@launch
             when (result) {
                 is OnlineLists.SaveResult.Failed ->
-                    Toast.makeText(context, AppStrings.s(R.string.online_save_failed), Toast.LENGTH_SHORT).show()
+                    postNotice(AppStrings.s(R.string.online_save_failed))
                 is OnlineLists.SaveResult.Created -> {
                     sheetSaved = true
-                    Toast.makeText(
-                        context,
-                        AppStrings.s(R.string.online_saved_to_list, sheet.name),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    postNotice(AppStrings.s(R.string.online_saved_to_list, sheet.name))
                 }
                 is OnlineLists.SaveResult.Updated -> {
                     sheetSaved = true
-                    Toast.makeText(
-                        context,
-                        AppStrings.s(R.string.online_list_updated, sheet.name),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    postNotice(AppStrings.s(R.string.online_list_updated, sheet.name))
                 }
             }
         }
@@ -560,7 +552,7 @@ internal fun OnlinePage(
                 true -> AppStrings.s(R.string.online_fav_added)
                 false -> AppStrings.s(R.string.online_fav_removed)
             }
-            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            postNotice(text)
         }
     }
 
@@ -575,7 +567,7 @@ internal fun OnlinePage(
                 true -> AppStrings.s(R.string.online_fav_added)
                 false -> AppStrings.s(R.string.online_fav_removed)
             }
-            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            postNotice(text)
         }
     }
 
@@ -609,10 +601,9 @@ internal fun OnlinePage(
         else -> stringResource(place.section.labelRes)
     }
 
-    // 稳定对象：播放进度重组时不能换成新 lambda，否则右滑手势的协程会重开，
-    // 正在进行的纵向滑动被掐掉。
-    val drawerOpener = remember { DrawerOpener() }
-    drawerOpener.onOpen = onOpenDrawer
+    // 抽屉手势状态由 MainScreen 在根处统一提供：三页共享同一实例，
+    // 右滑进度才能一路传到抽屉面板做逐帧跟手位移。单测单独渲染本页时走默认实例。
+    val drawerOpener = LocalDrawerOpener.current
 
     Column(
         modifier
@@ -754,16 +745,12 @@ internal fun OnlinePage(
                                     script
                                 }
                                 if (imported == null) {
-                                    Toast.makeText(context, AppStrings.s(R.string.online_import_failed), Toast.LENGTH_SHORT).show()
+                                    postNotice(AppStrings.s(R.string.online_import_failed))
                                 } else {
                                     report = LxSourceManager.reload(context)
                                     scripts = store.all()
                                     choiceRevision++
-                                    Toast.makeText(
-                                        context,
-                                        AppStrings.s(R.string.online_source_loaded, report.sources.size),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
+                                    postNotice(AppStrings.s(R.string.online_source_loaded, report.sources.size))
                                 }
                             }
                         },
@@ -888,6 +875,7 @@ internal fun OnlinePage(
                     )
                 }
                 LxSection.SEARCH -> SearchBody(
+                    listState = searchListState,
                     keyword = keyword,
                     onKeyword = { keyword = it },
                     searching = searching,
@@ -905,15 +893,38 @@ internal fun OnlinePage(
                     },
                     onDeleteHistory = { q ->
                         scope.launch {
+                            val snapshot = searchHistory
                             searchHistory = withContext(Dispatchers.IO) {
                                 SearchHistoryStore.delete(historyDb, q)
+                            }
+                            // 可撤销：删错了不用重新搜一遍
+                            postNoticeAction(
+                                AppStrings.s(R.string.online_history_removed, q),
+                                AppStrings.s(R.string.undo),
+                            ) {
+                                scope.launch {
+                                    searchHistory = withContext(Dispatchers.IO) {
+                                        SearchHistoryStore.restore(historyDb, snapshot)
+                                    }
+                                }
                             }
                         }
                     },
                     onClearHistory = {
                         scope.launch {
+                            val snapshot = searchHistory
                             withContext(Dispatchers.IO) { SearchHistoryStore.clear(historyDb) }
                             searchHistory = emptyList()
+                            postNoticeAction(
+                                AppStrings.s(R.string.online_history_cleared),
+                                AppStrings.s(R.string.undo),
+                            ) {
+                                scope.launch {
+                                    searchHistory = withContext(Dispatchers.IO) {
+                                        SearchHistoryStore.restore(historyDb, snapshot)
+                                    }
+                                }
+                            }
                         }
                     },
                     favoriteKeys = favoriteKeys,
@@ -929,6 +940,7 @@ internal fun OnlinePage(
 
 @Composable
 private fun SearchBody(
+    listState: LazyListState,
     keyword: String,
     onKeyword: (String) -> Unit,
     searching: Boolean,
@@ -1013,7 +1025,8 @@ private fun SearchBody(
                     }
                 }
                 else -> LazyColumn(
-                    Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
@@ -1445,6 +1458,7 @@ internal fun TrackRow(
             shape = RoundedCornerShape(Radius.m),
             modifier = Modifier
                 .fillMaxWidth()
+                .pressScale()
                 .clip(RoundedCornerShape(Radius.m))
                 .combinedClickable(onClick = onPlay, onLongClick = { menu = true }),
         ) {

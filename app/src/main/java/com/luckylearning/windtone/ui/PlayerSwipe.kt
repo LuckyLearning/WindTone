@@ -12,6 +12,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.dp
 import com.luckylearning.windtone.data.PlayerPane
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.MotionPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -224,7 +225,7 @@ internal fun Modifier.playerSwipePages(
         val tracker = VelocityTracker()
         var accum = 0f
         var paneAtStart = PlayerPane.ART
-        val settle = tween<Float>(PlayerSwipe.SettleMs, easing = AppVisual.Motion.Ease)
+        val settle = tween<Float>(MotionPrefs.ms(PlayerSwipe.SettleMs), easing = AppVisual.Motion.Ease)
 
         // 上一段落位动画的「提交」回调。提交写在 animateTo 之后是有风险的：
         // 260ms 内再次按下时 onDragStart 会 offset.stop()，animateTo 抛
@@ -318,7 +319,7 @@ internal fun Modifier.playerSwipePages(
                                 offset.snapTo(-outPx)
                                 offset.animateTo(
                                     0f,
-                                    tween(PlayerSwipe.SkipSettleMs, easing = AppVisual.Motion.Ease),
+                                    tween(MotionPrefs.ms(PlayerSwipe.SkipSettleMs), easing = AppVisual.Motion.Ease),
                                 )
                             }
                         }

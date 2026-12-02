@@ -17,15 +17,30 @@ import kotlinx.coroutines.flow.asSharedFlow
  */
 class MessageBus {
 
-    private val _messages = MutableSharedFlow<String>(
+    /**
+     * 一条可见提示。带 [actionLabel] 时界面会显示「撤销」按钮，点击执行 [action]。
+     * 普通提示只有 [text]，行为与旧版纯字符串完全一致。
+     */
+    data class Notice(
+        val text: String,
+        val actionLabel: String? = null,
+        val action: (() -> Unit)? = null,
+    )
+
+    private val _messages = MutableSharedFlow<Notice>(
         extraBufferCapacity = 16,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
     /** 界面侧收集它来弹 Snackbar；无订阅者时事件被丢弃（瞬时提示本就不需要补发） */
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    val messages: SharedFlow<Notice> = _messages.asSharedFlow()
 
     fun post(text: String) {
-        if (text.isNotBlank()) _messages.tryEmit(text)
+        if (text.isNotBlank()) _messages.tryEmit(Notice(text))
+    }
+
+    /** 带一个动作按钮的提示（撤销删除 / 撤销清空等）。 */
+    fun postWithAction(text: String, actionLabel: String, action: () -> Unit) {
+        if (text.isNotBlank()) _messages.tryEmit(Notice(text, actionLabel, action))
     }
 }

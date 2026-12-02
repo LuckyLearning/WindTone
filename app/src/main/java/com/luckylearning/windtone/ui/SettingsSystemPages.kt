@@ -405,11 +405,7 @@ internal fun SettingsDiagnosisPage(
                 confirmButton = {
                     TextButton(onClick = {
                         clipboard.setText(AnnotatedString(steps))
-                        Toast.makeText(
-                            context,
-                            AppStrings.s(R.string.fg_help_copied),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        postNotice(AppStrings.s(R.string.fg_help_copied))
                     }) { Text(stringResource(R.string.fg_help_copy)) }
                 },
                 dismissButton = {
@@ -471,7 +467,7 @@ internal fun SettingsDiagnosisPage(
                 val report = SoftEqProbe.buildReport(context)
                 clipboard.setText(AnnotatedString(report))
                 diagReport = report
-                Toast.makeText(context, "软 EQ 摘要已复制", Toast.LENGTH_SHORT).show()
+                postNotice("软 EQ 摘要已复制")
             },
             chevron = true,
         )
@@ -514,7 +510,7 @@ internal fun SettingsDiagnosisPage(
                 )
                 clipboard.setText(AnnotatedString(script))
                 forensicsText = script
-                Toast.makeText(context, AppStrings.s(R.string.diag_forensics_copied), Toast.LENGTH_SHORT).show()
+                postNotice(AppStrings.s(R.string.diag_forensics_copied))
             },
             chevron = true,
         )
@@ -540,7 +536,7 @@ internal fun SettingsDiagnosisPage(
                 confirmButton = {
                     TextButton(onClick = {
                         clipboard.setText(AnnotatedString(script))
-                        Toast.makeText(context, AppStrings.s(R.string.diag_forensics_copied), Toast.LENGTH_SHORT).show()
+                        postNotice(AppStrings.s(R.string.diag_forensics_copied))
                     }) { Text(stringResource(R.string.diag_forensics_copy_again)) }
                 },
                 dismissButton = {
@@ -570,7 +566,7 @@ internal fun SettingsDiagnosisPage(
                 confirmButton = {
                     TextButton(onClick = {
                         clipboard.setText(AnnotatedString(report))
-                        Toast.makeText(context, AppStrings.s(R.string.diag_pack_copied), Toast.LENGTH_SHORT).show()
+                        postNotice(AppStrings.s(R.string.diag_pack_copied))
                     }) { Text(stringResource(R.string.copy_all)) }
                 },
                 dismissButton = {
@@ -625,7 +621,7 @@ internal fun SettingsDiagnosisPage(
                 confirmButton = {
                     TextButton(onClick = {
                         clipboard.setText(AnnotatedString(report))
-                        Toast.makeText(context, AppStrings.s(R.string.diag_probe_copied), Toast.LENGTH_SHORT).show()
+                        postNotice(AppStrings.s(R.string.diag_probe_copied))
                     }) { Text(stringResource(R.string.copy_all)) }
                 },
                 dismissButton = {
@@ -694,7 +690,7 @@ internal fun SettingsDiagnosisPage(
                         enabled = !inList,
                         onClick = {
                             onLyricOverlayHiddenApps(player.lyricOverlayHiddenApps + entry.pkg)
-                            Toast.makeText(context, AppStrings.s(R.string.diag_added, label), Toast.LENGTH_SHORT).show()
+                            postNotice(AppStrings.s(R.string.diag_added, label))
                         },
                     ) { Text(if (inList) stringResource(R.string.in_list) else stringResource(R.string.add_to_list)) }
                 }
@@ -749,11 +745,7 @@ internal fun SettingsDiagnosisPage(
                             enabled = !inList,
                             onClick = {
                                 onLyricOverlayHiddenApps(player.lyricOverlayHiddenApps + entry.pkg)
-                                Toast.makeText(
-                                    context,
-                                    AppStrings.s(R.string.already_listed, (entry.label ?: entry.pkg)),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                postNotice(AppStrings.s(R.string.already_listed, (entry.label ?: entry.pkg)))
                             },
                         ) { Text(if (inList) stringResource(R.string.in_list) else stringResource(R.string.add_to_list)) }
                     }
@@ -765,7 +757,7 @@ internal fun SettingsDiagnosisPage(
                 enabled = logEntries.isNotEmpty(),
                 onClick = {
                     clipboard.setText(AnnotatedString(ForegroundAppLog.formatForCopy(logEntries)))
-                    Toast.makeText(context, AppStrings.s(R.string.copied_entries, logEntries.size), Toast.LENGTH_SHORT).show()
+                    postNotice(AppStrings.s(R.string.copied_entries, logEntries.size))
                 },
             ) { Text(stringResource(R.string.copy_all)) }
             TextButton(onClick = { logEntries = ForegroundAppLog.read(context) }) { Text(stringResource(R.string.refresh)) }
@@ -876,7 +868,7 @@ internal fun SettingsDiagnosisPage(
             subtitle = stringResource(R.string.verify_without_rebooting_restores_the),
             onClick = {
                 onTestBootPlayback()
-                Toast.makeText(context, AppStrings.s(R.string.triggered_go_to_the_home), Toast.LENGTH_SHORT).show()
+                postNotice(AppStrings.s(R.string.triggered_go_to_the_home))
                 bootInfo = BootStatus.snapshot(context)
             },
         )

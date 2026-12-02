@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -432,22 +431,9 @@ internal fun AliyunPanPage(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             // 右滑开抽屉：与曲库列表同一套手势（v1.1.76 补齐；一级页原来只有汉堡键能开抽屉）。
-            // detectHorizontalDragGestures 自带水平 touch-slop 判定，纵向滚动自然赢下竞争。
-            .pointerInput(onOpenDrawer, backEnabled) {
-                // 抽屉 / 覆盖层打开时调用方会关掉 backEnabled：这时也不再接管右滑
-                if (!backEnabled) return@pointerInput
-                var dragged = 0f
-                val threshold = 72.dp.toPx()
-                detectHorizontalDragGestures(
-                    onDragStart = { dragged = 0f },
-                    onDragCancel = { dragged = 0f },
-                    onDragEnd = {
-                        if (dragged >= threshold) onOpenDrawer()
-                        dragged = 0f
-                    },
-                    onHorizontalDrag = { _, amount -> dragged += amount },
-                )
-            },
+            // 纵向滚动自然赢下手势竞争，且拖动中抽屉逐帧跟手。
+            // 与曲库 / 在线页共用同一套跟手抽屉手势（含逐帧 progress）。
+            .drawerSwipe(enabled = backEnabled, opener = LocalDrawerOpener.current),
     ) {
         // ------------------------------------------------ 固定顶栏
         Row(

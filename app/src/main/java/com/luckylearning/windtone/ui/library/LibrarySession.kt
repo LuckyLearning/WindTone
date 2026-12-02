@@ -2,6 +2,7 @@ package com.luckylearning.windtone.ui.library
 
 import android.app.Application
 import com.luckylearning.windtone.MusicApp
+import com.luckylearning.windtone.data.MessageBus
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.state.LibraryView
@@ -77,7 +78,7 @@ internal class LibrarySession(app: Application) {
     val library: StateFlow<LibraryUiState> = _library.asStateFlow()
 
     /** 全局一次性提示（扫描完成 / 收藏成功 / 播放失败都走这里），界面收集后弹 Snackbar */
-    val messages: SharedFlow<String> = bus.messages
+    val messages: SharedFlow<MessageBus.Notice> = bus.messages
 
     internal val core: LibraryCore = LibraryCore(this)
     internal val folders: FolderController = FolderController(this)

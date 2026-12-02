@@ -55,6 +55,7 @@ import com.luckylearning.windtone.lyrics.Lyrics
 import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.windShadow
+import com.luckylearning.windtone.ui.theme.loopMs
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -390,7 +391,7 @@ internal fun CoverLyricPane(
             initialValue = 1f,
             targetValue = 1.025f,
             animationSpec = infiniteRepeatable(
-                animation = tween(2600),
+                animation = tween(loopMs(2600)),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "breath",

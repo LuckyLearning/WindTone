@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -83,6 +84,7 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.CoverRepository
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.loopMs
 import com.luckylearning.windtone.ui.theme.isDarkScheme
 import com.luckylearning.windtone.ui.theme.windShadow
 import kotlinx.coroutines.delay
@@ -255,6 +257,7 @@ fun SongRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 4.dp)
+            .pressScale()
             .clip(MaterialTheme.shapes.medium)
             .onFocusChanged { if (large) focused = it.isFocused }
             .focusable(large)
@@ -678,9 +681,21 @@ fun EmptyHint(
 @Composable
 private fun EmptyVinyl(size: Dp) {
     val scheme = MaterialTheme.colorScheme
+    // 空态唱片轻微呼吸：让「这里什么都没有」也有生命力；关动画时 loopMs 冻结在起点。
+    val transition = rememberInfiniteTransition(label = "emptyVinyl")
+    val breath by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(loopMs(2600), easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "emptyBreath",
+    )
     Box(
         modifier = Modifier
             .size(size)
+            .graphicsLayer { scaleX = breath; scaleY = breath }
             .clip(CircleShape)
             .background(
                 Brush.linearGradient(
@@ -798,7 +813,8 @@ private fun rememberShimmerBrush(): Brush {
         initialValue = -1f,
         targetValue = 2f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = LinearEasing),
+            // shimmer 是循环动画，周期需长于普通转场；时长仍受系统减弱动效缩放。
+            animation = tween(loopMs(AppVisual.Motion.SlowMs * 4), easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "shimmerOffset",

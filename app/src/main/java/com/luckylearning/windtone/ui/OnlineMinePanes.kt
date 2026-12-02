@@ -1,5 +1,8 @@
 package com.luckylearning.windtone.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,6 +39,7 @@ import com.luckylearning.windtone.ui.theme.Spacing
  * 只展示**从在线歌单收进来的**列表（[OnlineLists] 判定）；本地自建列表在本地模式的同名入口里。
  * 两处入口不混排，是为了让「我现在在哪个音源模式」这件事在菜单上就能看出来。
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun MyListsPane(
     lists: List<OnlineLists.Summary>,
@@ -81,7 +85,9 @@ internal fun MyListsPane(
                 }
             }
             items(lists, key = { it.id }) { list ->
-                MyListRow(list = list, onClick = { onOpen(list) })
+                Box(Modifier.animateItem()) {
+                    MyListRow(list = list, onClick = { onOpen(list) })
+                }
             }
         }
     }

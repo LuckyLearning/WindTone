@@ -1,5 +1,7 @@
 package com.luckylearning.windtone.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -183,7 +185,11 @@ internal class SonglistGateway(
  * 榜单走同一条「整组入队」实现，否则三处各写一份，早晚会出现「这个入口能连播、
  * 那个入口只播一首」的不一致。
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalLayoutApi::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
+)
 @Composable
 internal fun SonglistPane(
     state: SonglistUiState,
@@ -587,7 +593,10 @@ internal fun SonglistPane(
                     contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                 ) {
                     itemsIndexed(state.sheets, key = { _, sheet -> sheet.key }) { index, sheet ->
-                        SheetCard(sheet, index, onClick = { onOpen(sheet) })
+                        // 增删 / 筛选切换时让卡片平滑归位，不做「整屏瞬切」
+                        Box(Modifier.animateItem()) {
+                            SheetCard(sheet, index, onClick = { onOpen(sheet) })
+                        }
                     }
                     if (state.loadingMore) {
                         item(span = { GridItemSpan(maxLineSpan) }) {

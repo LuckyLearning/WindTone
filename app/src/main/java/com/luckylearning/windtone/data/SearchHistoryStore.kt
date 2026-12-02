@@ -36,4 +36,18 @@ object SearchHistoryStore {
     suspend fun clear(db: MusicDb) {
         db.searchHistoryDao().clear()
     }
+
+    /**
+     * 撤销删除：把快照按顺序写回。
+     *
+     * 顺序按 [snapshot] 的倒序逐条 add —— DAO 的 `add` 用 ON CONFLICT 更新时间戳，
+     * 所以最后写回的那条会成为最新，正好对应快照里最新的那一项。
+     */
+    suspend fun restore(db: MusicDb, snapshot: List<String>): List<String> {
+        snapshot.asReversed().forEachIndexed { index, q ->
+            db.searchHistoryDao().add(q, System.currentTimeMillis() + index)
+        }
+        db.searchHistoryDao().trim(LIMIT)
+        return recent(db)
+    }
 }

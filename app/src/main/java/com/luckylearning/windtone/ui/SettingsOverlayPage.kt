@@ -576,15 +576,13 @@ internal fun SettingsOverlayPage(
                         if (narrowed) onLyricOverlayFullWidthPercent(OVERLAY_FULL_EDIT_LEAVE_PERCENT)
                         // 全屏编辑态在 App 内是隐藏的（否则会盖住本页、连「完成调整」都点不到），
                         // 所以必须说清楚「去哪儿拖」——否则用户会觉得按了没反应。
-                        android.widget.Toast.makeText(
-                            context,
+                        postNotice(
                             if (narrowed) {
                                 AppStrings.s(R.string.adjusting_width_narrowed_to_92)
                             } else {
                                 AppStrings.s(R.string.adjusting_drag_the_lyrics_on_2)
                             },
-                            android.widget.Toast.LENGTH_LONG,
-                        ).show()
+                        )
                     }
                     onOverlayEditing(entering)
                 },

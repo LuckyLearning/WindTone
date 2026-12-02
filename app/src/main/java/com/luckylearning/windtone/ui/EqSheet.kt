@@ -435,7 +435,7 @@ private fun PresetSection(state: AudioFx.EqState) {
         } else {
             context.getString(R.string.eq_user_preset_export_fail)
         }
-        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        postNotice(msg)
     }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -445,12 +445,12 @@ private fun PresetSection(state: AudioFx.EqState) {
             context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
         }.getOrNull()
         if (raw == null) {
-            Toast.makeText(context, context.getString(R.string.eq_user_preset_import_read_fail), Toast.LENGTH_SHORT).show()
+            postNotice(context.getString(R.string.eq_user_preset_import_read_fail))
             return@rememberLauncherForActivityResult
         }
         val parsed = UserEqPresets.fromExportJson(raw)
         if (parsed == null) {
-            Toast.makeText(context, context.getString(R.string.eq_user_preset_import_bad), Toast.LENGTH_SHORT).show()
+            postNotice(context.getString(R.string.eq_user_preset_import_bad))
             return@rememberLauncherForActivityResult
         }
         editor = PresetEditor.ConfirmImport(raw = raw, count = parsed.size)
@@ -558,11 +558,7 @@ private fun PresetSection(state: AudioFx.EqState) {
             TextButton(
                 onClick = {
                     if (state.userPresets.isEmpty()) {
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.eq_user_preset_export_empty),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        postNotice(context.getString(R.string.eq_user_preset_export_empty))
                     } else {
                         exportLauncher.launch("windtone-eq-presets.json")
                     }
@@ -652,7 +648,7 @@ private fun PresetSection(state: AudioFx.EqState) {
                             outcome.skipped,
                         )
                     }
-                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    postNotice(msg)
                 }) { Text(stringResource(R.string.eq_user_preset_import_merge)) }
             },
             dismissButton = {
@@ -673,7 +669,7 @@ private fun PresetSection(state: AudioFx.EqState) {
                                 outcome.skipped,
                             )
                         }
-                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        postNotice(msg)
                     }) { Text(stringResource(R.string.eq_user_preset_import_replace)) }
                     TextButton(onClick = { editor = null }) {
                         Text(stringResource(R.string.cancel))

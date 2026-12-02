@@ -1,0 +1,71 @@
+package com.luckylearning.windtone.ui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import com.luckylearning.windtone.ui.theme.LocalMotionScale
+
+/**
+ * 轻按压回弹：按下缩到 [pressedScale]，抬起用 spring 弹回 1f。
+ *
+ * 为什么自己写而不只靠 Material ripple：车机中控与手机上，「点到了没」主要靠涟漪，
+ * 但涟漪在深色卡片上很淡、在列表行里又常被下一帧重绘盖掉。加一点尺度回弹后，
+ * 卡片 / 歌曲行 / 图标按钮按下去有明确的「物理感」，与规范 07-spec 的「播放键按压回弹」同调。
+ *
+ * 关键取舍：
+ * - **不 consume 事件**：只观察按下/抬起，点击与长按照常交给子级/父级，绝不抢手势；
+ * - 观察在 [PointerEventPass.Initial]，且按住期间一直留在手势循环里（与 DrawerSwipe 同理），
+ *   避免中途被父级重组掐断后 scale 卡在按下态；
+ * - 系统关闭动画时 [snap] 直接跳变，不留「按下去弹不回来」的残影。
+ */
+internal fun Modifier.pressScale(pressedScale: Float = 0.97f): Modifier = composed {
+    val motionScale = LocalMotionScale.current
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = if (motionScale <= 0f) {
+            snap<Float>()
+        } else {
+            spring(dampingRatio = 0.6f, stiffness = 420f)
+        },
+        label = "pressScale",
+    )
+    this
+        .pointerInput(Unit) {
+            val slop = viewConfiguration.touchSlop
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                var totalY = 0f
+                pressed = true
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        // 一旦判定为纵向滚动，立刻取消按压态：滚列表时整行缩小会像「粘手」。
+                        // 手势循环仍留到手指抬起（与 DrawerSwipe 同理，中途退出会卡住后续滑动）。
+                        totalY += kotlin.math.abs(change.positionChange().y)
+                        if (totalY > slop) pressed = false
+                    }
+                } finally {
+                    pressed = false
+                }
+            }
+        }
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+}

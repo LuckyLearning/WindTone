@@ -3,6 +3,8 @@ import com.luckylearning.windtone.state.PlaybackProgress
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.motionTweenFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -320,7 +322,7 @@ private fun LyricLineItem(
     val scheme = MaterialTheme.colorScheme
     val alpha by animateFloatAsState(
         targetValue = if (active) 1f else 0.42f,
-        animationSpec = tween(320),
+        animationSpec = motionTweenFloat(AppVisual.Motion.LyricMs),
         label = "lyricAlpha",
     )
 
