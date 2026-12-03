@@ -21,15 +21,16 @@ import kotlin.math.abs
  * 回调与进度都放进稳定对象，手势循环里读字段，重组不再拆掉正在进行的滑动。
  *
  * [progress] 是 0..1 的抽屉露出比例，拖动中由 [drawerSwipe] 实时写入，
- * 抽屉本体据此做逐帧位移（真跟手，而不是松手后才弹出来）。松手后：
- *  - 达标（或向右速度够快）→ [onOpen] 被调用，[progress] 归零，改由 `open=true`
- *    的正式 AnimatedVisibility 接管后续展开；
- *  - 不达标 → [progress] 归零，抽屉无声收回去。
+ * 抽屉本体据此做逐帧位移（真跟手）。松手后 [dragging] 归零但**保留最后的 progress**，
+ * 由 `open` 状态的 spring 动画从手指离开的位置继续走到终点 —— 不回跳、不瞬移。
+ *
+ * 行程刻意分成两档：视觉满开 [FullDragDistance] 接近抽屉宽度（拉的过程看得见），
+ * 松手判定 [CommitDistance] 只需约三成（短滑也能开，剩余行程交给 spring 补足）。
  */
 internal class DrawerOpener {
     var onOpen: () -> Unit = {}
 
-    /** 跟手进度 0..1；只有拖动中非 0，松手必定归零（展开交给 open 状态）。 */
+    /** 跟手进度 0..1；松手后保留给落位动画，下一次手势按下时才归零。 */
     var progress by mutableFloatStateOf(0f)
 
     /** 本次拖动是否处于「已被判定为开抽屉」的方向；YIELD 后立刻归零。 */
@@ -46,6 +47,19 @@ internal class DrawerOpener {
  */
 internal object DrawerSwipe {
     enum class Decision { PENDING, OPEN, YIELD }
+
+    /** 视觉满开所需位移：接近抽屉宽度，手指划一小段就把整块弹出来的「死快」由此消除。 */
+    val FullDragDistance = 200.dp
+
+    /** 松手判定：滑过约三成抽屉宽即算「要打开」，剩余行程交给 spring 自然走完。 */
+    val CommitDistance = 84.dp
+
+    /** 手指位移 → 跟手进度；线性映射，滑够 [FullDragDistance] 才满开。 */
+    fun progressFor(dx: Float, fullDistancePx: Float): Float =
+        (dx / fullDistancePx).coerceIn(0f, 1f)
+
+    /** 松手是否算「要打开」；方向已在 [decide] 里判过，这里只看距离。 */
+    fun shouldCommit(dx: Float, commitDistancePx: Float): Boolean = dx >= commitDistancePx
 
     fun decide(dx: Float, dy: Float, slop: Float): Decision {
         val ax = abs(dx)
@@ -68,9 +82,12 @@ internal fun Modifier.drawerSwipe(enabled: Boolean, opener: DrawerOpener): Modif
     if (!enabled) return this
     return pointerInput(opener) {
         val slop = viewConfiguration.touchSlop
-        val openDistance = 72.dp.toPx()
+        val fullDistancePx = DrawerSwipe.FullDragDistance.toPx()
+        val commitDistancePx = DrawerSwipe.CommitDistance.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            // 新手势从 0 开始；此时 dragging=false，不会打断上一次的落位动画。
+            opener.progress = 0f
             var dx = 0f
             var dy = 0f
             // 记「当前」判定，而不是「曾经打开过」：先右滑再转纵向，松手不能开抽屉。
@@ -80,8 +97,11 @@ internal fun Modifier.drawerSwipe(enabled: Boolean, opener: DrawerOpener): Modif
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) {
-                        // 只在「松手瞬间仍是向右」时才真正打开；转向纵向后 progress 已归零。
-                        if (decision == DrawerSwipe.Decision.OPEN && dx >= openDistance) opener.onOpen()
+                        // 只在「松手瞬间仍是向右」且滑够判定距离时才打开；
+                        // 转向纵向后 progress 已归零，不会误开。
+                        if (decision == DrawerSwipe.Decision.OPEN &&
+                            DrawerSwipe.shouldCommit(dx, commitDistancePx)
+                        ) opener.onOpen()
                         break
                     }
                     val delta = change.positionChange()
@@ -99,16 +119,15 @@ internal fun Modifier.drawerSwipe(enabled: Boolean, opener: DrawerOpener): Modif
                         DrawerSwipe.Decision.OPEN -> {
                             change.consume()
                             opener.dragging = true
-                            // 真跟手：按手指位移线性映射到 0..1，滑够 openDistance 时满开。
-                            opener.progress = (dx / openDistance).coerceIn(0f, 1f)
+                            // 真跟手：位移线性映射到 0..1，滑够 fullDistancePx 才满开。
+                            opener.progress = DrawerSwipe.progressFor(dx, fullDistancePx)
                         }
                     }
                 }
             } finally {
-                // 松手 / 取消一律清掉：后续展开由 open=true 的正式动画接管，
-                // 两套动画同时写同一个 offset 会打架。
+                // 只清 dragging，**不把 progress 归零**：保留手指离开时的位置，
+                // 让 open 状态的 spring 从那里继续落位，而不是先缩回再弹出。
                 opener.dragging = false
-                opener.progress = 0f
             }
         }
     }

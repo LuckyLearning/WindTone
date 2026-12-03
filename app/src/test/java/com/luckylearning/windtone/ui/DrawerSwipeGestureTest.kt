@@ -49,8 +49,8 @@ class DrawerSwipeGestureTest {
         content()
         compose.onRoot().performTouchInput {
             down(center)
-            // 超过 72dp（xhdpi 下 144px），判定 OPEN
-            moveBy(Offset(220f, 0f))
+            // 向右超过 touchSlop，判定 OPEN；但还不到 84dp 的松手判定线（168px）
+            moveBy(Offset(120f, 0f))
             // 手指转向纵向，判定 YIELD；松手不应开抽屉
             moveBy(Offset(0f, 500f))
             up()
@@ -64,6 +64,7 @@ class DrawerSwipeGestureTest {
         content()
         compose.onRoot().performTouchInput {
             down(center)
+            // 300px = 150dp，已过 84dp 判定线（168px）
             moveBy(Offset(300f, 0f))
             up()
         }

@@ -2,7 +2,10 @@ package com.luckylearning.windtone.ui
 
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -40,7 +43,7 @@ import com.luckylearning.windtone.data.SourceMode
 import com.luckylearning.windtone.state.LibraryView
 import androidx.compose.ui.unit.IntOffset
 import com.luckylearning.windtone.ui.theme.AppVisual
-import com.luckylearning.windtone.ui.theme.motionMs
+import com.luckylearning.windtone.ui.theme.LocalMotionScale
 import com.luckylearning.windtone.ui.theme.windShadow
 
 /**
@@ -49,7 +52,7 @@ import com.luckylearning.windtone.ui.theme.windShadow
  * 视觉规格逐条对应 `docs/ui/index.html` 的 ①C 屏与 `.drawer / .d-*` 样式：
  *  - 宽 **280dp**；右缘圆角 **28dp**（`--r-xl`，与底部弹层同一档），左缘贴边不圆角
  *    → `RoundedCornerShape(topEnd / bottomEnd)`；
- *  - 滑入 **220ms**（效果图 `transition:transform .22s ease`），收起时滑出屏幕左侧；
+ *  - 滑入用 spring 自然减速（不过冲），收起时滑出屏幕左侧；时长跟随系统动画缩放；
  *  - 遮罩 `--dim`（深色 .62 / 浅色 .34）**盖住下层内容并吃掉触摸**，点它收起；
  *  - 品牌块 = 44dp 圆形 halo（primaryContainer）+「听风」16sp/800 + 当前音源模式副标题；
  *  - 菜单按 [SourceMenus] 整组切换：本地只有曲库，云盘只有阿里云盘，洛雪是
@@ -85,16 +88,21 @@ internal fun LibraryDrawer(
     onSelectLx: (LxSection) -> Unit = { onOpenOnline() },
     modifier: Modifier = Modifier,
 ) {
-    // 跟手：唯一的展开进度 0..1，既响应手指拖动（逐帧 snap），也响应 open 状态（平滑动画）。
-    // 三页共享同一个 opener，松手时抽屉从手指离开的位置继续滑到终点，不回跳重放。
+    // 跟手：唯一的展开进度 0..1，拖动中逐帧 snap；松手 / 点按钮时 spring 平滑落位。
+    // 三页共享同一个 opener，松手保留手指离开的位置，动画从那里继续，不回跳重放。
     val opener = LocalDrawerOpener.current
     val drawerWidthPx = with(LocalDensity.current) { 280.dp.toPx() }
     val expand = remember { Animatable(0f) }
-    val animSpec = tween<Float>(motionMs(AppVisual.Motion.BaseMs), easing = AppVisual.Motion.Ease)
+    // dampingRatio=1 不过冲（抽屉弹过头很难看）；系统关闭动画时直接 snap，尊重减弱动效。
+    val motionScale = LocalMotionScale.current
+    val settleSpec: AnimationSpec<Float> = if (motionScale <= 0f) snap() else spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow / motionScale,
+    )
 
-    // open 变化 / 松手：平滑滑到目标。拖动中跳过，交给下面的 progress effect。
+    // open 变化 / 松手：从当前位置自然减速到目标。拖动中跳过，交给 progress effect。
     LaunchedEffect(open, opener.dragging) {
-        if (!opener.dragging) expand.animateTo(if (open) 1f else 0f, animSpec)
+        if (!opener.dragging) expand.animateTo(if (open) 1f else 0f, settleSpec)
     }
     // 拖动中：逐帧跟手，不做动画（动画会滞后于手指，产生「拖不动」的黏滞感）。
     LaunchedEffect(opener.progress) {
@@ -111,7 +119,9 @@ internal fun LibraryDrawer(
             // 深色 .62 / 浅色 .34（效果图 --dim 两套主题各一个值）。
             // 用实际绘制亮度反推明暗，而非 isSystemInDarkTheme —— 主题可由封面取色派生。
             val darkScrim = MaterialTheme.colorScheme.background.luminance() < 0.5f
-            val scrimColor = Color.Black.copy(alpha = (if (darkScrim) 0.62f else 0.34f) * progress)
+            // 二次曲线：起步不瞬间压暗，接近全开才到设计稿的 --dim 值。
+            val scrimProgress = progress * progress
+            val scrimColor = Color.Black.copy(alpha = (if (darkScrim) 0.62f else 0.34f) * scrimProgress)
             Box(
                 Modifier
                     .fillMaxSize()
