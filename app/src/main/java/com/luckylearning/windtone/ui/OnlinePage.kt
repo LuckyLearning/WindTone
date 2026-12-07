@@ -73,8 +73,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -611,6 +613,8 @@ internal fun OnlinePage(
     }
 
 
+    // 顶栏用的深浅判定：与主题同源，不在别处单分开来
+    val topBarDark = isDarkScheme()
     val sideNav = LocalUiFormFactor.current.hasSideNav
     val title = when {
         place.section == LxSection.SHEETS && place.detail == LxDetail.SHEET && openSheet != null ->
@@ -656,7 +660,23 @@ internal fun OnlinePage(
             )
         }
         TopAppBar(
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = glassContainerColor()),
+            // 顶栏用 topBarGlassBg（低不透明度）：94% 的 glassContainerColor 会把页面顶部的
+            // 风之渐变光晕整块盖掉，顶栏成了一块白板、与下方带光晕的页面之间出现生硬边界。
+            // 顶栏底下没有内容穿过，不需要浮层那档压得住的不透明度。
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = AppVisual.topBarGlassBg(topBarDark)),
+            // 底边发丝线补回层次：底色变透之后，顶栏与内容之间靠这条线分界（规范 v2 的彩色描边）。
+            // 必须用 drawWithContent 画在内容之上 —— TopAppBar 内部是 Surface，
+            // 它自己的 containerColor 会把 drawBehind 画的东西整块盖掉。
+            modifier = Modifier.drawWithContent {
+                drawContent()
+                val y = size.height - 0.5.dp.toPx()
+                drawLine(
+                    color = AppVisual.glassBorder(topBarDark),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            },
             title = {
                 AnimatedContent(
                     targetState = title,

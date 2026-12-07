@@ -195,7 +195,10 @@ internal fun LibraryHeader(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(AppVisual.glassBg(headerDark))
+            // 顶栏用 topBarGlassBg（低不透明度）而不是 glassBg（94%）：
+            // 顶栏底下只有页面底色，没有内容穿过，用高不透明度会把风之渐变光晕整块盖掉，
+            // 顶栏变成一块白板。浮层（抽屉 / 弹层 / 迷你条）才需要 glassBg 压得住。
+            .background(AppVisual.topBarGlassBg(headerDark))
             .drawBehind {
                 val y = size.height - 0.5.dp.toPx()
                 drawLine(
