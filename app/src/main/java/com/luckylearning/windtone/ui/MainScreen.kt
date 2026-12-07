@@ -83,6 +83,7 @@ import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.state.VirtualPlaylist
 import com.luckylearning.windtone.state.virtualPlaylistInfo
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
+import com.luckylearning.windtone.ui.theme.windGlow
 
 /**
  * 播放页展开动画的时长。
@@ -638,7 +639,10 @@ fun MainScreen(
         CompositionLocalProvider(LocalDrawerOpener provides drawerOpener) {
         // 整块内容抬到底部安全线之上：车机 Dock 会把它压住，也顺带修好手机三键导航
         // 盖住迷你播放条的老问题（surface 背景仍铺满全屏，不会露出黑边）。
-        Box(Modifier.fillMaxSize().padding(bottom = bottomSafe)) {
+        //
+        // windGlow 铺在这一层而不是外层 Surface：Surface 自己会在 modifier 之后画
+        // 底色，光晕画在它下面会被整块盖掉。
+        Box(Modifier.fillMaxSize().padding(bottom = bottomSafe).windGlow()) {
             // UI v2 阶段四：一级导航的**动作集合只组装一次**，常驻栏（Row 内）与
             // 抽屉（Row 外的覆盖层）共用。定义在 Box 层，两端作用域都覆盖得到。
             // 旧实现两端各写一遍回调，云盘 / 扫描范围曾因「车机没抽屉」漏补入口。

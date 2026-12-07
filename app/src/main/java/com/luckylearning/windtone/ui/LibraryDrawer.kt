@@ -6,6 +6,7 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -42,8 +43,10 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.SourceMode
 import com.luckylearning.windtone.state.LibraryView
 import androidx.compose.ui.unit.IntOffset
+import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalMotionScale
+import com.luckylearning.windtone.ui.theme.isDarkScheme
 import com.luckylearning.windtone.ui.theme.windShadow
 
 /**
@@ -173,15 +176,21 @@ private fun DrawerPanel(
     lxSection: LxSection,
     onSelectLx: (LxSection) -> Unit,
 ) {
+    // v2 玻璃抽屉：规范要求「侧边抽屉统一半透明 + 彩色描边 + 靛蓝投影」。
+    // 此前用的是 surfaceContainerLow + 黑色 shadowElevation，与 v2 的带色投影不一致。
+    // glassBg 已在 2026-10-22 按「抽屉透明度太高、底下内容全透出来」的反馈上调到
+    // 深 90% / 浅 94%，这里直接消费，不再自己调不透明度。
+    val panelDark = isDarkScheme()
+    val panelShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
     Surface(
-        // --c-low（surface container low）比页面底色亮一档，抽屉才浮得起来
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
-        // box-shadow:10px 0 36px rgba(0,0,0,.42)
-        shadowElevation = 10.dp,
+        color = AppVisual.glassBg(panelDark),
+        shape = panelShape,
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, AppVisual.glassBorder(panelDark)),
         modifier = Modifier
             .width(280.dp)
-            .fillMaxHeight(),
+            .fillMaxHeight()
+            .windShadow(level = 3, shape = panelShape),
     ) {
         Column(
             Modifier
@@ -339,6 +348,7 @@ private fun DrawerItem(
             .then(if (selected) Modifier.windShadow(level = 2, shape = shape) else Modifier)
             .clip(shape)
             .then(if (selected) Modifier.background(AppVisual.WindGradient) else Modifier)
+            .pressScale()
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 11.dp),
     ) {

@@ -36,6 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -418,6 +421,11 @@ internal fun CoverLyricPane(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
         ) {
+            // v2 封面光晕（--glow）：风之渐变柔版从封面背后透出来，让封面「发着光浮起来」
+            // 而不是贴在底色上。规范 v2 把「封面光晕」列为风之渐变的五个合法用途之一。
+            //
+            // 两层结构：外层只负责呼吸缩放 + 画光晕（**不 clip**，否则光晕会被一起切掉），
+            // 内层才是投影 + 圆角裁剪 + 封面本身。光晕跟着呼吸一起动。
             Box(
                 modifier = Modifier
                     .graphicsLayer {
@@ -425,11 +433,31 @@ internal fun CoverLyricPane(
                         scaleY = breath
                     }
                     .size(coverSide)
-                    .windShadow(level = 3, shape = RoundedCornerShape(24.dp))
-                    .clip(RoundedCornerShape(24.dp)),
+                    .drawBehind {
+                        val glowRadius = size.minDimension * 0.80f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    AppVisual.WindSoftStops[0].copy(alpha = 0.30f),
+                                    AppVisual.WindSoftStops[1].copy(alpha = 0.12f),
+                                    Color.Transparent,
+                                ),
+                                center = center,
+                                radius = glowRadius,
+                            ),
+                            radius = glowRadius,
+                        )
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                CoverArt(song = song, size = coverSide, cornerRadius = 24.dp)
+                Box(
+                    modifier = Modifier
+                        .size(coverSide)
+                        .windShadow(level = 3, shape = RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(24.dp)),
+                ) {
+                    CoverArt(song = song, size = coverSide, cornerRadius = 24.dp)
+                }
             }
             Spacer(Modifier.height(if (carMode) 22.dp else 18.dp))
             Text(

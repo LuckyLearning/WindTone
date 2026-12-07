@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -98,6 +99,21 @@ object AppVisual {
     fun glassBorder(dark: Boolean): Color =
         if (dark) Color(0x38C5BFFF) else Color(0x335B4BE0)
 
+    // ============================================================ 页面光晕
+    /**
+     * 页面底色的径向风之渐变光晕（对应 --wind-glow：「顶部 16% primary 径向」）。
+     *
+     * 规范 v2 明确要求「页面底色加一抹径向风之渐变光晕，避免死板纯色」，此前全项目
+     * 一处都没落地 —— 所有页面都是纯色底，整屏平得没有层次。这里收敛成唯一出处，
+     * 页面根容器用 [Modifier.windGlow] 引用，不再各自手写。
+     *
+     * 取值口径：
+     *  - 浅色 0.13 / 深色 0.20 —— 深色底本身对比度低，光晕要略强才看得出层次；
+     *  - 半径 = 高度 × 0.62、圆心在顶部中线 —— 光晕只染上半屏，列表区保持干净，
+     *    不会让整页发灰（车机 1067dp 高的屏上尤其要克制）。
+     */
+    fun glowAlpha(dark: Boolean): Float = if (dark) 0.20f else 0.13f
+
     // ============================================================ 封面缺省（六档确定性渐变）
     /**
      * 没有内嵌封面时的兜底：不再画统一的灰色音符，改成「首字 + 六档渐变」。
@@ -159,6 +175,30 @@ fun Modifier.windShadow(
         ambientColor = tint,
         spotColor = tint,
     )
+}
+
+/**
+ * 给页面根容器铺一层顶部光晕（[AppVisual.glowAlpha] 的唯一消费者）。
+ *
+ * 用 [drawBehind] 而不是 `background(Brush…)`：drawBehind 画在内容之下且不参与布局，
+ * 不会像 `background` 那样多一层测量；也不需要为它单独包一个 Box。
+ *
+ * @param strength 强度系数；页面本身已有重色背景（如播放页的封面渐变）时传 0 关闭。
+ */
+@Composable
+fun Modifier.windGlow(strength: Float = 1f): Modifier {
+    if (strength <= 0f) return this
+    val primary = MaterialTheme.colorScheme.primary
+    val peak = AppVisual.glowAlpha(isDarkScheme()) * strength
+    return this.drawBehind {
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(primary.copy(alpha = peak), primary.copy(alpha = 0f)),
+                center = Offset(size.width / 2f, 0f),
+                radius = size.height * 0.62f,
+            ),
+        )
+    }
 }
 
 /** 当前配色是否为深色：按**实际绘制亮度**判断，兼容「主题跟随封面取色」派生出来的深浅。 */

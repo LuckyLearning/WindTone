@@ -61,7 +61,10 @@ import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.state.PlaybackProgress
+import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.isDarkScheme
+import com.luckylearning.windtone.ui.theme.windShadow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -395,6 +398,7 @@ private fun CarNavItem(
             .then(if (focused) Modifier.border(2.dp, scheme.primary, navShape) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .focusable()
+            .pressScale()
             .clickable(onClick = onClick)
             .padding(horizontal = m.navPadH, vertical = m.navPadV),
     ) {
@@ -440,7 +444,14 @@ internal fun CarPlayerBar(
     // 四个按钮）跟着进度每 500ms 重组一遍。收集下沉到 CarProgressBar 内部，
     // 失效范围就只剩那一条 Canvas 和两个时间文字。
 
-    Surface(color = scheme.surfaceContainerLow) {
+    // v2 玻璃常驻条：规范把「车机常驻条」列在玻璃拟态清单里（半透明 + 描边 + 靛蓝投影）。
+    // 此前是纯 surfaceContainerLow 实底，与手机迷你播放条（已玻璃化）不是一套观感。
+    val barDark = isDarkScheme()
+    Surface(
+        color = AppVisual.glassBg(barDark),
+        border = androidx.compose.foundation.BorderStroke(1.dp, AppVisual.glassBorder(barDark)),
+        modifier = Modifier.windShadow(level = 2),
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -544,6 +555,8 @@ private fun CarIconButton(
             .then(if (focused) Modifier.border(3.dp, scheme.primary, CircleShape) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .focusable()
+            // 行车中按键靠「按到了」的物理确认，不靠眼睛看 ripple
+            .pressScale(pressedScale = 0.94f)
             .clickable(onClick = onClick),
     ) {
         content()

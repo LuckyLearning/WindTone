@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.ui
 
 import androidx.compose.ui.res.stringResource
+import com.luckylearning.windtone.ui.theme.windGlow
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.overlay.LyricOverlayBridge
 import com.luckylearning.windtone.overlay.LyricOverlayBus
@@ -402,7 +403,8 @@ fun SettingsScreen(
     // 那页被新的滚动位置当场拖动。各页各持一份，谁都不影响谁。
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()) {
+        // 光晕铺在 Surface 之后（Surface 会在 modifier 之后画底色，早一层会被盖掉）
+        Box(Modifier.fillMaxSize().windGlow()) {
         Column(
             Modifier
                 .fillMaxSize()

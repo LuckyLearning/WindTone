@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.data.ScanScope
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.discForGrouping
@@ -347,6 +348,7 @@ internal fun GroupListView(
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 4.dp)
                     .clip(MaterialTheme.shapes.medium)
+                    .pressScale()
                     .clickable { onOpen(group) },
             ) {
                 Row(
@@ -620,6 +622,7 @@ private fun PlaylistRowPlay(
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 4.dp)
             .clip(MaterialTheme.shapes.medium)
+            .pressScale()
             .clickable { onOpen(info) },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp)) {

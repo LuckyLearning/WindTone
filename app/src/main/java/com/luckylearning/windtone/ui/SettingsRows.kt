@@ -81,6 +81,7 @@ import com.luckylearning.windtone.data.DownloadRoute
 import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.UpdateChecker
 import com.luckylearning.windtone.playback.Pitch
+import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.windShadow
 import com.luckylearning.windtone.ui.theme.AppVisual
 import kotlin.math.abs
@@ -205,7 +206,13 @@ internal fun GroupLabel(text: String) {
  * 用 CompositionLocal 而不是给每个行组件加参数：行组件被全项目上百处复用，
  * 加参数会让「组内 / 组外」这个纯视觉决策散落到每个调用点；默认值 false
  * 保证组外一处像素都不动。
+ *
+ * 底色口径（P2 一致性）：规范 07-spec 把「列表行卡片」定为 `surfaceContainerLow`
+ * （浅 #F2F1F8 / 深 #131219），与主界面歌曲行同色。原先用的 `surfaceVariant`
+ * （深 #47444F）比背景亮太多，设置页卡片成了一块块突兀的亮灰紫块，与主界面
+ * 不是一套观感。浮起感改由 windShadow 靛蓝投影承担。
  */
+
 internal val LocalSettingsRowFlat = staticCompositionLocalOf { false }
 
 /**
@@ -418,12 +425,12 @@ internal fun StepperRow(
 @Composable
 private fun StepButton(label: String, description: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
-    // 组内卡片本身就是 surfaceVariant 底，按钮再用同色会完全看不见 ——
+    // 组内卡片本身就是 surfaceContainerLow 底，按钮再用同色会完全看不见 ——
     // 换成高一档的容器色，保持「按钮是可按的」这层视觉区分。
     val color = if (LocalSettingsRowFlat.current) {
         MaterialTheme.colorScheme.surfaceContainerHighest
     } else {
-        MaterialTheme.colorScheme.surfaceVariant
+        MaterialTheme.colorScheme.surfaceContainerHigh
     }
     Surface(
         color = color,
@@ -466,7 +473,7 @@ internal fun CategoryRow(
     trailing: String? = null,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -474,6 +481,7 @@ internal fun CategoryRow(
             .padding(top = 8.dp)
             .windShadow(level = 1, shape = RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
+            .pressScale()
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -558,7 +566,7 @@ internal fun ActionRow(
     val flat = LocalSettingsRowFlat.current
     val shape = RoundedCornerShape(if (flat) 8.dp else 12.dp)
     Surface(
-        color = if (flat) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant,
+        color = if (flat) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
         shape = shape,
         modifier = Modifier
             .fillMaxWidth()
@@ -571,6 +579,9 @@ internal fun ActionRow(
                 },
             )
             .clip(shape)
+            // v2 按压回弹：设置项原先只有 Material ripple（深色卡片上很淡），
+            // 「点了没反应」有一半来自这里。pressScale 只观察不消费，不抢点击与长按。
+            .pressScale()
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -635,7 +646,7 @@ internal fun ActionRow(
 @Composable
 internal fun StatCard(rows: List<Pair<String, String>>, onClick: (() -> Unit)? = null) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().windShadow(level = 1, shape = RoundedCornerShape(12.dp)).then(
             if (onClick == null) Modifier else Modifier.clickable(onClick = onClick),

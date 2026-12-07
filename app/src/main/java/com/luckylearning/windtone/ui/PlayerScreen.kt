@@ -103,6 +103,7 @@ import com.luckylearning.windtone.data.PlayerPane
 import com.luckylearning.windtone.data.SongFacts
 import com.luckylearning.windtone.data.overlayPresetLabel
 import com.luckylearning.windtone.state.overlayPresetParams
+import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.MotionPrefs
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
@@ -985,7 +986,8 @@ fun PlayerScreen(
                     ) {
                         IconButton(
                             onClick = { onPrevious(); keepAwake() },
-                            modifier = layoutSpec.sideButton?.let { Modifier.size(it) } ?: Modifier,
+                            modifier = (layoutSpec.sideButton?.let { Modifier.size(it) } ?: Modifier)
+                                .pressScale(pressedScale = 0.94f),
                         ) {
                             Icon(
                                 imageVector = AppIcons.SkipPrevious,
@@ -1001,7 +1003,10 @@ fun PlayerScreen(
                                 .size(layoutSpec.mainButton)
                                 .windShadow(level = 3, shape = CircleShape)
                                 .clip(CircleShape)
-                                .background(AppVisual.ActionGradient),
+                                .background(AppVisual.ActionGradient)
+                                // 规范 v2「播放键按压回弹」：主键是全页最常按的一颗，
+                                // 只靠 ripple 在渐变底上几乎看不出来。
+                                .pressScale(pressedScale = 0.94f),
                         ) {
                             Icon(
                                 imageVector = if (state.isPlaying) AppIcons.Pause else Icons.Filled.PlayArrow,
@@ -1012,7 +1017,8 @@ fun PlayerScreen(
                         }
                         IconButton(
                             onClick = { onNext(); keepAwake() },
-                            modifier = layoutSpec.sideButton?.let { Modifier.size(it) } ?: Modifier,
+                            modifier = (layoutSpec.sideButton?.let { Modifier.size(it) } ?: Modifier)
+                                .pressScale(pressedScale = 0.94f),
                         ) {
                             Icon(
                                 imageVector = AppIcons.SkipNext,
