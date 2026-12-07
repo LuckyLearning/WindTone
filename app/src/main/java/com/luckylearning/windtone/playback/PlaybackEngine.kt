@@ -1698,12 +1698,14 @@ class PlaybackEngine(
         abLoop = next
         abLoopFromLyric = true
         publishAbLoop()
-        val a = next.aMs!!
+        // 上面 armed 判过；仍用 ?: return 收口，免得将来 fromInterval 改动后这里直接崩。
+        val a = next.aMs ?: return
+        val b = next.bMs ?: return
         controller?.seekTo(a)
         controller?.play()
         messages.post(
             UserFacingCopy.withNext(
-                AppStrings.s(R.string.pe_lyric_looping, formatAbMs(a), formatAbMs(next.bMs!!)),
+                AppStrings.s(R.string.pe_lyric_looping, formatAbMs(a), formatAbMs(b)),
                 AppStrings.s(R.string.pe_lyric_looping_next),
             ),
         )

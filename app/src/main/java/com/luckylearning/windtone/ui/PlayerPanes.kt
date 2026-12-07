@@ -144,12 +144,12 @@ internal fun SongInfoPane(
             val genre = facts?.genre ?: song.genre
             FactRow(stringResource(R.string.info_field_genre), genre, labelSp, valueSp)
             val disc = facts?.discNumber ?: song.discNumber
-            val hasDisc = disc != null && disc > 0
+            // hasDisc 已保证非空；把判空写进 when 分支条件里，编译器直接认，省掉两个 !!。
             val trackText = when {
-                hasDisc && song.trackNo > 0 ->
-                    stringResource(R.string.info_field_disc_value, disc!!) + " · " +
+                disc != null && disc > 0 && song.trackNo > 0 ->
+                    stringResource(R.string.info_field_disc_value, disc) + " · " +
                         stringResource(R.string.info_field_track_value, song.trackNo)
-                hasDisc -> stringResource(R.string.info_field_disc_value, disc!!)
+                disc != null && disc > 0 -> stringResource(R.string.info_field_disc_value, disc)
                 song.trackNo > 0 -> stringResource(R.string.info_field_track_value, song.trackNo)
                 else -> null
             }

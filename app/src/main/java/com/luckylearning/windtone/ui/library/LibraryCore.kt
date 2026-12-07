@@ -74,6 +74,14 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
      */
     private var groupGeneration = 0
 
+    /**
+     * 播放统计刷新的代际号。
+     *
+     * [refreshStats] 由播放记录、收藏变更、统计清空等多个触发点并发调用，各自查库后
+     * `update` ——「先发后到」会让界面上的数字来回跳。与分组同理：只让最后一次落地。
+     */
+    private var statsGeneration = 0
+
     /** 当前正在跑的音乐库扫描任务；范围/目录变化时先取消它，避免过期结果回写 */
     private var scanJob: Job? = null
 
@@ -915,8 +923,14 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
 
     // ---------------------------------------------------------- 设置页
 
-    /** 刷新播放统计概览（一条 SQL 出四项） */
+    /**
+     * 刷新播放统计概览（一条 SQL 出四项）。
+     *
+     * 代际保护：并发调用时只让**最后一次**的结果落地。否则「先发后到」的旧快照会把
+     * 界面上的数字改回去 —— 用户看到的就是数字在两个值之间来回跳。
+     */
     internal fun refreshStats() {
+        val generation = ++statsGeneration
         scope.launch {
             val stats = withContext(Dispatchers.IO) {
                 val s = runCatching { db.songStateDao().summary() }.getOrNull()
@@ -927,6 +941,8 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                     favorites = s?.favorites ?: 0,
                 )
             }
+            // 查询期间又有新的 refreshStats 发出 → 这份结果已过期，直接丢弃。
+            if (generation != statsGeneration) return@launch
             _library.update { if (it.playStats == stats) it else it.copy(playStats = stats) }
         }
     }

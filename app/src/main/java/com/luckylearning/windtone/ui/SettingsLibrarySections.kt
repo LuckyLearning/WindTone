@@ -275,7 +275,7 @@ internal fun DataStorageSection(
     ActionRow(
         title = stringResource(R.string.clean_up_missing_songs),
         subtitle = if ((maintenance?.missing ?: 0) > 0) {
-            stringResource(R.string.songs_are_no_longer_on, maintenance!!.missing)
+            stringResource(R.string.songs_are_no_longer_on, maintenance?.missing ?: 0)
         } else {
             stringResource(R.string.songs_whose_files_are_missing)
         },
@@ -286,7 +286,7 @@ internal fun DataStorageSection(
     ActionRow(
         title = stringResource(R.string.restore_songs_removed_from_library),
         subtitle = if ((maintenance?.excluded ?: 0) > 0) {
-            stringResource(R.string.songs_were_removed_from_the, maintenance!!.excluded)
+            stringResource(R.string.songs_were_removed_from_the, maintenance?.excluded ?: 0)
         } else {
             stringResource(R.string.no_songs_removed_from_the)
         },

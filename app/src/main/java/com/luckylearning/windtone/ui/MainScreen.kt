@@ -566,8 +566,11 @@ fun MainScreen(
                     player = player,
                     onBack = lib::closePlaylist,
                     onExport = {
-                        pendingExport = library.selectedPlaylist
-                        m3uExportLauncher.launch("${library.selectedPlaylist!!.name}.m3u")
+                        // 只读一次：selectedPlaylist 是可变状态，赋值和取名之间若被
+                        // refreshPlaylists 清掉，原写法会直接 NPE。拿不到就什么都不做。
+                        val target = library.selectedPlaylist ?: return@PlaylistDetail
+                        pendingExport = target
+                        m3uExportLauncher.launch("${target.name}.m3u")
                     },
                 )
 

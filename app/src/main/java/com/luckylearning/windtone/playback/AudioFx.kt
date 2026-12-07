@@ -96,9 +96,10 @@ object AudioFx {
 
     fun init(context: android.content.Context) {
         if (prefs == null) {
-            prefs = Prefs(context.applicationContext)
+            val created = Prefs(context.applicationContext)
+            prefs = created
             // E2: soft-EQ user-confirm skeleton from Prefs
-            SoftEqPath.bindPrefs(prefs!!)
+            SoftEqPath.bindPrefs(created)
         }
         _state.value = _state.value.copy(userPresets = loadUserPresets())
     }

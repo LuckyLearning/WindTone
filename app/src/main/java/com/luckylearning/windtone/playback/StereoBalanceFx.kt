@@ -35,8 +35,9 @@ object StereoBalanceFx {
 
     fun init(context: Context) {
         if (prefs != null) return
-        prefs = Prefs(context.applicationContext)
-        val b = StereoBalance.coerce(prefs!!.stereoBalance)
+        val created = Prefs(context.applicationContext)
+        prefs = created
+        val b = StereoBalance.coerce(created.stereoBalance)
         processor.setBalance(b)
         _state.value = State(balance = b)
     }

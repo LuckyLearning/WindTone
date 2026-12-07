@@ -799,7 +799,10 @@ fun OverlayStyleSheet(
     // 差异参数卡高亮哪套：优先当前命中，其次本会话最近套用（改乱了想看原貌时用）
     val highlighted = current
         ?: OverlayPresetTracker.lastAppliedId?.let { OverlayPreset.byId(it) }
-        ?: OverlayPreset.byId(OverlayPreset.DEFAULT_ID)!!
+        // DEFAULT_ID 是写死的常量，预设表改动时容易漏改导致 byId 返回 null；
+        // 再退一层到列表首项，保证这里永远有值。
+        ?: OverlayPreset.byId(OverlayPreset.DEFAULT_ID)
+        ?: OverlayPreset.ALL.first()
     val modified = current == null &&
         currentParams != OVERLAY_FACTORY_PARAMS &&
         OverlayPresetTracker.lastAppliedId != null

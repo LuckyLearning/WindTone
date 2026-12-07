@@ -260,7 +260,10 @@ object PcmProbe {
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(10_000)
                     if (inIdx >= 0) {
-                        val buf = codec.getInputBuffer(inIdx)!!
+                        // getInputBuffer 在 codec 进入错误态 / 已被释放时会返回 null。
+                        // 原先的 !! 会抛 NPE，被外层 catch 吞成「探测失败」，看起来只是
+                        // 「假无损检测没结论」——实际是白跑一趟。显式判空后按探测失败收工。
+                        val buf = codec.getInputBuffer(inIdx) ?: break
                         val size = extractor.readSampleData(buf, 0)
                         if (size < 0) {
                             codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
@@ -274,7 +277,8 @@ object PcmProbe {
                 val outIdx = codec.dequeueOutputBuffer(info, 10_000)
                 if (outIdx >= 0) {
                     if (info.size > 0) {
-                        val buf = codec.getOutputBuffer(outIdx)!!
+                        // 同上：拿不到输出缓冲说明 codec 已经不可用，继续循环只会空转。
+                        val buf = codec.getOutputBuffer(outIdx) ?: break
                         buf.position(info.offset)
                         buf.limit(info.offset + info.size)
                         val shorts = buf.asShortBuffer()

@@ -81,7 +81,8 @@ object SongDeleter {
         val lrc = song.lrcUri ?: return
         runCatching {
             when (lrc.scheme) {
-                "file" -> File(lrc.path!!).delete()
+                // opaque URI 的 path 为 null；file: 是分层的，正常都有值，兜底当作没删掉。
+                "file" -> lrc.path?.let { File(it).delete() } ?: false
                 "content" ->
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         DocumentsContract.deleteDocument(context.contentResolver, lrc)

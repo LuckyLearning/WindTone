@@ -107,10 +107,13 @@ object AppIntegrity {
     }
 
     /** 给用户/诊断看的一句话 */
-    fun describe(): String = when {
-        isOfficial -> "官方签名"
-        certSha256 == null -> "无法读取签名（已停用自更新）"
-        else -> "非官方签名（${certSha256!!.take(12)}…，已停用自更新）"
+    fun describe(): String {
+        val cert = certSha256
+        return when {
+            isOfficial -> "官方签名"
+            cert == null -> "无法读取签名（已停用自更新）"
+            else -> "非官方签名（${cert.take(12)}…，已停用自更新）"
+        }
     }
 
     private fun readCertSha256(context: Context): String? {

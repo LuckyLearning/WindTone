@@ -56,12 +56,12 @@ internal object DiagLog {
                     repeatCount++
                     // 沿用首次出现的时间戳：合并的全部意义就是省掉这次格式化
                     val stamp = entries.lastOrNull()?.substringBefore(" [")
-                        ?.ifBlank { null } ?: fmt.get()!!.format(Date())
+                        ?.ifBlank { null } ?: fmt.get()?.format(Date()).orEmpty()
                     if (entries.isNotEmpty()) entries.removeLast()
                     entries.addLast("$stamp [$tag] $msg ×$repeatCount")
                     return
                 }
-                val line = "${fmt.get()!!.format(Date())} [${tag}] $msg"
+                val line = "${fmt.get()?.format(Date()).orEmpty()} [${tag}] $msg"
                 entries.addLast(line)
                 while (entries.size > MAX) entries.removeFirst()
                 lastTag = tag

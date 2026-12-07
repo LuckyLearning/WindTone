@@ -53,8 +53,9 @@ data class AbLoopState(
      */
     fun seekIfNeeded(positionMs: Long): Long? {
         if (!armed) return null
-        val b = bMs!!
-        val a = aMs!!
+        // armed 已保证两端都非空，这里只是让编译器也认（data class 属性不做 smart cast）。
+        val a = aMs ?: return null
+        val b = bMs ?: return null
         return if (positionMs >= b) a else null
     }
 

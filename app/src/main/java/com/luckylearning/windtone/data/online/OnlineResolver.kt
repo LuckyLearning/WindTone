@@ -123,7 +123,7 @@ object OnlineResolver {
                 }
                 if (url.isPlayable()) {
                     val resolved = ResolvedUrl(
-                        url = url!!.trim(),
+                        url = url?.trim().orEmpty(),
                         quality = quality,
                         sourceId = track.sourceId,
                         sourceName = source.name,

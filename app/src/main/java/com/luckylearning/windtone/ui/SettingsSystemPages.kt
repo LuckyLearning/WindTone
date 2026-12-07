@@ -514,8 +514,8 @@ internal fun SettingsDiagnosisPage(
             },
             chevron = true,
         )
-        if (forensicsText != null) {
-            val script = forensicsText!!
+        val script = forensicsText
+        if (script != null) {
             AlertDialog(
                 onDismissRequest = { forensicsText = null },
                 title = { Text(stringResource(R.string.diag_forensics_dialog_title)) },
@@ -544,8 +544,8 @@ internal fun SettingsDiagnosisPage(
                 },
             )
         }
-        if (diagReport != null) {
-            val report = diagReport!!
+        val packReport = diagReport
+        if (packReport != null) {
             AlertDialog(
                 onDismissRequest = { diagReport = null },
                 title = { Text(stringResource(R.string.diag_pack_dialog_title)) },
@@ -556,7 +556,7 @@ internal fun SettingsDiagnosisPage(
                             .verticalScroll(rememberScrollState()),
                     ) {
                         Text(
-                            report,
+                            packReport,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
                             ),
@@ -565,7 +565,7 @@ internal fun SettingsDiagnosisPage(
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        clipboard.setText(AnnotatedString(report))
+                        clipboard.setText(AnnotatedString(packReport))
                         postNotice(AppStrings.s(R.string.diag_pack_copied))
                     }) { Text(stringResource(R.string.copy_all)) }
                 },
@@ -592,8 +592,8 @@ internal fun SettingsDiagnosisPage(
         if (showBatteryHelp) {
             BatteryHelpDialog(onDismiss = { showBatteryHelp = false })
         }
-        if (probeReport != null) {
-            val report = probeReport!!
+        val probeText = probeReport
+        if (probeText != null) {
             AlertDialog(
                 onDismissRequest = { probeReport = null },
                 title = { Text(stringResource(R.string.diag_probe_dialog_title)) },
@@ -604,7 +604,7 @@ internal fun SettingsDiagnosisPage(
                             .verticalScroll(rememberScrollState()),
                     ) {
                         Text(
-                            report,
+                            probeText,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
                             ),
@@ -620,7 +620,7 @@ internal fun SettingsDiagnosisPage(
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        clipboard.setText(AnnotatedString(report))
+                        clipboard.setText(AnnotatedString(probeText))
                         postNotice(AppStrings.s(R.string.diag_probe_copied))
                     }) { Text(stringResource(R.string.copy_all)) }
                 },
@@ -907,8 +907,8 @@ internal fun SettingsDiagnosisPage(
         )
     }
 
-    if (showOverlayCheck && overlayCheck != null) {
-        val snap = overlayCheck!!
+    val snap = overlayCheck
+    if (showOverlayCheck && snap != null) {
         AlertDialog(
             onDismissRequest = { showOverlayCheck = false },
             title = { Text(stringResource(R.string.floating_lyrics_self_check)) },

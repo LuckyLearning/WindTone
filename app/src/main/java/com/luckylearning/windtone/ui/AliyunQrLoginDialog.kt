@@ -250,8 +250,11 @@ private fun QrLoginContent(
                 )
                 if (pollFailures > 1) {
                     Text(
-                        if (pollError != null) stringResource(R.string.aqr_poll_retry_detail, pollFailures, pollError!!)
-                        else stringResource(R.string.aqr_poll_retry, pollFailures),
+                        if (pollError != null) {
+                            stringResource(R.string.aqr_poll_retry_detail, pollFailures, pollError)
+                        } else {
+                            stringResource(R.string.aqr_poll_retry, pollFailures)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         textAlign = TextAlign.Center,

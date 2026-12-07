@@ -921,7 +921,9 @@ class Prefs private constructor(context: Context) {
         }
 
     var scanScope: ScanScope
-        get() = runCatching { ScanScope.valueOf(sp.getString(KEY_SCAN_SCOPE, ScanScope.UNSET.name)!!) }
+        get() = runCatching {
+            ScanScope.valueOf(sp.getString(KEY_SCAN_SCOPE, ScanScope.UNSET.name) ?: ScanScope.UNSET.name)
+        }
             .getOrDefault(ScanScope.UNSET)
         set(value) {
             sp.edit().putString(KEY_SCAN_SCOPE, value.name).apply()
@@ -1281,7 +1283,9 @@ class Prefs private constructor(context: Context) {
      */
     var sourceMode: SourceMode
         get() = runCatching {
-            SourceMode.valueOf(sp.getString(KEY_SOURCE_MODE, SettingsDefaults.SOURCE_MODE)!!)
+            SourceMode.valueOf(
+                sp.getString(KEY_SOURCE_MODE, SettingsDefaults.SOURCE_MODE) ?: SettingsDefaults.SOURCE_MODE,
+            )
         }.getOrDefault(SourceMode.LOCAL)
         set(value) {
             sp.edit().putString(KEY_SOURCE_MODE, value.name).apply()
@@ -2474,7 +2478,10 @@ class Prefs private constructor(context: Context) {
      * 一律回落到出厂默认，不让一条坏字符串把界面锁死在某个模式上。
      */
     var themeMode: ThemeMode
-        get() = runCatching { ThemeMode.valueOf(sp.getString(KEY_THEME_MODE, null)!!) }
+        get() = runCatching {
+            // 存 null = 没写过；直接回落出厂默认，别让 valueOf 收到 null。
+            ThemeMode.valueOf(sp.getString(KEY_THEME_MODE, null) ?: SettingsDefaults.THEME_MODE.name)
+        }
             .getOrDefault(SettingsDefaults.THEME_MODE)
         set(value) {
             sp.edit().putString(KEY_THEME_MODE, value.name).apply()
@@ -2586,7 +2593,8 @@ class Prefs private constructor(context: Context) {
     var updateDownloadRoute: DownloadRoute
         get() = runCatching {
             DownloadRoute.valueOf(
-                 sp.getString(KEY_UPDATE_ROUTE, SettingsDefaults.UPDATE_ROUTE.name)!!,
+                 sp.getString(KEY_UPDATE_ROUTE, SettingsDefaults.UPDATE_ROUTE.name)
+                    ?: SettingsDefaults.UPDATE_ROUTE.name,
             )
         }.getOrDefault(DownloadRoute.AUTO)
         set(value) {

@@ -20,6 +20,8 @@ import com.luckylearning.windtone.state.LibraryView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.ui.AppStrings
@@ -163,11 +165,22 @@ internal class FolderController(private val session: LibrarySession) : FolderAct
         }
     }
 
-    /** 目录歌曲数冗余列：扫描后重算一次，避免分组时再聚合 */
-    internal suspend fun refreshFolderCounts() {
+    /**
+     * 目录歌曲数冗余列：扫描后重算一次，避免分组时再聚合。
+     *
+     * 串行化 + 单快照：
+     *  - 扫描完成、移出目录、清空曲库都会调它，并发时「后查到的旧计数」会盖掉
+     *    「先写入的新计数」，界面上的目录歌曲数就会在两个值之间来回跳。
+     *  - 原实现循环里再查一次 `dao.all()`，与前面的 `countsByFolder()` 不在同一快照；
+     *    这里只读一次目录列表，两者对得上。
+     */
+    private val folderCountMutex = Mutex()
+
+    internal suspend fun refreshFolderCounts() = folderCountMutex.withLock {
         val dao = db.folderDao()
+        val existing = dao.all()
         val counts = db.songDao().countsByFolder().associate { it.folderId to it.songCount }
-        for (folder in dao.all()) {
+        for (folder in existing) {
             val c = counts[folder.id] ?: 0
             if (folder.songCount != c) dao.setSongCount(folder.id, c)
         }

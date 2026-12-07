@@ -36,7 +36,7 @@ internal object OnlineCoverUrls {
      */
     fun kuwoRid(url: String?): String? {
         if (!isKuwoResolver(url)) return null
-        val raw = url!!.substringAfter("rid=", "")
+        val raw = url?.substringAfter("rid=", "").orEmpty()
             .substringBefore("&")
             .substringBefore("#")
             .trim()
