@@ -110,6 +110,7 @@ import com.luckylearning.windtone.data.db.PlaylistSongEntity
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.SearchHistoryStore
 import com.luckylearning.windtone.data.online.BuiltInSearch
+import com.luckylearning.windtone.data.online.OnlineCatalog
 import com.luckylearning.windtone.data.online.OnlineBoards
 import com.luckylearning.windtone.data.online.OnlineCover
 import com.luckylearning.windtone.data.online.OnlineLibrary
@@ -270,6 +271,12 @@ internal fun OnlinePage(
     // 搜索结果列表：提到页面层，切到榜单/歌单再回来时保留滚动位置
     val searchListState = rememberLazyListState()
 
+    // 平台 / 歌单 / 分类 / 榜单清单全部从接口探测；缓存 15 分钟，不会每次进页面都打网络。
+    var catalog by remember { mutableStateOf<OnlineCatalog.Snapshot?>(null) }
+    LaunchedEffect(Unit) {
+        catalog = OnlineCatalog.load()
+    }
+
     // 已经取过的榜单 / 歌单。返回列表再点同一项时复用结果，不重拉、不跳回顶部；
     // 换一项才清空并从头加载。
     var boardKey by remember { mutableStateOf<String?>(null) }
@@ -365,7 +372,9 @@ internal fun OnlinePage(
             }.onSuccess { searchHistory = it }
             val r = BuiltInSearch.search(
                 q,
-                sources = if (selectedSource == "all") BuiltInSearch.SOURCES else listOf(selectedSource),
+                sources = if (selectedSource == "all") {
+                    catalog?.searchIds()?.takeIf { it.isNotEmpty() } ?: BuiltInSearch.SOURCES
+                } else listOf(selectedSource),
             )
             if (gen != searchGen) return@launch
             // 双保险：数据层已按 stableKey 去重，这里再兜一次，
@@ -829,6 +838,10 @@ internal fun OnlinePage(
                             SonglistPane(
                                 state = songlistState,
                                 gridState = sheetGridState,
+                                sources = catalog?.songlistIds()?.takeIf { it.isNotEmpty() }
+                                    ?: OnlineSonglists.SOURCES,
+                                sourceNames = catalog?.sources?.associate { it.id to it.name }
+                                    ?: BuiltInSearch.SOURCE_NAMES,
                                 onOpen = { loadSheet(it) },
                             )
                         },
@@ -905,7 +918,16 @@ internal fun OnlinePage(
                     LxStackedDetail(
                         showDetail = target.detail == LxDetail.BOARD && board != null,
                         list = {
-                            BoardsList(listState = boardListState, onOpen = { loadBoard(it) })
+                            BoardsList(
+                                listState = boardListState,
+                                groups = catalog?.let { snap ->
+                                    snap.boardIds().mapNotNull { id ->
+                                        snap.boards[id]?.takeIf { it.isNotEmpty() }
+                                            ?.let { OnlineBoards.Group(id, snap.nameOf(id), it) }
+                                    }
+                                }?.takeIf { it.isNotEmpty() } ?: OnlineBoards.GROUPS,
+                                onOpen = { loadBoard(it) },
+                            )
                         },
                         detail = {
                             BoardDetail(
@@ -933,6 +955,9 @@ internal fun OnlinePage(
                     onSearch = { doSearch() },
                     selectedSource = selectedSource,
                     onSelectSource = { selectedSource = it },
+                    sourceIds = catalog?.searchIds() ?: BuiltInSearch.SOURCES,
+                    sourceNames = catalog?.sources?.associate { it.id to it.name }
+                        ?: BuiltInSearch.SOURCE_NAMES,
                     searched = searched && target.detail == LxDetail.RESULTS,
                     results = results,
                     loadingMore = loadingMore,
@@ -998,6 +1023,9 @@ private fun SearchBody(
     onSearch: () -> Unit,
     selectedSource: String,
     onSelectSource: (String) -> Unit,
+    /** 接口动态探测出的可搜索平台；界面不再写死四家 */
+    sourceIds: List<String> = BuiltInSearch.SOURCES,
+    sourceNames: Map<String, String> = BuiltInSearch.SOURCE_NAMES,
     searched: Boolean,
     results: List<BuiltInSearch.Result>,
     loadingMore: Map<String, Boolean>,
@@ -1056,6 +1084,8 @@ private fun SearchBody(
         }
         SourceFilterRow(
             selected = selectedSource,
+            sourceIds = sourceIds,
+            sourceNames = sourceNames,
             onSelect = onSelectSource,
             modifier = Modifier.padding(horizontal = 12.dp),
         )
@@ -1234,6 +1264,8 @@ internal fun LxStackedDetail(
 private fun BoardsList(
     /** 由 `OnlinePage` 顶层持有：点进某个榜单再返回，停在上次看到的分组 */
     listState: LazyListState = rememberLazyListState(),
+    /** 接口动态探测出的榜单清单；探测全失败时由调用方回退常量表 */
+    groups: List<OnlineBoards.Group> = OnlineBoards.GROUPS,
     onOpen: (OnlineBoards.Board) -> Unit,
 ) {
     LazyColumn(
@@ -1242,7 +1274,7 @@ private fun BoardsList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
     ) {
-        OnlineBoards.GROUPS.forEach { group ->
+        groups.forEach { group ->
             item(key = "g_${group.source}") {
                 LxSectionTitle(group.name)
             }
@@ -1394,10 +1426,12 @@ private fun BoardDetail(
 @Composable
 private fun SourceFilterRow(
     selected: String,
+    sourceIds: List<String>,
+    sourceNames: Map<String, String>,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val options = listOf("all") + BuiltInSearch.SOURCES
+    val options = listOf("all") + sourceIds
     LazyRow(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -1409,7 +1443,7 @@ private fun SourceFilterRow(
                 label = {
                     Text(
                         if (id == "all") stringResource(R.string.online_filter_all)
-                        else BuiltInSearch.SOURCE_NAMES[id]?.removeSuffix("音乐") ?: id,
+                        else sourceNames[id]?.removeSuffix("音乐") ?: id,
                         style = MaterialTheme.typography.labelMedium,
                     )
                 },

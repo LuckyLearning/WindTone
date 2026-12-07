@@ -3,6 +3,7 @@ package com.luckylearning.windtone.data.online
 import android.util.Log
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.source.Quality
+import com.luckylearning.windtone.data.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -110,6 +111,108 @@ object OnlineBoards {
             ),
         ),
     )
+
+    // 以下 URL 取自洛雪 leaderboard.js 中被注释掉的 getBoardsData()：
+    // 原版最后改成硬编码常量表，这里按它保留的接口真正拉清单，失败才回退 [GROUPS]。
+    private const val KW_BOARDS_URL =
+        "http://qukudata.kuwo.cn/q.k?op=query&cont=tree&node=2&pn=0&rn=1000&fmt=json&level=2"
+    private const val KG_BOARDS_URL =
+        "http://mobilecdnbj.kugou.com/api/v5/rank/list?version=9108&plat=0&showtype=2&parentid=0&apiver=6&area_code=1&withsong=1"
+    private const val TX_BOARDS_URL =
+        "https://c.y.qq.com/v8/fcg-bin/fcg_myqq_toplist.fcg?g_tk=1928093487&inCharset=utf-8" +
+            "&outCharset=utf-8&notice=0&format=json&uin=0&needNewCode=1&platform=h5"
+    private const val MG_BOARDS_URL = "https://app.c.nf.migu.cn/pc/bmw/rank/rank-index/v1.0"
+    private const val WY_BOARDS_URL = "https://music.163.com/weapi/toplist/detail"
+    private const val WY_BOARD_UA =
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36"
+
+    /**
+     * 从平台接口动态拉榜单清单。成功返回接口清单；失败 / 不支持返回空列表，
+     * 由调用方决定是否用 [GROUPS] 兜底 —— 不让一次接口抖动把榜单页清空。
+     */
+    suspend fun fetchBoardList(source: String): List<Board> = withContext(Dispatchers.IO) {
+        runCatchingCancellable {
+            when (source) {
+                "kw" -> parseKwBoardList(httpGet(KW_BOARDS_URL))
+                "kg" -> parseKgBoardList(httpGet(KG_BOARDS_URL))
+                "tx" -> parseTxBoardList(httpGet(TX_BOARDS_URL))
+                "mg" -> parseMgBoardList(httpGet(MG_BOARDS_URL))
+                "wy" -> parseWyBoardList(httpPost(
+                    WY_BOARDS_URL,
+                    formOf(OnlineComments.weapi(emptyMap())),
+                    mapOf(
+                        "User-Agent" to WY_BOARD_UA,
+                        "origin" to "https://music.163.com",
+                        "referer" to "https://music.163.com/",
+                    ),
+                ))
+                else -> emptyList()
+            }
+        }.getOrElse {
+            Log.w(TAG, "榜单清单失败 $source: ${it.message}")
+            emptyList()
+        }
+    }
+
+    private fun formOf(map: Map<String, String>): String =
+        map.entries.joinToString("&") { "${it.key}=${java.net.URLEncoder.encode(it.value, "UTF-8")}" }
+
+    internal fun parseKwBoardList(text: String): List<Board> {
+        val arr = JSONObject(text).optJSONArray("child") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            if (o.optString("source") != "1") return@mapNotNull null
+            val id = o.optString("sourceid").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            Board("kw", id, o.optString("name"))
+        }
+    }
+
+    internal fun parseKgBoardList(text: String): List<Board> {
+        val arr = JSONObject(text).optJSONObject("data")?.optJSONArray("info") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            if (o.optInt("isvol") != 1) return@mapNotNull null
+            val id = o.optString("rankid").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            Board("kg", id, o.optString("rankname"))
+        }
+    }
+
+    internal fun parseTxBoardList(text: String): List<Board> {
+        val arr = JSONObject(text).optJSONObject("data")?.optJSONArray("topList") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("id").takeIf { it.isNotBlank() && it != "201" } ?: return@mapNotNull null
+            var name = o.optString("topTitle").removePrefix("巅峰榜·")
+            if (!name.endsWith("榜")) name += "榜"
+            Board("tx", id, name)
+        }
+    }
+
+    internal fun parseMgBoardList(text: String): List<Board> {
+        val out = LinkedHashMap<String, Board>()
+        fun walk(node: Any?) {
+            when (node) {
+                is JSONObject -> {
+                    val id = node.optString("rankId").takeIf { it.isNotBlank() }
+                    val name = node.optString("rankName")
+                    if (id != null && name.isNotBlank()) out.putIfAbsent(id, Board("mg", id, name))
+                    node.keys().forEach { key -> walk(node.opt(key)) }
+                }
+                is JSONArray -> (0 until node.length()).forEach { walk(node.opt(it)) }
+            }
+        }
+        walk(JSONObject(text).optJSONObject("data"))
+        return out.values.toList()
+    }
+
+    internal fun parseWyBoardList(text: String): List<Board> {
+        val arr = JSONObject(text).optJSONArray("list") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            Board("wy", id, o.optString("name"))
+        }
+    }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)

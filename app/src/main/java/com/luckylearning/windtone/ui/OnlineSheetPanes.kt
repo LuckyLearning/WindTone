@@ -195,11 +195,18 @@ internal class SonglistGateway(
 internal fun SonglistPane(
     state: SonglistUiState,
     gridState: LazyGridState,
+    /** 接口动态探测出的歌单平台；不再写死四家 */
+    sources: List<String> = OnlineSonglists.SOURCES,
+    sourceNames: Map<String, String> = BuiltInSearch.SOURCE_NAMES,
     onOpen: (OnlineSonglists.Sheet) -> Unit,
     gateway: SonglistGateway = SonglistGateway.Default,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    // 清单刷新后若当前平台已不可用，回退到第一家，避免停在一个空平台的空白页
+    LaunchedEffect(sources) {
+        if (sources.isNotEmpty() && state.source !in sources) state.source = sources.first()
+    }
 
     // 换平台：分类要重取。分类是静态的（OnlineSonglists 内有缓存），换回来不会再打网络。
     // 返回本页时 effect 会重跑一次，靠 tagsLoadedFor 直接退出，不能重新清空列表。
@@ -373,13 +380,13 @@ internal fun SonglistPane(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                items(OnlineSonglists.SOURCES) { id ->
+                items(sources) { id ->
                     LxFilterChip(
                         selected = state.source == id,
                         onClick = { if (state.source != id) state.source = id },
                         label = {
                             Text(
-                                BuiltInSearch.SOURCE_NAMES[id]?.removeSuffix("音乐") ?: id,
+                                sourceNames[id]?.removeSuffix("音乐") ?: id,
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         },

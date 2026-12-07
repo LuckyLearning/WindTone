@@ -77,11 +77,14 @@ object OnlineSonglists {
         "kw" -> listOf(Sort.NEW, Sort.HOT) // 酷我 sortList 只有最新/最热，默认最新
         "tx" -> listOf(Sort.RECOMMEND, Sort.HOT, Sort.NEW)
         "kg" -> listOf(Sort.RECOMMEND, Sort.HOT, Sort.NEW, Sort.HOT_COLLECT, Sort.RISE)
+        // 洛雪 wy sortList 只启用「最热」；playlist/list 的 order=new 实测可用，这里放开两档
+        "wy" -> listOf(Sort.HOT, Sort.NEW)
         else -> emptyList()
     }
 
     /** 换平台时回退到的默认排序。酷我没有「推荐」，默认走最新。 */
     fun defaultSort(source: String): Sort = when (source) {
+        "wy" -> Sort.HOT
         "kw" -> Sort.NEW
         else -> Sort.RECOMMEND
     }
@@ -158,6 +161,7 @@ object OnlineSonglists {
         )
         "kg" -> parseKgTags(httpGet(KG_TAGS_URL))
         "mg" -> parseMgTags(httpGet(MG_TAGS_URL, MG_HEADERS))
+        "wy" -> fetchWyTags()
         else -> emptyList()
     }
 
@@ -326,6 +330,7 @@ object OnlineSonglists {
             ),
             page,
         )
+        "wy" -> fetchWySheets(tagId, page, sort)
         else -> SheetPage(emptyList(), page, false)
     }
 
@@ -506,6 +511,7 @@ object OnlineSonglists {
                 MG_HEADERS,
             ),
         )
+        "wy" -> fetchWyDetail(id, page)
         else -> Detail(null, emptyList())
     }
 
@@ -749,6 +755,115 @@ object OnlineSonglists {
             )
         }
         return Detail(Sheet(source = "mg", id = "", name = "", total = out.size), out)
+    }
+
+    // ---------------------------------------------------------------- 网易云（weapi / eapi）
+
+    private const val WY_SONGLIST_UA =
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36"
+    private val WY_SONGLIST_HEADERS = mapOf(
+        "User-Agent" to WY_SONGLIST_UA,
+        "origin" to "https://music.163.com",
+        "referer" to "https://music.163.com/",
+    )
+
+    private fun formOf(fields: Map<String, String>): String =
+        fields.entries.joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, "UTF-8")}" }
+
+    private fun wyPost(path: String, obj: Map<String, Any?>): JSONObject =
+        JSONObject(httpPost(
+            "https://music.163.com$path",
+            formOf(OnlineComments.weapi(obj)),
+            WY_SONGLIST_HEADERS,
+        ))
+
+    /** 分类走 weapi catalogue + hottags，与洛雪 wy/songList.js 一致 */
+    private fun fetchWyTags(): List<TagGroup> {
+        val cat = wyPost("/weapi/playlist/catalogue", emptyMap())
+        val categories = cat.optJSONObject("categories") ?: return emptyList()
+        val sub = cat.optJSONArray("sub") ?: return emptyList()
+        val groups = LinkedHashMap<String, MutableList<Tag>>()
+        for (i in 0 until sub.length()) {
+            val item = sub.optJSONObject(i) ?: continue
+            val name = item.optString("name").takeIf { it.isNotBlank() } ?: continue
+            val parent = categories.optString(item.optString("category")).ifBlank { "其他" }
+            groups.getOrPut(parent) { mutableListOf() } += Tag(name, name)
+        }
+        val hot = wyPost("/weapi/playlist/hottags", emptyMap()).optJSONArray("tags")
+        if (hot != null && hot.length() > 0) {
+            val tags = (0 until hot.length()).mapNotNull { i ->
+                val name = hot.optJSONObject(i)?.optJSONObject("playlistTag")?.optString("name")
+                name?.takeIf { it.isNotBlank() }?.let { Tag(it, it) }
+            }
+            if (tags.isNotEmpty()) groups["热门"] = tags.toMutableList()
+        }
+        return groups.map { TagGroup(it.key, it.value) }
+    }
+
+    private fun fetchWySheets(tagId: String, page: Int, sort: Sort): SheetPage {
+        val root = wyPost("/weapi/playlist/list", mapOf(
+            "cat" to tagId.ifBlank { "全部" },
+            "order" to if (sort == Sort.HOT) "hot" else "new",
+            "limit" to LIST_PAGE,
+            "offset" to LIST_PAGE * (page - 1),
+            "total" to true,
+        ))
+        if (root.optInt("code") != 200) return SheetPage(emptyList(), page, false)
+        val arr = root.optJSONArray("playlists") ?: return SheetPage(emptyList(), page, false)
+        val items = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            Sheet(
+                source = "wy",
+                id = id,
+                name = BuiltInSearch.decodeName(o.optString("name")),
+                cover = o.optString("coverImgUrl"),
+                author = BuiltInSearch.decodeName(o.optJSONObject("creator")?.optString("nickname").orEmpty()),
+                playCount = o.optLong("playCount").toString(),
+                total = o.optInt("trackCount"),
+                desc = BuiltInSearch.decodeName(o.optString("description")),
+            )
+        }
+        return SheetPage(items, page, root.optInt("total") > LIST_PAGE * page)
+    }
+
+    /** 详情走 eapi `/api/v3/playlist/detail`，一次拿全 trackIds（洛雪 n=100000） */
+    private fun fetchWyDetail(id: String, page: Int): Detail {
+        val root = JSONObject(httpPost(
+            "http://interface.music.163.com/eapi/batch",
+            formOf(OnlineComments.eapi(
+                "/api/v3/playlist/detail",
+                mapOf("id" to id, "n" to 100000, "s" to 8),
+            )),
+            WY_SONGLIST_HEADERS,
+        ))
+        val pl = root.optJSONObject("playlist") ?: return Detail(null, emptyList())
+        val info = Sheet(
+            source = "wy",
+            id = pl.optString("id").ifBlank { id },
+            name = BuiltInSearch.decodeName(pl.optString("name")),
+            cover = pl.optString("coverImgUrl"),
+            author = BuiltInSearch.decodeName(pl.optJSONObject("creator")?.optString("nickname").orEmpty()),
+            playCount = pl.optLong("playCount").toString(),
+            total = pl.optJSONArray("trackIds")?.length() ?: 0,
+            desc = BuiltInSearch.decodeName(pl.optString("description")),
+        )
+        val arr = pl.optJSONArray("tracks") ?: return Detail(info, emptyList())
+        val all = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            OnlineTrack(
+                sourceId = "wy",
+                songId = o.optString("id"),
+                title = BuiltInSearch.decodeName(o.optString("name")),
+                artist = o.optJSONArray("ar")?.optJSONObject(0)?.optString("name").orEmpty(),
+                album = o.optJSONObject("al")?.optString("name"),
+                durationMs = o.optLong("dt"),
+                raw = o.toString(),
+                coverUrl = o.optJSONObject("al")?.optString("picUrl")?.takeIf { it.startsWith("http") },
+            )
+        }
+        val from = (page - 1) * DETAIL_PAGE
+        return Detail(info, all.drop(from).take(DETAIL_PAGE))
     }
 
     // ---------------------------------------------------------------- 工具

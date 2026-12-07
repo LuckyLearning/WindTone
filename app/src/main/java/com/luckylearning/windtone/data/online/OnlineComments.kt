@@ -624,6 +624,25 @@ object OnlineComments {
         return mapOf("params" to params, "encSecKey" to encSecKey)
     }
 
+    /**
+     * 网易 eapi：歌单详情等接口走 `/eapi/batch`，参数是 AES/ECB 的 hex 串。
+     * 照洛雪 `wy/utils/crypto.js`：签名 = md5("nobody" + path + "use" + body + "md5forencrypt")，
+     * 明文 = path + "-36cd479b6b5-" + body + "-36cd479b6b5-" + 签名。
+     * JS 侧 native crypto 对 ECB 做 PKCS7 补齐，这里用 PKCS5Padding 等价。
+     */
+    internal fun eapi(path: String, obj: Map<String, Any?>): Map<String, String> {
+        val text = JSONObject(obj).toString()
+        val digest = md5Hex("nobody$path" + "use$text" + "md5forencrypt")
+        val plain = "$path-36cd479b6b5-$text-36cd479b6b5-$digest"
+        val cipher = Cipher.getInstance("AES/ECB/PKCS5Padding")
+        cipher.init(
+            Cipher.ENCRYPT_MODE,
+            SecretKeySpec(EAPI_KEY.toByteArray(Charsets.US_ASCII), "AES"),
+        )
+        return mapOf("params" to cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02X".format(it) })
+    }
+
     private fun aesCbc(dataB64: String, key: String, iv: String): String {
         val cipher = Cipher.getInstance("AES/CBC/PKCS7Padding")
         cipher.init(
@@ -707,6 +726,7 @@ object OnlineComments {
     private const val WY_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36"
     private const val WY_IV = "0102030405060708"
     private const val WY_PRESET_KEY = "0CoJUm6Qyw8W8jud"
+    private const val EAPI_KEY = "e82ckenh8dichen8"
     // 洛雪 wy/utils/crypto.js 的 publicKey（去掉 PEM 头尾后的 base64）
     private const val WY_PUBLIC_KEY_B64 =
         "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/" +
