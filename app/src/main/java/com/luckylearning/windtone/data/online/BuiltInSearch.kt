@@ -33,8 +33,8 @@ object BuiltInSearch {
 
     private const val TAG = "BuiltInSearch"
 
-    /** 可搜索的源（网易的 eapi 较重，单独排后面） */
-    val SOURCES = listOf("kw", "kg", "tx", "mg")
+    /** 可搜索的源（网易排最后：它要再补一次批量详情才有封面与档位） */
+    val SOURCES = listOf("kw", "kg", "tx", "mg", "wy")
 
     val SOURCE_NAMES = mapOf(
         "kw" to "酷我音乐", "kg" to "酷狗音乐",
@@ -83,19 +83,14 @@ object BuiltInSearch {
         var lastError: String? = null
         repeat(3) { attempt ->
             try {
-                val body = when (source) {
-                    "kw" -> getKw(keyword, page, limit)
-                    "kg" -> getKg(keyword, page, limit)
-                    "tx" -> getTx(keyword, page, limit)
-                    "mg" -> getMg(keyword, page, limit)
-                    else -> return Result(source, emptyList(), error = "不支持的源")
-                }
                 val parsed = when (source) {
-                    "kw" -> parseKw(body, limit)
-                    "kg" -> parseKg(body)
-                    "tx" -> parseTx(body)
-                    "mg" -> parseMg(body)
-                    else -> emptyList()
+                    "kw" -> parseKw(getKw(keyword, page, limit), limit)
+                    "kg" -> parseKg(getKg(keyword, page, limit))
+                    "tx" -> parseTx(getTx(keyword, page, limit))
+                    "mg" -> parseMg(getMg(keyword, page, limit))
+                    // 网易搜索接口只给 picId（数字），封面与真实档位要再补一次批量详情
+                    "wy" -> enrichWy(parseWy(getWy(keyword, page, limit), limit))
+                    else -> return Result(source, emptyList(), error = "不支持的源")
                 }
                 val unique = parsed.distinctBy { it.stableKey }
                 if (unique.isNotEmpty()) {
@@ -438,6 +433,116 @@ object BuiltInSearch {
         return out
     }
 
+    // ---------------------------------------------------------------- 网易云
+    /**
+     * 网易云搜索走旧版明文 `api/search/get`，不用 weapi/eapi。
+     *
+     * 洛雪用 `weapi`/`eapi`，但那套要在客户端做 AES + RSA 两层加密并携带 cookie，
+     * 实测在无 cookie 的裸请求下容易返回空 / `-460`（验证码要求），一失败整家平台
+     * 就从发现页清单里消失。明文接口同样返回完整曲目，且不需要任何加密与登录态，
+     * 稳定性明显更好 —— 这是本项目与洛雪唯一有意保留的差异，已在规划文档写明。
+     */
+    private fun getWy(keyword: String, page: Int, limit: Int): String {
+        val offset = (page - 1) * limit
+        val url = "https://music.163.com/api/search/get?s=${enc(keyword)}&type=1" +
+            "&limit=$limit&offset=$offset"
+        return httpGet(url, WY_HEADERS)
+    }
+
+    /**
+     * 搜索结果只有 `album.picId`（数字），没有可直接使用的封面地址；档位也给不了。
+     * 这两样都由 [enrichWy] 用一次批量详情补齐，所以这里 coverUrl 留空、qualities 留空
+     * （空在 [OnlineTrack] 里表示「用音源声明的全集」）。
+     */
+    internal fun parseWy(body: String, limit: Int): List<OnlineTrack> {
+        val root = rootOf(body) ?: return emptyList()
+        val list = root.optJSONObject("result")?.optJSONArray("songs") ?: return emptyList()
+        val out = mutableListOf<OnlineTrack>()
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val songId = item.optString("id")
+            if (songId.isBlank()) continue
+            val title = item.optString("name")
+            val artist = item.optJSONArray("artists")?.let { arr ->
+                (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("name") }
+                    .filter { it.isNotBlank() }.joinToString("、")
+            } ?: ""
+            val album = item.optJSONObject("album")
+            val fee = item.optInt("fee", 0)
+            val raw = JSONObject().apply {
+                put("source", "wy")
+                put("songmid", songId)
+                put("name", title)
+                put("singer", artist)
+                put("albumId", album?.optString("id") ?: "")
+                put("albumName", album?.optString("name") ?: "")
+                put("duration", item.optInt("duration"))
+                put("fee", fee)
+                put("copyrightId", item.optInt("copyrightId"))
+            }
+            out += OnlineTrack(
+                sourceId = "wy",
+                songId = songId,
+                title = title,
+                artist = artist,
+                album = album?.optString("name")?.takeIf { it.isNotBlank() && it != "空" },
+                // 搜索接口的 duration 就是毫秒，别再乘 1000
+                durationMs = item.optLong("duration"),
+                raw = raw.toString(),
+                // fee 1 = VIP 专享，4 = 需购买专辑；8 是「低音质免费」，不算受限
+                vip = fee == 1 || fee == 4,
+            )
+            if (out.size >= limit) break
+        }
+        return out
+    }
+
+    /**
+     * 批量补网易云的封面与真实档位：一次 `/api/song/detail?ids=[...]` 换 30 首的
+     * `album.picUrl` + `hMusic/mMusic/lMusic/sqMusic/hrMusic`。
+     * 这一步失败不影响搜索本身，只是少封面、档位回退成全空（交给音源声明）。
+     */
+    private fun enrichWy(tracks: List<OnlineTrack>): List<OnlineTrack> {
+        if (tracks.isEmpty()) return tracks
+        val ids = tracks.joinToString(",") { it.songId }
+        val body = runCatching {
+            httpGet("https://music.163.com/api/song/detail?ids=%5B$ids%5D", WY_HEADERS)
+        }.getOrNull().orEmpty()
+        val songs = rootOf(body)?.optJSONArray("songs") ?: return tracks
+        val byId = HashMap<String, JSONObject>()
+        for (i in 0 until songs.length()) {
+            val s = songs.optJSONObject(i) ?: continue
+            byId[s.optString("id")] = s
+        }
+        return tracks.map { track ->
+            val detail = byId[track.songId] ?: return@map track
+            val album = detail.optJSONObject("album")
+            val cover = album?.optString("picUrl")?.replaceFirst("http://", "https://")
+                ?.takeIf { it.startsWith("http") }
+            val qualities = mutableListOf<Quality>()
+            // lMusic=128k / mMusic=320k / hMusic 同为 320k 档 / sqMusic=FLAC / hrMusic=24bit
+            if (detail.optJSONObject("lMusic") != null) qualities += Quality.Q128
+            if (detail.optJSONObject("hMusic") != null || detail.optJSONObject("mMusic") != null) {
+                qualities += Quality.Q320
+            }
+            if (detail.optJSONObject("sqMusic") != null) qualities += Quality.FLAC
+            if (detail.optJSONObject("hrMusic") != null) qualities += Quality.FLAC24
+            val raw = runCatching { JSONObject(track.raw) }.getOrElse { JSONObject() }.apply {
+                put("albumId", album?.optString("id") ?: optString("albumId"))
+                put("albumName", album?.optString("name") ?: optString("albumName"))
+                put("duration", detail.optLong("duration"))
+            }
+            track.copy(
+                album = album?.optString("name")?.takeIf { it.isNotBlank() && it != "空" }
+                    ?: track.album,
+                durationMs = detail.optLong("duration").takeIf { it > 0 } ?: track.durationMs,
+                qualities = qualities,
+                coverUrl = cover,
+                raw = raw.toString(),
+            )
+        }
+    }
+
     // ---------------------------------------------------------------- 公共
     private fun trackOf(
         source: String,
@@ -488,6 +593,18 @@ object BuiltInSearch {
     }
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    /**
+     * 网易云对 UA 敏感：缺 referer 时 `music.163.com` 会返回「温馨提示」HTML。
+     * 与 [OnlineSonglists] 里歌单请求用同一套桌面 UA，避免两处行为不一致。
+     */
+    private const val WY_UA =
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36"
+    private val WY_HEADERS = mapOf(
+        "User-Agent" to WY_UA,
+        "Referer" to "https://music.163.com/",
+        "Origin" to "https://music.163.com",
+    )
 
     internal fun decodeName(value: String): String = value
         .replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")

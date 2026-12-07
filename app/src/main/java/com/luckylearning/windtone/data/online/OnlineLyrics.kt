@@ -150,6 +150,7 @@ object OnlineLyrics {
             "kg" -> getKg(track)
             "tx" -> getTx(track.songId)
             "mg" -> getMg(track)
+            "wy" -> getWy(track)
             else -> null
         }
     }
@@ -289,6 +290,34 @@ object OnlineLyrics {
         "Referer" to "https://music.migu.cn/",
         "User-Agent" to "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36",
         "channel" to "0146921",
+    )
+
+    /**
+     * 网易云歌词：明文 `/api/song/lyric`，一次同时拿到原文与翻译。
+     *
+     * `tlyric` 里常有「有时间戳但没内容」的空行，直接拼进主文本会阻断
+     * [LrcParser] 的「相邻两行、时间一致 = 原文 + 翻译」配对（遇到空文本就 break），
+     * 所以先按空行过滤，再整段附加 —— 时间戳与原文完全相同，配对是零误差的。
+     */
+    private fun getWy(track: OnlineTrack): String? {
+        val url = "https://music.163.com/api/song/lyric?os=pc&id=${track.songId}" +
+            "&lv=-1&kv=-1&tv=-1"
+        val body = httpGet(url, WY_HEADERS) ?: return null
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        if (root.optInt("code") != 200) return null
+        val main = root.optJSONObject("lrc")?.optString("lyric").orEmpty()
+        if (main.isBlank()) return null
+        val trans = root.optJSONObject("tlyric")?.optString("lyric").orEmpty()
+        if (trans.isBlank()) return main
+        val useful = trans.lineSequence()
+            .filter { it.isNotBlank() && it.substringAfter(']', "").isNotBlank() }
+            .joinToString("\n")
+        return if (useful.isBlank()) main else (main.trimEnd() + "\n" + useful).trim()
+    }
+
+    private val WY_HEADERS = mapOf(
+        "Referer" to "https://music.163.com/",
+        "User-Agent" to DEFAULT_UA,
     )
 
     // ---------------------------------------------------------------- 网络

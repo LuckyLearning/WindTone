@@ -37,7 +37,7 @@ object OnlineSonglists {
     /** 歌单详情一次取多少首。洛雪 kw/mg 支持 100，tx 一次性给全 */
     private const val DETAIL_PAGE = 100
 
-    val SOURCES: List<String> = listOf("kw", "tx", "kg", "mg")
+    val SOURCES: List<String> = listOf("kw", "tx", "kg", "mg", "wy")
 
     /**
      * 在线歌单的服务端排序语义。各家参数值不同（见 [sorts] / `fetchList`），
@@ -757,7 +757,7 @@ object OnlineSonglists {
         return Detail(Sheet(source = "mg", id = "", name = "", total = out.size), out)
     }
 
-    // ---------------------------------------------------------------- 网易云（weapi / eapi）
+    // ---------------------------------------------------------------- 网易云（明文 api）
 
     private const val WY_SONGLIST_UA =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36"
@@ -767,48 +767,52 @@ object OnlineSonglists {
         "referer" to "https://music.163.com/",
     )
 
-    private fun formOf(fields: Map<String, String>): String =
-        fields.entries.joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, "UTF-8")}" }
+    /**
+     * 网易云歌单三层统一走**明文 api**（`/api/playlist` 下的 catalogue / list 与 v6 detail），
+     * 不走洛雪那套 weapi/eapi。
+     *
+     * 原因与 [BuiltInSearch.getWy] 相同：weapi 需要 AES+RSA 两层加密且依赖 cookie，
+     * 无登录态的裸请求容易拿到空结果 / `-460`；一旦探测失败，网易云整个从发现页消失
+     * （v1.3.26 的真机反馈就是这么来的）。明文接口返回结构完整、无需加密，实测稳定。
+     * 规划文档里记了这条与洛雪的**有意差异**，不要当 bug 改回去。
+     */
+    private fun wyGet(path: String): String =
+        runCatching { httpGet("https://music.163.com$path", WY_SONGLIST_HEADERS) }.getOrDefault("")
 
-    private fun wyPost(path: String, obj: Map<String, Any?>): JSONObject =
-        JSONObject(httpPost(
-            "https://music.163.com$path",
-            formOf(OnlineComments.weapi(obj)),
-            WY_SONGLIST_HEADERS,
-        ))
+    /** 分类：`categories` 是「编号→分组名」的映射，`sub[]` 每项用 `category` 指向分组 */
+    private fun fetchWyTags(): List<TagGroup> = parseWyTags(wyGet("/api/playlist/catalogue"))
 
-    /** 分类走 weapi catalogue + hottags，与洛雪 wy/songList.js 一致 */
-    private fun fetchWyTags(): List<TagGroup> {
-        val cat = wyPost("/weapi/playlist/catalogue", emptyMap())
+    internal fun parseWyTags(text: String): List<TagGroup> {
+        val cat = rootOf(text) ?: return emptyList()
+        if (cat.optInt("code") != 200) return emptyList()
         val categories = cat.optJSONObject("categories") ?: return emptyList()
         val sub = cat.optJSONArray("sub") ?: return emptyList()
         val groups = LinkedHashMap<String, MutableList<Tag>>()
         for (i in 0 until sub.length()) {
             val item = sub.optJSONObject(i) ?: continue
             val name = item.optString("name").takeIf { it.isNotBlank() } ?: continue
-            val parent = categories.optString(item.optString("category")).ifBlank { "其他" }
+            // category 是数字编号，categories 用字符串键；缺映射时归到「其他」而不是丢掉
+            val parent = categories.optString(item.optInt("category").toString()).ifBlank { "其他" }
             groups.getOrPut(parent) { mutableListOf() } += Tag(name, name)
         }
-        val hot = wyPost("/weapi/playlist/hottags", emptyMap()).optJSONArray("tags")
-        if (hot != null && hot.length() > 0) {
-            val tags = (0 until hot.length()).mapNotNull { i ->
-                val name = hot.optJSONObject(i)?.optJSONObject("playlistTag")?.optString("name")
-                name?.takeIf { it.isNotBlank() }?.let { Tag(it, it) }
-            }
-            if (tags.isNotEmpty()) groups["热门"] = tags.toMutableList()
-        }
-        return groups.map { TagGroup(it.key, it.value) }
+        return groups.map { (name, tags) -> TagGroup(name, tags) }
     }
 
     private fun fetchWySheets(tagId: String, page: Int, sort: Sort): SheetPage {
-        val root = wyPost("/weapi/playlist/list", mapOf(
-            "cat" to tagId.ifBlank { "全部" },
-            "order" to if (sort == Sort.HOT) "hot" else "new",
-            "limit" to LIST_PAGE,
-            "offset" to LIST_PAGE * (page - 1),
-            "total" to true,
-        ))
-        if (root.optInt("code") != 200) return SheetPage(emptyList(), page, false)
+        val order = if (sort == Sort.HOT) "hot" else "new"
+        val text = wyGet(
+            "/api/playlist/list?cat=${URLEncoder.encode(tagId.ifBlank { "全部" }, "UTF-8")}" +
+                "&order=$order&limit=$LIST_PAGE&offset=${LIST_PAGE * (page - 1)}&total=true",
+        )
+        return parseWySheets(text, page)
+    }
+
+    internal fun parseWySheets(text: String, page: Int): SheetPage {
+        val root = rootOf(text)
+            ?: return SheetPage(emptyList(), page, false, error = "网易云歌单接口无响应")
+        if (root.optInt("code") != 200) {
+            return SheetPage(emptyList(), page, false, error = "网易云歌单接口返回 ${root.optInt("code")}")
+        }
         val arr = root.optJSONArray("playlists") ?: return SheetPage(emptyList(), page, false)
         val items = (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -817,49 +821,75 @@ object OnlineSonglists {
                 source = "wy",
                 id = id,
                 name = BuiltInSearch.decodeName(o.optString("name")),
-                cover = o.optString("coverImgUrl"),
+                cover = o.optString("coverImgUrl").replaceFirst("http://", "https://"),
                 author = BuiltInSearch.decodeName(o.optJSONObject("creator")?.optString("nickname").orEmpty()),
-                playCount = o.optLong("playCount").toString(),
+                playCount = formatCount(o.optLong("playCount")),
                 total = o.optInt("trackCount"),
                 desc = BuiltInSearch.decodeName(o.optString("description")),
             )
         }
-        return SheetPage(items, page, root.optInt("total") > LIST_PAGE * page)
+        // more 是接口直接给的「还有下一批」，比拿 total 反算可靠
+        return SheetPage(items, page, root.optBoolean("more", false))
     }
 
-    /** 详情走 eapi `/api/v3/playlist/detail`，一次拿全 trackIds（洛雪 n=100000） */
-    private fun fetchWyDetail(id: String, page: Int): Detail {
-        val root = JSONObject(httpPost(
-            "http://interface.music.163.com/eapi/batch",
-            formOf(OnlineComments.eapi(
-                "/api/v3/playlist/detail",
-                mapOf("id" to id, "n" to 100000, "s" to 8),
-            )),
-            WY_SONGLIST_HEADERS,
-        ))
+    /**
+     * 详情：`/api/v6/playlist/detail` 一次拉全（`n=100000`，洛雪同样做法），本地按页切片。
+     * 好处是翻页不再打接口，且 `tracks` 已经带封面与时长，列表能直接出图。
+     */
+    private fun fetchWyDetail(id: String, page: Int): Detail =
+        parseWyDetail(wyGet("/api/v6/playlist/detail?id=$id&n=100000&s=0"), id, page)
+
+    internal fun parseWyDetail(text: String, id: String, page: Int): Detail {
+        val root = rootOf(text) ?: return Detail(null, emptyList())
+        if (root.optInt("code") != 200) return Detail(null, emptyList())
         val pl = root.optJSONObject("playlist") ?: return Detail(null, emptyList())
         val info = Sheet(
             source = "wy",
             id = pl.optString("id").ifBlank { id },
             name = BuiltInSearch.decodeName(pl.optString("name")),
-            cover = pl.optString("coverImgUrl"),
+            cover = pl.optString("coverImgUrl").replaceFirst("http://", "https://"),
             author = BuiltInSearch.decodeName(pl.optJSONObject("creator")?.optString("nickname").orEmpty()),
-            playCount = pl.optLong("playCount").toString(),
-            total = pl.optJSONArray("trackIds")?.length() ?: 0,
+            playCount = formatCount(pl.optLong("playCount")),
+            total = pl.optInt("trackCount"),
             desc = BuiltInSearch.decodeName(pl.optString("description")),
         )
         val arr = pl.optJSONArray("tracks") ?: return Detail(info, emptyList())
         val all = (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val album = o.optJSONObject("al")
+            val artist = o.optJSONArray("ar")?.let { arr2 ->
+                (0 until arr2.length()).mapNotNull { arr2.optJSONObject(it)?.optString("name") }
+                    .filter { it.isNotBlank() }.joinToString("、")
+            }.orEmpty()
+            val qualities = mutableListOf<Quality>()
+            // v6 的 track 直接带三档标记；缺失时留空，交给音源声明
+            if (o.optLong("l") != 0L || o.optLong("m") != 0L || o.optLong("h") != 0L) {
+                qualities += Quality.Q128
+            }
+            if (o.optLong("h") != 0L || o.optLong("m") != 0L) qualities += Quality.Q320
+            if (o.optLong("sq") != 0L) qualities += Quality.FLAC
+            if (o.optLong("hr") != 0L) qualities += Quality.FLAC24
             OnlineTrack(
                 sourceId = "wy",
                 songId = o.optString("id"),
                 title = BuiltInSearch.decodeName(o.optString("name")),
-                artist = o.optJSONArray("ar")?.optJSONObject(0)?.optString("name").orEmpty(),
-                album = o.optJSONObject("al")?.optString("name"),
+                artist = artist,
+                album = album?.optString("name")?.takeIf { it.isNotBlank() },
                 durationMs = o.optLong("dt"),
-                raw = o.toString(),
-                coverUrl = o.optJSONObject("al")?.optString("picUrl")?.takeIf { it.startsWith("http") },
+                qualities = qualities,
+                raw = JSONObject().apply {
+                    put("source", "wy")
+                    put("songmid", o.optString("id"))
+                    put("name", o.optString("name"))
+                    put("singer", artist)
+                    put("albumId", album?.optString("id") ?: "")
+                    put("albumName", album?.optString("name") ?: "")
+                    put("duration", o.optLong("dt"))
+                    put("fee", o.optInt("fee", 0))
+                }.toString(),
+                coverUrl = album?.optString("picUrl")?.replaceFirst("http://", "https://")
+                    ?.takeIf { it.startsWith("http") },
+                vip = o.optInt("fee", 0) == 1 || o.optInt("fee", 0) == 4,
             )
         }
         val from = (page - 1) * DETAIL_PAGE

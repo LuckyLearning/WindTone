@@ -122,7 +122,7 @@ object OnlineBoards {
         "https://c.y.qq.com/v8/fcg-bin/fcg_myqq_toplist.fcg?g_tk=1928093487&inCharset=utf-8" +
             "&outCharset=utf-8&notice=0&format=json&uin=0&needNewCode=1&platform=h5"
     private const val MG_BOARDS_URL = "https://app.c.nf.migu.cn/pc/bmw/rank/rank-index/v1.0"
-    private const val WY_BOARDS_URL = "https://music.163.com/weapi/toplist/detail"
+    private const val WY_BOARDS_URL = "https://music.163.com/api/toplist/detail"
     private const val WY_BOARD_UA =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36"
 
@@ -137,9 +137,9 @@ object OnlineBoards {
                 "kg" -> parseKgBoardList(httpGet(KG_BOARDS_URL))
                 "tx" -> parseTxBoardList(httpGet(TX_BOARDS_URL))
                 "mg" -> parseMgBoardList(httpGet(MG_BOARDS_URL))
-                "wy" -> parseWyBoardList(httpPost(
+                // 网易走明文 /api/toplist/detail（与歌单层同理：weapi 无登录态易失败）
+                "wy" -> parseWyBoardList(httpGet(
                     WY_BOARDS_URL,
-                    formOf(OnlineComments.weapi(emptyMap())),
                     mapOf(
                         "User-Agent" to WY_BOARD_UA,
                         "origin" to "https://music.163.com",
@@ -229,12 +229,14 @@ object OnlineBoards {
      */
     suspend fun fetch(board: Board, page: Int = 1, limit: Int = 100): BuiltInSearch.Result =
         withContext(Dispatchers.IO) {
-            val tracks = runCatching {
+            val tracks = runCatchingCancellable {
                 when (board.source) {
                     "kw" -> kwTracks(board.id, page, limit)
                     "kg" -> kgTracks(board.id, page, limit)
                     "tx" -> txTracks(board.id, limit)
                     "mg" -> mgTracks(board.id)
+                    // 网易榜单本身就是歌单，直接复用歌单详情（同样走明文接口）
+                    "wy" -> OnlineSonglists.detail("wy", board.id, 1).tracks
                     else -> emptyList()
                 }
             }.onFailure { Log.w(TAG, "榜单 ${board.name} 取不到：${it.message}") }

@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.data.online
 
+import com.luckylearning.windtone.data.online.source.Quality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -101,5 +102,88 @@ class OnlineCatalogTest {
         assertEquals(params, OnlineComments.eapi(
             "/api/v3/playlist/detail", mapOf("id" to "123", "n" to 10),
         ).getValue("params"))
+    }
+
+    // ------------------------------------------------------------ 网易云（明文 api）
+
+    @Test
+    fun `网易搜索按result songs解析并标记VIP`() {
+        val json = """{"result":{"songs":[
+            {"id":2668397359,"name":"晴天","duration":270738,"fee":1,
+             "artists":[{"name":"周杰伦"}],
+             "album":{"id":260499608,"name":"叶惠美"}},
+            {"id":123,"name":"免费歌","duration":1000,"fee":0,
+             "artists":[{"name":"A"},{"name":"B"}],
+             "album":{"id":9,"name":"合辑"}}
+        ],"songCount":2}}"""
+        val list = BuiltInSearch.parseWy(json, 30)
+        assertEquals(2, list.size)
+        assertEquals("2668397359", list[0].songId)
+        assertEquals("周杰伦", list[0].artist)
+        assertEquals("叶惠美", list[0].album)
+        // duration 本身就是毫秒，不能又乘 1000
+        assertEquals(270738L, list[0].durationMs)
+        assertTrue("fee=1 应标为需会员", list[0].vip)
+        assertEquals("A、B", list[1].artist)
+        assertTrue("fee=0 不该标会员", !list[1].vip)
+    }
+
+    @Test
+    fun `网易搜索异常响应返回空而不是抛异常`() {
+        assertEquals(0, BuiltInSearch.parseWy("<html>温馨提示</html>", 30).size)
+        assertEquals(0, BuiltInSearch.parseWy("""{"code":-460}""", 30).size)
+        assertEquals(0, BuiltInSearch.parseWy("", 30).size)
+    }
+
+    @Test
+    fun `网易歌单分类按categories把编号映射成分组`() {
+        val json = """{"code":200,
+            "categories":{"0":"语种","1":"风格","4":"主题"},
+            "sub":[{"name":"华语","category":0},{"name":"流行","category":1},
+                   {"name":"影视","category":4},{"name":"未知组","category":9}]}"""
+        val groups = OnlineSonglists.parseWyTags(json)
+        val names = groups.map { it.name }
+        assertEquals(listOf("语种", "风格", "主题", "其他"), names)
+        assertEquals("华语", groups[0].tags[0].name)
+    }
+
+    @Test
+    fun `网易歌单分类接口异常返回空`() {
+        assertEquals(0, OnlineSonglists.parseWyTags("""{"code":-460}""").size)
+        assertEquals(0, OnlineSonglists.parseWyTags("not json").size)
+    }
+
+    @Test
+    fun `网易歌单列表读取playlists与more`() {
+        val json = """{"code":200,"more":true,"playlists":[
+            {"id":8406939200,"name":"摇滚专属","coverImgUrl":"http://p1.music.126.net/a.jpg",
+             "playCount":2141820,"trackCount":31,"creator":{"nickname":"云村"}}
+        ]}"""
+        val page = OnlineSonglists.parseWySheets(json, 1)
+        assertEquals(1, page.items.size)
+        assertTrue("more=true 要能继续翻页", page.hasMore)
+        assertEquals("https://p1.music.126.net/a.jpg", page.items[0].cover)
+        assertEquals(31, page.items[0].total)
+        assertEquals("214.2万", page.items[0].playCount)
+    }
+
+    @Test
+    fun `网易歌单详情一次拉全再按页切片`() {
+        val tracks = (1..3).joinToString(",") {
+            """{"id":$it,"name":"歌$it","dt":180000,"l":1,"h":1,"sq":1,
+                "ar":[{"name":"歌手$it"}],"al":{"id":$it,"name":"专辑$it",
+                "picUrl":"http://p1.music.126.net/$it.jpg"}}"""
+        }
+        val json = """{"code":200,"playlist":{"id":1,"name":"列表","playCount":5,
+            "trackCount":3,"coverImgUrl":"http://x/y.jpg","creator":{"nickname":"我"},
+            "tracks":[$tracks]}}"""
+        val d = OnlineSonglists.parseWyDetail(json, "1", 1)
+        assertEquals("列表", d.sheet?.name)
+        assertEquals(3, d.tracks.size)
+        assertEquals("歌手1", d.tracks[0].artist)
+        assertEquals("https://p1.music.126.net/1.jpg", d.tracks[0].coverUrl)
+        assertTrue("sq=1 应含无损档", d.tracks[0].qualities.contains(Quality.FLAC))
+        // 第 2 页从第 101 首开始，这里只有 3 首 → 空
+        assertEquals(0, OnlineSonglists.parseWyDetail(json, "1", 2).tracks.size)
     }
 }

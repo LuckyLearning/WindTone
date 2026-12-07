@@ -110,7 +110,7 @@ object OnlineCatalog {
             Source("kg", "酷狗音乐", true, true, true),
             Source("tx", "QQ音乐", true, true, true),
             Source("mg", "咪咕音乐", true, true, true),
-            Source("wy", "网易云音乐", false, true, true),
+            Source("wy", "网易云音乐", true, true, true),
         ),
         boards = OnlineBoards.GROUPS.associate { it.source to it.boards },
         tags = emptyMap(),
