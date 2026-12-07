@@ -168,6 +168,8 @@ internal fun OnlinePage(
     backEnabled: Boolean = true,
     /** 已收藏的稳定键（与曲库共用一份）：行内心形据此显示实心 */
     favoriteKeys: Set<String> = emptySet(),
+    /** 当前播放曲目的稳定键：歌单/榜单长列表的「定位当前播放」据此找到那一行 */
+    currentKey: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -839,6 +841,7 @@ internal fun OnlinePage(
                                 saving = sheetSaving,
                                 saved = sheetSaved,
                                 favoriteKeys = favoriteKeys,
+                                currentKey = currentKey,
                                 listState = sheetDetailState,
                                 scrollGen = sheetScrollGen,
                                 scrolledGen = sheetScrolledGen,
@@ -911,6 +914,7 @@ internal fun OnlinePage(
                                 loading = boardLoading,
                                 error = boardError,
                                 favoriteKeys = favoriteKeys,
+                                currentKey = currentKey,
                                 listState = boardDetailState,
                                 scrollGen = boardScrollGen,
                                 scrolledGen = boardScrolledGen,
@@ -1295,6 +1299,8 @@ private fun BoardDetail(
     loading: Boolean,
     error: String?,
     favoriteKeys: Set<String> = emptySet(),
+    /** 当前播放曲目的稳定键：头部「定位当前播放」据此滚到那一行 */
+    currentKey: String? = null,
     listState: LazyListState = rememberLazyListState(),
     /** 换了一个榜才 +1。和 [scrolledGen] 一起避免返回时再滚回顶部。 */
     scrollGen: Int = 0,
@@ -1307,6 +1313,21 @@ private fun BoardDetail(
         loading -> LxListSkeleton(rows = 8)
         tracks.isEmpty() -> LxEmptyPane(title = error ?: AppStrings.s(R.string.online_board_empty))
         else -> {
+            val locateScope = rememberCoroutineScope()
+            fun locateCurrent() {
+                val key = currentKey
+                if (key.isNullOrBlank()) {
+                    postNotice(AppStrings.s(R.string.online_locate_none))
+                    return
+                }
+                // LazyColumn 的第 0 项是榜单头部，曲目从第 1 项开始
+                val index = tracks.indexOfFirst { it.stableKey == key }
+                if (index < 0) {
+                    postNotice(AppStrings.s(R.string.online_locate_missing))
+                    return
+                }
+                locateScope.launch { listState.animateScrollToItem(index + 1) }
+            }
             // 列表已经在组合里再滚。骨架还显示时调用会停在「等第一次布局」，
             // 而且那次布局要等骨架撤掉才会发生。
             LaunchedEffect(scrollGen) {
@@ -1340,6 +1361,17 @@ private fun BoardDetail(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        // 48dp 目标：车机上也要一按就中
+                        IconButton(
+                            onClick = ::locateCurrent,
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Locate,
+                                contentDescription = stringResource(R.string.online_locate_current),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }

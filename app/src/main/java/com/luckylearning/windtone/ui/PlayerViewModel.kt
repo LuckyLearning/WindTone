@@ -11,6 +11,10 @@ import com.luckylearning.windtone.data.AudioInspector
 import com.luckylearning.windtone.data.SongFacts
 import com.luckylearning.windtone.data.ThemeMode
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.data.model.SongSource
+import com.luckylearning.windtone.data.online.OnlineLibrary
+import com.luckylearning.windtone.data.online.source.OnlineTrack
+import com.luckylearning.windtone.data.runCatchingCancellable
 import com.luckylearning.windtone.overlay.LyricOverlayBus
 import com.luckylearning.windtone.playback.PlayerActions
 import com.luckylearning.windtone.state.PlaybackProgress
@@ -128,6 +132,18 @@ class PlayerViewModel(private val app: Application) :
 
     /** 恢复自动获取的歌词 */
     override fun clearSearchedLyrics(stableKey: String) = engine.clearSearchedLyrics(stableKey)
+
+    /**
+     * 评论区要的是源内原始信息（酷狗 hash / QQ topid / 网易 songmid 都只在 raw 里），
+     * 曲库里的 Song 只有稳定键，所以必须先从 OnlineTrackStore 取回原条目。
+     * 本地曲直接返回 null，界面据此显示「不支持评论」。
+     */
+    suspend fun onlineTrackOf(song: Song): OnlineTrack? {
+        if (song.source != SongSource.ONLINE) return null
+        return withContext(Dispatchers.IO) {
+            runCatchingCancellable { OnlineLibrary(app).trackOf(song.stableKey) }.getOrNull()
+        }
+    }
 
     /** 把当前歌词导出成 LRC 文件（带翻译行的双语歌词会同时导出） */
     fun exportLyrics(target: Uri) {

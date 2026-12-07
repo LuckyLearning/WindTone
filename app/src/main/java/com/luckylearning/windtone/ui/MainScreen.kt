@@ -721,6 +721,7 @@ fun MainScreen(
                         playerExpanded = player.playerExpanded,
                         backEnabled = !drawerOpen && !showSettings && !player.playerExpanded,
                         favoriteKeys = library.favoriteUris,
+                        currentKey = player.current?.stableKey,
                         modifier = Modifier.weight(1f),
                     )
                 } else if (showAliyun) {
@@ -844,6 +845,7 @@ fun MainScreen(
                     canDrawOverlay = canDrawOverlay,
                     onShowQueue = { playerVm.refreshQueue(); showQueue = true },
                     onShowAudioInfo = { player.current?.let { infoSong = it; playerVm.inspectAudio(it) } },
+                    onResolveOnlineTrack = playerVm::onlineTrackOf,
                     onExportLyrics = { uri -> playerVm.exportLyrics(uri) },
                     // 悬浮窗样式速选面板的「更多设置…」：直接掀开设置覆盖层
                     onOpenSettings = { settingsEntryPage = SettingsPage.OVERLAY; drawerOpen = false; showSettings = true },

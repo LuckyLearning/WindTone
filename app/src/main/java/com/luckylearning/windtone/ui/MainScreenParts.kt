@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.R
+import com.luckylearning.windtone.data.online.source.OnlineTrack
 
 /**
  * 播放页在手机上是全屏覆盖层、在平板右栏里是一块面板，两处调用只差一个 `pane`。
@@ -66,6 +67,8 @@ internal fun PlayerPane(
     canDrawOverlay: Boolean,
     onShowQueue: () -> Unit,
     onShowAudioInfo: () -> Unit,
+    /** 评论区：从曲库 Song 取回在线曲原始信息（本地曲返回 null） */
+    onResolveOnlineTrack: suspend (com.luckylearning.windtone.data.model.Song) -> OnlineTrack? = { null },
     onExportLyrics: ((android.net.Uri) -> Unit)?,
     /** 悬浮窗样式速选面板「更多设置…」：打开设置页（v1.1.78） */
     onOpenSettings: () -> Unit = {},
@@ -105,6 +108,7 @@ internal fun PlayerPane(
             onApplySearchedLyrics = playerVm::applySearchedLyrics,
             onClearSearchedLyrics = playerVm::clearSearchedLyrics,
             onShowAudioInfo = onShowAudioInfo,
+            onResolveOnlineTrack = onResolveOnlineTrack,
             // 车载沉浸态常驻歌名行的红心：收藏状态存在 LibraryUiState 里，
             // 用 stableKey 做集合查找，和长按菜单保持一致。
             isFavorite = player.current?.let { it.stableKey in library.favoriteUris } == true,

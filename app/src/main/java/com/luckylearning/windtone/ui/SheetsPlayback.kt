@@ -430,6 +430,8 @@ fun PlayerOptionsSheet(
     onOpenSleep: () -> Unit,
     onExportLyrics: () -> Unit,
     onSearchLyrics: () -> Unit = {},
+    /** 打开歌曲评论（只读，洛雪同款；车机版同样显示） */
+    onOpenComments: () -> Unit = {},
     onAudioInfo: () -> Unit,
     /** N1：分享当前曲（文本；本地可读时附带音频） */
     onShareCurrent: () -> Unit = {},
@@ -496,6 +498,13 @@ fun PlayerOptionsSheet(
                 title = stringResource(R.string.lyrics_search),
                 subtitle = stringResource(R.string.lyrics_search_sub),
                 onClick = onSearchLyrics,
+            )
+            // 评论在洛雪是播放页的独立子页，这里给同位置的入口（车机也显示）
+            OptionRow(
+                icon = AppIcons.Comment,
+                title = stringResource(R.string.comment_entry),
+                subtitle = stringResource(R.string.comment_entry_sub),
+                onClick = onOpenComments,
             )
 
             SectionLabel(stringResource(R.string.po_section_effects))

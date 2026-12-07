@@ -4,6 +4,7 @@ import com.luckylearning.windtone.state.PlayMode
 import com.luckylearning.windtone.state.playModeOf
 import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.lyrics.LyricSource
+import com.luckylearning.windtone.data.online.source.OnlineTrack
 
 import android.content.Context
 import android.media.AudioManager
@@ -113,6 +114,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -178,6 +180,11 @@ fun PlayerScreen(
      * 单独一路、在轻量数据落地后才调 —— 它和首帧渲染 / 翻页动画抢资源最狠。
      */
     loadSongAudioInfo: suspend (Song) -> AudioInspector.Info? = { null },
+    /**
+     * 评论区需要从曲库 Song 取回在线曲的源内原始信息（hash / songmid 等）。
+     * 本地曲由 ViewModel 直接返回 null，评论页显示「不支持评论」。
+     */
+    onResolveOnlineTrack: suspend (Song) -> OnlineTrack? = { null },
     /**
      * true = 作为宽屏右栏的**面板**（平板双栏）；false = 手机上的全屏覆盖层。
      * 面板态没有「收起播放页」这回事——它本来就不是盖上去的，箭头点了没反应。
@@ -289,6 +296,10 @@ fun PlayerScreen(
     var showSleep by remember { mutableStateOf(false) }
     var showLyricsSearch by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
+    // 歌曲评论（只读）：洛雪同款独立页，盖在播放页之上；车机版同样有入口
+    var showComments by remember { mutableStateOf(false) }
+    var commentTrack by remember { mutableStateOf<OnlineTrack?>(null) }
+    val commentScope = rememberCoroutineScope()
     // 长按歌词行校准偏移：存「该行时间戳 to 按下时的播放位置」。
     // 刻意在按下瞬间把位置**快照**下来，而不是让弹窗每 250ms 读一次进度——
     // 否则用户盯着弹窗读数字的那几秒里，"当前要设成多少"一直在跳。
@@ -431,6 +442,13 @@ fun PlayerScreen(
     }
 
     val song = state.current
+
+    // 评论页开着时切歌：重新取新曲的源内信息，避免停留上一首的评论
+    LaunchedEffect(song?.stableKey) {
+        if (!showComments) return@LaunchedEffect
+        val current = song ?: return@LaunchedEffect
+        commentTrack = onResolveOnlineTrack(current)
+    }
     val scheme = MaterialTheme.colorScheme
     // 顶层只「收集」不「读取」：State 对象可以安全地传给子组件，
     // Compose 的失效是跟着 .value 的读取点走的，所以播放页本身不会随进度重组，
@@ -1140,6 +1158,14 @@ fun PlayerScreen(
                 lyricsExportLauncher.launch("${song?.baseName ?: appContext.getString(R.string.player_lyrics_filename_default)}.lrc")
             },
             onSearchLyrics = { showOptions = false; showLyricsSearch = true },
+            onOpenComments = {
+                showOptions = false
+                val current = song
+                commentScope.launch {
+                    commentTrack = if (current != null) onResolveOnlineTrack(current) else null
+                    showComments = true
+                }
+            },
             onAudioInfo = { showOptions = false; onShowAudioInfo() },
             onShareCurrent = {
                 showOptions = false
@@ -1210,6 +1236,14 @@ fun PlayerScreen(
             onApply = { text -> song?.let { onApplySearchedLyrics(it.stableKey, text) } == true },
             onRestore = song?.let { s -> { onClearSearchedLyrics(s.stableKey); showLyricsSearch = false } },
             onDismiss = { showLyricsSearch = false },
+        )
+    }
+    // 评论页放在组合树末尾：它的 BackHandler 注册晚于播放页，返回先关评论。
+    if (showComments) {
+        CommentSheet(
+            track = commentTrack,
+            carMode = layoutSpec.isCar,
+            onClose = { showComments = false },
         )
     }
 
