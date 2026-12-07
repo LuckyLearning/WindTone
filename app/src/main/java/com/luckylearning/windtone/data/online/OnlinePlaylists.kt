@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.data.online
 
+import com.luckylearning.windtone.data.runCatchingCancellable
 import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.Immutable
@@ -134,7 +135,7 @@ class OnlinePlaylists(
     fun find(id: String): OnlinePlaylist? = store.all().firstOrNull { it.id == id }
 
     /** 新增：先抓一遍，抓不到就不入库（避免存一堆打不开的死地址） */
-    suspend fun add(name: String, rawUrl: String): Result<OnlinePlaylist> = runCatching {
+    suspend fun add(name: String, rawUrl: String): Result<OnlinePlaylist> = runCatchingCancellable {
         val url = OnlinePlaylistRules.normalizeUrl(rawUrl)
         val parsed = fetch(url)
         if (parsed.kind == PlaylistKind.UNSUPPORTED) {
@@ -155,7 +156,7 @@ class OnlinePlaylists(
     }
 
     /** 刷新：地址没变，只重抓条目；失败时保留旧条目（弱网下旧数据比没有强） */
-    suspend fun refresh(id: String): Result<OnlinePlaylist> = runCatching {
+    suspend fun refresh(id: String): Result<OnlinePlaylist> = runCatchingCancellable {
         val current = find(id) ?: error("列表不存在")
         val parsed = fetch(current.url)
         if (parsed.kind == PlaylistKind.UNSUPPORTED) {

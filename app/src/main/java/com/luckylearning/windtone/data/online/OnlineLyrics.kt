@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.data.online
 
+import com.luckylearning.windtone.data.runCatchingCancellable
 import android.content.Context
 import android.util.Log
 import com.luckylearning.windtone.data.model.Song
@@ -94,9 +95,9 @@ object OnlineLyrics {
      * 文件落盘 —— 一次 180ms 的复查比把「暂时没有」当成「永远没有」便宜得多。
      */
     private suspend fun trackOfWithRetry(context: Context, key: String): OnlineTrack? {
-        runCatching { OnlineLibrary(context).trackOf(key) }.getOrNull()?.let { return it }
+        runCatchingCancellable { OnlineLibrary(context).trackOf(key) }.getOrNull()?.let { return it }
         delay(TRACK_RECHECK_MS)
-        return runCatching { OnlineLibrary(context).trackOf(key) }.getOrNull()
+        return runCatchingCancellable { OnlineLibrary(context).trackOf(key) }.getOrNull()
     }
 
     /**

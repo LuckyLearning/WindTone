@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.ui
 
+import com.luckylearning.windtone.data.runCatchingCancellable
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -94,6 +95,8 @@ import com.luckylearning.windtone.ui.theme.windShadow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import com.luckylearning.windtone.MusicApp
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.db.MusicDb
@@ -233,8 +236,21 @@ internal fun OnlinePage(
             return
         }
         downloadsLoading = true
-        downloads = runCatching { DownloadedSongs.load(context, dir) }.getOrDefault(emptyList())
-        downloadsLoading = false
+        try {
+            // 扫描期间**保留旧列表**：load 自己会沿用失败前的结果，这里再兜一层，
+            // 绝不因为一次读失败（SAF 忙 / 授权抖动）就把数量打成 0、详情页变空白。
+            // 取消异常照常抛出，不能被 runCatching 吞掉，否则协程取消失效。
+            val loaded = try {
+                DownloadedSongs.load(context, dir)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                null
+            }
+            if (loaded != null) downloads = loaded
+        } finally {
+            downloadsLoading = false
+        }
     }
 
     // 歌单页的数据与滚动位置必须放在这一层：AnimatedContent 打开歌单详情时会把
@@ -299,7 +315,12 @@ internal fun OnlinePage(
         if (place.section == LxSection.MINE) reloadDownloads()
     }
     LaunchedEffect(Unit) {
-        DownloadsBus.changes.collect { reloadDownloads() }
+        // 合并连播时的高频保存事件（与 LibraryViewModel 同一档 1.2s）；collectLatest 让新事件
+        // 顶掉还没开始的旧扫描，避免多个全量 SAF 扫描互相覆盖、数量来回跳。
+        DownloadsBus.changes.drop(1).collectLatest {
+            delay(1_200L)
+            reloadDownloads()
+        }
     }
 
     // 「我的列表」每次进来重读一遍：保存发生在歌单详情，回到这里要立刻看到新列表。
@@ -335,7 +356,7 @@ internal fun OnlinePage(
         scope.launch {
             // 先记历史再搜：即使这次没有结果，用户也确实是搜过这个词。
             // 写库失败不影响搜索本身，所以 runCatching 兜住。
-            runCatching {
+            runCatchingCancellable {
                 withContext(Dispatchers.IO) { SearchHistoryStore.record(historyDb, q) }
             }.onSuccess { searchHistory = it }
             val r = BuiltInSearch.search(
@@ -437,7 +458,7 @@ internal fun OnlinePage(
         boardLoading = true
         scope.launch {
             try {
-                val r = runCatching { OnlineBoards.fetch(board) }.getOrNull()
+                val r = runCatchingCancellable { OnlineBoards.fetch(board) }.getOrNull()
                 // 用户已经点开别的榜单：这份结果作废，不能盖到新榜单的标题下
                 if (boardKey != key) return@launch
                 boardTracks = r?.tracks.orEmpty()
@@ -846,7 +867,13 @@ internal fun OnlinePage(
                             downloadsCount = downloads.size,
                             onOpen = { loadMyList(it) },
                             onOpenRecent = { loadRecent() },
-                            onOpenDownloads = { downloadsOpen = true },
+                            onOpenDownloads = {
+                                downloadsOpen = true
+                                // 首次进来还没扫完 / 上次读失败时补一次，保证打开不是空白
+                                if (downloads.isEmpty() && !downloadsLoading) {
+                                    scope.launch { reloadDownloads() }
+                                }
+                            },
                         )
                     }
                 }

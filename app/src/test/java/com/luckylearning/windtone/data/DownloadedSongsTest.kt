@@ -29,4 +29,50 @@ class DownloadedSongsTest {
         assertFalse(DownloadedSongs.isAudio("cover.jpg", "image/jpeg"))
         assertFalse(DownloadedSongs.isAudio("lyrics.lrc", "text/plain"))
     }
+
+    // ---- 扫描结果与缓存的合成：治「数量在 0 和 xx 首之间来回跳」 ----
+
+    private fun resolve(
+        tree: String = "tree://a",
+        cachedTree: String? = "tree://a",
+        cached: List<String> = listOf("a", "b"),
+        scanned: List<String>? = null,
+        generationChanged: Boolean = false,
+    ) = DownloadedSongs.ScanPolicy.resolve(tree, cachedTree, cached, scanned, generationChanged)
+
+    @Test
+    fun `扫描失败时沿用同目录的上一次结果`() {
+        val out = resolve(scanned = null)
+        assertEquals(listOf("a", "b"), out.songs)
+        assertFalse("失败结果不能写缓存，否则下一次也读到空", out.cacheable)
+    }
+
+    @Test
+    fun `扫描失败且换了目录则回退空列表`() {
+        val out = resolve(tree = "tree://b", cachedTree = "tree://a", scanned = null)
+        assertTrue(out.songs.isEmpty())
+        assertFalse(out.cacheable)
+    }
+
+    @Test
+    fun `扫描成功照常写缓存`() {
+        val out = resolve(scanned = listOf("a", "b", "c"))
+        assertEquals(listOf("a", "b", "c"), out.songs)
+        assertTrue(out.cacheable)
+    }
+
+    @Test
+    fun `扫描期间目录被改动则结果不写缓存`() {
+        // invalidate 之后才扫完的旧快照不能盖住刚存进去的新文件
+        val out = resolve(scanned = listOf("a"), generationChanged = true)
+        assertEquals(listOf("a"), out.songs)
+        assertFalse(out.cacheable)
+    }
+
+    @Test
+    fun `目录真的空也照常写缓存`() {
+        val out = resolve(scanned = emptyList())
+        assertTrue(out.songs.isEmpty())
+        assertTrue("空目录是有效结果，不是失败", out.cacheable)
+    }
 }

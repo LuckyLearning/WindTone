@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.ui.library
 
 import com.luckylearning.windtone.data.DownloadedSongs
+import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.db.PlaylistEntity
 import com.luckylearning.windtone.data.db.PlaylistSongEntity
 import com.luckylearning.windtone.data.findDuplicateGroups
@@ -15,8 +16,11 @@ import com.luckylearning.windtone.state.dormantSongs
 import com.luckylearning.windtone.state.neverPlayedSongs
 import com.luckylearning.windtone.state.recentlyAddedSongs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.ui.AppStrings
@@ -37,6 +41,31 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
 
     private val scope get() = session.scope
 
+    /**
+     * 串行化整次重算。
+     *
+     * 触发点有十几个（播放记录、收藏变更、视图切换、选择操作、DownloadsBus……），
+     * 不加锁时多个协程各自查库、扫下载目录再 `_library.update`，**后完成的旧结果会覆盖
+     * 先完成的新结果** —— 界面表现为数量来回跳、列表忽空忽有。
+     */
+    private val refreshMutex = Mutex()
+
+    /**
+     * 下载目录的脏标记：只有「目录变了」才重扫 SAF。
+     *
+     * 常规刷新（播放记录 / 收藏 / 视图切换 / 选择操作）不该每次都扫一遍下载目录 ——
+     * 车机上几百首逐文件读内嵌标签要好几秒，还会把整条刷新链堵在串行锁里。
+     */
+    @Volatile private var downloadsDirty = true
+    @Volatile private var downloadsLoaded = false
+
+    init {
+        // 保存落盘 / 换目录都会 notifyChanged；这里只置脏，扫描留给下一次 refresh。
+        scope.launch {
+            DownloadsBus.changes.drop(1).collect { downloadsDirty = true }
+        }
+    }
+
     internal fun refreshPlaylists() {
         scope.launch { refreshPlaylistsNow() }
     }
@@ -47,7 +76,7 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
      * 原实现对每个歌单单独查一次关联表（N+1），且重复构建了两次全库 Map。
      * 现在改成单条 SQL 取回全部关联行 + 内存分组，Map 只建一次。
      */
-    private suspend fun refreshPlaylistsNow() {
+    private suspend fun refreshPlaylistsNow() = refreshMutex.withLock {
         val entities = withContext(Dispatchers.IO) { db.playlistDao().all() }
         val links = withContext(Dispatchers.IO) { db.playlistDao().allSongs() }
         // 判定「在线列表」用两条依据（映射 / 含 lx: 曲目）：本地自建列表两样都不沾。
@@ -97,12 +126,22 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
         val allStates = index.allStates()
         val neverPlayed = neverPlayedSongs(_library.value.songs, allStates)
         val dormant = dormantSongs(_library.value.songs, allStates, System.currentTimeMillis())
-        // 「边播边存」：只读用户授权的下载目录，不写曲库、不触发扫描
+        // 「边播边存」：只读用户授权的下载目录，不写曲库、不触发扫描。
+        // 目录没变过就直接复用上一轮结果，不碰 SAF（脏标记见 downloadsDirty）。
         val downloadDir = session.prefs.onlineSaveDirectoryUri
-        val downloads = if (downloadDir.isBlank()) {
-            emptyList()
-        } else {
-            withContext(Dispatchers.IO) { DownloadedSongs.load(session.app, downloadDir) }
+        val downloads = when {
+            downloadDir.isBlank() -> {
+                downloadsDirty = true
+                downloadsLoaded = false
+                emptyList()
+            }
+            !downloadsDirty && downloadsLoaded -> _library.value.extraDownloads
+            else -> {
+                val list = withContext(Dispatchers.IO) { DownloadedSongs.load(session.app, downloadDir) }
+                downloadsDirty = false
+                downloadsLoaded = true
+                list
+            }
         }
         _library.update {
             it.copy(
@@ -132,7 +171,21 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
                 playlist.virtual && playlist.id == VirtualPlaylist.FAVORITES -> _library.value.extraFavorites
                 playlist.virtual && playlist.id == VirtualPlaylist.NEVER_PLAYED -> _library.value.extraNeverPlayed
                 playlist.virtual && playlist.id == VirtualPlaylist.DORMANT -> _library.value.extraDormant
-                playlist.virtual && playlist.id == VirtualPlaylist.DOWNLOADS -> _library.value.extraDownloads
+                playlist.virtual && playlist.id == VirtualPlaylist.DOWNLOADS -> {
+                    val cached = _library.value.extraDownloads
+                    if (cached.isNotEmpty()) {
+                        cached
+                    } else {
+                        // 刷新链还没扫完 / 上次读失败：直接读一次，保证打开不是空白
+                        val dir = session.prefs.onlineSaveDirectoryUri
+                        if (dir.isBlank()) {
+                            emptyList()
+                        } else {
+                            withContext(Dispatchers.IO) { DownloadedSongs.load(session.app, dir) }
+                                .also { downloadsDirty = false; downloadsLoaded = true }
+                        }
+                    }
+                }
                 else -> {
                     val rows = withContext(Dispatchers.IO) { db.playlistDao().songsOf(playlist.id) }
                     val byId = _library.value.songs.associateBy { it.dbId }

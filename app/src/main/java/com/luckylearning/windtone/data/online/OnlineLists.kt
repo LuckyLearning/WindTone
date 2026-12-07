@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.data.online
 
+import com.luckylearning.windtone.data.runCatchingCancellable
 import android.content.Context
 import com.luckylearning.windtone.data.db.MusicDb
 import com.luckylearning.windtone.data.db.PlaylistEntity
@@ -119,7 +120,7 @@ object OnlineLists {
         tracks: List<OnlineTrack>,
     ): SaveResult = withContext(Dispatchers.IO) {
         if (tracks.isEmpty()) return@withContext SaveResult.Failed
-        runCatching {
+        runCatchingCancellable {
             val db = MusicDb.get(context)
             val dao = db.playlistDao()
             val store = SavedSheetStore(context)
@@ -152,7 +153,7 @@ object OnlineLists {
      * 判据写得很窄 —— **同名 + 都含在线曲目**，本地自建同名列表不参与。
      */
     suspend fun mergeDuplicates(context: Context): Int = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val db = MusicDb.get(context)
             val dao = db.playlistDao()
             val store = SavedSheetStore(context)

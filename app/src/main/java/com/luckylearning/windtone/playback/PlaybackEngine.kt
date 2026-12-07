@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.playback
 
+import com.luckylearning.windtone.data.runCatchingCancellable
 import com.luckylearning.windtone.data.UserFacingCopy
 import com.luckylearning.windtone.data.StorageHotplugBus
 import com.luckylearning.windtone.data.StorageHotplugPolicy
@@ -2271,14 +2272,15 @@ class PlaybackEngine(
         rawLyrics = Lyrics.EMPTY
         _player.update { it.copy(lyrics = Lyrics.EMPTY, lyricsLoading = true) }
         lyricsJob = scope.launch {
-            // ⚠️ 这里的 runCatching 会把 CancellationException 一并吞掉，于是「被取消的旧请求」
-            //    仍会往下走一步。必须用序号挡住它，否则切歌瞬间会把旧歌（或空）的歌词写回去。
-            var raw = runCatching { lyricsLoader.load(song) }.getOrDefault(Lyrics.EMPTY)
+            // 取消异常现在由 runCatchingCancellable 原样抛出：切歌时旧请求直接终止，不再白跑。
+            // 序号是第二道防线 —— 挡住「取消还没生效、协程已经拿到结果」的那一帧，
+            // 否则切歌瞬间会把旧歌（或空）的歌词写回去。
+            var raw = runCatchingCancellable { lyricsLoader.load(song) }.getOrDefault(Lyrics.EMPTY)
             // 网盘/在线曲：云侧车与远程内嵌都空时，尝试本机曲库同名曲（不联网搜词）
             if (raw.isEmpty) {
                 val match = LocalLyricsMatch.find(librarySongs, song)
                 if (match != null && match.stableKey != song.stableKey) {
-                    raw = runCatching { lyricsLoader.load(match) }.getOrDefault(Lyrics.EMPTY)
+                    raw = runCatchingCancellable { lyricsLoader.load(match) }.getOrDefault(Lyrics.EMPTY)
                 }
             }
             if (seq != lyricsSeq) return@launch
@@ -2293,7 +2295,7 @@ class PlaybackEngine(
             if (raw.isEmpty && song.isOnline) {
                 delay(1_200L)
                 if (seq != lyricsSeq || _player.value.lyrics.lines.isNotEmpty()) return@launch
-                val retry = runCatching { lyricsLoader.load(song) }.getOrDefault(Lyrics.EMPTY)
+                val retry = runCatchingCancellable { lyricsLoader.load(song) }.getOrDefault(Lyrics.EMPTY)
                 if (seq != lyricsSeq || retry.isEmpty) return@launch
                 rawLyrics = retry
                 _player.update { it.copy(lyrics = retry, lyricsLoading = false) }

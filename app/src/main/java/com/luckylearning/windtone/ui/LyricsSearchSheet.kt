@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.ui
 
+import com.luckylearning.windtone.data.runCatchingCancellable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -103,7 +104,7 @@ internal fun LyricsSearchSheet(
         selectedLyrics = null
         switchingKey = null
         scope.launch {
-            results = runCatching { LyricsSearch.search(q) }.getOrDefault(emptyList())
+            results = runCatchingCancellable { LyricsSearch.search(q) }.getOrDefault(emptyList())
             searching = false
             if (results.isEmpty()) message = R.string.lyrics_search_empty
         }
@@ -115,7 +116,7 @@ internal fun LyricsSearchSheet(
         fetchingKey = candidate.key
         message = null
         scope.launch {
-            val text = runCatching { LyricsSearch.fetchText(candidate.track) }.getOrNull()
+            val text = runCatchingCancellable { LyricsSearch.fetchText(candidate.track) }.getOrNull()
             fetchingKey = null
             if (text.isNullOrBlank()) {
                 message = R.string.lyrics_search_failed
