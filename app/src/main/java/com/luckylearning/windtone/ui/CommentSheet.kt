@@ -132,9 +132,12 @@ internal fun CommentSheet(
         maxPage = 1
         error = null
         loading = true
-        listState.scrollToItem(0)
         val current = track ?: run { loading = false; return@LaunchedEffect }
         loadFirst(current, gen)
+        // 回到顶部只能放在数据到位之后：首屏 loading 时评论列表还没进组合，
+        // `scrollToItem` 会挂起等一次永远不会发生的首帧布局，协程就停在上面 ——
+        // `loadFirst` 跑不到，loading 永远是 true（v1.3.29「评论一直转圈」的真因）。
+        if (comments.isNotEmpty()) listState.scrollToItem(0)
     }
 
     fun loadMore() {

@@ -1159,6 +1159,12 @@ fun PlayerScreen(
                 lyricsExportLauncher.launch("${song?.baseName ?: appContext.getString(R.string.player_lyrics_filename_default)}.lrc")
             },
             onSearchLyrics = { showOptions = false; showLyricsSearch = true },
+            onAddToPlaylist = {
+                // 必须自己关弹层：AddToPlaylistSheet 挂在 MainScreen 顶层的覆盖层里，
+                // 不关就会叠在播放设置底下，看起来像「点了没反应」。
+                showOptions = false
+                song?.let(onAddToPlaylist)
+            },
             onOpenComments = {
                 showOptions = false
                 val current = song
