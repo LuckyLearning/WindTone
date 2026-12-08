@@ -282,6 +282,16 @@ object AppIcons {
     // 抄效果图路径时一律改写成：`a rx ry rot laf sf x y`。
 
     /** 顶栏汉堡按钮：打开侧边抽屉（效果图 `#i-menu`） */
+    /** 底部导航「发现」：指南针，纯绝对坐标（车机渲染链不吃相对 moveto） */
+    val Explore: ImageVector by lazy {
+        build("Explore", "M12 2L15.4 8.6L22 12L15.4 15.4L12 22L8.6 15.4L2 12L8.6 8.6Z M12 8.8L15.2 12L12 15.2L8.8 12Z")
+    }
+
+    /** 底部导航「我的」：人形，纯绝对坐标 */
+    val Person: ImageVector by lazy {
+        build("Person", "M12 4L14.3 6.3L14.3 9.3L17.3 12.3L12 15.5L6.7 12.3L9.7 9.3L9.7 6.3Z M12 17L17.5 20.5L6.5 20.5Z")
+    }
+
     val Search: ImageVector by lazy {
         build(
             "Search",

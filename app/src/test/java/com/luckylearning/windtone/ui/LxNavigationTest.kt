@@ -62,40 +62,32 @@ class LxNavigationTest {
     }
 
     @Test
-    fun eachModeMenuIsOnlyItsOwnItems() {
-        val local = SourceMenus.ids(SourceMode.LOCAL)
-        assertTrue(local.contains("view:${LibraryView.SONGS.name}"))
-        assertTrue(local.contains("view:${LibraryView.PLAYLIST.name}"))
-        assertTrue(local.contains("scan"))
-        assertTrue(local.contains("settings"))
-        assertFalse(local.any { it.startsWith("lx:") })
-        assertFalse(local.contains("aliyun"))
-
-        val cloud = SourceMenus.ids(SourceMode.CLOUD)
-        assertEquals(listOf("aliyun", "settings"), cloud)
-
-        val lx = SourceMenus.ids(SourceMode.LX)
-        assertEquals(
-            listOf("lx:SEARCH", "lx:SHEETS", "lx:BOARDS", "lx:MINE", "lx:SOURCES", "settings"),
-            lx,
+    fun unifiedMenuHasEverySectionOnce() {
+        // 模式开关已删除：三种 mode 入参都返回同一份菜单。
+        val expected = listOf(
+            "lx:SEARCH", "lx:SHEETS", "lx:BOARDS", "lx:MINE", "aliyun", "scan", "settings",
         )
+        assertEquals(expected, SourceMenus.ids(SourceMode.LOCAL))
+        assertEquals(expected, SourceMenus.ids(SourceMode.CLOUD))
+        assertEquals(expected, SourceMenus.ids(SourceMode.LX))
+        // 音源管理已收进设置，不再占一级入口。
+        assertFalse(expected.contains("lx:SOURCES"))
     }
 
     @Test
     fun selectionFollowsTheActiveSectionNotAnotherMode() {
         val search = SourceMenuItem.Lx(LxSection.SEARCH)
-        val songs = SourceMenuItem.Library(LibraryView.SONGS)
         assertTrue(
-            SourceMenus.isSelected(search, SourceMode.LX, LibraryView.SONGS, false, LxSection.SEARCH),
+            SourceMenus.isSelected(search, SourceMode.LOCAL, LibraryView.SONGS, false, LxSection.SEARCH),
         )
         assertFalse(
-            SourceMenus.isSelected(songs, SourceMode.LX, LibraryView.SONGS, false, LxSection.SEARCH),
-        )
-        assertFalse(
-            SourceMenus.isSelected(SourceMenuItem.Aliyun, SourceMode.LX, LibraryView.SONGS, false, LxSection.SEARCH),
+            SourceMenus.isSelected(search, SourceMode.LX, LibraryView.SONGS, false, LxSection.BOARDS),
         )
         assertTrue(
-            SourceMenus.isSelected(songs, SourceMode.LOCAL, LibraryView.SONGS, false, LxSection.SEARCH),
+            SourceMenus.isSelected(SourceMenuItem.Aliyun, SourceMode.LOCAL, LibraryView.SONGS, true, LxSection.SEARCH),
+        )
+        assertFalse(
+            SourceMenus.isSelected(SourceMenuItem.Aliyun, SourceMode.LOCAL, LibraryView.SONGS, false, LxSection.SEARCH),
         )
     }
 }

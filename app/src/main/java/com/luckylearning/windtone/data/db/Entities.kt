@@ -172,6 +172,8 @@ data class PlaylistEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val name: String,
     val createdAt: Long,
+    /** 来源角标：空串 = 自建；否则是平台 id（KW / WY / KG / TX / MG） */
+    val origin: String = "",
 )
 
 @Entity(

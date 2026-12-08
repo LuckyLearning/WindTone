@@ -11,7 +11,7 @@
 
 ## 汇总
 
-- 效果图屏数（figure）：**94**
+- 效果图屏数（figure）：**88**
 - 其中手机形态：**78**；车机形态：**16**
 - 另列车机 N/A 对照：**4** 条
 
@@ -107,12 +107,6 @@
 | scr-online-playlists | ㉝B 在线歌单列表 | 手机 | 09-online.html | OnlinePlaylistsPage.kt · SettingsPage.ONLINE | 新建 |  |
 | scr-dlg-online-add | ㉝C 对话框 · 添加在线歌单 | 手机 | 09-online.html | OnlinePlaylistsPage.kt · OnlinePlaylistAddDialog | 新建 |  |
 | scr-listening-report | ㉞ 收听报告（本地 / 在线共用版式） | 手机 | 09-online.html | ListeningReportScreen.kt · 本地 listen_log 或 OnlineListeningReport | 新建 |  |
-| scr-dup-empty | ㉟ 重复歌曲清理 · 未扫描 / 空态 | 手机 | 10-tools.html | DuplicateCleanupScreen.kt | 新建 |  |
-| scr-dup-result | ㉟B 重复歌曲清理 · 扫描结果 | 手机 | 10-tools.html | DuplicateCleanupScreen.kt · GroupCard / CopyRow | 新建 |  |
-| scr-settings-lab | ㊹ 设置页 · 实验室 | 手机 | 10-tools.html | SettingsLabPage.kt · SettingsPage.LAB（v1.1.80） | 新建 |  |
-| scr-menu-order | ㊹B 设置页 · 调整菜单顺序 | 手机 | 10-tools.html | SettingsOnlinePage.kt · SettingsMenuOrderPage | 新建 |  |
-| scr-boot-diag | ㊺ 启动诊断页 | 手机 | 10-tools.html | BootDiagView.kt · 启动异常时的原生诊断页 | 新建 |  |
-| scr-split-probe | ㊺B 分栏探测（开发探针） | 手机 | 10-tools.html | SplitProbeView.kt · 原生 View / Compose / App 半屏对照 | 新建 | 开发探针；产品入口待对齐 |
 
 ## 车机 N/A（手机专属）
 
@@ -120,8 +114,6 @@
 |---|---|---|---|---|---|---|
 | — | 桌面小组件 / 快捷磁贴 | 车机 N/A | 05-extras.html | MusicWidgetProvider / PlaybackTileService | N/A | 见 scr-car-na-phone-only |
 | — | ~~百度网盘独立子页~~ | — | — | **已删除**（只保留阿里云盘） | 删除 | 2026-10-25 |
-| — | 重复歌曲清理 | 车机 N/A | 10-tools.html | DuplicateCleanupScreen.kt | N/A | 建议手机处理 |
-| — | 调整菜单顺序 | 车机 N/A | 10-tools.html | SettingsMenuOrderPage | N/A | 车机设置扁平单页 |
 
 ## 章节与功能划分
 
@@ -136,13 +128,12 @@
 | 07-spec.html | 颜色与尺寸规范（无业务屏） |
 | 08-floating-lyrics.html | 悬浮歌词与预设 |
 | 09-online.html | 手机在线歌单 / 阿里云盘 / 收听报告 |
-| 10-tools.html | 重复清理 / 实验室 / 诊断探针 |
 | verify.html | 模拟器验证命令与核对顺序 |
 
 ## 待对齐
 
-- `SplitProbeView`：开发探针，无产品入口文案终稿。
-- `BootDiagView`：仅异常启动路径，视觉为原生 View，HTML 为示意。
+- `SplitProbeView`：开发探针，代码保留，已从设计稿移除（工具章不再维护）。
+- `BootDiagView`：仅异常启动路径，代码保留，已从设计稿移除。
 - 设置主页六卡文案 / 图标：若与最新字符串资源有出入，以 `SettingsPages.kt` 为准再回写 `scr-settings-1`。
 - 车机阿里云盘未登录态：复用手机 `scr-aliyun-login` 信息架构，车机框可再出一版细稿。
 - `flow.html` 用户流程图未纳入本清单屏表（非 figure 屏）。

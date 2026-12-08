@@ -82,6 +82,7 @@ import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.state.VirtualPlaylist
 import com.luckylearning.windtone.state.virtualPlaylistInfo
+import com.luckylearning.windtone.ui.theme.LocalUiFormFactor
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 import com.luckylearning.windtone.ui.theme.windGlow
 
@@ -234,22 +235,32 @@ fun MainScreen(
     // 右滑时逐帧更新 progress，抽屉本体据此跟手位移。
     val drawerOpener = remember { DrawerOpener() }
     drawerOpener.onOpen = { drawerOpen = true }
-    // 阿里云盘页（v1.1.75 升为一级入口）：与曲库视图互斥显示，抽屉里切换。
+    // 阿里云盘：从「我的」进入的一个入口，不再是独立模式。
     var showAliyun by remember { mutableStateOf(false) }
-    // 洛雪源页：与云盘、曲库三者互斥；默认随设置里的音源模式进入对应页面。
+    // 「我的 → 本地音乐」：本地曲库页作为融合后的一张子页，返回回到「我的」。
+    var showLocalLibrary by remember { mutableStateOf(false) }
     val appPrefs = remember {
         (context.applicationContext as com.luckylearning.windtone.MusicApp).container.prefs
     }
+    // P4 会彻底删掉 sourceMode；现在它还被抽屉旧入口读取，但不再决定显示哪一页。
     val sourceMode = appPrefs.sourceMode
-    var showOnline by remember { mutableStateOf(sourceMode == com.luckylearning.windtone.data.SourceMode.LX) }
-    // 洛雪的分区 + 子页栈。返回、顶栏、抽屉点选都改这一份。
+
+    // 底部三 tab：发现 / 搜索 / 我的。在线页仍是承载分区的组件，但分区由 tab 决定。
+    var mainTab by rememberSaveable { mutableStateOf(MainTab.DISCOVER) }
     var lxStack by rememberSaveable(stateSaver = LxStackSaver) {
-        mutableStateOf(LxBackStack.root())
+        mutableStateOf(listOf(LxFrame(MainTab.DISCOVER.section())))
     }
-    // 设置页改完模式返回时立即切到对应内容页，不需要重启 App
-    LaunchedEffect(sourceMode) {
-        showOnline = sourceMode == com.luckylearning.windtone.data.SourceMode.LX
-        showAliyun = sourceMode == com.luckylearning.windtone.data.SourceMode.CLOUD
+    val showOnline = !showAliyun && !showLocalLibrary
+    val currentLxSection = lxStack.lastOrNull()?.section ?: LxSection.SHEETS
+    // 在线页里跳「音源管理」等分区时，底部选中态跟着走。
+    LaunchedEffect(currentLxSection) { mainTab = currentLxSection.toMainTab() }
+
+    /** 点底部 tab 一律回到该 tab 的根，不叠加历史（与常见音乐 App 一致）。 */
+    fun selectTab(tab: MainTab) {
+        showAliyun = false
+        showLocalLibrary = false
+        lxStack = listOf(LxFrame(tab.section()))
+        mainTab = tab
     }
     var crashLogText by remember { mutableStateOf<String?>(null) }
     var crashLogCount by remember { mutableStateOf(0) }
@@ -462,22 +473,21 @@ fun MainScreen(
     // 在首页上按返回应回到桌面，而不是把在线页关掉、露出本地曲库。
     // 洛雪的子页和分区栈由 OnlinePage 自己的 BackHandler 消费（比这里晚注册）。
     // 云盘子目录同理，由 AliyunPanPage 消费。这里只处理「从别的模式临时打开」的退出。
+    // 融合后不再有「关掉在线页露出本地页」这一层：本地曲库是「我的」里的一张子页。
+    BackHandler(enabled = !player.playerExpanded && showLocalLibrary) { showLocalLibrary = false }
     BackHandler(
         enabled = showAliyun && !player.playerExpanded &&
             sourceMode != com.luckylearning.windtone.data.SourceMode.CLOUD,
     ) { showAliyun = false }
-    BackHandler(
-        enabled = showOnline && !player.playerExpanded &&
-            sourceMode != com.luckylearning.windtone.data.SourceMode.LX,
-    ) { showOnline = false }
-    // 模式首页的根上：回到桌面，不 finish（前台播放服务还在），也不揭开另一模式的页面。
-    // 注册在子页 BackHandler 之前，子目录 / 洛雪子页启用时由后注册者优先。
-    val lxAtRoot = showOnline &&
-        sourceMode == com.luckylearning.windtone.data.SourceMode.LX &&
-        !LxBackStack.canPop(lxStack)
+    // tab 根上返回回桌面，不 finish（前台播放服务还在）。子页由 OnlinePage 里
+    // 后注册的 BackHandler 优先消费，不会一次退穿到桌面。
+    val tabAtRoot = showOnline && !LxBackStack.canPop(lxStack)
+    BackHandler(enabled = tabAtRoot && !player.playerExpanded && !drawerOpen) {
+        (context as? Activity)?.moveTaskToBack(true)
+    }
     val cloudAtRoot = showAliyun &&
         sourceMode == com.luckylearning.windtone.data.SourceMode.CLOUD
-    BackHandler(enabled = lxAtRoot && !player.playerExpanded) {
+    BackHandler(enabled = cloudAtRoot && !player.playerExpanded) {
         (context as? Activity)?.moveTaskToBack(true)
     }
     BackHandler(enabled = cloudAtRoot && !player.playerExpanded) {
@@ -648,18 +658,22 @@ fun MainScreen(
             // 旧实现两端各写一遍回调，云盘 / 扫描范围曾因「车机没抽屉」漏补入口。
             val navActions = AdaptiveNavActions(
                 // 选曲库视图时退出云盘页（与抽屉 onSelectView 同一口径）
+                // 选曲库视图 = 进「我的 → 本地音乐」，不再算切换音源模式。
                 onSelectView = {
                     showAliyun = false
-                    showOnline = false
+                    showLocalLibrary = true
+                    mainTab = MainTab.MINE
+                    lxStack = listOf(LxFrame(LxSection.MINE))
                     lib.setView(it)
                 },
                 onOpenSettings = { settingsEntryPage = SettingsPage.ROOT; drawerOpen = false; showSettings = true },
-                onOpenAliyun = { showAliyun = true; showOnline = false },
-                onOpenOnline = { showOnline = true; showAliyun = false },
+                onOpenAliyun = { showAliyun = true; showLocalLibrary = false },
+                onOpenOnline = { selectTab(MainTab.DISCOVER) },
                 onSelectLx = { section ->
-                    showOnline = true
-                    showAliyun = false
-                    lxStack = LxBackStack.select(lxStack, section)
+                    selectTab(section.toMainTab())
+                    if (section == LxSection.SOURCES) {
+                        lxStack = LxBackStack.select(lxStack, section)
+                    }
                 },
                 onOpenScanScope = { showScanScope = true },
                 onClose = { drawerOpen = false },
@@ -722,6 +736,10 @@ fun MainScreen(
                         backEnabled = !drawerOpen && !showSettings && !player.playerExpanded,
                         favoriteKeys = library.favoriteUris,
                         currentKey = player.current?.stableKey,
+                        onOpenLocal = { showLocalLibrary = true },
+                        localSongs = library.songs,
+                        onPlayLocal = playerVm::playQueue,
+                        onFavoriteLocal = lib::toggleFavorite,
                         modifier = Modifier.weight(1f),
                     )
                 } else if (showAliyun) {
@@ -808,9 +826,11 @@ fun MainScreen(
                         onSeek = playerVm::seekTo,
                     )
 
-                    // v1.1.3：底部五视图导航整体移除，五个浏览视图收进左侧抽屉
-                    // （顶栏汉堡按钮开合，见 LibraryDrawer.kt）。列表因此多出
-                    // 一整条导航栏的纵向空间 —— 这是这次重构的直接收益。
+                    // 底部三 tab 取代旧的「五视图 + 抽屉」导航（见 MainTabs.kt）。
+                    // 车机保留左导航分组，不再叠一条底部栏。
+                    if (!LocalUiFormFactor.current.hasSideNav) {
+                        MainBottomBar(current = mainTab, onSelect = ::selectTab)
+                    }
                 }
                 }
             }

@@ -8,7 +8,7 @@ parent: 开发文档
 
 # WindTone 数据库开发文档（MusicDb · v6）
 
-> 更新：2026-11-26 · 对应代码：`data/db/`（`MusicDb` version **6**）· `data/Prefs.kt`
+> 更新：2026-12-08 · 对应代码：`data/db/`（`MusicDb` version **7**）· `data/Prefs.kt`
 > 回答的问题：**现在哪些数据存在哪、为什么这么分、怎么迁、改的时候别碰什么。**
 
 ---
@@ -90,7 +90,7 @@ parent: 开发文档
 
 ### 2.4 歌单 `playlists` / `playlist_songs`
 
-- `playlists`：`id`（自增）、`name`、`createdAt`。
+- `playlists`：`id`（自增）、`name`、`createdAt`、`origin`（来源角标，空串 = 自建，`KW` / `WY` / `KG` / `TX` / `MG` = 从平台收进）。v7 起融合后自建与收进的列表共用一张表，不再分两个入口。
 - `playlist_songs`：主键 `(playlistId, songId)`，另有 `position` / `addedAt`；
   两个外键**都是 CASCADE**（歌单没了、歌没了，条目都跟着没）；索引 `songId`。
 - v3 的关联键是 `songUri`（超长字符串），v4 起换成整数 `songId`。
@@ -119,7 +119,8 @@ parent: 开发文档
 | v3 | 新增 `scanned_folders`（目录登记，当时与 `prefs.folderUris` 双写） |
 | v4 | 曲库化：8 张表、整数主键、软删、每曲状态合并、队列入表 |
 | v5 | 新增 `listen_log` 收听日志表 + ListenLogDao |
-| **v6** | **`listen_log` 加 `source` 列、主键改复合 `(hourEpoch, source)`**（当前版本）——收听报告按本地 / 洛雪 / 云盘分类型查看 |
+| v6 | `listen_log` 加 `source` 列、主键改复合 `(hourEpoch, source)`——收听报告按本地 / 洛雪 / 云盘分类型查看 |
+| **v7** | **`playlists` 加 `origin` 列**（当前版本）——统一播放器：自建与平台收进的列表合并为一份，靠来源角标区分 |
 
 **不保留任何迁移路径**（2026-10-14 产品口径：**不做跨版本兼容，软件重新手动安装**）：
 代码里**没有** `Migrations.kt`、**没有** `PrefsRoomMigration.kt`，`MusicDb` 只挂 `fallbackToDestructiveMigration()`。

@@ -111,6 +111,7 @@ import com.luckylearning.windtone.data.db.SongEntity
 import com.luckylearning.windtone.data.db.SongStateEntity
 import com.luckylearning.windtone.data.db.toSong
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.data.LibrarySearch
 import com.luckylearning.windtone.data.SearchHistoryStore
 import com.luckylearning.windtone.data.online.BuiltInSearch
 import com.luckylearning.windtone.data.online.OnlineCatalog
@@ -174,6 +175,12 @@ internal fun OnlinePage(
     favoriteKeys: Set<String> = emptySet(),
     /** 当前播放曲目的稳定键：歌单/榜单长列表的「定位当前播放」据此找到那一行 */
     currentKey: String? = null,
+    /** 「我的 → 本地音乐」：融合后本地曲库是「我的」里的一张子页 */
+    onOpenLocal: () -> Unit = {},
+    /** 本地曲库：搜索时与在线结果混排 */
+    localSongs: List<Song> = emptyList(),
+    onPlayLocal: (List<Song>, Int) -> Unit = { _, _ -> },
+    onFavoriteLocal: (Song) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -394,6 +401,13 @@ internal fun OnlinePage(
             runCatchingCancellable {
                 withContext(Dispatchers.IO) { SearchHistoryStore.record(historyDb, q) }
             }.onSuccess { searchHistory = it }
+            // 「本地」chip 只查曲库，不发在线请求；本地结果由 SearchBody 从 localSongs 算。
+            if (selectedSource == "local") {
+                results = emptyList()
+                searching = false
+                onOpenDetail(LxDetail.RESULTS)
+                return@launch
+            }
             val r = BuiltInSearch.search(
                 q,
                 sources = if (selectedSource == "all") {
@@ -863,15 +877,36 @@ internal fun OnlinePage(
                     LxStackedDetail(
                         showDetail = target.detail == LxDetail.SHEET && sheet != null,
                         list = {
-                            SonglistPane(
-                                state = songlistState,
-                                gridState = sheetGridState,
-                                sources = catalog?.songlistIds()?.takeIf { it.isNotEmpty() }
-                                    ?: OnlineSonglists.SOURCES,
-                                sourceNames = catalog?.sources?.associate { it.id to it.name }
-                                    ?: BuiltInSearch.SOURCE_NAMES,
-                                onOpen = { loadSheet(it) },
-                            )
+                            Column(Modifier.fillMaxSize()) {
+                                // 发现页头：常用入口 + 去排行榜。它们都指向「我的」里同一份数据，
+                                // 不再按本地 / 在线各开一个入口。
+                                DiscoverShortcuts(
+                                    onFavorites = {
+                                        onSelectSection(LxSection.MINE)
+                                        favoritesOpen = true
+                                    },
+                                    onRecent = {
+                                        onSelectSection(LxSection.MINE)
+                                        recentOpen = true
+                                    },
+                                    onDownloads = {
+                                        onSelectSection(LxSection.MINE)
+                                        downloadsOpen = true
+                                    },
+                                    onLocal = onOpenLocal,
+                                    onBoards = { onSelectSection(LxSection.BOARDS) },
+                                )
+                                SonglistPane(
+                                    state = songlistState,
+                                    gridState = sheetGridState,
+                                    sources = catalog?.songlistIds()?.takeIf { it.isNotEmpty() }
+                                        ?: OnlineSonglists.SOURCES,
+                                    sourceNames = catalog?.sources?.associate { it.id to it.name }
+                                        ?: BuiltInSearch.SOURCE_NAMES,
+                                    onOpen = { loadSheet(it) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         },
                         detail = {
                             if (sheet != null) SheetDetailPane(
@@ -952,6 +987,7 @@ internal fun OnlinePage(
                                     }
                                 }
                             },
+                            onOpenLocal = onOpenLocal,
                             onOpenRecent = { loadRecent() },
                             onOpenDownloads = {
                                 downloadsOpen = true
@@ -1054,6 +1090,9 @@ internal fun OnlinePage(
                         }
                     },
                     favoriteKeys = favoriteKeys,
+                    localSongs = localSongs,
+                    onPlayLocal = onPlayLocal,
+                    onFavoriteLocal = onFavoriteLocal,
                     onPlay = { tracks, index -> playTracks(tracks, index) },
                     onFavorite = { toggleFavorite(it) },
                 )
@@ -1063,6 +1102,56 @@ internal fun OnlinePage(
 
 }
 
+
+/**
+ * 发现页头：四个高频入口 + 排行榜。
+ *
+ * 它们都指向「我的」里同一份数据，不再按本地 / 在线各开一个入口。
+ */
+@Composable
+private fun DiscoverShortcuts(
+    onFavorites: () -> Unit,
+    onRecent: () -> Unit,
+    onDownloads: () -> Unit,
+    onLocal: () -> Unit,
+    onBoards: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ShortcutCard(stringResource(R.string.vp_favorites), AppIcons.Favorite, Modifier.weight(1f), onFavorites)
+            ShortcutCard(stringResource(R.string.vp_recent), AppIcons.BarChart, Modifier.weight(1f), onRecent)
+            ShortcutCard(stringResource(R.string.vp_downloads), AppIcons.QueueMusic, Modifier.weight(1f), onDownloads)
+            ShortcutCard(stringResource(R.string.mine_local_music), AppIcons.LibraryMusic, Modifier.weight(1f), onLocal)
+        }
+        TextButton(
+            onClick = onBoards,
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+        ) {
+            Text(stringResource(R.string.online_tab_boards) + " ›")
+        }
+    }
+}
+
+@Composable
+private fun ShortcutCard(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    LxCard(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(vertical = 10.dp)) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+    }
+}
 
 @Composable
 private fun SearchBody(
@@ -1086,9 +1175,19 @@ private fun SearchBody(
     onDeleteHistory: (String) -> Unit = {},
     onClearHistory: () -> Unit = {},
     favoriteKeys: Set<String> = emptySet(),
+    /** 本地曲库：与在线结果混排显示，不再需要切模式单独搜一次 */
+    localSongs: List<Song> = emptyList(),
+    onPlayLocal: (List<Song>, Int) -> Unit = { _, _ -> },
+    onFavoriteLocal: (Song) -> Unit = {},
     onPlay: (List<OnlineTrack>, Int) -> Unit,
     onFavorite: (OnlineTrack) -> Unit,
 ) {
+    // 本地命中与在线结果同屏；「本地」chip 时只有这一段。
+    val localHits = remember(keyword, searched, localSongs, selectedSource) {
+        if (searched && keyword.isNotBlank() && localSongs.isNotEmpty()) {
+            LibrarySearch.search(localSongs, keyword).take(50)
+        } else emptyList()
+    }
     Column(Modifier.fillMaxSize()) {
         // 搜索区做成一张卡：输入框与按钮同属一个容器，避免两个控件各自为政
         Surface(
@@ -1144,7 +1243,7 @@ private fun SearchBody(
                 // 搜索是「等一屏结果」，用骨架保持列表的形状，结果回来时不会整页跳一下
                 searching -> LxListSkeleton(rows = 6)
                 !searched -> LxEmptyPane(title = stringResource(R.string.online_idle_hint))
-                results.all { it.tracks.isEmpty() } -> {
+                results.all { it.tracks.isEmpty() } && localHits.isEmpty() -> {
                     val errors = results.mapNotNull { it.error }
                     if (errors.isNotEmpty() && errors.size == results.size) {
                         LxEmptyPane(
@@ -1161,6 +1260,28 @@ private fun SearchBody(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
+                    // 本地曲与在线曲同屏：同名同歌手在各自分区里都能看到，用来源角标区分。
+                    if (localHits.isNotEmpty()) {
+                        item(key = "head_local") {
+                            LxSectionTitle(
+                                text = stringResource(R.string.source_local),
+                                count = localHits.size,
+                            )
+                        }
+                        itemsIndexed(
+                            localHits,
+                            key = { _, song -> "local:${song.stableKey}" },
+                        ) { index, song ->
+                            MySongRow(
+                                song = song,
+                                favorite = song.stableKey in favoriteKeys,
+                                showFavorite = true,
+                                onPlay = { onPlayLocal(localHits, index) },
+                                onFavorite = { onFavoriteLocal(song) },
+                                sourceLabel = stringResource(R.string.source_local),
+                            )
+                        }
+                    }
                     results.forEach { group ->
                         // UI 层最后一道防线：即使数据层漏了重复，也不把重复 key 交给 LazyColumn。
                         // 播放列表与 itemsIndexed 必须用同一份去重后的 tracks，否则索引会错位。
@@ -1182,6 +1303,8 @@ private fun SearchBody(
                                 onPlay = { onPlay(tracks, index) },
                                 onFavorite = { onFavorite(track) },
                                 staggerMs = (index % 8) * 30L,
+                                sourceLabel = (BuiltInSearch.SOURCE_NAMES[group.source] ?: group.source)
+                                    .removeSuffix("音乐"),
                             )
                         }
                         item(key = "more_${group.source}") {
@@ -1481,7 +1604,7 @@ private fun SourceFilterRow(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val options = listOf("all") + sourceIds
+    val options = listOf("all", "local") + sourceIds
     LazyRow(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -1492,8 +1615,11 @@ private fun SourceFilterRow(
                 onClick = { onSelect(id) },
                 label = {
                     Text(
-                        if (id == "all") stringResource(R.string.online_filter_all)
-                        else sourceNames[id]?.removeSuffix("音乐") ?: id,
+                        when (id) {
+                            "all" -> stringResource(R.string.online_filter_all)
+                            "local" -> stringResource(R.string.source_local)
+                            else -> sourceNames[id]?.removeSuffix("音乐") ?: id
+                        },
                         style = MaterialTheme.typography.labelMedium,
                     )
                 },
@@ -1610,6 +1736,8 @@ internal fun TrackRow(
     favorite: Boolean = false,
     /** 首屏错峰（毫秒）：避免同一帧为整屏行同时发起封面请求 */
     staggerMs: Long = 0L,
+    /** 混排列表里的来源角标；单来源页面不传 */
+    sourceLabel: String? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     // 列表标签以「这份音源真能给的最高档」为准；播过之后换成实际档位（补链完成会 +1 计数）
@@ -1658,6 +1786,13 @@ internal fun TrackRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (sourceLabel != null) {
+                    Text(
+                        sourceLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (quality != null) {
                 Spacer(Modifier.width(6.dp))

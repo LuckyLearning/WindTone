@@ -15,8 +15,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * 「最近播放」的场景隔离：
- * 本地只要本地曲，洛雪只要在线曲，两边共用 `song_state` 但不能互相混入。
+ * 融合后「最近播放」只有一份：本地曲与在线曲按最后播放时间混排，
+ * 不再按 `songs.source` 切到两个入口里。
  */
 @RunWith(RobolectricTestRunner::class)
 class OnlineRecentTest {
@@ -40,7 +40,7 @@ class OnlineRecentTest {
     }
 
     @Test
-    fun `只取在线曲且按最近播放倒序`() = runBlocking {
+    fun `本地与在线曲按最近播放倒序合为一表`() = runBlocking {
         val ids = db.songDao().insertAll(
             listOf(
                 SongEntity(uri = "content://local/1", source = "MEDIA_STORE", title = "本地歌"),
@@ -58,11 +58,15 @@ class OnlineRecentTest {
 
         val recent = OnlineRecent.songs(context)
 
-        assertEquals("只应出现在线曲", listOf("在线二号", "在线一号"), recent.map { it.title })
         assertEquals(
-            "本地场景应排除在线曲",
-            listOf(ids[0]),
-            state.recentIdsExcludingSource(SongSource.ONLINE.name, 100),
+            "本地与在线按时间倒序混排",
+            listOf("本地歌", "在线二号", "在线一号"),
+            recent.map { it.title },
+        )
+        assertEquals(
+            "DAO 查询本身也不按来源过滤",
+            listOf(ids[0], ids[2], ids[1]),
+            state.recentIds(100),
         )
     }
 }

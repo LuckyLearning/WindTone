@@ -34,7 +34,7 @@ import androidx.room.RoomDatabase
         SearchHistoryEntity::class,
         ListenLogEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class MusicDb : RoomDatabase() {

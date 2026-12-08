@@ -34,10 +34,10 @@ import com.luckylearning.windtone.data.online.OnlineLists
 import com.luckylearning.windtone.ui.theme.Spacing
 
 /**
- * 洛雪源的「我的列表」分区。
+ * 融合后的「我的」分区。
  *
- * 只展示**从在线歌单收进来的**列表（[OnlineLists] 判定）；本地自建列表在本地模式的同名入口里。
- * 两处入口不混排，是为了让「我现在在哪个音源模式」这件事在菜单上就能看出来。
+ * 收藏、最近播放、下载、自建与从平台收进的列表共用这一处；本地曲库作为
+ * 「本地音乐」子页从这里进入，不再需要切「音源模式」。
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -57,13 +57,13 @@ internal fun MyListsPane(
     onOpenFavorites: () -> Unit = {},
     onOpenRecent: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
+    onOpenLocal: () -> Unit = {},
 ) {
     when {
         // 骨架保持列表形状：加载完成时行原地出现，不再「空白 → 一堆」跳一下
         loading && lists.isEmpty() && favoritesCount == 0 && recentCount == 0 &&
             !downloadsConfigured -> LxListSkeleton(rows = 8)
-        lists.isEmpty() && favoritesCount == 0 && recentCount == 0 && !downloadsConfigured ->
-            LxEmptyPane(title = stringResource(R.string.online_mine_empty))
+        // 「本地音乐」入口恒在，所以这里不再有真正的空态。
         else -> LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -96,6 +96,35 @@ internal fun MyListsPane(
                         count = downloadsCount,
                         onClick = onOpenDownloads,
                     )
+                }
+            }
+            // 融合后的本地曲库入口：歌曲 / 专辑 / 歌手 / 文件夹都从这里进。
+            item(key = "local") {
+                LxCard(
+                    onClick = onOpenLocal,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            AppIcons.LibraryMusic,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            stringResource(R.string.mine_local_music),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            AppIcons.ChevronRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             items(lists, key = { it.id }) { list ->
@@ -204,12 +233,14 @@ internal fun MyListDetailPane(
 }
 
 @Composable
-private fun MySongRow(
+internal fun MySongRow(
     song: Song,
     favorite: Boolean,
     showFavorite: Boolean,
     onPlay: () -> Unit,
     onFavorite: () -> Unit,
+    /** 混排列表里的来源角标；单来源页面不传 */
+    sourceLabel: String? = null,
 ) {
     LxCard(
         onClick = onPlay,
@@ -235,6 +266,14 @@ private fun MySongRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (sourceLabel != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        sourceLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (showFavorite) {
                 IconButton(onClick = onFavorite, modifier = Modifier.size(38.dp)) {

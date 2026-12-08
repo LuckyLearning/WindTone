@@ -4,10 +4,9 @@ import com.luckylearning.windtone.data.DownloadedSongs
 import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.db.PlaylistEntity
 import com.luckylearning.windtone.data.db.PlaylistSongEntity
+import com.luckylearning.windtone.data.db.toSong
 import com.luckylearning.windtone.data.findDuplicateGroups
 import com.luckylearning.windtone.data.model.Song
-import com.luckylearning.windtone.data.model.SongSource
-import com.luckylearning.windtone.data.online.OnlineKeys
 import com.luckylearning.windtone.data.online.SavedSheetStore
 import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.state.VirtualPlaylist
@@ -79,41 +78,37 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
     private suspend fun refreshPlaylistsNow() = refreshMutex.withLock {
         val entities = withContext(Dispatchers.IO) { db.playlistDao().all() }
         val links = withContext(Dispatchers.IO) { db.playlistDao().allSongs() }
-        // 判定「在线列表」用两条依据（映射 / 含 lx: 曲目）：本地自建列表两样都不沾。
-        // 这类列表归洛雪模式的「我的列表」，不在本地模式重复出现一遍。
-        val uriById = withContext(Dispatchers.IO) {
-            db.songDao().allIdUri().associate { it.id to it.uri }
-        }
-        val onlineIds = withContext(Dispatchers.IO) {
-            SavedSheetStore(session.app).all().values.toSet()
-        }
+        // 融合后「我的歌单」只有一份：自建、从平台收进的都在同一张表里。
+        // 来源只体现在角标上，不再拿它把列表从一个入口里剔掉。
         val songsById = _library.value.songs.associateBy { it.dbId }
         val byPlaylist = links.groupBy { it.playlistId }
 
-        val infos = entities.mapNotNull { p ->
+        val infos = entities.map { p ->
             val rows = byPlaylist[p.id].orEmpty()
-            val online = p.id in onlineIds ||
-                rows.any { row -> OnlineKeys.isOnlineKey(uriById[row.songId]) }
-            if (online) return@mapNotNull null
-            val songs = rows.mapNotNull { songsById[it.songId] }
-            PlaylistInfo(p.id, p.name, songs.size, playlistCoverSongs(songs))
+            val songs = songsOfIds(rows.map { it.songId })
+            PlaylistInfo(
+                p.id, p.name, songs.size, playlistCoverSongs(songs),
+                origin = p.origin.takeIf { it.isNotBlank() },
+            )
         }
-        // 统计直接用内存里的每曲状态，不再为了"最近播放/最常播放"再查一次库。
-        // 只算本地曲：在线曲归洛雪模式的「最近播放」，不在这里混进来。
-        val recent = index.allStates().asSequence()
-            .filter { it.lastPlayedAt > 0 }
-            .sortedByDescending { it.lastPlayedAt }
-            .mapNotNull { songsById[it.songId] }
-            .filter { it.source != SongSource.ONLINE }
-            .take(100)
-            .toList()
-        val most = index.allStates().asSequence()
-            .filter { it.playCount > 0 }
-            .sortedByDescending { it.playCount }
-            .mapNotNull { songsById[it.songId] }
-            .filter { it.source != SongSource.ONLINE }
-            .take(100)
-            .toList()
+        // 最近播放 / 最常播放：本地曲与在线曲同一份，按播放时间/次数统一排序。
+        // 在线曲已经入库（OnlineLibrary.upsert），但不一定在内存曲库里，所以按 id 补查。
+        val recent = songsOfIds(
+            index.allStates().asSequence()
+                .filter { it.lastPlayedAt > 0 }
+                .sortedByDescending { it.lastPlayedAt }
+                .map { it.songId }
+                .take(100)
+                .toList()
+        )
+        val most = songsOfIds(
+            index.allStates().asSequence()
+                .filter { it.playCount > 0 }
+                .sortedByDescending { it.playCount }
+                .map { it.songId }
+                .take(100)
+                .toList()
+        )
         // 「我的收藏」虚拟歌单：有收藏就列出全部，最近听过的排前面
         val favorites = index.allStates().asSequence()
             .filter { it.favorite }
@@ -160,6 +155,26 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
             )
         }
         session.core.refreshStats()
+    }
+
+    /**
+     * 按曲库主键还原曲目，顺序与 [ids] 一致。
+     *
+     * 内存曲库优先（带用户改过的标题/歌手）；在线曲虽然也入库，但未必装载进内存曲库，
+     * 这里按 id 补查一次。被移出曲库 / 文件丢失的行不再展示，与 App 内其他列表同口径。
+     */
+    private suspend fun songsOfIds(ids: List<Long>): List<Song> {
+        if (ids.isEmpty()) return emptyList()
+        val memory = _library.value.songs.associateBy { it.dbId }
+        val missing = ids.filter { memory[it] == null }.distinct()
+        val rows = if (missing.isEmpty()) emptyMap() else withContext(Dispatchers.IO) {
+            db.songDao().byIds(missing).associateBy { it.id }
+        }
+        return ids.mapNotNull { id ->
+            memory[id] ?: rows[id]?.takeIf { !it.excluded && it.missingSince == 0L }?.let { row ->
+                row.toSong(index.stateOf(id))
+            }
+        }
     }
 
     override fun openPlaylist(playlist: PlaylistInfo) {

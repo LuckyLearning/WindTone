@@ -64,6 +64,15 @@ object OnlineKeys {
         !sourceId.isNullOrBlank() && sourceId.none { it == ':' || it.isWhitespace() }
 
     /**
+     * 从「收进我的列表」的映射键里取平台 id：`lx:songlist:kw:123` → `KW`。
+     *
+     * 来源角标靠这份簿记推导，不给 `playlists` 表加列 —— 本项目只有破坏性迁移，
+     * 加一列会清空用户的收藏与自建列表。
+     */
+    fun sheetSource(key: String): String? =
+        key.split(':').getOrNull(2)?.takeIf { it.isNotBlank() }?.uppercase()
+
+    /**
      * 占位地址：`lx-pending://track#lx:kw:228908`。
      *
      * 曲目身份放在 **fragment** 里，与云盘 `aliyun-pending://track#ay=…` 同一形态。

@@ -228,11 +228,10 @@ internal fun SettingsRootPage(
                 icon = AppIcons.Info,
                 onClick = { onNavigate(SettingsPage.ABOUT) },
             )
-            // 2026-11-25：在线播放从实验室提升为一级卡 —— 音源模式决定整页内容，
-            // 埋在「实验室 → 在线播放」里要三步才够得到。副标题直接显示当前模式。
+            // 融合后这里不再显示「当前音源模式」（模式已取消），改为说明卡片里有什么。
             SettingsPage.ONLINE_HUB -> CategoryRow(
                 title = stringResource(R.string.set_lab_online_title),
-                subtitle = stringResource(sourceMode.labelRes()),
+                subtitle = stringResource(R.string.settings_online_subtitle),
                 icon = AppIcons.MusicNote,
                 onClick = { onNavigate(SettingsPage.ONLINE_HUB) },
             )

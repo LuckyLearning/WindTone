@@ -97,6 +97,13 @@ data class PlaylistInfo(
      */
     val coverSongs: List<Song> = emptyList(),
     val virtual: Boolean = false,
+    /**
+     * 来源角标（`KG` / `WY` / `NETEASE` …），仅用于展示，不入库。
+     *
+     * 融合后自建与从平台收进的列表在同一处展示，靠它区分「这首从哪来」。
+     * 不往 `playlists` 表加列：本项目只有破坏性迁移，加列会清空用户的收藏与歌单。
+     */
+    val origin: String? = null,
 ) {
     /** 兼容旧调用：拼图第一格 / 单图封面 */
     val coverSong: Song? get() = coverSongs.firstOrNull()

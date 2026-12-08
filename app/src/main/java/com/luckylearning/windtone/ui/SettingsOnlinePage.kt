@@ -93,56 +93,31 @@ internal fun SettingsOnlinePage(
         it.uri.toString() == saveDir && it.isWritePermission
     }
 
-    // 音源模式：一处状态驱动抽屉菜单与内容页。默认 LOCAL（SettingsDefaults.SOURCE_MODE）。
-    SectionTitle(stringResource(R.string.source_mode_title))
-    var mode by remember { mutableStateOf(prefs.sourceMode) }
-    var modeExpanded by remember { mutableStateOf(false) }
-    PickerField(
-        label = stringResource(R.string.source_mode_subtitle),
-        value = stringResource(mode.labelRes()),
-        expanded = modeExpanded,
-        onExpandChange = { modeExpanded = it },
-        options = com.luckylearning.windtone.data.SourceMode.entries,
-        optionLabel = { stringResource(it.labelRes()) },
-        onSelect = {
-            mode = it
-            prefs.sourceMode = it
-            modeExpanded = false
-        },
-    )
-    if (mode != com.luckylearning.windtone.data.SourceMode.LOCAL) {
-        TextButton(onClick = {
-            mode = com.luckylearning.windtone.data.SourceMode.LOCAL
-            prefs.sourceMode = com.luckylearning.windtone.data.SourceMode.LOCAL
-        }) { Text(stringResource(R.string.default_label)) }
-    }
+    // 音源模式开关已移除：本地与在线融合后，「从哪来」只是曲目的属性，
+    // 不再有一个全局开关把界面切成三个平行世界。
 
     // 在线音质：只决定取址的**起点档位**，取不到仍会逐级下降，所以选高档位不会「播不了」。
-    // 只有洛雪音源才走脚本换直链、才有档位可挑；本地与云盘显示这一项只会让人以为有作用。
-    // remember 必须在条件外：条件里调 remember 会在模式切换时打乱组合顺序。
     var quality by remember { mutableStateOf(prefs.onlineQuality) }
     var qualityExpanded by remember { mutableStateOf(false) }
-    if (mode == com.luckylearning.windtone.data.SourceMode.LX) {
-        SectionTitle(stringResource(R.string.online_quality_title))
-        PickerField(
-            label = stringResource(R.string.online_quality_subtitle),
-            value = qualityLabel(quality),
-            expanded = qualityExpanded,
-            onExpandChange = { qualityExpanded = it },
-            options = listOf("") + Quality.BY_QUALITY.map { it.id },
-            optionLabel = { qualityLabel(it) },
-            onSelect = {
-                quality = it
-                prefs.onlineQuality = it
-                qualityExpanded = false
-            },
-        )
-        if (quality != SettingsDefaults.ONLINE_QUALITY) {
-            TextButton(onClick = {
-                quality = SettingsDefaults.ONLINE_QUALITY
-                prefs.onlineQuality = SettingsDefaults.ONLINE_QUALITY
-            }) { Text(stringResource(R.string.default_label)) }
-        }
+    SectionTitle(stringResource(R.string.online_quality_title))
+    PickerField(
+        label = stringResource(R.string.online_quality_subtitle),
+        value = qualityLabel(quality),
+        expanded = qualityExpanded,
+        onExpandChange = { qualityExpanded = it },
+        options = listOf("") + Quality.BY_QUALITY.map { it.id },
+        optionLabel = { qualityLabel(it) },
+        onSelect = {
+            quality = it
+            prefs.onlineQuality = it
+            qualityExpanded = false
+        },
+    )
+    if (quality != SettingsDefaults.ONLINE_QUALITY) {
+        TextButton(onClick = {
+            quality = SettingsDefaults.ONLINE_QUALITY
+            prefs.onlineQuality = SettingsDefaults.ONLINE_QUALITY
+        }) { Text(stringResource(R.string.default_label)) }
     }
 
     SectionTitle(stringResource(R.string.sources))

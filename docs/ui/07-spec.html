@@ -31,7 +31,7 @@
     <span class="bh-badge">对齐 v1.1.33 · 视觉 v2（设计规范）</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
-  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">抽屉与弹窗</a><a href="04-settings.html">设置页</a><a href="05-extras.html">小组件·通知</a><a href="06-car.html">车机版</a><a href="09-online.html">在线与云盘</a><a href="10-tools.html">工具与实验</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html" class="on">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
+  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">抽屉与弹窗</a><a href="04-settings.html">设置页</a><a href="05-extras.html">小组件·通知</a><a href="06-car.html">车机版</a><a href="09-online.html">在线与云盘</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html" class="on">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
 </header>
 
 <div class="wrap">
@@ -98,6 +98,22 @@
     <b>交互反馈五态</b>：默认 / 悬停（底色 +10% on-bg）/ 按下（缩放 .88~.97 + 底色 +16%）/ 焦点（3px 靛蓝环 <code>--ring</code>）/ 禁用（opacity .4）。列表行悬停微抬升 1px。<br>
     <b>无障碍</b>：≥44dp 触控、3px 焦点环、200% 缩放、正文/背景过 WCAG AA（既有令牌已满足）。<br>
     <b>落地点</b>：改视觉只改 <code>ui.css</code> 顶部令牌与「视觉升级层」，勿在分章写内联样式；发布前真机核对玻璃模糊性能（车机低端屏可降级为不透明）。
+  </div>
+</section>
+
+<section class="sec" id="sec-unified">
+  <div class="sec-hd"><h2>七·C、统一页面规范（融合版）</h2><span>2026-12-08 · 新页面按本节设计，不再逐屏画</span></div>
+  <div class="legend">
+    <b>为什么有本节</b>：在线与本地已融合，同一份数据会出现在不同页面。与其为每个页面画一屏，不如把「外壳 / 间距 / 组件 / 模板 / 交互」定死：新页面先找模板，再选组件，只有当模板确实覆盖不了时才新增效果图。<br>
+    <b>1. 外壳</b>：顶栏（返回或标题 + 至多 2 个动作）→ 内容区 → 迷你播放条 → <b>底部三 tab「发现 / 搜索 / 我的」</b>。手机用底部 tab，车机保留左导航「搜索 / 发现 / 我的 / 设置」；两边读同一份数据。覆盖层（设置 / 报告 / 统计 / 播放页）整屏盖住外壳，各自带返回。<br>
+    <b>2. 栅格与间距</b>：页边距 12dp；块间距 8 / 12 / 16dp；列表行高 64dp（车机 ≥72dp）；卡片圆角 14dp（<code>AppShapes.medium</code>）、封面 10~12dp；触控目标 ≥48dp（车机 ≥56dp）。数值以本页 §七 与 <code>ui.css</code> 令牌为准，不另起一套。<br>
+    <b>3. 颜色</b>：沿用 §七 的 M3 角色表与「视觉升级层 v2」。新增<b>来源角标</b>：仅 10sp、圆角 6dp、<code>secondaryContainer</code> 底 + <code>onSurfaceVariant</code> 字，五家平台与「本地」用同一套样式，<b>不靠颜色区分平台</b>（避免五档色在深浅主题下失准）。角标只在本地与在线混排的列表里出现，单来源页面不显示。<br>
+    <b>4. 字体</b>：六级 —— 页标题 20 / 分区标题 14 / 列表主文 16 / 次文 12 / 数字强调 24 / 角标 10。歌词正文与当前行沿用 §七 的 15.5 / 17.5×scale 特例。<br>
+    <b>5. 组件</b>：① 列表行（有/无封面、有/无来源角标、选中、置灰）；② 卡片（歌单卡 / 榜单卡 / 快捷入口卡，统一 2×2 拼图封面）；③ 弹层（底部弹层 / 对话框 / 全屏覆盖层）；④ 状态（骨架 / 空态 / 错误重试 / 加载更多）；⑤ 反馈（Snackbar 可撤销 / 按压回弹 / 进度条）。组件行为统一走 <code>PressFeedback.kt</code> 与 <code>MessageBus</code>，页面不自定义。<br>
+    <b>6. 页面模板</b>：列表页（顶栏 + 单列 + 空态）、详情页（封面头 + 操作行 + 曲目区）、设置页（分类入口卡 → 二级子页）、搜索页（输入 + 来源 chips + 分区结果）。模板的可复用区域直接照搬，不为同构页面新增屏。<br>
+    <b>7. 交互约定</b>：返回层级沿用「Compose BackHandler 后注册者优先」——内容页 → 子页/多选 → 抽屉 → 覆盖层 → 播放页最后；tab 根上返回回桌面（不 finish，前台服务继续）。抽屉不再是主导航，只承载低频项；动效跟随系统动画缩放；长按出操作菜单。<br>
+    <b>8. 文案</b>：中文单份，不建其他语言副本；按钮与提示 ≤16 字且动词开头；发版说明每条 ≤10 字。「歌单」二字只指平台公开歌单，本机列表一律写「列表」。<br>
+    <b>维护方式</b>：改通用组件先改本节与 <code>ui.css</code>，再同步 Compose；只有当新页面无法套用任何模板时才在分章里新增一屏，并同步 <code>UI清单.md</code>。
   </div>
 </section>
 

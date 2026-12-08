@@ -18,11 +18,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 车机左侧常驻导航（v1.1.84）。
+ * 车机左侧常驻导航。
  *
- * 回归背景：车机模式用的是 [CarNavRail] 而不是抽屉，而「阿里云盘」原本只在抽屉的
- * 「在线音乐」组里 —— 也就是说**车机上没有云盘入口**，用户只能看到一句「找不到」。
- * 这条用例钉三件事：云盘入口在、点它有回调、云盘页打开时曲库视图不再高亮。
+ * 融合后左导航不再按音源模式整组切换：搜索 / 歌单 / 排行榜 / 我的 +
+ * 云盘 / 设置都在同一份菜单里，与手机底部 tab 读同一批数据。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w1280dp-h800dp-xhdpi")
@@ -32,7 +31,6 @@ class CarNavRailTest {
     @get:Rule
     val compose = createComposeRule()
 
-    /** 菜单文案统一走资源（v1.3.0 起车机与手机共用同一批字符串），测试也照资源取 */
     private val aliyunLabel: String
         get() = ApplicationProvider.getApplicationContext<android.content.Context>()
             .getString(R.string.drawer_aliyun)
@@ -70,40 +68,32 @@ class CarNavRailTest {
     }
 
     @Test
-    fun `本地模式左导航没有云盘和洛雪`() {
+    fun `融合后左导航同时有内容分区和云盘`() {
         render()
-        compose.onNodeWithText(viewLabel(LibraryView.SONGS)).assertIsDisplayed()
-        compose.onNodeWithText(aliyunLabel).assertDoesNotExist()
-        compose.onNodeWithText("搜索").assertDoesNotExist()
+        listOf("搜索", "歌单", "排行榜", "我的列表", aliyunLabel).forEach {
+            compose.onNodeWithText(it).assertIsDisplayed()
+        }
+        compose.onNodeWithText(viewLabel(LibraryView.SONGS)).assertDoesNotExist()
+        compose.onNodeWithText("音源管理").assertDoesNotExist()
     }
 
     @Test
-    fun `云盘模式左导航只有云盘且可点击`() {
+    fun `云盘入口可点击`() {
         var opened = false
-        render(sourceMode = SourceMode.CLOUD, aliyunActive = true, onOpenAliyun = { opened = true })
-
+        render(aliyunActive = true, onOpenAliyun = { opened = true })
         compose.onNodeWithText(aliyunLabel).assertIsDisplayed()
-        compose.onNodeWithText(viewLabel(LibraryView.ALBUM)).assertDoesNotExist()
-        compose.onNodeWithText(viewLabel(LibraryView.SONGS)).assertDoesNotExist()
         compose.onNodeWithText(aliyunLabel).performClick()
         compose.waitForIdle()
         assertTrue("点云盘应打开阿里云盘页", opened)
     }
 
     @Test
-    fun `洛雪模式左导航是搜索歌单排行榜和音源管理`() {
+    fun `点排行榜切到榜单分区`() {
         var section: LxSection? = null
-        render(
-            sourceMode = SourceMode.LX,
-            onlineActive = true,
-            lxSection = LxSection.SEARCH,
-            onSelectLx = { section = it },
-        )
-        listOf("搜索", "歌单", "排行榜", "音源管理").forEach {
+        render(onlineActive = true, lxSection = LxSection.SEARCH, onSelectLx = { section = it })
+        listOf("搜索", "歌单", "排行榜", "我的列表").forEach {
             compose.onNodeWithText(it).assertIsDisplayed()
         }
-        compose.onNodeWithText(aliyunLabel).assertDoesNotExist()
-        compose.onNodeWithText(viewLabel(LibraryView.SONGS)).assertDoesNotExist()
         compose.onNodeWithText("排行榜").performClick()
         compose.waitForIdle()
         assertTrue(section == LxSection.BOARDS)

@@ -116,7 +116,7 @@
          ================================================================ -->
     <string name="drawer_group_library">音乐库</string>
     <string name="drawer_group_online">在线音乐</string>
-    <string name="drawer_group_lx">洛雪音源</string>
+    <string name="drawer_group_lx">在线音乐</string>
     <string name="drawer_aliyun">阿里云盘</string>
     <string name="drawer_group_more">更多</string>
     <string name="drawer_scan_scope">扫描范围</string>
@@ -2296,4 +2296,11 @@
     <string name="online_locate_none">没有正在播放的歌曲</string>
     <string name="online_locate_missing">当前歌曲不在本列表</string>
     <string name="retry">重试</string>
+    <!-- 融合播放器：底部三 tab -->
+    <string name="tab_discover">发现</string>
+    <string name="tab_search">搜索</string>
+    <string name="tab_mine">我的</string>
+    <string name="mine_local_music">本地音乐</string>
+    <string name="source_local">本地</string>
+    <string name="settings_online_subtitle">音源、音质与下载目录</string>
 </resources>

@@ -4,18 +4,17 @@ import android.content.Context
 import com.luckylearning.windtone.data.db.MusicDb
 import com.luckylearning.windtone.data.db.toSong
 import com.luckylearning.windtone.data.model.Song
-import com.luckylearning.windtone.data.model.SongSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 洛雪模式的「最近播放」。
+ * 「最近播放」的统一读取口（本地曲 + 在线曲同一份）。
  *
- * 只取在线曲（`songs.source = ONLINE`），按 `song_state.lastPlayedAt` 倒序；
- * 本地模式的「最近播放」会把在线曲排除，两边各自只记录自己场景的播放。
+ * 融合前本地与在线各查一遍、按 `songs.source` 互相隔离，用户要在两个入口里找两遍。
+ * 现在直接读 `song_state.lastPlayedAt` 倒序，来源只是曲目的属性，不再切分列表。
  *
- * 不加表、不加列：`song_state` 本来就给在线曲记了 `lastPlayedAt`，
- * 这里只补一条 JOIN `songs` 的来源过滤查询。
+ * 不加表、不加列：`song_state` 本来就给每首歌记了播放时间，
+ * 这里只把「被移出曲库 / 文件丢失」的行挡掉，跟 App 内其他列表口径一致。
  */
 object OnlineRecent {
 
@@ -23,10 +22,13 @@ object OnlineRecent {
 
     suspend fun songs(context: Context, limit: Int = LIMIT): List<Song> = withContext(Dispatchers.IO) {
         val db = MusicDb.get(context)
-        val ids = db.songStateDao().recentIdsBySource(SongSource.ONLINE.name, limit)
+        val ids = db.songStateDao().recentIds(limit)
         if (ids.isEmpty()) return@withContext emptyList()
-        val byId = db.songDao().byIds(ids).associateBy { it.id }
+        val rows = db.songDao().byIds(ids).associateBy { it.id }
+        val states = db.songStateDao().bySongIds(ids).associateBy { it.songId }
         // 按查询返回的时间序还原，不能直接按 id 排
-        ids.mapNotNull { byId[it]?.toSong() }
+        ids.mapNotNull { id ->
+            rows[id]?.takeIf { !it.excluded && it.missingSince == 0L }?.toSong(states[id])
+        }
     }
 }

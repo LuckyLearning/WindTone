@@ -15,13 +15,9 @@ import kotlinx.coroutines.withContext
 /**
  * 在线来源的「我的列表」：从平台歌单**收进我的列表**产生的那些本地列表。
  *
- * ## 为什么按「内容」判定来源
- * `playlists` 表没有来源列（加列 = 破坏性迁移 = 清库，见 [SavedSheetStore] 的说明）。
- * 这里用两条依据，任一成立即视为在线列表：
- *  1. [SavedSheetStore] 里有映射（新收进的，最准）；
- *  2. 列表里至少有 1 首 `lx:` 曲目（历史收进、映射丢失时的兜底）。
- *
- * 本地自建列表的曲目全部来自扫描，uri 不可能是 `lx:`，所以不会误判。
+ * ## 来源角标
+ * `playlists.origin` 存平台 id（`OnlineKeys.sheetSource` 从歌单键解析），空串为自建。
+ * [SavedSheetStore] 仍负责「歌单键 → 列表 id」的幂等映射，但不再用来判来源。
  *
  * ## 去重
  * v1.3.2 之前的保存逻辑每次都新建列表，用户看不到「已收藏」反馈就会再点一次，
@@ -135,7 +131,13 @@ object OnlineLists {
                 appendSongs(dao, target, songs)
                 target
             } else {
-                val id = dao.insert(PlaylistEntity(name = name, createdAt = System.currentTimeMillis()))
+                val id = dao.insert(
+                    PlaylistEntity(
+                        name = name,
+                        createdAt = System.currentTimeMillis(),
+                        origin = OnlineKeys.sheetSource(sheet.key).orEmpty(),
+                    )
+                )
                 appendSongs(dao, id, songs)
                 id
             }
