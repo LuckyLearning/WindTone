@@ -414,7 +414,7 @@ ui/                       ── 展示层 ──
     LibrarySession.kt      共享状态宿主（唯一的 `StateFlow<LibraryUiState>` / messages / scope）+ 装配
     LibraryActions.kt / LibraryCore.kt(778)        扫描 / 视图 / 排序 / 搜索 / 收藏 / 删文件 / 统计 / 搜索历史
     FolderActions.kt / FolderController.kt(365)    导入目录 / SAF / 歌词刷新 / 权限 / 移除扫描结果
-    M3uActions.kt / M3uStore.kt + M3uLocalImport    M3U 导入导出（IO+上限）/ 歌曲信息编辑（song_overrides）
+    M3uActions.kt / M3uStore.kt                     歌曲信息编辑（song_overrides）；M3U 导入导出 2026-12-08 已移除
     PlaylistActions.kt / PlaylistStore.kt(234)     歌单
     SelectionActions.kt / SelectionController.kt(167) 批量多选
     ReportActions.kt / ReportController.kt(107)    收听报告
@@ -840,7 +840,7 @@ v1.1.12 之前快捷方式就是去那里找，永远返回 null，于是只切�
 LibraryViewModel(app)  ──► LibrarySession(app)  持有唯一的 StateFlow<LibraryUiState> / messages / scope
    LibraryActions  by session.core        → LibraryCore.kt          （扫描/视图/排序/搜索/收藏/删文件/统计/搜索历史）
    FolderActions   by session.folders     → FolderController.kt     （导入目录/SAF/歌词刷新/权限/移除扫描结果）
-   M3uActions      by session.m3u         → M3uStore.kt             （M3U 导入导出/歌曲信息编辑）
+   M3uActions      by session.m3u         → M3uStore.kt             （歌曲信息编辑；M3U 导入导出已移除）
    PlaylistActions by session.playlists   → PlaylistStore.kt
    SelectionActions by session.selection  → SelectionController.kt
    ReportActions   by session.reports     → ReportController.kt
@@ -2444,7 +2444,8 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 - 性能：仅自检冷路径；无大缓存
 - 验证：`compileDebugKotlin` + `OverlayPositionerTest`
 - 文档：`docs/功能-i18n扫尾扫仓.md`
-- D2 歌单 M3U 导入收口：`M3uLocalImport` IO+上限；见 `功能-歌单M3U导入.md`
+- D2 歌单 M3U 导入：**2026-12-08 已整体移除**（用户「导入 M3U / 导出为 M3U 都去掉」）；
+  `M3uLocalImport` 与单测已删，`M3uStore` 只留歌曲信息编辑；历史见 `功能-歌单M3U导入.md`
 - 元数据 Prefs 侧缓存裁剪：`MetadataPrefsPolicy` + G1/G2/G3 `syncFromLibrary`；见 `功能-元数据Prefs侧缓存裁剪.md`
 - 下一项建议：真机 §5（用户）；开发侧可选 **内容库名 i18n（P3）**（仍勿把 E6/长稳当写码）
 
