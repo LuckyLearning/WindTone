@@ -295,7 +295,6 @@ fun PlayerScreen(
     var showEq by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var showLyricsSearch by remember { mutableStateOf(false) }
-    var showBookmarks by remember { mutableStateOf(false) }
     // 歌曲评论（只读）：洛雪同款独立页，盖在播放页之上；车机版同样有入口
     var showComments by remember { mutableStateOf(false) }
     var commentTrack by remember { mutableStateOf<OnlineTrack?>(null) }
@@ -1167,10 +1166,6 @@ fun PlayerScreen(
                 }
             },
             onAudioInfo = { showOptions = false; onShowAudioInfo() },
-            onShareCurrent = {
-                showOptions = false
-                song?.let { ShareCurrentSong.start(appContext, it) }
-            },
             lyricOverlay = state.lyricOverlay,
             canDrawOverlay = canDrawOverlay,
             onToggleLyricOverlay = {
@@ -1193,20 +1188,7 @@ fun PlayerScreen(
             onMarkAbLoopA = onMarkAbLoopA,
             onMarkAbLoopB = onMarkAbLoopB,
             onClearAbLoop = onClearAbLoop,
-            onOpenBookmarks = { showOptions = false; showBookmarks = true },
             onDismiss = { showOptions = false },
-        )
-    }
-    // 打开瞬间快照一次位置：书签要的是「按下那一刻的时间点」，不是实时进度。
-    // ⚠️ 不能在这里读 `progressState.value` —— 那会把读取登记进本组件的
-    // recompose scope，弹层打开期间每 500ms 把整棵播放页重组一遍。
-    if (showBookmarks) {
-        val atMs = remember { progressState.value.positionMs }
-        BookmarkSheet(
-            song = song,
-            positionMs = atMs,
-            onSeekTo = onSeekTo,
-            onClose = { showBookmarks = false },
         )
     }
     if (showOverlayStyle) {

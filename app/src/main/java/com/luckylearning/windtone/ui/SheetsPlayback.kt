@@ -433,9 +433,6 @@ fun PlayerOptionsSheet(
     /** 打开歌曲评论（只读，洛雪同款；车机版同样显示） */
     onOpenComments: () -> Unit = {},
     onAudioInfo: () -> Unit,
-    /** N1：分享当前曲（文本；本地可读时附带音频） */
-    onShareCurrent: () -> Unit = {},
-    onOpenBookmarks: () -> Unit = {},
     /** 悬浮歌词开关（右侧 ✓ 表示已开启） */
     lyricOverlay: Boolean,
     /** 是否已拿到「显示悬浮窗」授权；未授权时点击会去系统授权页 */
@@ -479,18 +476,6 @@ fun PlayerOptionsSheet(
                 title = stringResource(R.string.po_audio_info),
                 subtitle = stringResource(R.string.po_audio_info_sub),
                 onClick = onAudioInfo,
-            )
-            OptionRow(
-                icon = AppIcons.Share,
-                title = stringResource(R.string.po_share_current),
-                subtitle = stringResource(R.string.po_share_current_sub),
-                onClick = onShareCurrent,
-            )
-            OptionRow(
-                icon = AppIcons.Bookmark,
-                title = stringResource(R.string.po_bookmarks),
-                subtitle = stringResource(R.string.po_bookmarks_sub),
-                onClick = onOpenBookmarks,
             )
             // 当前歌词缺失 / 对不上时的兜底入口：搜索平台歌词并手动选定。
             OptionRow(

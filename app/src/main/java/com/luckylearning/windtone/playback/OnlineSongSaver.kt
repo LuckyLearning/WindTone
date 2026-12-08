@@ -97,6 +97,9 @@ object OnlineSongSaver {
      *
      * [completeCache] = false：只在缓存已完整时复制（播放中走这条）；
      * [completeCache] = true：允许补齐剩余分片后再复制（切歌后走这条）。
+     * [releaseCache] = true：落盘确认后把这首歌在**播放缓存**里的分片释放掉。
+     * 播放缓存（`cacheDir/online_media`）只是这次保存的中转站，同一份音频在缓存和下载目录
+     * 各留一份等于双倍占用；切歌后这首歌不再出声，复制完就该把中转那份腾出来。
      */
     fun enqueue(
         context: Context,
@@ -104,6 +107,7 @@ object OnlineSongSaver {
         treeUri: String,
         completeCache: Boolean,
         lyrics: Lyrics? = null,
+        releaseCache: Boolean = false,
     ) {
         if (!enabled(context, treeUri)) return
         if (!CachePrefetchPolicy.isRemote(song.uri.scheme)) return
@@ -116,6 +120,7 @@ object OnlineSongSaver {
             currentKey = key
             _status.value = "保存中：${song.displayName.ifBlank { song.title }}"
             val app = context.applicationContext
+            val fileName = outputFileName(song)
             job = scope.launch {
                 val saved = runCatching {
                     if (completeCache && !isCacheComplete(app, key)) ensureFullyCached(app, song, key)
@@ -129,12 +134,16 @@ object OnlineSongSaver {
                     Log.d(TAG, "保存失败（不影响播放）: ${song.displayName}", it)
                     synchronized(lock) { failedAt[key] = SystemClock.elapsedRealtime() }
                 }.getOrDefault(null)
+                // 只有「音频确实在下载目录里」才释放缓存，失败时保留中转副本以免白下
+                val inDirectory = saved != null || marker(treeUri, fileName) in savedNames
+                if (releaseCache && inDirectory) releaseCacheCopy(app, key)
                 synchronized(lock) {
                     if (saved != null) failedAt.remove(key)
                     if (currentKey == key) {
                         currentKey = null
                         _status.value = when {
                             saved != null -> "已保存：$saved"
+                            inDirectory -> "已在下载目录"
                             isCacheComplete(app, key) -> "已在下载目录"
                             else -> "保存失败"
                         }
@@ -144,10 +153,63 @@ object OnlineSongSaver {
         }
     }
 
+    /**
+     * 释放播放缓存里这首歌的分片（保存完成后的清理）。
+     *
+     * 缓存与下载目录是两处独立空间：`cacheDir/online_media` 受 128MB 上限约束、系统可回收，
+     * 下载目录是用户选的 SAF 目录、永久保留。保存完成后留下的那份缓存既不会被播放命中
+     * （下一首已经在播别的键），又会让后面几首更早被 LRU 淘汰，所以这里主动腾空。
+     */
+    private fun releaseCacheCopy(context: Context, key: String) {
+        runCatching {
+            OnlineMediaCache.cacheForPrefetch(context)?.removeResource(key)
+        }.onFailure { Log.d(TAG, "释放播放缓存分片失败（忽略）", it) }
+    }
+
     /** 设置关闭 / 服务退出时停止后台补齐，避免用户关掉功能后还在下载。 */
     fun cancelAll() {
         synchronized(lock) { cancelLocked() }
         _status.value = "空闲"
+    }
+
+    /**
+     * 歌词晚到时的补写入口（真机反馈：先落盘音频、之后才手动搜到歌词，下载目录里没有 `.lrc`）。
+     *
+     * 与 [enqueue] 的分工：这里**只补旁车**，不碰音频、不要求播放缓存完整 —— 歌词可能是
+     * 换歌之后甚至重开应用后才拿到的，那时缓存里早没有这首的字节了。
+     * 目录里没有音频文件就直接放弃，交给正常保存链（它会带着歌词一起落盘）。
+     */
+    fun updateLyricsIfSaved(context: Context, song: Song, treeUri: String, lyrics: Lyrics?) {
+        val lrc = lyrics?.takeIf { !it.isEmpty } ?: return
+        if (!enabled(context, treeUri)) return
+        if (!CachePrefetchPolicy.isRemote(song.uri.scheme)) return
+        val name = outputFileName(song)
+        val sidecar = marker(treeUri, "${name.substringBeforeLast('.')}.lrc")
+        synchronized(lock) {
+            if (sidecar in savedLyrics) return
+            // 这首正在正常保存链里：那一路会带着歌词一起落盘，别在这里并发抢写同一个
+            // `.lrc`（SAF 可能改成「歌名 (1).lrc」，反而多出一个孤儿文件）。
+            val busyKey = OnlineMediaCache.stableKey(song.uri)
+            if (job?.isActive == true && busyKey != null && currentKey == busyKey) return
+        }
+        val app = context.applicationContext
+        scope.launch {
+            runCatching {
+                val resolver = app.contentResolver
+                val tree = Uri.parse(treeUri)
+                val parentDocId = docIdOf(treeUri) ?: return@runCatching
+                val existing = existingNames(resolver, tree)
+                if (name !in existing) return@runCatching
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentDocId)
+                val parentUri = DocumentsContract.buildDocumentUriUsingTree(tree, parentDocId)
+                if (writeLyricsSidecar(resolver, parentUri, children, existing, name, lrc)) {
+                    synchronized(lock) { savedLyrics += sidecar }
+                    DownloadedSongs.invalidate()
+                    DownloadsBus.notifyChanged()
+                    Log.d(TAG, "已补写歌词旁车：$name")
+                }
+            }.onFailure { Log.d(TAG, "补写歌词失败（忽略）: ${song.displayName}", it) }
+        }
     }
 
     private fun cancelLocked() {
@@ -167,6 +229,15 @@ object OnlineSongSaver {
 
     /** 已确认存在的「目录|文件名」：避免同一首循环播放时每 3 秒查一次 SAF 子项 */
     private val savedNames = HashSet<String>()
+
+    /**
+     * 已写过歌词旁车的「目录|歌词文件名」。
+     *
+     * 单独记一份的理由（真机反馈）：先落盘音频、之后用户才手动搜到歌词时，
+     * 音频文件已经在目录里，旧实现靠 [savedNames] 直接短路返回，永远补不上 `.lrc`。
+     * 现在只有「音频已存 + 歌词已写」两件都成立才短路，缺歌词就再走一次落盘分支。
+     */
+    private val savedLyrics = HashSet<String>()
 
     private fun marker(treeUri: String, name: String): String = "$treeUri|$name"
 
@@ -215,7 +286,11 @@ object OnlineSongSaver {
         val name = outputFileName(song)
         val tree = Uri.parse(treeUri)
         val marker = marker(treeUri, name)
-        if (marker in savedNames) return null
+        val base = name.substringBeforeLast('.')
+        val sidecar = marker(treeUri, "$base.lrc")
+        // 音频已经在目录里 + 歌词也已写过 → 才真短路。歌词缺失时继续往下走，
+        // 只补旁车（真机上「先存音频、后搜到歌词」就是这个分支）。
+        if (marker in savedNames && (lyrics == null || lyrics.isEmpty || sidecar in savedLyrics)) return null
         val existing = existingNames(resolver, tree)
 
         val parentDocId = docIdOf(treeUri) ?: return null
@@ -227,7 +302,9 @@ object OnlineSongSaver {
         // 音频已经在目录里：只补歌词旁车 + 清掉老版本遗留的 .wtmeta.json/.cover。
         // 元信息/封面已内嵌在音频里，不再依赖旁车。
         if (name in existing) {
-            writeLyricsSidecar(resolver, parentUri, children, existing, name, lyrics)
+            if (writeLyricsSidecar(resolver, parentUri, children, existing, name, lyrics)) {
+                savedLyrics += sidecar
+            }
             removeLegacySidecars(resolver, tree, children, existing, name)
             // v1.3.13 及之前的文件只有旁车、音频本身没有标签；升级后重新保存时补写一次，
             // 否则老文件播放时封面/歌手依旧空白（内嵌标签齐全的文件不动）。
@@ -279,7 +356,9 @@ object OnlineSongSaver {
             val out = resolver.openOutputStream(docUri, "w") ?: return null
             out.use { it.write(tagged) }
             ok = true
-            writeLyricsSidecar(resolver, parentUri, children, existing, name, lyrics)
+            if (writeLyricsSidecar(resolver, parentUri, children, existing, name, lyrics)) {
+                savedLyrics += sidecar
+            }
             removeLegacySidecars(resolver, tree, children, existing, name)
             savedNames += marker
             // 刚落盘的歌立刻把封面放进内存缓存：下载完点开就能看到封面，
@@ -307,6 +386,9 @@ object OnlineSongSaver {
      *
      * MIME 用 `application/octet-stream` 而非 `text/plain`：ExternalStorageProvider 会按
      * MIME 自动补后缀，`text/plain` + `歌名.lrc` 会变成 `歌名.lrc.txt`，列表就认不出。
+     *
+     * @return 歌词旁车当前是否已在目录里（已存在也算 true），供调用方记
+     *         [savedLyrics] 用 —— 只有它和 [savedNames] 同时成立才能短路。
      */
     private fun writeLyricsSidecar(
         resolver: android.content.ContentResolver,
@@ -315,15 +397,14 @@ object OnlineSongSaver {
         existing: Set<String>,
         audioName: String,
         lyrics: Lyrics?,
-    ) {
+    ): Boolean {
         val base = audioName.substringBeforeLast('.')
         val lrc = lyrics?.takeIf { !it.isEmpty }?.let { lyricsToLrc(it) }
-        if (!lrc.isNullOrBlank()) {
-            writeTextIfAbsent(
-                resolver, parentUri, children, existing,
-                "$base.lrc", "application/octet-stream", lrc,
-            )
-        }
+        if (lrc.isNullOrBlank()) return false
+        return writeTextIfAbsent(
+            resolver, parentUri, children, existing,
+            "$base.lrc", "application/octet-stream", lrc,
+        )
     }
 
     /** 清掉老版本遗留的 `.wtmeta.json` / `.cover` 旁车，让下载目录只剩「音频 + 歌词」。 */
@@ -443,9 +524,9 @@ object OnlineSongSaver {
         name: String,
         mime: String,
         text: String,
-    ) {
-        if (name in existing) return
-        runCatching {
+    ): Boolean {
+        if (name in existing) return true
+        return runCatching {
             val doc = DocumentsContract.createDocument(resolver, parentUri, mime, name)
                 ?: resolver.insert(
                     children,
@@ -454,9 +535,10 @@ object OnlineSongSaver {
                         put(DocumentsContract.Document.COLUMN_MIME_TYPE, mime)
                     },
                 )
-                ?: return
+                ?: return false
             resolver.openOutputStream(doc, "w")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-        }.onFailure { Log.d(TAG, "旁车写入失败：$name", it) }
+            true
+        }.onFailure { Log.d(TAG, "旁车写入失败：$name", it) }.getOrDefault(false)
     }
 
     private fun existingNames(resolver: android.content.ContentResolver, tree: Uri): Set<String> {

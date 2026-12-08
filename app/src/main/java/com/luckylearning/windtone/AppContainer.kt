@@ -1,7 +1,6 @@
 package com.luckylearning.windtone
 
 import android.app.Application
-import com.luckylearning.windtone.data.BookmarkRepository
 import com.luckylearning.windtone.data.DataMaintenance
 import com.luckylearning.windtone.data.FavoriteToggle
 import com.luckylearning.windtone.data.LyricsLoader
@@ -53,10 +52,6 @@ class AppContainer(private val app: Application) {
 
     /** 全局一次性提示总线（替代原先借道 `LibraryUiState.message` 的做法） */
     val messages: MessageBus by lazy { MessageBus() }
-
-    /** 收藏切换（播放页红心与快捷磁贴共用） */
-    /** H3 */
-    val bookmarks: BookmarkRepository by lazy { BookmarkRepository(app, messages) }
 
 
     /** G1 流派/年代 Prefs 缓存（不入 Room） */

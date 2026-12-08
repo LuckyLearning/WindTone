@@ -931,7 +931,6 @@
     <string name="scene_off_desc">离开场景并还原进入前的听感、速度与睡眠定时</string>
     <string name="scene_chip_a11y">%1$s。%2$s</string>
 
-
     <!-- ================================================================
          i18n batch 2 (2026-10-31): SheetsPlaylist / LibraryLists / OnlinePlaylistsPage
          ================================================================ -->
@@ -1102,10 +1101,6 @@
     <string name="po_section_current_song">当前歌曲</string>
     <string name="po_audio_info">音频信息</string>
     <string name="po_audio_info_sub">格式 / 编码 / 采样率 / 文件路径</string>
-    <string name="po_share_current">分享当前曲</string>
-    <string name="po_share_current_sub">标题 / 艺人 / 专辑；本地可读时附带音频</string>
-    <string name="po_bookmarks">播放书签</string>
-    <string name="po_bookmarks_sub">长曲记位置 / 列表跳转</string>
     <string name="po_section_effects">音效</string>
     <string name="po_eq_effects">均衡器与音效</string>
     <string name="po_eq_effects_sub">预设 / 频段曲线 / 低音增强 / 环绕声 / 响度增强 / 混响</string>
@@ -1164,15 +1159,6 @@
         <item quantity="other">再播 %1$d 首后暂停</item>
     </plurals>
 
-    <!-- i18n batch 5: BookmarkSheet (2026-10-31) -->
-    <string name="bm_no_song">没有正在播放的曲目</string>
-    <string name="bm_current_position">%1$s · 当前位置 %2$s</string>
-    <string name="bm_add_here">在此记书签（%1$s）</string>
-    <string name="bm_empty">本曲暂无书签</string>
-    <string name="bm_list_count">本曲书签（%1$d）</string>
-    <string name="bm_jump">跳转</string>
-    <string name="bm_close">关闭</string>
-
     <!-- i18n batch 6: ListenCalendarScreen (2026-10-31) -->
     <string name="cal_title">听歌日历</string>
     <string name="cal_cd_prev_month">上个月</string>
@@ -1221,7 +1207,6 @@
         <string name="oh_name_a11y">「无障碍状态」</string>
 <string name="oh_order_item">%1$d. %2$s</string>
     <string name="oh_restore_order">恢复默认顺序</string>
-
 
     <!-- i18n batch 9: EqSheet chrome (non-SoftEq; 2026-10-31) -->
     <string name="eq_global_effects_warning">本机的播放会话不支持音效，已改挂到系统音频输出：这些调节对所有声音生效（包括导航提示音与铃音）。</string>
@@ -1322,13 +1307,11 @@
     <string name="diag_recent_apps">最近切过的应用（点「加入」即生效）</string>
     <string name="diag_added">已加入：%1$s</string>
 
-
     <!-- 存储热插拔：播放中卸可移动卷 -->
     <string name="storage_unmount_skip">存储已卸下，已跳过「%1$s」</string>
     <string name="storage_unmount_next_hint">重新插入后若缺歌，到曲库点「扫描」</string>
     <string name="storage_unmount_stop">存储已卸下，已停止「%1$s」</string>
     <string name="storage_unmount_stop_hint">重新插入后先到曲库「扫描」，再播放</string>
-
 
     <!-- i18n 第 12 批：DuplicateCleanupScreen 重复清理页 -->
     <string name="dup_rules">判定口径：标题 + 歌手 + 时长（精确到秒）三者完全一致才算重复 —— 刻意保守，宁可漏判也不会把《加州旅馆》的现场版和录音室版当成同一首。\n每组保留一首（优先文件更大、其次更早入库的那份），其余移出曲库。\n移出曲库不会删除文件，也不会丢收藏与播放统计，可在「关于与诊断」里恢复。</string>
@@ -1346,9 +1329,7 @@
     <string name="dup_remove">移出</string>
     <string name="dup_meta">%1$s · %2$s · %3$s</string>
 
-
     <!-- i18n 第 13 批：SheetsSong 单曲操作 / 音频信息 / 编辑弹窗 -->
-    <string name="ss_share">分享…</string>
     <string name="ss_play_next">下一首播放</string>
     <string name="ss_add_to_playlist">加入列表…</string>
     <string name="ss_view_album">查看专辑</string>
@@ -1372,7 +1353,6 @@
     <string name="ss_field_title">标题</string>
     <string name="ss_field_artist">歌手</string>
     <string name="ss_field_album">专辑</string>
-
 
     <!-- i18n 第 14 批：MainScreen / MainScreenParts 壳文案 -->
     <string name="ms_exit_selection">退出多选</string>
@@ -1465,7 +1445,6 @@
     <string name="olr_empty_plays">这段时间还没有云盘播放记录</string>
     <string name="olr_empty_listen">这段时间还没有云盘收听记录</string>
 
-
     <!-- i18n 第 19 批：Aliyun 扫码登录壳（AliyunQrLoginDialog） -->
     <string name="aqr_title">扫码登录阿里云盘</string>
     <string name="aqr_retry">重试</string>
@@ -1487,7 +1466,6 @@
     <string name="aqr_cd_qr">阿里云盘扫码授权二维码</string>
     <string name="aliyun_refresh_token_field">Refresh Token</string>
 
-
     <!-- i18n 第 20 批：设置·歌词前台识别行 + SettingsViewModel 维护 Toast -->
     <string name="sl_a11y_title">播放页显示「前台识别」状态按钮</string>
     <string name="sl_a11y_sub_on">左侧竖排多一颗无障碍图标：灰/红=未开启，主题色=已开启；点它直接进系统无障碍页</string>
@@ -1500,7 +1478,6 @@
     <string name="svm_crash_cleared">崩溃日志已清空</string>
     <string name="svm_crash_exported">崩溃日志已导出</string>
     <string name="svm_export_failed">导出失败：%1$s</string>
-
 
     <!-- i18n 第 21 批：PlaybackErrorMessages（pem_*）+ UserFacingCopy 下一步拼装（ufc_*） -->
     <string name="ufc_next_mark">下一步：</string>
@@ -1557,7 +1534,6 @@
     <string name="pem_parallel_fail_next">检查网络后重试，或到设置关闭并行下载</string>
     <string name="pem_cache_read">本地缓存读取失败</string>
 
-
     <!-- i18n 第 22 批：PlaybackEngine A-B/逐句/悬浮 Toast（pe_*）+ AliyunAuth 错误句（aa_*） -->
     <string name="pe_overlay_start_failed">桌面悬浮歌词启动失败：%1$s</string>
     <string name="pe_overlay_start_failed_next">到系统设置开启「显示在其他应用上层」，或到设置 → 歌词关闭后再开</string>
@@ -1612,7 +1588,6 @@
     <string name="aa_err_capacity_next">到阿里云盘清理空间或扩容后再播</string>
     <string name="aa_err_unknown">阿里云盘返回错误：%1$s</string>
     <string name="aa_err_unknown_next">到设置 → 关于与诊断复制诊断包反馈</string>
-
 
     <!-- i18n 第 23 批：设置搜索双语关键词（ss_kw_*）— 中英同串，任一语言查询都能命中 -->
     <string name="ss_kw_appearance">外观 主题 theme appearance</string>
@@ -2019,10 +1994,6 @@
     <string name="fav_on">已收藏</string>
     <string name="fav_off">已取消收藏</string>
 
-    <string name="bmk_fail">无法记书签</string>
-    <string name="bmk_saved">已记书签 · %1$s</string>
-    <string name="bmk_deleted">已删除书签</string>
-
     <string name="ovn_channel">悬浮歌词</string>
     <string name="ovn_channel_desc">在桌面最上层显示当前歌词行</string>
     <string name="ovn_title">悬浮歌词已开启</string>
@@ -2125,7 +2096,6 @@
     <string name="bst_ago_minutes">%1$d 分钟前</string>
     <string name="bst_ago_hours">%1$d 小时前</string>
     <string name="bst_ago_days">%1$d 天前</string>
-
 
     <!-- i18n(29): AliyunDrive 盘类型展示名（数据层键仍用中文常量，仅 UI 本地化） -->
     <string name="aliyun_drive_backup">备份盘</string>
@@ -2279,7 +2249,7 @@
     <!-- 歌曲评论区（照洛雪 screens/Comment 移植，只读） -->
     <string name="comment_title">歌曲评论</string>
     <string name="comment_tab_hot">热门 %1$s</string>
-    <string name="comment_tab_new">最新</string>
+    <string name="comment_tab_new">最新 %1$s</string>
     <string name="comment_no_song">当前播放的歌曲不支持评论</string>
     <string name="comment_empty">还没有评论</string>
     <string name="comment_end">没有更多评论了</string>
@@ -2297,9 +2267,6 @@
     <string name="online_locate_missing">当前歌曲不在本列表</string>
     <string name="retry">重试</string>
     <!-- 融合播放器：底部三 tab -->
-    <string name="tab_discover">发现</string>
-    <string name="tab_search">搜索</string>
-    <string name="tab_mine">我的</string>
     <string name="mine_local_music">本地音乐</string>
     <string name="source_local">本地</string>
     <string name="settings_online_subtitle">音源、音质与下载目录</string>

@@ -25,7 +25,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -63,7 +62,6 @@ fun SongActionsSheet(
     onAudioInfo: () -> Unit,
     onDelete: () -> Unit = {},
 ) {
-    val shareContext = LocalContext.current
     AppSheet(onDismissRequest = onDismiss, containerColor = glassContainerColor()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             Text(
@@ -83,10 +81,6 @@ fun SongActionsSheet(
                 if (isFavorite) stringResource(R.string.cd_unfavorite)
                 else stringResource(R.string.cd_favorite),
             ) { onToggleFavorite(); onDismiss() }
-            SheetAction(stringResource(R.string.ss_share)) {
-                ShareCurrentSong.start(shareContext, song)
-                onDismiss()
-            }
             SheetAction(stringResource(R.string.ss_play_next)) { onPlayNext(); onDismiss() }
             SheetAction(stringResource(R.string.ss_add_to_playlist)) { onAddToPlaylist(); onDismiss() }
             SheetAction(stringResource(R.string.ss_view_album)) { onViewAlbum(); onDismiss() }

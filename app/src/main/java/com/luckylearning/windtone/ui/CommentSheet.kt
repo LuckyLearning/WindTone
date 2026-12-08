@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +64,7 @@ import kotlin.math.roundToInt
  *
  * ## 交互对齐洛雪
  *  - 「热门 / 最新」双 tab，tab 上带总数；左右滑由上层 HorizontalPager 负责（这里只做 tab 行）
- *  - 每页 15 条，滚到底加载更多；`isEnd = page >= maxPage`
+ *  - 每页 15 条，滚到底加载更多；是否到底见 [resolveCommentMaxPage]（total 缺失时按实际条数判）
  *  - 长评论超 160 字符折叠，点「展开」看全文
  *  - 评论图片先画占位框、点击后才加载（洛雪 v1.2.0 为省流量做的决策）
  *  - 回复楼以缩进卡片内嵌
@@ -106,7 +107,15 @@ internal fun CommentSheet(
         result.onSuccess { p ->
             if (p != null) {
                 comments = p.comments.distinctBy { it.id }
-                total = p.total; maxPage = p.maxPage
+                total = p.total
+                maxPage = resolveCommentMaxPage(
+                    page = 1,
+                    pageSize = PAGE_SIZE,
+                    total = p.total,
+                    apiMaxPage = p.maxPage,
+                    freshCount = comments.size,
+                    returnedCount = p.comments.size,
+                )
                 error = null
             } else error = textUnsupported
         }.onFailure { error = it.message ?: textFailed }
@@ -123,6 +132,7 @@ internal fun CommentSheet(
         maxPage = 1
         error = null
         loading = true
+        listState.scrollToItem(0)
         val current = track ?: run { loading = false; return@LaunchedEffect }
         loadFirst(current, gen)
     }
@@ -138,9 +148,22 @@ internal fun CommentSheet(
             if (gen != generation) return@launch
             result.onSuccess { p ->
                 if (p != null) {
-                    // 按 id 去重（洛雪 filterList）：翻页接口偶发返回重复项
-                    comments = (comments + p.comments).distinctBy { it.id }
-                    page = next; total = p.total; maxPage = p.maxPage
+                    // 按 id 去重（洛雪 filterList）：翻页接口偶发返回重复项。
+                    // 只用**新增**条数判断是否到底 —— 上游 total 有时缺失/偏小，
+                    // 单看 page>=maxPage 会在 15 条处停住（用户反馈「划不动」）。
+                    val known = comments.mapTo(HashSet(comments.size)) { it.id }
+                    val fresh = p.comments.filter { it.id !in known }
+                    comments = comments + fresh
+                    page = next
+                    total = p.total
+                    maxPage = resolveCommentMaxPage(
+                        page = next,
+                        pageSize = PAGE_SIZE,
+                        total = p.total,
+                        apiMaxPage = p.maxPage,
+                        freshCount = fresh.size,
+                        returnedCount = p.comments.size,
+                    )
                     error = null
                 }
             }.onFailure { error = it.message ?: textMoreFailed }
@@ -148,12 +171,20 @@ internal fun CommentSheet(
         }
     }
 
-    // 滚到底自动加载下一页（洛雪 FlatList onEndReached）
-    LaunchedEffect(listState, comments.size, loading, maxPage) {
-        if (loading || page >= maxPage || comments.isEmpty()) return@LaunchedEffect
-        val info = listState.layoutInfo
-        val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@LaunchedEffect
-        if (last >= comments.size - 2) loadMore()
+    // 滚到底自动加载下一页（洛雪 FlatList onEndReached）。
+    // 必须用 derivedStateOf + snapshot 观察滚动位置：原来把 `listState.layoutInfo`
+    // 直接读在 LaunchedEffect 里，而 effect 的 key 只有「条数 / loading / maxPage」，
+    // 用户滚动不会触发重组，于是第一屏之后就再也不请求下一页（划到底停住）。
+    val reachedEnd by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            last >= 0 && last >= info.totalItemsCount - 3
+        }
+    }
+    LaunchedEffect(reachedEnd, loading, page, maxPage, trackKey, tab, comments.size) {
+        if (!reachedEnd) return@LaunchedEffect
+        loadMore()
     }
 
     Box(
@@ -195,17 +226,24 @@ internal fun CommentSheet(
                 }
             }
 
-            // 双 tab（洛雪：热门 / 最新，标题带总数）
+            // 双 tab（洛雪：热门 / 最新）。总数只显示在当前 tab 上：
+            // total 是「当前 tab 的」，挂在另一个 tab 上会显示成对方的数。
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 CommentTab(
-                    label = stringResource(R.string.comment_tab_hot, if (total > 0) "($total)" else ""),
+                    label = stringResource(
+                        R.string.comment_tab_hot,
+                        if (tab == OnlineComments.Kind.HOT && total > 0) "($total)" else "",
+                    ),
                     selected = tab == OnlineComments.Kind.HOT,
                     carMode = carMode,
                     onClick = { if (tab != OnlineComments.Kind.HOT) tab = OnlineComments.Kind.HOT },
                     modifier = Modifier.weight(1f),
                 )
                 CommentTab(
-                    label = stringResource(R.string.comment_tab_new),
+                    label = stringResource(
+                        R.string.comment_tab_new,
+                        if (tab == OnlineComments.Kind.NEW && total > 0) "($total)" else "",
+                    ),
                     selected = tab == OnlineComments.Kind.NEW,
                     carMode = carMode,
                     onClick = { if (tab != OnlineComments.Kind.NEW) tab = OnlineComments.Kind.NEW },

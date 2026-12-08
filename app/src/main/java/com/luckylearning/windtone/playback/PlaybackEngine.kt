@@ -640,7 +640,9 @@ class PlaybackEngine(
                 introAppliedMediaId = null
                 outroFiredMediaId = null
                 // 边播边存：这首不再出声后才允许补齐剩余分片（补齐走独立低限速通道，
-                // 不删缓存、不动队列；保存失败也不影响下一首）。同曲换封面等替换不算切歌。
+                // 不动队列；保存失败也不影响下一首）。同曲换封面等替换不算切歌。
+                // releaseCache：落盘确认后释放这首在播放缓存里的分片，避免同一份音频
+                // 在「缓存 + 下载目录」各留一份（缓存只有 128MB，白占会挤掉后面几首）。
                 lastSavableSong?.let { previous ->
                     runCatching {
                         OnlineSongSaver.enqueue(
@@ -649,6 +651,7 @@ class PlaybackEngine(
                             prefs.onlineSaveDirectoryUri,
                             completeCache = true,
                             lyrics = rawLyrics,
+                            releaseCache = true,
                         )
                     }
                 }
@@ -1816,6 +1819,12 @@ class PlaybackEngine(
         lyricsSeq++
         rawLyrics = parsed
         _player.update { it.copy(lyrics = parsed, lyricsLoading = false) }
+        // 这首可能早在「无歌词」状态下已经落盘（下载目录只有音频）：歌词一到就补旁车，
+        // 否则用户会在目录里看到「有歌无词」。
+        val saveDir = prefs.onlineSaveDirectoryUri
+        if (saveDir.isNotBlank()) {
+            runCatching { OnlineSongSaver.updateLyricsIfSaved(app, song, saveDir, parsed) }
+        }
         return true
     }
 
