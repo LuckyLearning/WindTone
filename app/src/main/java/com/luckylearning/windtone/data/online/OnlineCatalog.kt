@@ -38,11 +38,15 @@ object OnlineCatalog {
     ) {
         fun searchIds(): List<String> = sources.filter { it.search }.map { it.id }
         fun songlistIds(): List<String> = sources.filter { it.songlist }.map { it.id }
-        fun boardIds(): List<String> = sources.filter { it.board }.map { it.id }
+        /**
+         * 有榜单的平台：以**数据**为准而不是能力位 —— 探测失败时 [Snapshot.boards]
+         * 已被常量补齐，这里再按能力位过滤会把补齐的那家又丢掉。
+         */
+        fun boardIds(): List<String> = boards.filterValues { it.isNotEmpty() }.keys.toList()
         fun nameOf(id: String): String = sources.firstOrNull { it.id == id }?.name.orEmpty().ifBlank { id }
     }
 
-    private data class Detected(
+    internal data class Detected(
         val source: Source,
         val boards: List<OnlineBoards.Board>,
         val tags: List<OnlineSonglists.TagGroup>,
@@ -64,55 +68,71 @@ object OnlineCatalog {
     @Volatile
     private var fetchedAt = 0L
 
+    /**
+     * 测试专用：注入固定快照。
+     *
+     * 没有它时，UI 用例会**真的去探测线上接口**（Robolectric 允许真实网络），
+     * 榜单名字与平台顺序随线上变动，断言时好时坏。生产路径永远不写它（保持 null）。
+     */
+    @Volatile
+    internal var testSnapshot: Snapshot? = null
+
     suspend fun load(force: Boolean = false): Snapshot = withContext(Dispatchers.IO) {
+        testSnapshot?.let { return@withContext it }
         val now = System.currentTimeMillis()
         snapshot?.takeIf { !force && now - fetchedAt < TTL_MS }?.let { return@withContext it }
-        val detected = CANDIDATES.map { id -> async { detect(id) } }.awaitAll().filterNotNull()
-        if (detected.isEmpty()) {
-            Log.w(TAG, "动态清单全部探测失败，回退常量表")
-            FALLBACK
-        } else {
-            val fresh = Snapshot(
-                sources = detected.map { it.source },
-                boards = detected.associate { it.source.id to it.boards },
-                tags = detected.associate { it.source.id to it.tags },
-            )
-            snapshot = fresh
-            fetchedAt = now
-            fresh
-        }
+        val detected = CANDIDATES.map { id -> async { detect(id) } }.awaitAll()
+        val fresh = merge(detected)
+        snapshot = fresh
+        fetchedAt = now
+        fresh
     }
 
-    private suspend fun detect(id: String): Detected? {
+    /**
+     * 探测结果 → 快照。
+     *
+     * ⚠️ 候选平台**始终全部出现**：某家这一次探测失败只降级它的内容
+     * （歌单分类为空 → 界面退化成「全部」一档；榜单用常量表），
+     * 不能把整家从清单里删掉 —— 否则一次接口抖动就变成「只剩四家」。
+     */
+    internal fun merge(detected: List<Detected>): Snapshot {
+        val byId = detected.associateBy { it.source.id }
+        return Snapshot(
+            sources = CANDIDATES.map { id ->
+                byId[id]?.source ?: Source(
+                    id = id,
+                    name = NAMES[id].orEmpty().ifBlank { id },
+                    search = id in BuiltInSearch.SOURCES,
+                    songlist = true,
+                    board = true,
+                )
+            },
+            // 探测到的榜单优先，没探测到的用常量补齐，平台之间不互相影响
+            boards = CANDIDATES.associateWith { id ->
+                byId[id]?.boards?.takeIf { it.isNotEmpty() }
+                    ?: OnlineBoards.GROUPS.firstOrNull { it.source == id }?.boards.orEmpty()
+            },
+            tags = CANDIDATES.associateWith { id -> byId[id]?.tags.orEmpty() },
+        )
+    }
+
+    private suspend fun detect(id: String): Detected {
         val tags = runCatchingCancellable { OnlineSonglists.tags(id) }
             .onFailure { Log.w(TAG, "歌单分类探测失败 $id: ${it.message}") }
             .getOrDefault(emptyList())
-        // 榜单也按平台清单动态拉取；接口失败返回空，由 UI 决定要不要显示这一家
+        // 榜单也按平台清单动态拉取；接口失败返回空，由 load 用常量补齐这一家
         val boards = runCatchingCancellable { OnlineBoards.fetchBoardList(id) }
             .onFailure { Log.w(TAG, "榜单探测失败 $id: ${it.message}") }
             .getOrDefault(emptyList())
-        val search = id in BuiltInSearch.SOURCES
-        if (!search && tags.isEmpty() && boards.isEmpty()) return null
         val source = Source(
             id = id,
             name = NAMES[id].orEmpty().ifBlank { id },
-            search = search,
-            songlist = tags.isNotEmpty(),
+            search = id in BuiltInSearch.SOURCES,
+            // 能搜的平台一定也有歌单接口（五家都是）；探测失败只是这次没分类，
+            // 界面会退化成「全部」一档，但平台本身不该消失。
+            songlist = tags.isNotEmpty() || id in BuiltInSearch.SOURCES,
             board = boards.isNotEmpty(),
         )
         return Detected(source, boards, tags)
     }
-
-    /** 完全离线时的兜底：保证界面可用，联网成功一次后立刻被真实探测结果替换 */
-    private val FALLBACK = Snapshot(
-        sources = listOf(
-            Source("kw", "酷我音乐", true, true, true),
-            Source("kg", "酷狗音乐", true, true, true),
-            Source("tx", "QQ音乐", true, true, true),
-            Source("mg", "咪咕音乐", true, true, true),
-            Source("wy", "网易云音乐", true, true, true),
-        ),
-        boards = OnlineBoards.GROUPS.associate { it.source to it.boards },
-        tags = emptyMap(),
-    )
 }

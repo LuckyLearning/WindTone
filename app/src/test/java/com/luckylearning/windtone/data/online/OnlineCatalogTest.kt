@@ -77,6 +77,39 @@ class OnlineCatalogTest {
     }
 
     @Test
+    fun `探测失败的平台不会被从清单里删掉`() {
+        // 只有酷我探测成功（真实场景：某家接口抖动 / 被限流）
+        val snap = OnlineCatalog.merge(
+            listOf(
+                OnlineCatalog.Detected(
+                    source = OnlineCatalog.Source("kw", "酷我音乐", true, true, true),
+                    boards = listOf(OnlineBoards.Board("kw", "93", "飙升榜")),
+                    tags = listOf(OnlineSonglists.TagGroup("主题", listOf(OnlineSonglists.Tag("1", "全部")))),
+                ),
+            ),
+        )
+        // 五家都还在，顺序固定
+        assertEquals(listOf("kw", "kg", "tx", "mg", "wy"), snap.sources.map { it.id })
+        // 没探测到的平台用常量榜单补齐，而不是只剩酷我
+        assertTrue("网易云榜单应被常量补齐", snap.boards["wy"].orEmpty().isNotEmpty())
+        assertEquals(5, snap.boardIds().size)
+        // 搜索能力来自内置实现表，与探测结果无关
+        assertTrue(snap.searchIds().contains("wy"))
+        // 歌单平台同样不能少（探测失败的平台退化成「全部」一档）
+        assertEquals(5, snap.songlistIds().size)
+        // 分类只有探测成功的那家有
+        assertTrue(snap.tags["kg"].orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `全部探测失败时仍是五家齐全`() {
+        val snap = OnlineCatalog.merge(emptyList())
+        assertEquals(5, snap.sources.size)
+        assertEquals(5, snap.boardIds().size)
+        assertEquals(5, snap.songlistIds().size)
+    }
+
+    @Test
     fun `动态快照按能力筛选平台`() {
         val snap = OnlineCatalog.Snapshot(
             sources = listOf(

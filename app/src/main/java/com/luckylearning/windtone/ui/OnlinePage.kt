@@ -107,6 +107,9 @@ import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.db.PlaylistEntity
 import com.luckylearning.windtone.data.db.PlaylistSongEntity
+import com.luckylearning.windtone.data.db.SongEntity
+import com.luckylearning.windtone.data.db.SongStateEntity
+import com.luckylearning.windtone.data.db.toSong
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.SearchHistoryStore
 import com.luckylearning.windtone.data.online.BuiltInSearch
@@ -227,6 +230,12 @@ internal fun OnlinePage(
     var recentLoading by remember { mutableStateOf(false) }
     var recentOpen by remember { mutableStateOf(false) }
 
+    // 「我的收藏」：红心写的是本地 song_state（与本地模式同一个收藏夹），
+    // 洛雪模式下同样要能进得去 —— 否则用户在这里点了红心却找不到入口。
+    var favoriteSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var favoritesLoading by remember { mutableStateOf(false) }
+    var favoritesOpen by remember { mutableStateOf(false) }
+
     // 边播边存：下载目录里的音频，虚拟列表，不写曲库；目录在就显示（空也显示）
     val prefs = remember { Prefs(context) }
     var downloads by remember { mutableStateOf<List<Song>>(emptyList()) }
@@ -295,6 +304,8 @@ internal fun OnlinePage(
     // 用户按返回会关掉一层看不见的界面，以为「返回没反应」。
     BackHandler(enabled = recentOpen && !playerExpanded) { recentOpen = false }
     BackHandler(enabled = downloadsOpen && !playerExpanded) { downloadsOpen = false }
+    // 收藏详情与另外两层同级；后注册者优先，所以放在最后
+    BackHandler(enabled = favoritesOpen && !playerExpanded) { favoritesOpen = false }
 
     // 栈把子页收起时，本地详情跟着收。切到别的分区时不擦掉底下那一帧的结果，
     // 返回还要看得到。
@@ -314,10 +325,19 @@ internal fun OnlinePage(
         if (place.section != LxSection.SHEETS) openSheet = null
         if (place.section != LxSection.BOARDS) openBoard = null
         if (place.section == LxSection.MINE && place.detail != LxDetail.LIST) openMyList = null
-        // 最近播放 / 边播边存是 MINE 内的临时层，离开分区就收掉
+        // 最近播放 / 边播边存 / 我的收藏是 MINE 内的临时层，离开分区就收掉
         if (place.section != LxSection.MINE) {
             recentOpen = false
             downloadsOpen = false
+            favoritesOpen = false
+        }
+    }
+
+    // 收藏状态一变（搜索/歌单/播放页点红心）就同步「我的收藏」这一行：
+    // 只靠进分区时读一次的话，用户在播放页点完红心返回，数量还是旧的。
+    LaunchedEffect(favoriteKeys) {
+        if (place.section == LxSection.MINE) {
+            favoriteSongs = withContext(Dispatchers.IO) { loadFavorites(historyDb) }
         }
     }
 
@@ -344,6 +364,10 @@ internal fun OnlinePage(
         myLists = withContext(Dispatchers.IO) { OnlineLists.summaries(context) }
         // 最近播放只在 MINE 出现；进来先算一次，用于显示数量和封面
         recentSongs = withContext(Dispatchers.IO) { OnlineRecent.songs(context) }
+        // 收藏与最近播放同一次读取：两行都在列表顶部，分开读会出现「一变一没变」
+        favoritesLoading = true
+        favoriteSongs = withContext(Dispatchers.IO) { loadFavorites(historyDb) }
+        favoritesLoading = false
         myListsLoading = false
     }
 
@@ -595,6 +619,10 @@ internal fun OnlinePage(
         scope.launch {
             val fav = withContext(Dispatchers.IO) {
                 runCatching { app?.container?.favorites?.toggleSong(song) }.getOrNull()
+            }
+            // 收藏夹页内取消收藏：这一条要立刻消失，否则用户以为红心没生效
+            if (favoritesOpen && fav != null) {
+                favoriteSongs = withContext(Dispatchers.IO) { loadFavorites(historyDb) }
             }
             val text = when (fav) {
                 null -> AppStrings.s(R.string.online_favorite_failed)
@@ -869,6 +897,15 @@ internal fun OnlinePage(
                 LxSection.MINE -> {
                     val list = openMyList
                     when {
+                        // 顺序与列表里的行一致：收藏在最上，先进它
+                        favoritesOpen -> MyListDetailPane(
+                            songs = favoriteSongs,
+                            loading = favoritesLoading,
+                            favoriteKeys = favoriteKeys,
+                            onPlay = { index -> onPlay(favoriteSongs, index) },
+                            onFavorite = { song -> toggleFavoriteSong(song) },
+                            emptyTitleRes = R.string.favorites_empty,
+                        )
                         // 最近播放盖在「我的列表」上，返回先收它
                         recentOpen -> MyListDetailPane(
                             songs = recentSongs,
@@ -896,12 +933,25 @@ internal fun OnlinePage(
                         else -> MyListsPane(
                             lists = myLists,
                             loading = myListsLoading,
+                            favoritesCover = favoriteSongs.take(4),
+                            favoritesCount = favoriteSongs.size,
                             recentCover = recentSongs.take(4),
                             recentCount = recentSongs.size,
                             downloadsConfigured = downloadsConfigured,
                             downloadsCover = downloads.take(4),
                             downloadsCount = downloads.size,
                             onOpen = { loadMyList(it) },
+                            onOpenFavorites = {
+                                favoritesOpen = true
+                                // 冷启动直接进本分区时可能还没读（红心在播放页点过），补一次
+                                if (favoriteSongs.isEmpty() && !favoritesLoading) {
+                                    scope.launch {
+                                        favoritesLoading = true
+                                        favoriteSongs = withContext(Dispatchers.IO) { loadFavorites(historyDb) }
+                                        favoritesLoading = false
+                                    }
+                                }
+                            },
                             onOpenRecent = { loadRecent() },
                             onOpenDownloads = {
                                 downloadsOpen = true
@@ -1914,6 +1964,38 @@ private fun platformChoices(): List<PlatformChoice> =
 /** 平台名：内置搜索认识的四家用它的表，其余（wy / xm）用脚本源的中文名 */
 private fun platformTitle(id: String): String =
     BuiltInSearch.SOURCE_NAMES[id] ?: LxScriptSource.DISPLAY_NAMES[id] ?: id
+
+/**
+ * 「我的收藏」的曲目：红心写的是本地 `song_state.favorite`，与本地模式的收藏夹是同一份数据。
+ *
+ * 洛雪模式下的在线曲同样入库（[OnlineLibrary.upsert]），所以这里不需要按来源过滤 ——
+ * 在线曲与本地曲都该出现在同一份收藏里，用户视角只有一个「我的收藏」。
+ *
+ * 过滤放在 Kotlin 而不是 SQL：用户把歌移出曲库（`excluded`）或文件已丢失
+ * （`missingSince`）之后收藏标记还留着，但界面上不该出现、点进去也播不了。
+ * App 内的收藏列表用内存曲库（天然不含这些行），这里要对齐同一口径。
+ */
+internal suspend fun loadFavorites(db: MusicDb): List<Song> = withContext(Dispatchers.IO) {
+    val ids = db.songStateDao().favoriteIdsByRecent()
+    if (ids.isEmpty()) return@withContext emptyList()
+    val rows = db.songDao().byIds(ids).associateBy { it.id }
+    val states = db.songStateDao().bySongIds(ids).associateBy { it.songId }
+    favoriteSongsOf(ids, rows, states)
+}
+
+/**
+ * 收藏 id → 曲目（纯函数，便于单测）。
+ * 入参 [rows] 与 [states] 由调用方批量查好，顺序以 [ids] 为准。
+ */
+internal fun favoriteSongsOf(
+    ids: List<Long>,
+    rows: Map<Long, SongEntity>,
+    states: Map<Long, SongStateEntity>,
+): List<Song> = ids.mapNotNull { id ->
+    val row = rows[id] ?: return@mapNotNull null
+    if (row.excluded || row.missingSince != 0L) return@mapNotNull null
+    row.toSong(states[id])
+}
 
 /** 48dp @ xxhdpi 的物理像素，交给解码器按需降采样 */
 private const val COVER_PX = 144

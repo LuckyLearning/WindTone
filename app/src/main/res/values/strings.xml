@@ -1981,6 +1981,7 @@
     <string name="vp_favorites">我的收藏</string>
     <string name="vp_downloads">边播边存</string>
     <string name="downloads_empty">下载目录里还没有歌曲</string>
+    <string name="favorites_empty">还没有收藏歌曲，在任意列表点红心就会出现在这里</string>
     <string name="vp_recent">最近播放</string>
     <string name="vp_recently_added">最近添加</string>
     <string name="vp_most_played">最常播放</string>

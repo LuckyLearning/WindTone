@@ -44,6 +44,9 @@ import com.luckylearning.windtone.ui.theme.Spacing
 internal fun MyListsPane(
     lists: List<OnlineLists.Summary>,
     loading: Boolean,
+    /** 收藏曲目（本地 song_state 的 favorite），与本地模式同一个收藏夹 */
+    favoritesCover: List<Song> = emptyList(),
+    favoritesCount: Int = 0,
     /** 最近播放的前几首，用来拼封面；空列表时显示占位 */
     recentCover: List<Song> = emptyList(),
     recentCount: Int = 0,
@@ -51,20 +54,31 @@ internal fun MyListsPane(
     downloadsCover: List<Song> = emptyList(),
     downloadsCount: Int = 0,
     onOpen: (OnlineLists.Summary) -> Unit,
+    onOpenFavorites: () -> Unit = {},
     onOpenRecent: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
 ) {
     when {
         // 骨架保持列表形状：加载完成时行原地出现，不再「空白 → 一堆」跳一下
-        loading && lists.isEmpty() && recentCount == 0 && !downloadsConfigured -> LxListSkeleton(rows = 8)
-        lists.isEmpty() && recentCount == 0 && !downloadsConfigured ->
+        loading && lists.isEmpty() && favoritesCount == 0 && recentCount == 0 &&
+            !downloadsConfigured -> LxListSkeleton(rows = 8)
+        lists.isEmpty() && favoritesCount == 0 && recentCount == 0 && !downloadsConfigured ->
             LxEmptyPane(title = stringResource(R.string.online_mine_empty))
         else -> LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         ) {
-            // 「最近播放」固定排第一：按时间自动生成，不属于用户自建列表
+            // 「我的收藏」排第一：红心在任何页面点都会进这里，是用户最常找的入口
+            item(key = "favorites") {
+                VirtualRow(
+                    title = stringResource(R.string.vp_favorites),
+                    cover = favoritesCover,
+                    count = favoritesCount,
+                    onClick = onOpenFavorites,
+                )
+            }
+            // 「最近播放」固定排第二：按时间自动生成，不属于用户自建列表
             item(key = "recent") {
                 VirtualRow(
                     title = stringResource(R.string.vp_recent),
