@@ -97,4 +97,63 @@ class LxNavigationTest {
             SourceMenus.isSelected(SourceMenuItem.Aliyun, LibraryView.SONGS, false, LxSection.SEARCH),
         )
     }
+
+    // ---------------------------------------------------------------- open()：从哪里进回哪里
+
+    @Test
+    fun openSameSectionOnlyChangesDetail() {
+        // 已经在「我的」里点收藏：栈长不变，返回先退出详情，仍停在「我的列表」
+        val mine = listOf(LxFrame(LxSection.SEARCH), LxFrame(LxSection.MINE))
+        val opened = LxBackStack.open(mine, LxSection.MINE, LxDetail.VIRTUAL)
+        assertEquals(listOf(LxSection.SEARCH, LxSection.MINE), opened.map { it.section })
+        assertEquals(LxDetail.VIRTUAL, opened.last().detail)
+
+        val back = LxBackStack.back(opened)!!
+        assertEquals(LxSection.MINE, back.last().section)
+        assertEquals(LxDetail.NONE, back.last().detail)
+    }
+
+    @Test
+    fun openFromAnotherSectionPushesExactlyOneFrame() {
+        // 回归：从「歌单」页顶部的「我的收藏」快捷入口进去，只压一层。
+        // 旧实现是先 select(MINE) 再置详情位，等于一次点击压了两层 ——
+        // 返回时先落在「我的列表」页（标题同为「歌单」），用户以为没回到原处。
+        val sheets = listOf(LxFrame(LxSection.SEARCH), LxFrame(LxSection.SHEETS))
+        val opened = LxBackStack.open(sheets, LxSection.MINE, LxDetail.VIRTUAL)
+        assertEquals(3, opened.size)
+        assertEquals(LxDetail.VIRTUAL, opened.last().detail)
+
+        val back = LxBackStack.back(opened)!!
+        assertEquals(LxSection.SHEETS, back.last().section)
+        assertEquals(LxDetail.NONE, back.last().detail)
+    }
+
+    @Test
+    fun openSectionRootStillDedupesLikeDrawerSelection() {
+        // 抽屉级跳转（不带子页）仍走 select 的去重/截断语义
+        var stack = listOf(LxFrame(LxSection.SHEETS))
+        stack = LxBackStack.open(stack, LxSection.BOARDS)
+        stack = LxBackStack.open(stack, LxSection.SHEETS)
+        assertEquals(listOf(LxSection.SHEETS), stack.map { it.section })
+    }
+
+    @Test
+    fun localMusicIsAFrameThatPopsBackToMine() {
+        val mine = listOf(LxFrame(LxSection.MINE))
+        val local = LxBackStack.open(mine, LxSection.LOCAL)
+        assertEquals(LxSection.LOCAL, local.last().section)
+        assertTrue(LxBackStack.forward(mine, local))
+        assertEquals(LxSection.MINE, LxBackStack.back(local)!!.last().section)
+    }
+
+    @Test
+    fun localSectionStaysOutOfTheDrawer() {
+        // 本地音乐是「我的」里的子页：进栈但不进一级导航
+        assertFalse(SourceMenus.ids().contains("lx:LOCAL"))
+        assertFalse(SourceMenus.ids().contains("lx:SOURCES"))
+        assertEquals(
+            listOf(LxSection.SEARCH, LxSection.SHEETS, LxSection.BOARDS, LxSection.MINE),
+            SourceMenus.sections(),
+        )
+    }
 }

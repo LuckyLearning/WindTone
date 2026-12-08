@@ -266,6 +266,8 @@ private fun drawerItemIcon(item: SourceMenuItem) = when (item) {
         // 与本地「我的列表」同一枚图标：同样的东西，不因为来源不同换样子
         LxSection.MINE -> AppIcons.LibraryMusic
         LxSection.SOURCES -> AppIcons.Tune
+        // 本地音乐不在抽屉里出现，图标只是让 when 穷尽时的兜底
+        LxSection.LOCAL -> AppIcons.MusicNote
     }
     SourceMenuItem.Aliyun -> AppIcons.Cloud
     SourceMenuItem.ScanScope -> AppIcons.Folder

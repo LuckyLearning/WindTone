@@ -212,6 +212,8 @@ fun PlayerScreen(
     /** 恢复自动获取的歌词 */
     onClearSearchedLyrics: (String) -> Unit = {},
     onShowAudioInfo: () -> Unit = {},
+    /** 加入指定列表：把当前曲交给主界面的 AddToPlaylistSheet */
+    onAddToPlaylist: (Song) -> Unit = {},
     /**
      * 悬浮歌词的快捷入口（播放设置弹层 → 歌词分组）。
      *

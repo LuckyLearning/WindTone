@@ -663,6 +663,8 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 detailSongs = emptyList(),
             )
         }
+        // 手动切视图就不再记「从哪来」：返回时按当前视图的层级走
+        groupReturnView = null
         playback.setLibrarySongs(sorted)
         if (view == LibraryView.ALBUM || view == LibraryView.ARTIST || view == LibraryView.ALBUM_ARTIST || view == LibraryView.GENRE || view == LibraryView.YEAR || view == LibraryView.FOLDER) {
             refreshGroups()
@@ -757,7 +759,26 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         _library.update { it.copy(selectedGroup = group, detailSongs = songs) }
     }
 
-    override fun closeGroup() = _library.update { it.copy(selectedGroup = null, detailSongs = emptyList()) }
+    /** 「查看专辑 / 查看歌手」进来之前停在哪个视图；null = 正常从同一视图点开 */
+    private var groupReturnView: LibraryView? = null
+
+    override fun openGroupFrom(view: LibraryView, group: GroupInfo) {
+        val origin = _library.value.view
+        if (view != origin) setView(view)
+        groupReturnView = if (view != origin) origin else null
+        openGroup(group)
+    }
+
+    override fun closeGroup() {
+        val back = groupReturnView
+        groupReturnView = null
+        // 从别的视图跳过来的：返回要回到那个视图，而不是停在专辑 / 歌手列表
+        if (back != null) {
+            setView(back)
+            return
+        }
+        _library.update { it.copy(selectedGroup = null, detailSongs = emptyList()) }
+    }
 
     // ---------------------------------------------------------- 删除歌曲文件
 

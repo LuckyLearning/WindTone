@@ -29,7 +29,6 @@ internal data class LibraryToolsActions(
     val onImportFolder: () -> Unit,
     val onRequestPermission: () -> Unit,
     val onRefreshLyrics: () -> Unit,
-    val onImportM3U: () -> Unit,
     val onDeepScan: () -> Unit,
     val onOpenReport: () -> Unit,
 )
@@ -93,10 +92,6 @@ internal fun LibraryToolsMenu(
         DropdownMenuItem(
             text = { Text(stringResource(R.string.lib_rematch_lyrics)) },
             onClick = { onDismiss(); actions.onRefreshLyrics() },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.lib_import_m3u)) },
-            onClick = { onDismiss(); actions.onImportM3U() },
         )
         DropdownMenuItem(
             text = {

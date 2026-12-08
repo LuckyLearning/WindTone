@@ -23,9 +23,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -120,10 +123,13 @@ internal fun CarLibraryHeader(
     onSubmitSearch: (String) -> Unit,
     granted: Boolean = false,
     toolsActions: LibraryToolsActions? = null,
+    /** 切换浏览视图（歌曲 / 专辑 / 歌手 / 流派 / 年份 / 文件夹）：点标题旁的 ▾ */
+    onSelectView: (LibraryView) -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     var searchMode by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
+    var viewMenu by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf(library.query) }
     val focus = remember { FocusRequester() }
 
@@ -170,12 +176,56 @@ internal fun CarLibraryHeader(
             }
             LaunchedEffect(Unit) { focus.requestFocus() }
         } else {
-            Text(
-                text = stringResource(R.string.lib_title_local_music),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = scheme.onBackground,
-            )
+            // 车机没有抽屉里的视图项，标题本身就是切换入口（与手机同一套动作）。
+            // 56dp 大目标：行车中也能点准。
+            Box {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.large)
+                        .clickable { viewMenu = true }
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.lib_title_local_music),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onBackground,
+                    )
+                    if (library.view != LibraryView.SONGS) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = carViewLabel(library.view),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = scheme.primary,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.cd_switch_view),
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                DropdownMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
+                    LibraryViews.forEach { view ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    carViewLabel(view),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = if (view == library.view) FontWeight.Bold
+                                    else FontWeight.Normal,
+                                )
+                            },
+                            onClick = {
+                                viewMenu = false
+                                if (view != library.view) onSelectView(view)
+                            },
+                        )
+                    }
+                }
+            }
             if (library.songs.isNotEmpty()) {
                 Spacer(Modifier.width(14.dp))
                 Surface(
@@ -352,6 +402,8 @@ private fun carMenuIcon(item: SourceMenuItem) = when (item) {
         LxSection.BOARDS -> AppIcons.BarChart
         LxSection.MINE -> AppIcons.LibraryMusic
         LxSection.SOURCES -> AppIcons.Tune
+        // 本地音乐不在左导航里出现，图标只是让 when 穷尽时的兜底
+        LxSection.LOCAL -> AppIcons.MusicNote
     }
     SourceMenuItem.Aliyun -> AppIcons.Cloud
     SourceMenuItem.ScanScope -> AppIcons.Folder

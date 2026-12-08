@@ -73,6 +73,7 @@ import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.Radius
+import com.luckylearning.windtone.ui.theme.glassContainerColor
 import com.luckylearning.windtone.ui.theme.Spacing
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -99,11 +100,9 @@ internal class SonglistUiState {
     var groups by mutableStateOf<List<OnlineSonglists.TagGroup>>(emptyList())
     var groupIndex by mutableIntStateOf(0)
     /**
-     * 类别区是否展开。默认折叠：只显示当前类别标题 + 该组标签，保证歌单列表还在屏内；
-     * 展开后按类别纵向列出全部标题 + 各自标签、组间分隔线，限高内部滚动。
+     * 空字符串 = 「全部/推荐」档：无分类，酷我/QQ 排序只在这一档生效。
+     * 有没有这一档由 [OnlineSonglists.supportsAll] 决定（咪咕没有）。
      */
-    var categoriesExpanded by mutableStateOf(false)
-    /** 空字符串 = 「全部/推荐」档：无分类，酷我/QQ 排序只在这一档生效 */
     var tagId by mutableStateOf("")
     /** 当前排序。切平台时回退到该平台默认；选了具体分类时酷我/QQ 回退到默认 */
     var sort by mutableStateOf(OnlineSonglists.defaultSort(OnlineSonglists.SOURCES.first()))
@@ -203,6 +202,8 @@ internal fun SonglistPane(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    // 分类选择改成底部弹层：就地展开会把整块标签铺满屏幕，歌单被挤出屏外
+    var categorySheet by remember { mutableStateOf(false) }
     // 清单刷新后若当前平台已不可用，回退到第一家，避免停在一个空平台的空白页
     LaunchedEffect(sources) {
         if (sources.isNotEmpty() && state.source !in sources) state.source = sources.first()
@@ -243,6 +244,11 @@ internal fun SonglistPane(
         state.groups = groups
         state.tagsLoadedFor = state.source
 
+        // 有「全部/推荐」档的平台就停在这一档（tagId 留空），由下面那个 effect 拉第一页。
+        // 这里以前是无条件选中第一个标签 —— 那是咪咕的限制（tagId 必须非空）被套到了所有平台，
+        // 代价是「全部」永远进不了门，而弹层里那个「全部」chip 对咪咕又是点了必失败的死档。
+        if (OnlineSonglists.supportsAll(state.source)) return@LaunchedEffect
+
         val first = groups.firstOrNull()?.tags?.firstOrNull()?.id
         if (first != null) {
             // 赋值即触发下面那个 effect 去拉第一页，避免这里再写一份请求
@@ -250,7 +256,7 @@ internal fun SonglistPane(
             return@LaunchedEffect
         }
 
-        // 该平台没有分类（或分类接口挂了）：不传 tagId 也有一批默认歌单
+        // 分类接口挂了 / 平台真没分类：只能试不带分类的默认档
         try {
             val r = withTimeoutOrNull(LIST_TIMEOUT_MS) {
                 gateway.list(state.source, "", 1, state.sort)
@@ -372,200 +378,108 @@ internal fun SonglistPane(
     }
 
     Column(modifier.fillMaxSize()) {
-        // 平台 / 分组 / 标签三层筛选收在同一块浅色面板里，避免三排 chip 直接贴在内容上
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        // 筛选区只占两行：平台一行、分类 + 排序一行。
+        // 分类不再就地展开（展开时标签能铺满大半个屏幕，歌单被挤出屏外 —— 2026-12-08 真机反馈），
+        // 改成点「分类」开底部弹层，选完即收起。
+        // 平台：横向一行（换平台会重置分类与排序）
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            contentPadding = PaddingValues(horizontal = 12.dp),
         ) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                items(sources) { id ->
-                    LxFilterChip(
-                        selected = state.source == id,
-                        onClick = { if (state.source != id) state.source = id },
-                        label = {
-                            Text(
-                                sourceNames[id]?.removeSuffix("音乐") ?: id,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        },
-                    )
-                }
-            }
-
-            if (state.groups.isNotEmpty()) {
-                // 类别区：整块走洛雪模式的 LxCard（16dp 圆角 / surfaceContainerLow），
-                // 折叠态只剩一行入口，不露「全部」和任何分组标题、标签；
-                // 展开态按组纵向铺开，标题带主色竖条、组间分隔线、标签自动折行且限高内滚。
-                // 标签 chip 的点击逻辑两态共用，抽成局部函数避免两份漂移。
-                fun selectTag(index: Int, tagId: String) {
-                    state.groupIndex = index
-                    if (state.tagId != tagId) {
-                        state.tagId = tagId
-                        // 酷我/QQ 换到具体分类后排序参数失效，回退默认并让排序行消失
-                        if (tagId.isNotBlank() && OnlineSonglists.sortNeedsNoTag(state.source)) {
-                            state.sort = OnlineSonglists.defaultSort(state.source)
-                        }
-                    }
-                }
-
-                val selectedName = state.groups.getOrNull(state.groupIndex)?.tags
-                    ?.firstOrNull { it.id == state.tagId }?.name
-                val arrowRotation by animateFloatAsState(
-                    targetValue = if (state.categoriesExpanded) 180f else 0f,
-                    animationSpec = tween(
-                        durationMillis = AppVisual.Motion.FastMs,
-                        easing = AppVisual.Motion.Ease,
-                    ),
-                )
-                val expandLabel = if (state.categoriesExpanded)
-                    stringResource(R.string.online_categories_collapse)
-                else stringResource(R.string.online_categories_expand)
-
-                LxCard(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { state.categoriesExpanded = !state.categoriesExpanded },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(width = 3.dp, height = 16.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                        Spacer(Modifier.width(8.dp))
+            items(sources) { id ->
+                LxFilterChip(
+                    selected = state.source == id,
+                    onClick = { if (state.source != id) state.source = id },
+                    label = {
                         Text(
-                            stringResource(R.string.online_categories_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        // 折叠态保留「当前选了哪个标签」的轻提示；无名时不显示「全部」/组名
-                        if (!state.categoriesExpanded && !selectedName.isNullOrBlank()) {
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                selectedName,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(Radius.pill))
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
-                        }
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            expandLabel,
+                            sourceNames[id]?.removeSuffix("音乐") ?: id,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
                         )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            Icons.Filled.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .graphicsLayer { rotationZ = arrowRotation },
-                        )
-                    }
+                    },
+                )
+            }
+        }
 
-                    if (state.categoriesExpanded) {
-                        HorizontalDivider(
-                            Modifier.padding(vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
-                        // 展开态限高 + 内部滚动：否则酷我一堆分类铺开会把歌单列表挤出屏外
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 320.dp)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(Spacing.s),
-                        ) {
-                            // 「全部」= 无分类推荐档。酷我/QQ 排序只在这一档生效，必须可达。
+        if (state.groups.isNotEmpty()) {
+            val selectedName = state.groups.getOrNull(state.groupIndex)?.tags
+                ?.firstOrNull { it.id == state.tagId }?.name
+            val allLabel = stringResource(R.string.online_sort_all)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                LxFilterChip(
+                    selected = state.tagId.isNotBlank(),
+                    onClick = { categorySheet = true },
+                    label = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                selectedName ?: allLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.width(2.dp))
+                            Icon(
+                                Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    },
+                )
+                Spacer(Modifier.weight(1f))
+                // 排序：数量少（最多 3 项），就地展示比再开一层弹层快
+                val sorts = OnlineSonglists.sorts(state.source)
+                val sortVisible = sorts.isNotEmpty() &&
+                    (!OnlineSonglists.sortNeedsNoTag(state.source) || state.tagId.isBlank())
+                if (sortVisible) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        sorts.forEach { opt ->
                             LxFilterChip(
-                                selected = state.tagId.isBlank(),
-                                onClick = { state.tagId = "" },
+                                selected = state.sort == opt,
+                                onClick = { if (state.sort != opt) state.sort = opt },
                                 label = {
                                     Text(
-                                        stringResource(R.string.online_sort_all),
-                                        style = MaterialTheme.typography.labelMedium,
+                                        stringResource(opt.labelRes()),
+                                        style = MaterialTheme.typography.labelSmall,
                                     )
                                 },
                             )
-                            state.groups.forEachIndexed { index, group ->
-                                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            Modifier
-                                                .size(width = 3.dp, height = 12.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary),
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            group.name,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    FlowRow(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.s),
-                                    ) {
-                                        group.tags.forEach { tag ->
-                                            LxFilterChip(
-                                                selected = state.tagId == tag.id,
-                                                onClick = { selectTag(index, tag.id) },
-                                                label = {
-                                                    Text(
-                                                        tag.name,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                    )
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                                if (index != state.groups.lastIndex) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                }
-                            }
                         }
                     }
                 }
             }
-
-            // 排序行：只列当前平台服务端真正生效的项。
-            // 酷狗全档可用；酷我/QQ 仅在「全部/推荐」档显示，选中具体标签就隐藏。
-            val sorts = OnlineSonglists.sorts(state.source)
-            val sortVisible = sorts.isNotEmpty() &&
-                (!OnlineSonglists.sortNeedsNoTag(state.source) || state.tagId.isBlank())
-            if (sortVisible) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    sorts.forEach { opt ->
-                        LxFilterChip(
-                            selected = state.sort == opt,
-                            onClick = { if (state.sort != opt) state.sort = opt },
-                            label = {
-                                Text(
-                                    stringResource(opt.labelRes()),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                        )
+        }
+        if (categorySheet && state.groups.isNotEmpty()) {
+            CategoryPickerSheet(
+                groups = state.groups,
+                groupIndex = state.groupIndex,
+                tagId = state.tagId,
+                supportsAll = OnlineSonglists.supportsAll(state.source),
+                sorts = OnlineSonglists.sorts(state.source).takeIf {
+                    !OnlineSonglists.sortNeedsNoTag(state.source) || state.tagId.isBlank()
+                }.orEmpty(),
+                sort = state.sort,
+                onPickTag = { index, id ->
+                    categorySheet = false
+                    if (state.tagId != id) {
+                        state.groupIndex = index
+                        state.tagId = id
+                        // 酷我 / QQ 选了具体分类后服务端排序失效，回退默认
+                        if (id.isNotBlank() && OnlineSonglists.sortNeedsNoTag(state.source)) {
+                            state.sort = OnlineSonglists.defaultSort(state.source)
+                        }
                     }
-                }
-            }
+                },
+                onPickSort = { opt ->
+                    categorySheet = false
+                    if (state.sort != opt) state.sort = opt
+                },
+                onDismiss = { categorySheet = false },
+            )
         }
 
         when {
@@ -832,3 +746,98 @@ private const val SHEET_COVER_PX = 320
 
 /** 详情头部 96dp → 约 290px，与列表同档，避免二次解码 */
 private const val SHEET_COVER_LARGE_PX = 320
+
+/**
+ * 歌单分类选择器（底部弹层）。
+ *
+ * 为什么从「就地展开」改成弹层：酷我的标签有 40+ 个，展开后整块面板能占掉大半个
+ * 屏幕，下面的歌单网格被挤到只剩一条（2026-12-08 真机反馈）。弹层里限高内滚，
+ * 页面上永远只留「平台一行 + 分类/排序一行」，歌单看得见。
+ *
+ * 选择即生效并收起 —— 分类是单选，选完没有「确定」这一步的必要。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryPickerSheet(
+    groups: List<OnlineSonglists.TagGroup>,
+    groupIndex: Int,
+    tagId: String,
+    /** 该平台有没有「全部/推荐」档；咪咕没有（tagId 空会被接口拒绝），不给它这个死入口 */
+    supportsAll: Boolean,
+    sorts: List<OnlineSonglists.Sort>,
+    sort: OnlineSonglists.Sort,
+    onPickTag: (Int, String) -> Unit,
+    onPickSort: (OnlineSonglists.Sort) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AppSheet(onDismissRequest = onDismiss, containerColor = glassContainerColor()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = sheetMaxHeight())
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+        ) {
+            Text(
+                stringResource(R.string.online_categories_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(Spacing.m))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                verticalArrangement = Arrangement.spacedBy(Spacing.s),
+            ) {
+                // 「全部」= 无分类推荐档；酷我 / QQ 的排序只在这一档生效，必须可达。
+                // 咪咕的服务端不接受空分类，这一档它没有，就别放。
+                if (supportsAll) {
+                    LxFilterChip(
+                        selected = tagId.isBlank(),
+                        onClick = { onPickTag(0, "") },
+                        label = { Text(stringResource(R.string.online_sort_all), style = MaterialTheme.typography.labelMedium) },
+                    )
+                }
+            }
+            groups.forEachIndexed { index, group ->
+                Spacer(Modifier.height(Spacing.m))
+                LxSectionTitle(group.name)
+                Spacer(Modifier.height(Spacing.s))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                ) {
+                    group.tags.forEach { tag ->
+                        LxFilterChip(
+                            selected = index == groupIndex && tag.id == tagId,
+                            onClick = { onPickTag(index, tag.id) },
+                            label = { Text(tag.name, style = MaterialTheme.typography.labelMedium) },
+                        )
+                    }
+                }
+            }
+            if (sorts.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.l))
+                LxSectionTitle(stringResource(R.string.online_sort_title))
+                Spacer(Modifier.height(Spacing.s))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                ) {
+                    sorts.forEach { opt ->
+                        LxFilterChip(
+                            selected = opt == sort,
+                            onClick = { onPickSort(opt) },
+                            label = {
+                                Text(stringResource(opt.labelRes()), style = MaterialTheme.typography.labelMedium)
+                            },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(Spacing.l))
+        }
+    }
+}

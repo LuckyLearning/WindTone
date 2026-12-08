@@ -100,13 +100,18 @@ private const val PLAYER_EXPAND_ANIM_MS = 320L
  * 这里只保留「谁在什么条件下显示什么」以及跨域回调的接线。
  */
 private val LxStackSaver = listSaver<List<LxFrame>, String>(
-    save = { frames -> frames.map { "${it.section.name}:${it.detail.name}" } },
+    // 第三段 = 「这一帧本身就是详情页」（跨分区下钻），决定返回是退详情还是退整帧
+    save = { frames -> frames.map { "${it.section.name}:${it.detail.name}:${it.detailIsPage}" } },
     restore = { saved ->
         saved.mapNotNull { raw ->
             val parts = raw.split(":")
-            if (parts.size != 2) null
+            if (parts.size < 2) null
             else runCatching {
-                LxFrame(LxSection.valueOf(parts[0]), LxDetail.valueOf(parts[1]))
+                LxFrame(
+                    LxSection.valueOf(parts[0]),
+                    LxDetail.valueOf(parts[1]),
+                    detailIsPage = parts.getOrNull(2)?.toBoolean() ?: false,
+                )
             }.getOrNull()
         }.ifEmpty { LxBackStack.root() }
     },
@@ -177,20 +182,6 @@ fun MainScreen(
         pendingFolderScope = false
     }
 
-    val m3uImportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) lib.importM3U(uri) }
-
-    // M3U 导出：先记录待导出的歌单，等用户选完保存位置再写文件
-    var pendingExport by remember { mutableStateOf<PlaylistInfo?>(null) }
-    val m3uExportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("audio/x-mpegurl")
-    ) { uri ->
-        val pl = pendingExport
-        if (uri != null && pl != null) lib.exportPlaylistM3U(pl, uri)
-        pendingExport = null
-    }
-
     // 崩溃日志导出
     val crashExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
@@ -236,17 +227,23 @@ fun MainScreen(
     drawerOpener.onOpen = { drawerOpen = true }
     // 阿里云盘：从「我的」进入的一个入口，不再是独立模式。
     var showAliyun by remember { mutableStateOf(false) }
-    // 「我的 → 本地音乐」：本地曲库页作为融合后的一张子页，返回回到「我的」。
-    var showLocalLibrary by remember { mutableStateOf(false) }
     val appPrefs = remember {
         (context.applicationContext as com.luckylearning.windtone.MusicApp).container.prefs
     }
     // 分区栈是唯一的一级导航源（2026-12-08 去掉底部 tab）：抽屉 / 车机左导航 /
     // 发现页快捷入口 / 返回，全部只改这一份栈，不再有第二套 tab 状态。
+    //
+    // 「我的 → 本地音乐」也是这张栈里的一帧（[LxSection.LOCAL]），不再另开布尔：
+    // 布尔与栈并存时，从本地音乐进专辑详情再返回会跳穿到别的分区 ——
+    // 页面层级只有一个来源，返回才可能「从哪进回哪」。
     var lxStack by rememberSaveable(stateSaver = LxStackSaver) {
         mutableStateOf(listOf(LxFrame(LxSection.SHEETS)))
     }
+    val topSection = lxStack.lastOrNull()?.section ?: LxSection.SEARCH
+    val showLocalLibrary = topSection == LxSection.LOCAL
     val showOnline = !showAliyun && !showLocalLibrary
+    /** 智能列表的待打开请求（小组件快捷方式 / 深链用）：在线页消费后清空 */
+    var pendingVirtual by remember { mutableStateOf<Long?>(null) }
     // 导航方向：改栈时按「压栈 / 退栈」算好，传给在线页驱动左右滑动。
     // 必须在写 lxStack 的同一次调用里更新，动画的 targetState 变化和方向才同帧。
     var navForward by remember { mutableStateOf(true) }
@@ -256,6 +253,48 @@ fun MainScreen(
         navForward = LxBackStack.forward(lxStack, next)
         lxStack = next
     }
+    /**
+     * 「我的」里的四个按曲库现算的智能列表（最近添加 / 最常播放 / 从未播放 / 很久没听）。
+     *
+     * 它们是「曲库内存状态的一个视图」，不是数据库里的歌单；以前只在本地「歌单」视图
+     * 里露过面，2026-12-08 把列表全部收进「我的」之后搬到这里，本地音乐只剩曲库浏览。
+     */
+    val recallVirtuals = remember(library) {
+        listOf(
+            VirtualPlaylist.RECENTLY_ADDED,
+            VirtualPlaylist.MOST_PLAYED,
+            VirtualPlaylist.NEVER_PLAYED,
+            VirtualPlaylist.DORMANT,
+        ).map { virtualPlaylistInfo(it, library) }
+    }
+    /** 智能列表 → 曲目：同样从曲库内存里取，不查库、不发请求 */
+    val songsOfVirtual: (Long) -> List<Song> = remember(library) {
+        { id ->
+            when (id) {
+                VirtualPlaylist.FAVORITES -> library.extraFavorites
+                VirtualPlaylist.RECENT -> library.extraRecent
+                VirtualPlaylist.RECENTLY_ADDED -> library.extraRecentlyAdded
+                VirtualPlaylist.MOST_PLAYED -> library.extraMostPlayed
+                VirtualPlaylist.NEVER_PLAYED -> library.extraNeverPlayed
+                VirtualPlaylist.DORMANT -> library.extraDormant
+                VirtualPlaylist.DOWNLOADS -> library.extraDownloads
+                else -> emptyList()
+            }
+        }
+    }
+
+    /**
+     * 从外部（桌面小组件 / 深链）打开一份智能列表。
+     *
+     * 两步：先把栈切到「我的 + 智能列表」，再让在线页消费 `pendingVirtual`
+     * 把具体是哪一份列表填进去 —— 栈里只有一个 [LxDetail.VIRTUAL]，
+     * 具体 id 归页面所有，这样返回栈不需要为七份列表各开一个枚举值。
+     */
+    fun openVirtualFromOutside(id: Long) {
+        pendingVirtual = id
+        navigate(LxBackStack.open(lxStack, LxSection.MINE, LxDetail.VIRTUAL))
+    }
+
     var crashLogText by remember { mutableStateOf<String?>(null) }
     var crashLogCount by remember { mutableStateOf(0) }
 
@@ -390,15 +429,9 @@ fun MainScreen(
                 playerVm.playShuffled(queue)
             }
 
-            AppShortcut.FAVORITES -> {
-                lib.setView(LibraryView.PLAYLIST)
-                // 用 virtualPlaylistInfo 拼条目，**不要**去 `library.playlists` 里按 id 找：
-                // 那个列表只有用户自建歌单，三个虚拟歌单（我的收藏 / 最近播放 / 最常播放）
-                // 是界面现拼的视图，从来没进过它 —— 早期这里就是这么写的，查找永远返回
-                // null，于是只切到「歌单」列表页就走了，用户报的"打开收藏打开的是歌单"。
-                // 同一个构造函数，列表页与这里共用，不会再各拼一份。
-                lib.openPlaylist(virtualPlaylistInfo(VirtualPlaylist.FAVORITES, library))
-            }
+            // 收藏 / 列表 / 曲库三个深链都落到「我的」或「本地音乐」这一层，
+            // 与界面上点进去的路径完全一致（同一个栈、同一层返回）。
+            AppShortcut.FAVORITES -> openVirtualFromOutside(VirtualPlaylist.FAVORITES)
 
             // 小组件深链：不依赖曲库，随时都能跳
             AppShortcut.OPEN_PLAYER -> playerVm.openPlayer()
@@ -406,10 +439,11 @@ fun MainScreen(
                 lib.closePlaylist()
                 lib.closeGroup()
                 lib.setView(LibraryView.SONGS)
+                navigate(LxBackStack.open(lxStack, LxSection.LOCAL))
             }
             AppShortcut.OPEN_PLAYLISTS -> {
                 lib.closeGroup()
-                lib.setView(LibraryView.PLAYLIST)
+                navigate(LxBackStack.open(lxStack, LxSection.MINE))
             }
         }
     }
@@ -465,7 +499,11 @@ fun MainScreen(
     //   · tab 根上返回回桌面（不 finish，前台播放服务还在）；
     //   · 分区栈与子页（歌单/榜单/搜索结果/我的列表详情）由 OnlinePage 内部
     //     后注册的 BackHandler 逐级消费，不会一次退穿到桌面。
-    BackHandler(enabled = !player.playerExpanded && showLocalLibrary) { showLocalLibrary = false }
+    // 本地音乐是一帧：退栈就是返回上一层（「我的」或点开它的那个分区）。
+    // 曲库内部的详情（歌单 / 分组）注册得更晚，先由它们消费，最后才退这一帧。
+    BackHandler(enabled = !player.playerExpanded && showLocalLibrary) {
+        LxBackStack.back(lxStack)?.let { navigate(it) }
+    }
     BackHandler(enabled = !player.playerExpanded && showAliyun) { showAliyun = false }
     val tabAtRoot = showOnline && !LxBackStack.canPop(lxStack)
     BackHandler(enabled = tabAtRoot && !player.playerExpanded && !drawerOpen) {
@@ -554,13 +592,6 @@ fun MainScreen(
                     library = library,
                     player = player,
                     onBack = lib::closePlaylist,
-                    onExport = {
-                        // 只读一次：selectedPlaylist 是可变状态，赋值和取名之间若被
-                        // refreshPlaylists 清掉，原写法会直接 NPE。拿不到就什么都不做。
-                        val target = library.selectedPlaylist ?: return@PlaylistDetail
-                        pendingExport = target
-                        m3uExportLauncher.launch("${target.name}.m3u")
-                    },
                 )
 
                 MainRoute.GROUP_DETAIL -> GroupDetail(
@@ -576,7 +607,10 @@ fun MainScreen(
                 // 详情页（PlaylistDetail / GroupDetail）刻意留在这层之外 —— 每次进
                 // 详情都从顶部开始，符合「打开一个新的分组 / 歌单」的预期。
                 MainRoute.LIBRARY -> listStateHolder.SaveableStateProvider(library.view.name) {
-                    when (library.view) {
+                    // 本地音乐只做曲库浏览：「歌单」这个视图已经移出（列表全部在「我的」）。
+                    // 旧会话里若还停在 PLAYLIST，按歌曲列表渲染，并顺手把状态归位。
+                    val browserView = if (library.view == LibraryView.PLAYLIST) LibraryView.SONGS else library.view
+                    when (browserView) {
                         LibraryView.SONGS -> SongsList(
                             playerVm = playerVm,
                             library = library,
@@ -590,18 +624,6 @@ fun MainScreen(
                             onOpenScanScope = { showScanScope = true },
                             // 车载：行高 / 字号 / 触控目标放大，且**禁用长按多选**（车机手势不可靠）
                             carMode = carMode,
-                        )
-
-                        LibraryView.PLAYLIST -> PlaylistListView(
-                            lib = lib,
-                            library = library,
-                            onImportM3U = {
-                                m3uImportLauncher.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "text/plain", "*/*"))
-                            },
-                            granted = granted,
-                            onImportFolder = importFolder,
-                            onFullScan = requestFullScan,
-                            onOpenScanScope = { showScanScope = true },
                         )
 
                         else -> GroupListView(
@@ -639,12 +661,11 @@ fun MainScreen(
                 // 选曲库视图 = 进「我的 → 本地音乐」，不再算切换音源模式。
                 onSelectView = {
                     showAliyun = false
-                    showLocalLibrary = true
-                    navigate(listOf(LxFrame(LxSection.MINE)))
                     lib.setView(it)
+                    navigate(LxBackStack.open(lxStack, LxSection.LOCAL))
                 },
                 onOpenSettings = { settingsEntryPage = SettingsPage.ROOT; drawerOpen = false; showSettings = true },
-                onOpenAliyun = { showAliyun = true; showLocalLibrary = false },
+                onOpenAliyun = { showAliyun = true },
                 onOpenOnline = { navigate(LxBackStack.select(lxStack, LxSection.SHEETS)) },
                 onSelectLx = { section ->
                     // 分区切换统一走 navigate：抽屉 / 车机左导航与发现页快捷入口同一路径。
@@ -704,17 +725,33 @@ fun MainScreen(
                         onSelectSection = { section ->
                             navigate(LxBackStack.select(lxStack, section))
                         },
+                        onDeepLink = { section, detail ->
+                            navigate(LxBackStack.open(lxStack, section, detail))
+                        },
+                        // 「我的」里那四个按曲库现算的智能列表（最近添加 / 最常播放 /
+                        // 从未播放 / 很久没听）。曲目直接从内存里的曲库取，不落库、不请求。
+                        localVirtuals = recallVirtuals,
+                        songsOfVirtual = songsOfVirtual,
                         navForward = navForward,
-                        onPlay = playerVm::playQueue,
+                        // 队列标题记下来源：歌单名 / 榜单名 / 我的列表名由在线页给出
+                        onPlay = { songs, index, origin ->
+                            playerVm.setQueueOrigin(origin)
+                            playerVm.playQueue(songs, index)
+                        },
                         onOpenDrawer = { drawerOpen = true },
                         playerExpanded = player.playerExpanded,
                         backEnabled = !drawerOpen && !showSettings && !player.playerExpanded,
                         favoriteKeys = library.favoriteUris,
                         currentKey = player.current?.stableKey,
-                        onOpenLocal = { showLocalLibrary = true },
+                        onOpenLocal = { navigate(LxBackStack.open(lxStack, LxSection.LOCAL)) },
                         onNewPlaylist = { newPlaylistDialog = true },
+                        requestedVirtual = pendingVirtual,
+                        onConsumeVirtual = { pendingVirtual = null },
                         localSongs = library.songs,
-                        onPlayLocal = playerVm::playQueue,
+                        onPlayLocal = { songs, index ->
+                            playerVm.setQueueOrigin(context.getString(R.string.lib_title_local_music))
+                            playerVm.playQueue(songs, index)
+                        },
                         onFavoriteLocal = lib::toggleFavorite,
                         modifier = Modifier.weight(1f),
                     )
@@ -723,7 +760,10 @@ fun MainScreen(
                     // LibraryHeader + 曲库列表的位置；迷你播放条保留在下面，播云盘歌
                     // 时照常显示。选曲库视图会自动退出云盘页（见抽屉的 onSelectView）。
                     AliyunPanPage(
-                        onPlay = playerVm::playQueue,
+                        onPlay = { songs, index ->
+                            playerVm.setQueueOrigin(context.getString(R.string.drawer_aliyun))
+                            playerVm.playQueue(songs, index)
+                        },
                         // 云盘是「我的」里临时打开的子页：返回一律关掉它回「我的」，
                         // 与上层 showAliyun 的 BackHandler 同一口径（不再读废弃的 sourceMode）。
                         onClose = { showAliyun = false },
@@ -742,9 +782,6 @@ fun MainScreen(
                     onImportFolder = importFolder,
                     onRequestPermission = { permissionLauncher.launch(arrayOf(audioPermission)) },
                     onRefreshLyrics = lib::refreshLyrics,
-                    onImportM3U = {
-                        m3uImportLauncher.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "text/plain", "*/*"))
-                    },
                     onDeepScan = { lib.deepScanSettingsIntent()?.let { context.startActivity(it) } },
                     onOpenReport = { showReport = true },
                 )
@@ -758,6 +795,8 @@ fun MainScreen(
                     onFormatFilter = lib::setFormatFilter,
                     onSubmitSearch = lib::submitSearch,
                     onClearSearchHistory = lib::clearSearchHistory,
+                    // 点标题切视图：与抽屉 / 车机左导航进的是同一条路径（都是 lib.setView）
+                    onSelectView = { lib.setView(it) },
                 )
 
                 Box(Modifier.weight(1f)) {
@@ -830,6 +869,8 @@ fun MainScreen(
                     canDrawOverlay = canDrawOverlay,
                     onShowQueue = { playerVm.refreshQueue(); showQueue = true },
                     onShowAudioInfo = { player.current?.let { infoSong = it; playerVm.inspectAudio(it) } },
+                    // 播放页「加入列表…」：与曲库长按菜单同一个弹层
+                    onAddToPlaylist = { addToPlaylistSong = it },
                     onResolveOnlineTrack = playerVm::onlineTrackOf,
                     onExportLyrics = { uri -> playerVm.exportLyrics(uri) },
                     // 悬浮窗样式速选面板的「更多设置…」：直接掀开设置覆盖层
@@ -1086,13 +1127,18 @@ fun MainScreen(
                     onPlayNext = { playerVm.playNext(song) },
                     onAddToPlaylist = { addToPlaylistSong = song },
                     onEdit = { editSong = song },
+                    // 「查看专辑 / 查看歌手」是从当前视图跳出去的：返回要回到原视图
                     onViewAlbum = {
-                        lib.setView(LibraryView.ALBUM)
-                        lib.openGroup(GroupInfo(song.albumOrUnknown, song.albumOrUnknown, "", 0, song))
+                        lib.openGroupFrom(
+                            LibraryView.ALBUM,
+                            GroupInfo(song.albumOrUnknown, song.albumOrUnknown, "", 0, song),
+                        )
                     },
                     onViewArtist = {
-                        lib.setView(LibraryView.ARTIST)
-                        lib.openGroup(GroupInfo(song.artistOrUnknown, song.artistOrUnknown, "", 0, song))
+                        lib.openGroupFrom(
+                            LibraryView.ARTIST,
+                            GroupInfo(song.artistOrUnknown, song.artistOrUnknown, "", 0, song),
+                        )
                     },
                     onAudioInfo = { infoSong = song; playerVm.inspectAudio(song) },
                     onDelete = {
@@ -1278,6 +1324,7 @@ fun MainScreen(
             if (showQueue) {
                 QueueSheet(
                     queue = player.queue,
+                    origin = player.queueOrigin,
                     onClose = { showQueue = false },
                     onJump = { playerVm.jumpToQueue(it) },
                     onRemove = { playerVm.removeQueueItem(it) },

@@ -77,6 +77,8 @@
     <string name="cd_voice_search">语音搜索</string>
     <string name="cd_sort">排序</string>
     <string name="cd_format_filter">按格式筛选</string>
+    <string name="cd_switch_view">切换浏览视图</string>
+    <string name="queue_origin_from">来自 %1$s</string>
     <string name="lib_format_filter_title">格式筛选</string>
     <string name="lib_format_filter_hint">「仅无损」与扩展名芯片可叠加（取交集）。清除后显示全部。</string>
     <string name="lib_format_filter_lossless">仅无损</string>
@@ -93,7 +95,6 @@
     <string name="lib_import_folder">导入音乐目录…</string>
     <string name="lib_grant_audio_permission">授予音频读取权限</string>
     <string name="lib_rematch_lyrics">重新匹配 .lrc 歌词</string>
-    <string name="lib_import_m3u">导入 M3U 列表…</string>
     <string name="lib_deep_scan_on">深度扫描：已开启（点击管理）</string>
     <string name="lib_deep_scan_off">所有文件访问权限（深度扫描）</string>
     <string name="lib_listening_report">收听报告</string>
@@ -950,12 +951,9 @@
     <string name="pl_new_title">新建列表</string>
     <string name="pl_rename_ellipsis">重命名…</string>
     <string name="pl_remove_duplicates">移除重复歌曲</string>
-    <string name="pl_export_m3u_ellipsis">导出为 M3U…</string>
     <string name="pl_delete_playlist">删除列表</string>
     <string name="pl_rename_title">重命名列表</string>
     <string name="pl_confirm">确定</string>
-    <string name="pl_my_playlists">我的列表</string>
-    <string name="pl_import_m3u">导入 M3U</string>
     <string name="pl_empty_title">还没有自建列表</string>
     <string name="pl_empty_body">在歌曲列表点行尾「⋮」即可加入或新建列表</string>
     <string name="pl_detail_reorder_hint">%1$d 首 · 长按行拖动排序</string>
@@ -1099,6 +1097,8 @@
     <string name="sleep_songs_error">请输入 1～100 的整数</string>
     <string name="sleep_cancel_timer">取消定时</string>
     <string name="po_section_current_song">当前歌曲</string>
+    <string name="po_add_to_list">加入列表</string>
+    <string name="po_add_to_list_sub">收进指定歌单</string>
     <string name="po_audio_info">音频信息</string>
     <string name="po_audio_info_sub">格式 / 编码 / 采样率 / 文件路径</string>
     <string name="po_section_effects">音效</string>
@@ -2024,15 +2024,6 @@
     <string name="fc_removed_group_songs">已移除「%1$s」的 %2$d 首歌曲</string>
     <string name="fc_removed_trees_note">，导入目录「%1$s」已一并移除</string>
     <string name="m3u_info_updated">已更新歌曲信息（仅本应用内显示，不修改原文件）</string>
-    <string name="m3u_exported">已导出「%1$s」（%2$d 首）</string>
-    <string name="m3u_export_fail">导出失败：%1$s</string>
-    <string name="m3u_export_fail_next">换一个可写位置再试，或检查存储权限</string>
-    <string name="m3u_read_fail">无法读取 M3U 文件</string>
-    <string name="m3u_read_fail_next">换一份 UTF-8 的 .m3u/.m3u8，或确认文件未被占用</string>
-    <string name="m3u_no_match">M3U 中没有匹配到本地歌曲</string>
-    <string name="m3u_no_match_next">先扫描曲库导入对应文件，或检查清单路径是否为本机路径</string>
-    <string name="m3u_import_name">导入 %1$s</string>
-    <string name="m3u_import_fallback">列表</string>
     <string name="upd_new_version">发现新版本 v%1$s，可在「设置 → 更新」中升级</string>
     <string name="upd_latest_mirror">已是最新版本（v%1$s）· 经镜像线路检查，刚发布的版本可能有延迟</string>
     <string name="upd_latest">已是最新版本（v%1$s）</string>
@@ -2149,11 +2140,6 @@
     <string name="lob_ap_preset"> / 预设：%1$s</string>
     <string name="lob_ap_touch"> / 触摸：穿透（锁定态零干扰）</string>
 
-    <!-- M3U 本地导入上限（性能） -->
-    <string name="m3u_too_large">M3U 文件过大（上限约 %1$d MB）</string>
-    <string name="m3u_too_large_next">拆成更短的清单，或只导出需要的一段后再导入</string>
-    <string name="m3u_import_truncated">已导入「%1$s」（%2$d 首；清单已按上限截断）</string>
-
     <!-- 洛雪源 / 在线音乐 -->
     <string name="on">开启</string>
     <string name="close">关闭</string>
@@ -2228,8 +2214,7 @@
     <string name="online_sort_rise">飙升</string>
     <string name="online_sort_all">全部</string>
     <string name="online_categories_title">分类筛选</string>
-    <string name="online_categories_expand">展开全部分类</string>
-    <string name="online_categories_collapse">收起分类</string>
+    <string name="online_sort_title">排序</string>
     <string name="online_save_to_list">收进我的列表</string>
     <string name="online_saving">保存中…</string>
     <string name="online_saved_to_list">已收进我的列表「%1$s」</string>

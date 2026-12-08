@@ -39,6 +39,15 @@ interface LibraryActions {
     fun setSort(order: SortOrder)
     fun setView(view: LibraryView)
     fun openGroup(group: GroupInfo)
+
+    /**
+     * 从「别的视图」跳到某个分组（歌曲列表长按 → 查看专辑 / 查看歌手）。
+     *
+     * 与 [openGroup] 的区别只有一个：记住跳之前是哪个视图，返回时回到那里。
+     * 否则用户从歌曲列表点「查看专辑」，返回会停在专辑列表 —— 也是
+     * 「从哪进没回哪」的一种。
+     */
+    fun openGroupFrom(view: LibraryView, group: GroupInfo)
     fun closeGroup()
     fun toggleFavorite(song: Song)
     fun deleteSong(song: Song, launchSystemConfirm: (android.content.IntentSender) -> Unit)

@@ -121,6 +121,8 @@ internal fun AdaptiveHeader(
     onFormatFilter: (LibraryFormatFilter) -> Unit,
     onSubmitSearch: (String) -> Unit,
     onClearSearchHistory: () -> Unit,
+    /** 切换浏览视图：手机点标题、车机点标题旁的视图键，两端同一份动作 */
+    onSelectView: (LibraryView) -> Unit,
 ) {
     if (LocalUiFormFactor.current.isCar) {
         CarLibraryHeader(
@@ -129,6 +131,7 @@ internal fun AdaptiveHeader(
             onSubmitSearch = onSubmitSearch,
             granted = granted,
             toolsActions = tools,
+            onSelectView = onSelectView,
         )
     } else {
         LibraryHeader(
@@ -143,7 +146,7 @@ internal fun AdaptiveHeader(
             onRescan = tools.onRescan,
             onRefreshLyrics = tools.onRefreshLyrics,
             onDeepScan = tools.onDeepScan,
-            onImportM3U = tools.onImportM3U,
+            onSelectView = onSelectView,
             onSubmitSearch = onSubmitSearch,
             onClearSearchHistory = onClearSearchHistory,
             onOpenScanScope = tools.onOpenScanScope,

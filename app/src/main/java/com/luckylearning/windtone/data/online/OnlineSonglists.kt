@@ -92,6 +92,19 @@ object OnlineSonglists {
     /** 排序是否只在「无分类/推荐」档生效；酷狗全档生效，其余两家仅在推荐档。 */
     fun sortNeedsNoTag(source: String): Boolean = source == "kw" || source == "tx"
 
+    /**
+     * 该平台是否有「全部/推荐」档（不传分类直接出歌单）。
+     *
+     * 只有咪咕不行：`musiclistplaza-listbytag?tagId=` 传空串实测直接回
+     * `{"code":"299999","info":"tagId不能为空！"}`，它的分类表里也没有「全部」这一项。
+     * 其余四家都有专门的空分类分支（酷我 getRcmPlayList / QQ GetRecommendWhole /
+     * 酷狗 getSpecial?c= 实测可用 / 网易云 cat=全部）。
+     *
+     * 决定两件事：进来时默认落在「全部」还是必须选一个标签；弹层里放不放「全部」chip。
+     * 「全部」档对咪咕来说点了必然失败，不能给它一个死入口。
+     */
+    fun supportsAll(source: String): Boolean = source != "mg"
+
     data class Tag(val id: String, val name: String)
 
     data class TagGroup(val name: String, val tags: List<Tag>)

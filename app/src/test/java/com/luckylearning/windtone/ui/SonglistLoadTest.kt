@@ -15,6 +15,7 @@ import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.ui.theme.MusicPlayerTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -77,7 +78,8 @@ class SonglistLoadTest {
         gate.complete(Unit)
         compose.waitUntil(timeoutMillis = 5_000) { !state.loading && state.sheets.isNotEmpty() }
         compose.onNodeWithText("夏日歌单").assertIsDisplayed()
-        assertTrue(state.loadedKey == "kw|9")
+        // 酷我有「全部/推荐」档，进来就停在这档（不传分类），不再自动选中第一个标签
+        assertTrue(state.loadedKey == "kw|")
     }
 
     @Test
@@ -322,11 +324,11 @@ class SonglistLoadTest {
     }
 
     /**
-     * 类别区默认折叠只留一行入口：不露「全部」、不露任何分组标题或标签；
-     * 点展开后按组铺开全部标题与标签（类别区折叠布局回归点）。
+     * 类别区只占一行：进页面默认落在「全部/推荐」档，只显示一颗芯片，标签不铺开；
+     * 点芯片开底部弹层，按组列出全部标题与标签，选完即收起（2026-12-08 起的交互）。
      */
     @Test
-    fun categoriesFoldHidesAllChipsAndExpandShowsAllGroups() {
+    fun categoriesAreCollapsedIntoOneRowAndOpenAsSheet() {
         val state = SonglistUiState().apply { source = "kg" }
         compose.setContent {
             val grid = rememberLazyGridState()
@@ -351,22 +353,70 @@ class SonglistLoadTest {
             }
         }
         compose.waitUntil(timeoutMillis = 5_000) { !state.loading && state.sheets.isNotEmpty() }
-        // 折叠态：只剩入口行，「全部」chip、分组标题、标签都不该露出来
-        compose.onNodeWithText("分类筛选").assertIsDisplayed()
-        compose.onNodeWithText("展开全部分类").assertIsDisplayed()
-        compose.onNodeWithText("全部").assertDoesNotExist()
+        // 默认落在「全部/推荐」档（不传分类），芯片显示「全部」，标签不再铺开
+        // —— 2026-12-08 起分类改成点芯片开底部弹层，不再就地展开。
+        compose.waitUntil(timeoutMillis = 5_000) { state.loadedKey == "kg|" }
+        compose.onNodeWithText("全部").assertIsDisplayed()
         compose.onNodeWithText("热门").assertDoesNotExist()
         compose.onNodeWithText("怀旧").assertDoesNotExist()
         compose.onNodeWithText("老歌").assertDoesNotExist()
-        // 点展开：两组标题、标签与「全部」都在
-        compose.onNodeWithText("展开全部分类").performClick()
-        compose.onNodeWithText("全部").assertIsDisplayed()
+
+        // 点芯片 → 底部弹层：分组标题与各标签都出现（此时「全部」有两份，别再单独断言它）
+        compose.onNodeWithText("全部").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("热门").assertIsDisplayed()
         compose.onNodeWithText("怀旧").assertIsDisplayed()
         compose.onNodeWithText("老歌").assertIsDisplayed()
-        // 再收起：标签重新隐藏
-        compose.onNodeWithText("收起分类").performClick()
-        compose.onNodeWithText("热门").assertDoesNotExist()
+
+        // 选一个标签：弹层收起、芯片换成该标签名
+        compose.onNodeWithText("老歌").performClick()
+        compose.waitForIdle()
+        assertEquals("34", state.tagId)
+        compose.onNodeWithText("老歌").assertIsDisplayed()
+        compose.onNodeWithText("怀旧").assertDoesNotExist()
+        compose.onNodeWithText("全部").assertDoesNotExist()
+    }
+
+    /**
+     * 咪咕的服务端不接受空分类（`tagId不能为空`），所以它没有「全部」档：
+     * 进来必须默认选中第一个标签，弹层里也不能给一个点了必然失败的「全部」。
+     */
+    @Test
+    fun miguHasNoAllTierSoItPicksTheFirstTag() {
+        val state = SonglistUiState().apply { source = "mg" }
+        compose.setContent {
+            val grid = rememberLazyGridState()
+            MusicPlayerTheme {
+                SonglistPane(
+                    state = state,
+                    gridState = grid,
+                    sources = listOf("mg"),
+                    onOpen = {},
+                    gateway = SonglistGateway(
+                        tags = {
+                            listOf(
+                                OnlineSonglists.TagGroup("热门", listOf(OnlineSonglists.Tag("1001076096", "网络热歌"))),
+                                OnlineSonglists.TagGroup("心情", listOf(OnlineSonglists.Tag("1000001696", "怀旧"))),
+                            )
+                        },
+                        list = { _, _, _, _ ->
+                            OnlineSonglists.SheetPage(listOf(sheet(1)), 1, false)
+                        },
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { !state.loading && state.sheets.isNotEmpty() }
+        assertEquals("1001076096", state.tagId)
+        compose.onNodeWithText("网络热歌").assertIsDisplayed()
+        compose.onNodeWithText("全部").assertDoesNotExist()
+
+        compose.onNodeWithText("网络热歌").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("热门").assertIsDisplayed()
+        compose.onNodeWithText("怀旧").assertIsDisplayed()
+        // 弹层里也不放「全部」
         compose.onNodeWithText("全部").assertDoesNotExist()
     }
 

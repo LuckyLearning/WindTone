@@ -68,6 +68,8 @@ import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.script.LxScript
 import com.luckylearning.windtone.data.online.script.LxScriptStore
 import com.luckylearning.windtone.data.online.script.LxSourceManager
+import com.luckylearning.windtone.state.PlaylistInfo
+import com.luckylearning.windtone.state.VirtualPlaylist
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -101,7 +103,32 @@ internal fun OnlinePage(
     onBack: () -> Unit,
     onOpenDetail: (LxDetail) -> Unit,
     onSelectSection: (LxSection) -> Unit,
-    onPlay: (List<Song>, Int) -> Unit,
+    /**
+     * 跨分区「下钻」：压一帧 `section + detail`，返回原路退回。
+     *
+     * 与 [onSelectSection]（抽屉级跳转、去重截断）分开：歌单页顶部的快捷入口
+     * 「我的收藏」属于下钻，不能顺手把中间的「我的列表」根页压在栈里。
+     */
+    onDeepLink: (LxSection, LxDetail) -> Unit = { _, _ -> },
+    /** 「我的」里的智能列表（最近添加 / 最常播放 / 从未播放 / 很久没听），由主界面现拼 */
+    localVirtuals: List<PlaylistInfo> = emptyList(),
+    /** 取某个智能列表的曲目（本地曲库按规则现算，不落后台） */
+    songsOfVirtual: (Long) -> List<Song> = { emptyList() },
+    /**
+     * 外部要求打开某份智能列表（桌面小组件 / 深链）。
+     *
+     * 栈里只有一个 [LxDetail.VIRTUAL]，具体是哪一份由本页记；外部先把栈切到
+     * `MINE + VIRTUAL`，再把这个 id 递进来，本页消费后回调清空请求。
+     */
+    requestedVirtual: Long? = null,
+    onConsumeVirtual: () -> Unit = {},
+    /**
+     * 起播一整组：`(曲目, 起始下标, 来源名)`。
+     *
+     * 来源名进播放队列的标题（「来自 · 歌单名」），用户从歌单 / 榜单 / 我的列表
+     * 点进来后能在队列里看清这串歌是哪来的。搜索、收藏等没有具体名字时给空串。
+     */
+    onPlay: (List<Song>, Int, String) -> Unit,
     onOpenDrawer: () -> Unit,
     /** 播放页是否展开：展开时本页的返回键必须让位（播放页在最上层） */
     playerExpanded: Boolean = false,
@@ -175,20 +202,25 @@ internal fun OnlinePage(
     // 洛雪「最近播放」：只取在线曲，和本地「最近播放」按来源隔离
     var recentSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var recentLoading by remember { mutableStateOf(false) }
-    var recentOpen by remember { mutableStateOf(false) }
 
     // 「我的收藏」：红心写的是本地 song_state（与本地模式同一个收藏夹），
     // 洛雪模式下同样要能进得去 —— 否则用户在这里点了红心却找不到入口。
     var favoriteSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var favoritesLoading by remember { mutableStateOf(false) }
-    var favoritesOpen by remember { mutableStateOf(false) }
 
     // 边播边存：下载目录里的音频，虚拟列表，不写曲库；目录在就显示（空也显示）
     val prefs = remember { Prefs(context) }
     var downloads by remember { mutableStateOf<List<Song>>(emptyList()) }
     var downloadsLoading by remember { mutableStateOf(false) }
     var downloadsConfigured by remember { mutableStateOf(prefs.onlineSaveDirectoryUri.isNotBlank()) }
-    var downloadsOpen by remember { mutableStateOf(false) }
+
+    /**
+     * 正在看的是哪一份智能列表（[LxDetail.VIRTUAL] 的具体所指）。
+     *
+     * 七种列表共用同一个 detail：它们是「按规则现算的歌曲集合」，各占一个枚举值
+     * 只会让返回栈和动画多出七份分支。这里只记住 id，栈负责层级。
+     */
+    var openVirtual by remember { mutableStateOf<Long?>(null) }
     suspend fun reloadDownloads() {
         val dir = prefs.onlineSaveDirectoryUri
         downloadsConfigured = dir.isNotBlank()
@@ -245,16 +277,12 @@ internal fun OnlinePage(
 
     // 子页和上一个分区都由外面的栈决定。本页只在还能退的时候消费返回，
     // 并且让位给抽屉 / 设置 / 播放页（backEnabled）。根上不消费，Activity 回到桌面。
+    //
+    // 「我的收藏 / 最近播放 / 下载 / 智能列表」这些二级页以前是页面内三个布尔，
+    // 各挂一个 BackHandler；现在统一走 [LxDetail.VIRTUAL]，一层栈就是一层界面，
+    // 系统返回、左上角箭头、手势右滑退出的都是同一个 onBack —— 不会再出现
+    // 「某个入口进去，返回落在别处」的分叉。
     BackHandler(enabled = backEnabled && !playerExpanded && canPop) { onBack() }
-    // 最近播放是页面内的一层：后注册者优先，先关它，再退分区
-    // 这两个覆盖层必须让位给播放页：播放页在底下展开时若被它们吃掉返回，
-    // 用户按返回会关掉一层看不见的界面，以为「返回没反应」。
-    // 三层都带 backEnabled：抽屉 / 设置盖住本页时让位给上层先收自己，
-    // 否则按返回会关掉一层看不见的详情，用户以为「返回没反应」。
-    BackHandler(enabled = backEnabled && recentOpen) { recentOpen = false }
-    BackHandler(enabled = backEnabled && downloadsOpen) { downloadsOpen = false }
-    // 收藏详情与另外两层同级；后注册者优先，所以放在最后
-    BackHandler(enabled = backEnabled && favoritesOpen) { favoritesOpen = false }
 
     // 栈把子页收起时，本地详情跟着收。切到别的分区时不擦掉底下那一帧的结果，
     // 返回还要看得到。
@@ -274,12 +302,8 @@ internal fun OnlinePage(
         if (place.section != LxSection.SHEETS) openSheet = null
         if (place.section != LxSection.BOARDS) openBoard = null
         if (place.section == LxSection.MINE && place.detail != LxDetail.LIST) openMyList = null
-        // 最近播放 / 边播边存 / 我的收藏是 MINE 内的临时层，离开分区就收掉
-        if (place.section != LxSection.MINE) {
-            recentOpen = false
-            downloadsOpen = false
-            favoritesOpen = false
-        }
+        // 智能列表详情离开 MINE 时清掉，避免下次进「我的」被过期的列表盖住
+        if (place.section != LxSection.MINE || place.detail != LxDetail.VIRTUAL) openVirtual = null
     }
 
     // 收藏状态一变（搜索/歌单/播放页点红心）就同步「我的收藏」这一行：
@@ -411,7 +435,7 @@ internal fun OnlinePage(
      *
      * 搜索与榜单都走这一条，保证「点一首 = 从这里连续播下去」只有一份实现。
      */
-    fun playTracks(tracks: List<OnlineTrack>, index: Int) {
+    fun playTracks(tracks: List<OnlineTrack>, index: Int, origin: String = "") {
         if (tracks.isEmpty()) return
         // 搜索/榜单走内置接口、不需要脚本，所以「有结果」不代表「能播」：
         // 没有音源时直链根本换不到。先等启动加载结束，避免「已加载 N 个音源」
@@ -433,7 +457,7 @@ internal fun OnlinePage(
                 postNotice(AppStrings.s(R.string.online_error_title))
                 return@launch
             }
-            onPlay(songs, index.coerceIn(0, songs.size - 1))
+            onPlay(songs, index.coerceIn(0, songs.size - 1), origin)
         }
     }
 
@@ -495,7 +519,7 @@ internal fun OnlinePage(
     }
 
     fun loadMyList(list: OnlineLists.Summary) {
-        recentOpen = false
+        openVirtual = null
         openMyList = list
         onOpenDetail(LxDetail.LIST)
         myListSongs = emptyList()
@@ -506,15 +530,98 @@ internal fun OnlinePage(
         }
     }
 
-    /** 打开洛雪「最近播放」：每次重查，刚播过的歌要立刻排在最前 */
+    /** 打开「最近播放」：每次重查，刚播过的歌要立刻排在最前 */
     fun loadRecent() {
-        recentOpen = true
         openMyList = null
+        openVirtual = VirtualPlaylist.RECENT
+        onOpenDetail(LxDetail.VIRTUAL)
         recentLoading = true
         scope.launch {
             recentSongs = withContext(Dispatchers.IO) { OnlineRecent.songs(context) }
             recentLoading = false
         }
+    }
+
+    /** 智能列表的曲目：三种有独立数据源（收藏 / 最近 / 下载），其余由本地曲库现算 */
+    fun virtualSongsOf(id: Long): List<Song> = when (id) {
+        VirtualPlaylist.FAVORITES -> favoriteSongs
+        VirtualPlaylist.RECENT -> recentSongs
+        VirtualPlaylist.DOWNLOADS -> downloads
+        else -> songsOfVirtual(id)
+    }
+
+    /** 打开某份智能列表前把数据备好：下载目录要现扫，收藏可能还没读过 */
+    fun prepareVirtual(id: Long) {
+        when (id) {
+            VirtualPlaylist.FAVORITES -> if (!favoritesLoading) {
+                scope.launch {
+                    favoritesLoading = true
+                    favoriteSongs = withContext(Dispatchers.IO) { loadFavorites(historyDb) }
+                    favoritesLoading = false
+                }
+            }
+            VirtualPlaylist.RECENT -> {
+                recentLoading = true
+                scope.launch {
+                    recentSongs = withContext(Dispatchers.IO) { OnlineRecent.songs(context) }
+                    recentLoading = false
+                }
+            }
+            VirtualPlaylist.DOWNLOADS -> if (downloads.isEmpty() || !downloadsLoading) {
+                scope.launch { reloadDownloads() }
+            }
+        }
+    }
+
+    /** 「我的」里点开一份智能列表：同分区只改 detail，返回回「我的列表」 */
+    fun openVirtualHere(id: Long) {
+        prepareVirtual(id)
+        openMyList = null
+        openVirtual = id
+        onOpenDetail(LxDetail.VIRTUAL)
+    }
+
+    /**
+     * 从别的分区（歌单页顶部的快捷入口）下钻到某份智能列表。
+     *
+     * 走 [onDeepLink] 而不是「先切到「我的」再翻子页」：那一次点击会压出两层界面，
+     * 返回时先落在「我的列表」页 —— 用户看到的标题同样是「歌单」，
+     * 会觉得「返回没回到刚才那一页」。
+     */
+    fun openVirtualDeep(id: Long) {
+        prepareVirtual(id)
+        openMyList = null
+        openVirtual = id
+        onDeepLink(LxSection.MINE, LxDetail.VIRTUAL)
+    }
+
+    // 外部请求打开某份智能列表：补上具体 id（栈只表达「智能列表详情」这一层）
+    LaunchedEffect(requestedVirtual) {
+        val id = requestedVirtual ?: return@LaunchedEffect
+        prepareVirtual(id)
+        openMyList = null
+        openVirtual = id
+        onConsumeVirtual()
+    }
+
+
+    /** 智能列表的标题：与 `docs` / 列表页同一份文案 */
+    fun virtualTitleResOf(id: Long): Int = when (id) {
+        VirtualPlaylist.FAVORITES -> R.string.vp_favorites
+        VirtualPlaylist.RECENT -> R.string.vp_recent
+        VirtualPlaylist.DOWNLOADS -> R.string.vp_downloads
+        VirtualPlaylist.RECENTLY_ADDED -> R.string.vp_recently_added
+        VirtualPlaylist.MOST_PLAYED -> R.string.vp_most_played
+        VirtualPlaylist.NEVER_PLAYED -> R.string.vp_never_played
+        VirtualPlaylist.DORMANT -> R.string.vp_dormant
+        else -> R.string.online_mine_empty
+    }
+
+    /** 智能列表详情页的空态文案 */
+    fun emptyResOf(id: Long): Int = when (id) {
+        VirtualPlaylist.FAVORITES -> R.string.favorites_empty
+        VirtualPlaylist.DOWNLOADS -> R.string.downloads_empty
+        else -> R.string.online_mine_empty
     }
 
     /**
@@ -577,7 +684,7 @@ internal fun OnlinePage(
                 runCatching { app?.container?.favorites?.toggleSong(song) }.getOrNull()
             }
             // 收藏夹页内取消收藏：这一条要立刻消失，否则用户以为红心没生效
-            if (favoritesOpen && fav != null) {
+            if (openVirtual == VirtualPlaylist.FAVORITES && fav != null) {
                 favoriteSongs = withContext(Dispatchers.IO) { loadFavorites(historyDb) }
             }
             val text = when (fav) {
@@ -610,6 +717,10 @@ internal fun OnlinePage(
     // 顶栏用的深浅判定：与主题同源，不在别处单分开来
     val topBarDark = isDarkScheme()
     val sideNav = LocalUiFormFactor.current.hasSideNav
+    val mineVirtualId = openVirtual
+    // 智能列表的标题串：队列标题、详情页都要用（stringResource 不能进非组合 lambda，
+    // 所以在组合期先算好）
+    val mineVirtualTitle = mineVirtualId?.let { stringResource(virtualTitleResOf(it)) }.orEmpty()
     val title = when {
         place.section == LxSection.SHEETS && place.detail == LxDetail.SHEET && openSheet != null ->
             openSheet?.name.orEmpty()
@@ -617,6 +728,10 @@ internal fun OnlinePage(
             openBoard?.name.orEmpty()
         place.section == LxSection.MINE && place.detail == LxDetail.LIST && openMyList != null ->
             openMyList?.name.orEmpty()
+        // 智能列表详情：标题跟着列表走（我的收藏 / 最近播放 / 边播边存 …），
+        // 否则顶栏还写着「歌单」，看起来就像没进到别的页面
+        place.section == LxSection.MINE && place.detail == LxDetail.VIRTUAL && mineVirtualId != null ->
+            stringResource(virtualTitleResOf(mineVirtualId))
         else -> stringResource(place.section.labelRes)
     }
 
@@ -729,13 +844,17 @@ internal fun OnlinePage(
             // 返回时滚动节点是新装上的，纵向滑动会停住。详情改由槽内覆盖。
             contentKey = { frame ->
                 when (frame.section) {
-                    LxSection.SHEETS, LxSection.BOARDS -> frame.section
+                    // 列表 ↔ 详情不换内容槽：「我的」也一样 —— 换个 slot 会把底下的
+                    // 列表移出组合，返回时滚动位置与已加载的数据全丢。
+                    LxSection.SHEETS, LxSection.BOARDS, LxSection.MINE -> frame.section
                     else -> frame
                 }
             },
             label = "lx-place",
         ) { target ->
             when (target.section) {
+                // 本地音乐由主界面渲染（LxSection.LOCAL 走 listArea），这里不出现
+                LxSection.LOCAL -> Unit
                 LxSection.SOURCES -> {
                     val choices = remember(report, choiceRevision) { platformChoices() }
                     SourceManagerPage(
@@ -822,18 +941,11 @@ internal fun OnlinePage(
                                 // 发现页头：常用入口 + 去排行榜。它们都指向「我的」里同一份数据，
                                 // 不再按本地 / 在线各开一个入口。
                                 DiscoverShortcuts(
-                                    onFavorites = {
-                                        onSelectSection(LxSection.MINE)
-                                        favoritesOpen = true
-                                    },
-                                    onRecent = {
-                                        onSelectSection(LxSection.MINE)
-                                        recentOpen = true
-                                    },
-                                    onDownloads = {
-                                        onSelectSection(LxSection.MINE)
-                                        downloadsOpen = true
-                                    },
+                                    // 这四个都是「下钻到「我的」里的某一页」，不是切分区：
+                                    // 压一帧 `MINE + VIRTUAL`，返回直接回到这个歌单页。
+                                    onFavorites = { openVirtualDeep(VirtualPlaylist.FAVORITES) },
+                                    onRecent = { openVirtualDeep(VirtualPlaylist.RECENT) },
+                                    onDownloads = { openVirtualDeep(VirtualPlaylist.DOWNLOADS) },
                                     onLocal = onOpenLocal,
                                     onBoards = { onSelectSection(LxSection.BOARDS) },
                                 )
@@ -863,7 +975,7 @@ internal fun OnlinePage(
                                 scrollGen = sheetScrollGen,
                                 scrolledGen = sheetScrolledGen,
                                 onScrolled = { sheetScrolledGen = it },
-                                onPlay = { playTracks(sheetTracks, it) },
+                                onPlay = { playTracks(sheetTracks, it, sheet?.name.orEmpty()) },
                                 onFavorite = { toggleFavorite(it) },
                                 onSaveToList = { saveSheetToList(sheet) },
                             )
@@ -872,74 +984,64 @@ internal fun OnlinePage(
                 }
                 LxSection.MINE -> {
                     val list = openMyList
-                    when {
-                        // 顺序与列表里的行一致：收藏在最上，先进它
-                        favoritesOpen -> MyListDetailPane(
-                            songs = favoriteSongs,
-                            loading = favoritesLoading,
-                            favoriteKeys = favoriteKeys,
-                            onPlay = { index -> onPlay(favoriteSongs, index) },
-                            onFavorite = { song -> toggleFavoriteSong(song) },
-                            emptyTitleRes = R.string.favorites_empty,
-                        )
-                        // 最近播放盖在「我的列表」上，返回先收它
-                        recentOpen -> MyListDetailPane(
-                            songs = recentSongs,
-                            loading = recentLoading,
-                            favoriteKeys = favoriteKeys,
-                            onPlay = { index -> onPlay(recentSongs, index) },
-                            onFavorite = { song -> toggleFavoriteSong(song) },
-                        )
-                        downloadsOpen -> MyListDetailPane(
-                            songs = downloads,
-                            loading = downloadsLoading,
-                            favoriteKeys = favoriteKeys,
-                            onPlay = { index -> onPlay(downloads, index) },
-                            onFavorite = { song -> toggleFavoriteSong(song) },
-                            emptyTitleRes = R.string.downloads_empty,
-                            showFavorite = false,
-                        )
-                        target.detail == LxDetail.LIST && list != null -> MyListDetailPane(
-                            songs = myListSongs,
-                            loading = myListLoading,
-                            favoriteKeys = favoriteKeys,
-                            onPlay = { index -> onPlay(myListSongs, index) },
-                            onFavorite = { song -> toggleFavoriteSong(song) },
-                        )
-                        else -> MyListsPane(
-                            lists = myLists,
-                            loading = myListsLoading,
-                            favoritesCover = favoriteSongs.take(4),
-                            favoritesCount = favoriteSongs.size,
-                            recentCover = recentSongs.take(4),
-                            recentCount = recentSongs.size,
-                            downloadsConfigured = downloadsConfigured,
-                            downloadsCover = downloads.take(4),
-                            downloadsCount = downloads.size,
-                            onOpen = { loadMyList(it) },
-                            onOpenFavorites = {
-                                favoritesOpen = true
-                                // 冷启动直接进本分区时可能还没读（红心在播放页点过），补一次
-                                if (favoriteSongs.isEmpty() && !favoritesLoading) {
-                                    scope.launch {
-                                        favoritesLoading = true
-                                        favoriteSongs = withContext(Dispatchers.IO) { loadFavorites(historyDb) }
-                                        favoritesLoading = false
-                                    }
-                                }
-                            },
-                            onOpenLocal = onOpenLocal,
-                            onNewList = onNewPlaylist,
-                            onOpenRecent = { loadRecent() },
-                            onOpenDownloads = {
-                                downloadsOpen = true
-                                // 首次进来还没扫完 / 上次读失败时补一次，保证打开不是空白
-                                if (downloads.isEmpty() && !downloadsLoading) {
-                                    scope.launch { reloadDownloads() }
-                                }
-                            },
-                        )
+                    val virtualId = openVirtual
+                    // 智能列表的行：收藏 / 最近播放 / 下载在前（有独立数据源），
+                    // 后面接本地曲库现算的四个（最近添加 / 最常播放 / 从未播放 / 很久没听）。
+                    val virtualRows = buildList {
+                        fun addRow(id: Long, cover: List<Song>, count: Int) {
+                            add(MineVirtualRow(id = id, titleRes = virtualTitleResOf(id), cover = cover, count = count))
+                        }
+                        addRow(VirtualPlaylist.FAVORITES, favoriteSongs.take(4), favoriteSongs.size)
+                        addRow(VirtualPlaylist.RECENT, recentSongs.take(4), recentSongs.size)
+                        if (downloadsConfigured) {
+                            addRow(VirtualPlaylist.DOWNLOADS, downloads.take(4), downloads.size)
+                        }
+                        localVirtuals.forEach { info -> addRow(info.id, info.coverSongs, info.songCount) }
                     }
+                    LxStackedDetail(
+                        showDetail = (target.detail == LxDetail.LIST && list != null) ||
+                            (target.detail == LxDetail.VIRTUAL && virtualId != null),
+                        list = {
+                            MyListsPane(
+                                lists = myLists,
+                                loading = myListsLoading,
+                                virtuals = virtualRows,
+                                onOpenVirtual = { openVirtualHere(it) },
+                                onOpen = { loadMyList(it) },
+                                onOpenLocal = onOpenLocal,
+                                onNewList = onNewPlaylist,
+                            )
+                        },
+                        detail = {
+                            when {
+                                target.detail == LxDetail.LIST && list != null -> MyListDetailPane(
+                                    songs = myListSongs,
+                                    loading = myListLoading,
+                                    favoriteKeys = favoriteKeys,
+                                    onPlay = { index -> onPlay(myListSongs, index, list.name) },
+                                    onFavorite = { song -> toggleFavoriteSong(song) },
+                                )
+                                virtualId != null -> {
+                                    val songs = virtualSongsOf(virtualId)
+                                    MyListDetailPane(
+                                        songs = songs,
+                                        loading = when (virtualId) {
+                                            VirtualPlaylist.FAVORITES -> favoritesLoading
+                                            VirtualPlaylist.RECENT -> recentLoading
+                                            VirtualPlaylist.DOWNLOADS -> downloadsLoading
+                                            else -> false
+                                        },
+                                        favoriteKeys = favoriteKeys,
+                                        onPlay = { index -> onPlay(songs, index, mineVirtualTitle) },
+                                        onFavorite = { song -> toggleFavoriteSong(song) },
+                                        emptyTitleRes = emptyResOf(virtualId),
+                                        // 下载目录的曲目不在曲库里，没有收藏外键
+                                        showFavorite = virtualId != VirtualPlaylist.DOWNLOADS,
+                                    )
+                                }
+                            }
+                        },
+                    )
                 }
                 LxSection.BOARDS -> {
                     val board = openBoard
@@ -969,7 +1071,7 @@ internal fun OnlinePage(
                                 scrollGen = boardScrollGen,
                                 scrolledGen = boardScrolledGen,
                                 onScrolled = { boardScrolledGen = it },
-                                onPlay = { playTracks(boardTracks, it) },
+                                onPlay = { playTracks(boardTracks, it, board?.name.orEmpty()) },
                                 onFavorite = { toggleFavorite(it) },
                             )
                         },
@@ -1035,7 +1137,8 @@ internal fun OnlinePage(
                     localSongs = localSongs,
                     onPlayLocal = onPlayLocal,
                     onFavoriteLocal = onFavoriteLocal,
-                    onPlay = { tracks, index -> playTracks(tracks, index) },
+                    // 搜索结果的来源就是这次搜的词：队列里显示「搜索「xx」」
+                    onPlay = { tracks, index -> playTracks(tracks, index, "搜索「${keyword}」") },
                     onFavorite = { toggleFavorite(it) },
                 )
             }

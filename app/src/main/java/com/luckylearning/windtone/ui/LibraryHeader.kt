@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,10 +22,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
@@ -32,6 +35,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
 import com.luckylearning.windtone.data.LibraryFormatFilter
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.isDarkScheme
 import com.luckylearning.windtone.data.applyLibraryFormatFilter
 import androidx.compose.material3.Button
@@ -53,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -152,7 +157,8 @@ internal fun LibraryHeader(
     onRescan: () -> Unit,
     onRefreshLyrics: () -> Unit,
     onDeepScan: () -> Unit,
-    onImportM3U: () -> Unit,
+    /** 切换浏览视图（歌曲 / 专辑 / 歌手 / 流派 / 年份 / 文件夹） */
+    onSelectView: (LibraryView) -> Unit,
     onSubmitSearch: (String) -> Unit,
     onClearSearchHistory: () -> Unit,
     onOpenScanScope: () -> Unit,
@@ -163,6 +169,7 @@ internal fun LibraryHeader(
     var moreMenu by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf(false) }
     var filterSheet by remember { mutableStateOf(false) }
+    var viewMenu by remember { mutableStateOf(false) }
 
     // ------------------------------------------------------ 搜索框语音听写（2026-10-27）
     //
@@ -222,12 +229,60 @@ internal fun LibraryHeader(
                     tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
-            Text(
-                text = stringResource(R.string.lib_title_local_music),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+            // 标题本身就是视图切换入口（点标题 → 选歌曲 / 专辑 / 歌手 / 流派 / 年份 / 文件夹）。
+            // 顶栏已经有搜索 / 格式筛选 / 排序 / 更多四个按钮，再塞第五个图标会挤到点不准；
+            // 「标题 + ▾」既省位置，也比藏进 ⋮ 菜单好找。
+            Box {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.s))
+                        .clickable { viewMenu = true }
+                        .padding(start = 2.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.lib_title_local_music),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    // 停在歌曲以外的视图时把当前视图名字露出来，否则标题永远是「本地音乐」，
+                    // 用户看不出自己正在看专辑还是文件夹
+                    if (library.view != LibraryView.SONGS) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(library.view.labelRes()),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.cd_switch_view),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                DropdownMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
+                    LibraryViews.forEach { view ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(view.labelRes()),
+                                    fontWeight = if (view == library.view) FontWeight.Bold
+                                    else FontWeight.Normal,
+                                    color = if (view == library.view) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
+                            onClick = {
+                                viewMenu = false
+                                if (view != library.view) onSelectView(view)
+                            },
+                        )
+                    }
+                }
+            }
             run {
                 val shown = applyLibraryFormatFilter(library.songs, library.formatFilter)
                 if (shown.isNotEmpty() || library.songs.isNotEmpty()) {
@@ -320,7 +375,6 @@ internal fun LibraryHeader(
                         onImportFolder = onImportFolder,
                         onRequestPermission = onRequestPermission,
                         onRefreshLyrics = onRefreshLyrics,
-                        onImportM3U = onImportM3U,
                         onDeepScan = onDeepScan,
                         onOpenReport = onOpenReport,
                     ),

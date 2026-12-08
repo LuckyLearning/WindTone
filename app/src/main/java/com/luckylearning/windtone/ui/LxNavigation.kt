@@ -11,8 +11,17 @@ enum class LxSection(val labelRes: Int) {
     SEARCH(R.string.online_tab_search),
     SHEETS(R.string.online_tab_sheets),
     BOARDS(R.string.online_tab_boards),
-    /** 「我的列表」：只放从在线歌单收进来的本地列表（本地自建列表留在本地模式） */
+    /** 「我的列表」：收藏 / 最近播放 / 下载 / 智能列表 / 自建列表，全部列表的家 */
     MINE(R.string.view_playlists),
+
+    /**
+     * 本地音乐（「我的 → 本地音乐」）。
+     *
+     * 它是**内容页**但不进抽屉（2026-12-08 融合时定的口径：本地曲库降为「我的」里的
+     * 一张子页）。放进同一个栈里是为了返回层级一致：从「我的」进本地音乐、
+     * 从本地音乐进专辑详情，返回逐级退回，不会跳穿到别的分区。
+     */
+    LOCAL(R.string.lib_title_local_music),
     SOURCES(R.string.online_manage_sources),
 }
 
@@ -29,11 +38,31 @@ enum class LxDetail {
     BOARD,
     /** 我的列表 → 某个列表的曲目 */
     LIST,
+    /**
+     * 「我的」里的智能列表详情（我的收藏 / 最近播放 / 下载 / 最近添加 / 最常播放 /
+     * 从未播放 / 很久没听）。
+     *
+     * 七种列表共用这一个 detail，具体是哪一种由在线页里的 `openVirtual` 记住 ——
+     * 它们是同一类「按规则现算的歌曲集合」，各占一个枚举值只会让返回栈的
+     * 判定多出七份分支，没有任何收益。
+     */
+    VIRTUAL,
 }
 
 data class LxFrame(
     val section: LxSection,
     val detail: LxDetail = LxDetail.NONE,
+    /**
+     * 这一帧**本身就是从别处下钻进来的详情页**（不是「分区根 → 点开详情」的两层）。
+     *
+     * 例：在「歌单」页顶部点「我的收藏」，压进来的是 `MINE + VIRTUAL`，中间没有
+     * 「我的列表」这一层界面。这时返回要一次退掉整帧回到歌单页，而不是先把 detail
+     * 清成 NONE —— 那样用户会先看到「我的列表」（标题同样是「歌单」），
+     * 以为「返回没回到刚才那一页」。
+     *
+     * 分区根上点开详情（`MINE` → `MINE + VIRTUAL`）则是正常两层：先退详情。
+     */
+    val detailIsPage: Boolean = false,
 )
 
 /**
@@ -69,11 +98,38 @@ object LxBackStack {
         return base.dropLast(1) + top.copy(detail = detail)
     }
 
+    /**
+     * 「打开某个分区里的某一页」——**下钻与跳转的唯一出口**。
+     *
+     * 三种情况要分开处理，混在一起才会出现「返回没回到点进去之前那一页」：
+     *  - 已经在同一个分区：只改当前帧的 [LxFrame.detail]，栈长不变 → 返回先退子页；
+     *  - 跨分区但**指向分区根**（抽屉点选、车机左导航）：走 [select]，同一个分区不重复压帧，
+     *    再点当前分区会截断历史，这是「跳转」而不是「下钻」；
+     *  - 跨分区且**带子页**（歌单页顶部的「我的收藏」快捷入口、「我的」里的某份列表）：
+     *    压一帧 `MINE + VIRTUAL`，只压一层。以前是先 `select(MINE)` 再翻子页，
+     *    等于一次点击压了两层 —— 返回时先落在「我的列表」页（标题也是「歌单」），
+     *    用户看到的就是「返回没回到刚才那一页」。
+     */
+    fun open(
+        stack: List<LxFrame>,
+        section: LxSection,
+        detail: LxDetail = LxDetail.NONE,
+    ): List<LxFrame> {
+        val base = if (stack.isEmpty()) root() else stack
+        val top = base.last()
+        return when {
+            top.section == section -> openDetail(base, detail)
+            detail == LxDetail.NONE -> select(base, section)
+            // 跨分区下钻：这一帧即目标页，返回一次退整帧
+            else -> base + LxFrame(section, detail, detailIsPage = true)
+        }
+    }
+
     /** null = 已经在根上，调用方不要再消费这次返回。 */
     fun back(stack: List<LxFrame>): List<LxFrame>? {
         val base = if (stack.isEmpty()) return null else stack
         val top = base.last()
-        if (top.detail != LxDetail.NONE) {
+        if (top.detail != LxDetail.NONE && !top.detailIsPage) {
             return base.dropLast(1) + top.copy(detail = LxDetail.NONE)
         }
         if (base.size > 1) return base.dropLast(1)

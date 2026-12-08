@@ -41,12 +41,23 @@ data class SourceMenuGroup(
 
 object SourceMenus {
 
+    /**
+     * 抽屉 / 车机左导航里出现的分区，**显式白名单**。
+     *
+     * 不能直接铺 `LxSection.entries`：`LOCAL` 是「我的 → 本地音乐」的子页（不进抽屉），
+     * `SOURCES`（音源管理）已经收进设置页，两者都只是栈里的内容页，不是一级入口。
+     */
+    fun sections(): List<LxSection> = listOf(
+        LxSection.SEARCH,
+        LxSection.SHEETS,
+        LxSection.BOARDS,
+        LxSection.MINE,
+    )
+
     fun groups(): List<SourceMenuGroup> = listOf(
         SourceMenuGroup(
             R.string.drawer_group_lx,
-            LxSection.entries
-                .filter { it != LxSection.SOURCES }
-                .map { SourceMenuItem.Lx(it) },
+            sections().map { SourceMenuItem.Lx(it) },
         ),
         SourceMenuGroup(
             R.string.drawer_group_more,

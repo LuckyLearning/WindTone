@@ -118,6 +118,8 @@ internal fun SongsList(
      */
     carMode: Boolean = false,
 ) {
+    // 队列来源：整表播放时记「本地音乐」，队列弹层据此显示「来自 · 本地音乐」
+    val localOrigin = stringResource(R.string.lib_title_local_music)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
@@ -176,7 +178,10 @@ internal fun SongsList(
                     // 多选态下点行 = 勾选，不再触发播放（误播一整张列表很恼人）
                     onClick = {
                         if (library.selecting) onToggleSelect(song)
-                        else playerVm.playQueue(library.visible, index)
+                        else {
+                            playerVm.setQueueOrigin(localOrigin)
+                            playerVm.playQueue(library.visible, index)
+                        }
                     },
                     // 长按 = **进入多选并选中这一首**（列表类界面的通用手势），
                     // 单曲的"更多"动作仍然在右侧的 ⋯ 里，两条路各司其职。
@@ -422,12 +427,17 @@ internal fun GroupDetail(
     /** 车载模式：详情里的歌曲行同样放大（与一级列表一致） */
     carMode: Boolean = false,
 ) {
+    // 队列来源 = 这一组叫什么（专辑名 / 歌手名 / 文件夹名），直接取自分组标题
+    val groupOrigin = library.selectedGroup?.title.orEmpty()
     Column(Modifier.fillMaxSize()) {
         DetailHeader(
             title = library.selectedGroup?.title.orEmpty(),
             subtitle = pluralStringResource(R.plurals.lib_song_count, library.detailSongs.size, library.detailSongs.size),
             onBack = onBack,
-            onPlayAll = { playerVm.playQueue(library.detailSongs, 0) },
+            onPlayAll = {
+                playerVm.setQueueOrigin(groupOrigin)
+                playerVm.playQueue(library.detailSongs, 0)
+            },
         )
         val detail = library.detailSongs
         // 两处聚合都不该每次重组重算：`shouldShowDiscHeaders` 内部是 O(n) 的
@@ -459,7 +469,10 @@ internal fun GroupDetail(
                         isCurrent = player.current?.stableKey == song.stableKey,
                         isPlaying = player.isPlaying,
                         large = carMode,
-                        onClick = { playerVm.playQueue(detail, index) },
+                        onClick = {
+                            playerVm.setQueueOrigin(groupOrigin)
+                            playerVm.playQueue(detail, index)
+                        },
                         onLongClick = { onSongLongPress(song) },
                         onMore = { onSongLongPress(song) },
                     )
@@ -482,7 +495,10 @@ internal fun GroupDetail(
                             isCurrent = player.current?.stableKey == song.stableKey,
                             isPlaying = player.isPlaying,
                             large = carMode,
-                            onClick = { playerVm.playQueue(detail, index) },
+                            onClick = {
+                                playerVm.setQueueOrigin(groupOrigin)
+                                playerVm.playQueue(detail, index)
+                            },
                             onLongClick = { onSongLongPress(song) },
                             onMore = { onSongLongPress(song) },
                         )
@@ -512,143 +528,6 @@ private fun DiscSectionHeader(disc: Int, carMode: Boolean) {
     }
 }
 
-// ================================================================ 歌单列表
-
-@Composable
-internal fun PlaylistListView(
-    lib: LibraryViewModel,
-    library: LibraryUiState,
-    onImportM3U: () -> Unit,
-    granted: Boolean = true,
-    onImportFolder: () -> Unit = {},
-    onFullScan: () -> Unit = {},
-    onOpenScanScope: () -> Unit = {},
-) {
-    // 空库：整页主 CTA，不展示 0 首的虚拟歌单壳子。
-    // 例外：已经配置了下载目录 —— 边播边存列表不依赖本地曲库，必须能进来。
-    if (library.songs.isEmpty() && !library.downloadsConfigured) {
-        LibraryEmptyHint(
-            scanScope = library.scanScope,
-            granted = granted,
-            onImportFolder = onImportFolder,
-            onFullScan = onFullScan,
-            onOpenScanScope = onOpenScanScope,
-            modifier = Modifier.fillMaxSize(),
-        )
-        return
-    }
-    LazyColumn(
-        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-            ) {
-                Text(
-                    stringResource(R.string.pl_my_playlists),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onImportM3U) { Text(stringResource(R.string.pl_import_m3u)) }
-            }
-        }
-        item {
-            PlaylistRowPlay(
-                info = virtualPlaylistInfo(VirtualPlaylist.FAVORITES, library),
-                onOpen = lib::openPlaylist,
-            )
-        }
-        if (library.downloadsConfigured) {
-            item {
-                PlaylistRowPlay(
-                    info = virtualPlaylistInfo(VirtualPlaylist.DOWNLOADS, library),
-                    onOpen = lib::openPlaylist,
-                )
-            }
-        }
-        item {
-            PlaylistRowPlay(
-                info = virtualPlaylistInfo(VirtualPlaylist.RECENT, library),
-                onOpen = lib::openPlaylist,
-            )
-        }
-        item {
-            PlaylistRowPlay(
-                info = virtualPlaylistInfo(VirtualPlaylist.RECENTLY_ADDED, library),
-                onOpen = lib::openPlaylist,
-            )
-        }
-        item {
-            PlaylistRowPlay(
-                info = virtualPlaylistInfo(VirtualPlaylist.MOST_PLAYED, library),
-                onOpen = lib::openPlaylist,
-            )
-        }
-        item {
-            PlaylistRowPlay(
-                info = virtualPlaylistInfo(VirtualPlaylist.NEVER_PLAYED, library),
-                onOpen = lib::openPlaylist,
-            )
-        }
-        item {
-            PlaylistRowPlay(
-                info = virtualPlaylistInfo(VirtualPlaylist.DORMANT, library),
-                onOpen = lib::openPlaylist,
-            )
-        }
-        if (library.playlists.isEmpty()) {
-            item {
-                EmptyHint(stringResource(R.string.pl_empty_title), stringResource(R.string.pl_empty_body), modifier = Modifier.padding(vertical = 30.dp))
-            }
-        }
-        items(library.playlists, key = { it.id }, contentType = { "playlist" }) { pl ->
-            PlaylistRowPlay(info = pl, onOpen = lib::openPlaylist)
-        }
-    }
-}
-
-@Composable
-private fun PlaylistRowPlay(
-    info: PlaylistInfo,
-    onOpen: (PlaylistInfo) -> Unit,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .pressScale()
-            .clickable { onOpen(info) },
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp)) {
-            PlaylistCoverArt(songs = info.coverSongs, size = 52.dp, cornerRadius = 12.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    info.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    pluralStringResource(R.plurals.lib_song_count, info.songCount, info.songCount),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            CountPill("${info.songCount}")
-        }
-    }
-}
-
-// ================================================================ 歌单详情（可拖动排序）
 
 @Composable
 internal fun PlaylistDetail(
@@ -657,8 +536,9 @@ internal fun PlaylistDetail(
     library: LibraryUiState,
     player: PlayerUiState,
     onBack: () -> Unit,
-    onExport: () -> Unit,
 ) {
+    // 队列来源 = 歌单名（含「我的收藏 / 边播边存」这类虚拟列表）
+    val playlistOrigin = library.selectedPlaylist?.name.orEmpty()
     val info = library.selectedPlaylist ?: return
     var menuOpen by remember { mutableStateOf(false) }
     var renameDialog by remember { mutableStateOf(false) }
@@ -678,7 +558,6 @@ internal fun PlaylistDetail(
                 onDismiss = { menuOpen = false },
                 onRename = { renameDialog = true },
                 onDelete = { lib.deletePlaylist(info.id) },
-                onExport = onExport,
                 onDedupe = { lib.dedupePlaylist(info.id) },
             )
         }
@@ -693,7 +572,10 @@ internal fun PlaylistDetail(
                 stringResource(R.string.pl_detail_reorder_hint, library.playlistSongs.size)
             },
             onBack = onBack,
-            onPlayAll = { playerVm.playQueue(library.playlistSongs, 0) },
+            onPlayAll = {
+                playerVm.setQueueOrigin(playlistOrigin)
+                playerVm.playQueue(library.playlistSongs, 0)
+            },
             playAllEnabled = library.playlistSongs.isEmpty().not(),
             trailing = if (info.virtual) null else menuSlot,
         )
@@ -720,7 +602,10 @@ internal fun PlaylistDetail(
                         song = song,
                         isCurrent = player.current?.stableKey == song.stableKey,
                         isPlaying = player.isPlaying,
-                        onClick = { playerVm.playQueue(library.playlistSongs, index) },
+                        onClick = {
+                            playerVm.setQueueOrigin(playlistOrigin)
+                            playerVm.playQueue(library.playlistSongs, index)
+                        },
                     )
                 }
             }
@@ -729,7 +614,10 @@ internal fun PlaylistDetail(
                 songs = library.playlistSongs,
                 currentKey = player.current?.stableKey,
                 isPlaying = player.isPlaying,
-                onPlay = { index -> playerVm.playQueue(library.playlistSongs, index) },
+                onPlay = { index ->
+                    playerVm.setQueueOrigin(playlistOrigin)
+                    playerVm.playQueue(library.playlistSongs, index)
+                },
                 onRemove = { song -> lib.removeFromPlaylist(info.id, song) },
                 onCommit = { ordered -> lib.reorderPlaylist(info.id, ordered) },
             )

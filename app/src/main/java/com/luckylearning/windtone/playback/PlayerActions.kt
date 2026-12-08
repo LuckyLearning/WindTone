@@ -15,6 +15,14 @@ interface PlayerActions : OverlayActions {
     fun startPlaybackInBackground()
     fun playQueue(queue: List<Song>, startIndex: Int)
 
+    /**
+     * 记下当前队列的来源（供队列弹层显示「来自 · 歌单名」）。
+     *
+     * 与 [playQueue] 拆开而不是加参数：起播的调用点有二十多处，加一个可选参数
+     * 会让所有 `playerVm::playQueue` 方法引用失效，改动面与收益不成比例。
+     */
+    fun setQueueOrigin(origin: String)
+
     /** 随机播放一整批歌（先切成「随机 + 列表循环」再起播），见 [PlaybackEngine.playShuffled] */
     fun playShuffled(songs: List<Song>)
     fun togglePlay()

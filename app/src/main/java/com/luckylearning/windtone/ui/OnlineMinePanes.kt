@@ -34,71 +34,55 @@ import com.luckylearning.windtone.data.online.OnlineLists
 import com.luckylearning.windtone.ui.theme.Spacing
 
 /**
+ * 「我的」列表里的一行**智能列表**：按规则现算的歌曲集合，不是用户自建歌单。
+ *
+ * 我的收藏 / 最近播放 / 边播边存 / 最近添加 / 最常播放 / 从未播放 / 很久没听
+ * 都走这一种行，顺序即显示顺序。`id` 用 `VirtualPlaylist` 的常量。
+ */
+internal data class MineVirtualRow(
+    val id: Long,
+    val titleRes: Int,
+    val cover: List<Song>,
+    val count: Int,
+)
+
+/**
  * 融合后的「我的」分区。
  *
- * 收藏、最近播放、下载、自建与从平台收进的列表共用这一处；本地曲库作为
- * 「本地音乐」子页从这里进入，不再需要切「音源模式」。
+ * 这里是**全部列表的家**：收藏、最近播放、下载目录、四个智能列表、自建列表与
+ * 从平台收进的列表都在这一页。本地曲库只作为「本地音乐」子页从这里进入，
+ * 不再自己带一份「我的列表」（2026-12-08 用户反馈：本地音乐打开看到的是
+ * 我的列表，新建的列表也跑到那里去了）。
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun MyListsPane(
     lists: List<OnlineLists.Summary>,
     loading: Boolean,
-    /** 收藏曲目（本地 song_state 的 favorite），与本地模式同一个收藏夹 */
-    favoritesCover: List<Song> = emptyList(),
-    favoritesCount: Int = 0,
-    /** 最近播放的前几首，用来拼封面；空列表时显示占位 */
-    recentCover: List<Song> = emptyList(),
-    recentCount: Int = 0,
-    downloadsConfigured: Boolean = false,
-    downloadsCover: List<Song> = emptyList(),
-    downloadsCount: Int = 0,
+    /** 智能列表（收藏 / 最近 / 下载 / 最近添加 / 最常播放 / 从未播放 / 很久没听） */
+    virtuals: List<MineVirtualRow>,
+    onOpenVirtual: (Long) -> Unit,
     onOpen: (OnlineLists.Summary) -> Unit,
-    onOpenFavorites: () -> Unit = {},
-    onOpenRecent: () -> Unit = {},
-    onOpenDownloads: () -> Unit = {},
     onOpenLocal: () -> Unit = {},
     /** 新建自建列表：融合后的唯一新建入口，复用主界面的 NewPlaylistDialog */
     onNewList: () -> Unit = {},
 ) {
     when {
         // 骨架保持列表形状：加载完成时行原地出现，不再「空白 → 一堆」跳一下
-        loading && lists.isEmpty() && favoritesCount == 0 && recentCount == 0 &&
-            !downloadsConfigured -> LxListSkeleton(rows = 8)
+        loading && lists.isEmpty() && virtuals.all { it.count == 0 } -> LxListSkeleton(rows = 8)
         // 「本地音乐」入口恒在，所以这里不再有真正的空态。
         else -> LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         ) {
-            // 「我的收藏」排第一：红心在任何页面点都会进这里，是用户最常找的入口
-            item(key = "favorites") {
+            items(virtuals, key = { "v:${it.id}" }) { row ->
                 VirtualRow(
-                    title = stringResource(R.string.vp_favorites),
-                    cover = favoritesCover,
-                    count = favoritesCount,
-                    onClick = onOpenFavorites,
+                    title = stringResource(row.titleRes),
+                    cover = row.cover,
+                    count = row.count,
+                    onClick = { onOpenVirtual(row.id) },
                 )
-            }
-            // 「最近播放」固定排第二：按时间自动生成，不属于用户自建列表
-            item(key = "recent") {
-                VirtualRow(
-                    title = stringResource(R.string.vp_recent),
-                    cover = recentCover,
-                    count = recentCount,
-                    onClick = onOpenRecent,
-                )
-            }
-            // 下载目录里有什么，列表就有什么；不写曲库，目录在就显示（空也显示）
-            if (downloadsConfigured) {
-                item(key = "downloads") {
-                    VirtualRow(
-                        title = stringResource(R.string.vp_downloads),
-                        cover = downloadsCover,
-                        count = downloadsCount,
-                        onClick = onOpenDownloads,
-                    )
-                }
             }
             // 融合后的本地曲库入口：歌曲 / 专辑 / 歌手 / 文件夹都从这里进。
             item(key = "local") {

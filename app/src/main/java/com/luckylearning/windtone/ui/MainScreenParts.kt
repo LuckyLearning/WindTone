@@ -67,6 +67,8 @@ internal fun PlayerPane(
     canDrawOverlay: Boolean,
     onShowQueue: () -> Unit,
     onShowAudioInfo: () -> Unit,
+    /** 播放页「加入列表…」：交给主界面弹 AddToPlaylistSheet */
+    onAddToPlaylist: (com.luckylearning.windtone.data.model.Song) -> Unit = {},
     /** 评论区：从曲库 Song 取回在线曲原始信息（本地曲返回 null） */
     onResolveOnlineTrack: suspend (com.luckylearning.windtone.data.model.Song) -> OnlineTrack? = { null },
     onExportLyrics: ((android.net.Uri) -> Unit)?,
@@ -108,6 +110,7 @@ internal fun PlayerPane(
             onApplySearchedLyrics = playerVm::applySearchedLyrics,
             onClearSearchedLyrics = playerVm::clearSearchedLyrics,
             onShowAudioInfo = onShowAudioInfo,
+            onAddToPlaylist = onAddToPlaylist,
             onResolveOnlineTrack = onResolveOnlineTrack,
             // 车载沉浸态常驻歌名行的红心：收藏状态存在 LibraryUiState 里，
             // 用 stableKey 做集合查找，和长按菜单保持一致。

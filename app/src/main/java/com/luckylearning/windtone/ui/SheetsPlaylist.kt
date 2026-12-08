@@ -164,7 +164,6 @@ fun PlaylistActionsMenu(
     onDismiss: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
-    onExport: () -> Unit,
     onDedupe: () -> Unit = {},
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -173,7 +172,6 @@ fun PlaylistActionsMenu(
             text = { Text(stringResource(R.string.pl_remove_duplicates)) },
             onClick = { onDismiss(); onDedupe() },
         )
-        DropdownMenuItem(text = { Text(stringResource(R.string.pl_export_m3u_ellipsis)) }, onClick = { onDismiss(); onExport() })
         DropdownMenuItem(text = { Text(stringResource(R.string.pl_delete_playlist)) }, onClick = { onDismiss(); onDelete() })
     }
 }

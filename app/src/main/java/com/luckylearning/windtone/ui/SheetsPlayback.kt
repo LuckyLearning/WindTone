@@ -81,6 +81,8 @@ import kotlin.math.roundToInt
 @Composable
 fun QueueSheet(
     queue: List<QueueEntry>,
+    /** 队列来源（歌单 / 榜单 / 我的列表名）；空串不显示这一行 */
+    origin: String = "",
     onClose: () -> Unit,
     onJump: (Int) -> Unit,
     onRemove: (Int) -> Unit,
@@ -99,12 +101,24 @@ fun QueueSheet(
             ) {
                 Icon(AppIcons.QueueMusic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    pluralStringResource(R.plurals.queue_sheet_title, queue.size, queue.size),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        pluralStringResource(R.plurals.queue_sheet_title, queue.size, queue.size),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    // 从歌单 / 榜单 / 我的列表点进来的，这里写清这一串歌是哪来的；
+                    // 直接点单曲（没有具体集合）时不留空行。
+                    if (origin.isNotBlank()) {
+                        Text(
+                            stringResource(R.string.queue_origin_from, origin),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             // A3/A4：清空 / 打乱顺序（改物理序，不是随机播放模式）+ 原有「存为歌单」
             Row(
@@ -430,6 +444,8 @@ fun PlayerOptionsSheet(
     onOpenSleep: () -> Unit,
     onExportLyrics: () -> Unit,
     onSearchLyrics: () -> Unit = {},
+    /** 加入指定列表（播放页内唯一的「存到某个歌单」入口） */
+    onAddToPlaylist: () -> Unit = {},
     /** 打开歌曲评论（只读，洛雪同款；车机版同样显示） */
     onOpenComments: () -> Unit = {},
     onAudioInfo: () -> Unit,
@@ -476,6 +492,13 @@ fun PlayerOptionsSheet(
                 title = stringResource(R.string.po_audio_info),
                 subtitle = stringResource(R.string.po_audio_info_sub),
                 onClick = onAudioInfo,
+            )
+            // 想把这歌收进某个歌单：播放页此前只能靠曲库长按菜单，播放中根本走不到
+            OptionRow(
+                icon = AppIcons.PlaylistAdd,
+                title = stringResource(R.string.po_add_to_list),
+                subtitle = stringResource(R.string.po_add_to_list_sub),
+                onClick = onAddToPlaylist,
             )
             // 当前歌词缺失 / 对不上时的兜底入口：搜索平台歌词并手动选定。
             OptionRow(

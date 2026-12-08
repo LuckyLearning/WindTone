@@ -66,7 +66,7 @@ class OnlinePageNavTest {
                     onBack = {},
                     onOpenDetail = {},
                     onSelectSection = {},
-                    onPlay = { _, _ -> },
+                    onPlay = { _, _, _ -> },
                     onOpenDrawer = {},
                 )
             }
@@ -89,7 +89,7 @@ class OnlinePageNavTest {
                     onBack = { backed = true },
                     onOpenDetail = {},
                     onSelectSection = {},
-                    onPlay = { _, _ -> },
+                    onPlay = { _, _, _ -> },
                     onOpenDrawer = {},
                 )
             }
@@ -114,7 +114,7 @@ class OnlinePageNavTest {
                     onBack = {},
                     onOpenDetail = {},
                     onSelectSection = {},
-                    onPlay = { _, _ -> },
+                    onPlay = { _, _, _ -> },
                     onOpenDrawer = {},
                 )
             }

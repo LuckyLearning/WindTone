@@ -1431,6 +1431,10 @@ class PlaybackEngine(
 
     // ================================================================ 播放动作
 
+    override fun setQueueOrigin(origin: String) {
+        _player.update { it.copy(queueOrigin = origin.trim()) }
+    }
+
     override fun playQueue(queue: List<Song>, startIndex: Int) {
         rememberForStats(queue)
         queueManager.playQueue(queue, startIndex)

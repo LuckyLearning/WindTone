@@ -31,6 +31,23 @@ internal fun LibraryView.labelRes(): Int = when (this) {
 }
 
 /**
+ * 「本地音乐」能切换的浏览视图。
+ *
+ * 刻意不含 [LibraryView.PLAYLIST]：歌单 / 收藏 / 最近 / 下载这些列表的家是「我的」，
+ * 本地音乐只做曲库浏览（2026-12-08 用户反馈：本地音乐打开看到的是「我的列表」，
+ * 新建的列表也跑到那里去了）。枚举值保留是为了兼容已经落盘的排序/视图偏好。
+ */
+internal val LibraryViews: List<LibraryView> = listOf(
+    LibraryView.SONGS,
+    LibraryView.ALBUM,
+    LibraryView.ARTIST,
+    LibraryView.ALBUM_ARTIST,
+    LibraryView.GENRE,
+    LibraryView.YEAR,
+    LibraryView.FOLDER,
+)
+
+/**
  * 排序项在某个视图下的资源 id（同一个枚举在不同视图里叫法不同，如文件夹视图下
  * TITLE 显示成「按文件夹名」）。
  */

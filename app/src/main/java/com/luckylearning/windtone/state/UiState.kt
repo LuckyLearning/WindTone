@@ -642,6 +642,13 @@ data class PlayerUiState(
     val pitchSemitones: Int = SettingsDefaults.PITCH_SEMITONES,
     val sleepRemainingMs: Long = 0L,
     val queue: List<QueueEntry> = emptyList(),
+    /**
+     * 当前队列从哪来（歌单名 / 榜单名 / 我的列表名 / 搜索结果 …）。
+     *
+     * 只用于队列弹层的「来自」一行：串场是整组入队，来源跟着这一组走，
+     * 换歌不换来源；清空队列或随机播整个曲库时置空。
+     */
+    val queueOrigin: String = "",
     val audioInfo: AudioInspector.Info? = null,
     val audioInfoLoading: Boolean = false,
     val skipSilence: Boolean = false,
