@@ -4,7 +4,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import com.luckylearning.windtone.data.SourceMode
 import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.ui.theme.MusicPlayerTheme
 import org.junit.Assert.assertEquals
@@ -62,7 +61,6 @@ class LibraryDrawerTest {
                     onOpenAliyun = { rec.aliyun = true },
                     onOpenOnline = { rec.online = true },
                     onSelectLx = { rec.lx = it },
-                    sourceMode = SourceMode.LOCAL,
                     lxSection = lxSection,
                     aliyunActive = aliyunActive,
                     onClose = { rec.closed = true },

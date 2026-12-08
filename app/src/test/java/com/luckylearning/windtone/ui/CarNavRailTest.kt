@@ -6,7 +6,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.luckylearning.windtone.R
-import com.luckylearning.windtone.data.SourceMode
 import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.ui.theme.MusicPlayerTheme
 import org.junit.Assert.assertTrue
@@ -44,7 +43,6 @@ class CarNavRailTest {
         aliyunActive: Boolean = false,
         onOpenAliyun: () -> Unit = {},
         onSelect: (LibraryView) -> Unit = {},
-        sourceMode: SourceMode = SourceMode.LOCAL,
         onlineActive: Boolean = false,
         lxSection: LxSection = LxSection.SEARCH,
         onSelectLx: (LxSection) -> Unit = {},
@@ -57,7 +55,6 @@ class CarNavRailTest {
                     onOpenSettings = {},
                     aliyunActive = aliyunActive,
                     onOpenAliyun = onOpenAliyun,
-                    sourceMode = sourceMode,
                     onlineActive = onlineActive,
                     lxSection = lxSection,
                     onSelectLx = onSelectLx,

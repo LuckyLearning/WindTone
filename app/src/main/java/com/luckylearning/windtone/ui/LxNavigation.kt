@@ -5,7 +5,7 @@ import com.luckylearning.windtone.R
 /**
  * 洛雪音源的一级分区。手机抽屉与车机左导航共用这一份，页面不再用顶栏 Tab。
  *
- * 顺序就是抽屉里的顺序，也是「同层切换时往哪边滑」的依据。
+ * 顺序就是抽屉里的顺序。页面切换方向按栈的进退判定，与这里的顺序无关。
  */
 enum class LxSection(val labelRes: Int) {
     SEARCH(R.string.online_tab_search),
@@ -84,12 +84,25 @@ object LxBackStack {
 
     /**
      * 页面切换方向，给 [SettingsMotion] 用。
-     * 同一分区钻进子页 = 向前；退出子页或退回更早的分区 = 向后。
+     *
+     * 按**栈的进退**判定，不按 [LxSection] 的枚举序号：枚举顺序只是抽屉里的排列，
+     * 和实际压栈顺序无关。从「歌单」点抽屉的「搜索」是压一帧（前进），
+     * 但 SEARCH 的序号比 SHEETS 小，旧实现会误判成后退，动画左右反。
+     *
+     * [before] / [after] 是整条栈，位置变化即方向：
+     *  - 栈变长 = 压了新帧 → 前进（新页从右进）
+     *  - 栈变短 = 退回旧帧 → 后退（新页从左进）
+     *  - 栈长不变 = 同一帧进出子页，detail 由 NONE 变非 NONE 是前进，反之后退。
      */
-    fun forward(from: LxFrame, to: LxFrame): Boolean {
+    fun forward(before: List<LxFrame>, after: List<LxFrame>): Boolean {
+        if (after.size != before.size) return after.size > before.size
+        val from = before.lastOrNull() ?: return true
+        val to = after.lastOrNull() ?: return false
         if (from.section == to.section) {
             return to.detail != LxDetail.NONE && from.detail == LxDetail.NONE
         }
-        return to.section.ordinal > from.section.ordinal
+        // 同层换分区（当前实现不会发生，留兜底）：按栈里该分区的新位置判
+        return after.indexOfLast { it.section == to.section } >=
+            before.indexOfLast { it.section == from.section }
     }
 }

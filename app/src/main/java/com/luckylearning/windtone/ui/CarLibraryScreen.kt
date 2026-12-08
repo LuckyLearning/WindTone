@@ -237,9 +237,6 @@ internal fun CarNavRail(
     onOpenAliyun: () -> Unit = {},
     /** 扫描范围（v1.3.0：与手机抽屉对齐 —— 车机此前没有这个入口，只能进设置里找） */
     onOpenScanScope: () -> Unit = {},
-    /** 音源模式：决定左导航给哪几项，必须与手机抽屉同一套 [SourceMenus] */
-    sourceMode: com.luckylearning.windtone.data.SourceMode =
-        com.luckylearning.windtone.data.SourceMode.LOCAL,
     /** 洛雪源页是否打开 */
     onlineActive: Boolean = false,
     onOpenOnline: () -> Unit = {},
@@ -282,8 +279,8 @@ internal fun CarNavRail(
                 Spacer(Modifier.width(12.dp))
                 Text(stringResource(R.string.app_name), fontSize = m.navTitleSp, fontWeight = FontWeight.Bold, color = scheme.onBackground)
             }
-            // 与手机抽屉同一份 [SourceMenus]：模式切换是整组换菜单，不是逐项隐藏。
-            val groups = SourceMenus.groups(sourceMode)
+            // 与手机抽屉同一份 [SourceMenus]：融合后同一份菜单承载全部分区。
+            val groups = SourceMenus.groups()
             groups.forEachIndexed { index, group ->
                 if (index == groups.lastIndex) Spacer(Modifier.weight(1f))
                 Text(
@@ -300,7 +297,7 @@ internal fun CarNavRail(
                         icon = carMenuIcon(item),
                         accent = if (libraryView != null) carViewAccent(libraryView) else scheme.onSurfaceVariant,
                         selected = sourceMenuSelected(
-                            item, sourceMode, current, aliyunActive, onlineActive, lxSection,
+                            item, current, aliyunActive, onlineActive, lxSection,
                         ),
                         onClick = {
                             when (item) {
@@ -325,13 +322,12 @@ internal fun CarNavRail(
 
 private fun sourceMenuSelected(
     item: SourceMenuItem,
-    mode: com.luckylearning.windtone.data.SourceMode,
     current: LibraryView,
     aliyunActive: Boolean,
     onlineActive: Boolean,
     lxSection: LxSection,
 ): Boolean {
-    val base = SourceMenus.isSelected(item, mode, current, aliyunActive, lxSection)
+    val base = SourceMenus.isSelected(item, current, aliyunActive, lxSection)
     return when (item) {
         is SourceMenuItem.Lx -> base && onlineActive
         is SourceMenuItem.Library -> base && !onlineActive

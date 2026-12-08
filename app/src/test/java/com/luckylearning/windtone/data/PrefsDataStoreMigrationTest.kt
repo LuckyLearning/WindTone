@@ -241,9 +241,9 @@ class PrefsDataStoreMigrationTest {
         prefs.playbackSpeed = 1.5f
         prefs.playbackSpeed = 1.25f
 
-        awaitFloat(Prefs.KEY_SPEED, 1.25f)
-        assertEquals(1.25f, dsNow()[floatPreferencesKey(Prefs.KEY_SPEED)]!!, 1e-6f)
-        assertEquals(1.25f, sp().getFloat(Prefs.KEY_SPEED, 0f), 1e-6f)
+        awaitFloat(KEY_SPEED, 1.25f)
+        assertEquals(1.25f, dsNow()[floatPreferencesKey(KEY_SPEED)]!!, 1e-6f)
+        assertEquals(1.25f, sp().getFloat(KEY_SPEED, 0f), 1e-6f)
     }
 
     @Test

@@ -58,6 +58,8 @@ internal fun MyListsPane(
     onOpenRecent: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onOpenLocal: () -> Unit = {},
+    /** 新建自建列表：融合后的唯一新建入口，复用主界面的 NewPlaylistDialog */
+    onNewList: () -> Unit = {},
 ) {
     when {
         // 骨架保持列表形状：加载完成时行原地出现，不再「空白 → 一堆」跳一下
@@ -130,6 +132,29 @@ internal fun MyListsPane(
             items(lists, key = { it.id }) { list ->
                 Box(Modifier.animateItem()) {
                     MyListRow(list = list, onClick = { onOpen(list) })
+                }
+            }
+            // 新建列表：放在自建列表末尾，和下面虚拟列表区分开（虚拟列表不能自建）
+            item(key = "new_list") {
+                LxCard(
+                    onClick = onNewList,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            AppIcons.PlaylistAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            stringResource(R.string.pl_new_title),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
         }

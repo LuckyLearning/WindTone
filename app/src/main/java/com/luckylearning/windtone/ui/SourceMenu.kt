@@ -1,7 +1,6 @@
 package com.luckylearning.windtone.ui
 
 import com.luckylearning.windtone.R
-import com.luckylearning.windtone.data.SourceMode
 import com.luckylearning.windtone.state.LibraryView
 
 /**
@@ -9,9 +8,7 @@ import com.luckylearning.windtone.state.LibraryView
  *
  * 融合后不再按音源模式整组切换：搜索 / 歌单 / 榜单 / 我的都在同一份菜单里，
  * 本地曲与在线曲是同一批数据的不同来源。「音源管理」收进设置，不再占一级入口。
- *
- * 手机主导航已是底部三 tab，这里只承载低频入口；车机保留左导航分组。
- * 参数 [SourceMode] 只为兼容旧调用点保留，已不参与分组决策。
+ * 分区栈 `lxStack` 是唯一的一级导航源，这里只负责渲染和转发点选。
  */
 sealed class SourceMenuItem {
     abstract val id: String
@@ -44,7 +41,7 @@ data class SourceMenuGroup(
 
 object SourceMenus {
 
-    fun groups(mode: SourceMode): List<SourceMenuGroup> = listOf(
+    fun groups(): List<SourceMenuGroup> = listOf(
         SourceMenuGroup(
             R.string.drawer_group_lx,
             LxSection.entries
@@ -57,11 +54,10 @@ object SourceMenus {
         )
     )
 
-    fun subtitleRes(mode: SourceMode): Int = R.string.drawer_brand_subtitle
+    fun subtitleRes(): Int = R.string.drawer_brand_subtitle
 
     fun isSelected(
         item: SourceMenuItem,
-        mode: SourceMode,
         currentView: LibraryView,
         aliyunActive: Boolean,
         lxSection: LxSection,
@@ -75,5 +71,5 @@ object SourceMenus {
         SourceMenuItem.ScanScope, SourceMenuItem.Settings -> false
     }
 
-    fun ids(mode: SourceMode): List<String> = groups(mode).flatMap { g -> g.items.map { it.id } }
+    fun ids(): List<String> = groups().flatMap { g -> g.items.map { it.id } }
 }

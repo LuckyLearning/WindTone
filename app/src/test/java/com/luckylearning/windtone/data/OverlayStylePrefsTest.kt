@@ -183,30 +183,30 @@ class OverlayStylePrefsTest {
     fun `双套只覆盖外观类键`() {
         // 行为键绝不能进 STYLE_KEYS：进了就是「夜里悬浮窗自己消失」这类事故
         val behavior = listOf(
-            Prefs.KEY_LYRIC_OVERLAY,
-            Prefs.KEY_LYRIC_OVERLAY_DISPLAY_ID,
-            Prefs.KEY_LYRIC_OVERLAY_HIDDEN_APPS,
-            Prefs.KEY_LYRIC_OVERLAY_FULL_HEIGHT,
-            Prefs.KEY_OVERLAY_HANDLE_COLLAPSE,
-            Prefs.KEY_OVERLAY_HANDLE_PLAY_PAUSE,
-            Prefs.KEY_OVERLAY_HANDLE_PLAYER,
-            Prefs.KEY_OVERLAY_HANDLES,
-            Prefs.KEY_OVERLAY_HANDLE_ORDER,
+            KEY_LYRIC_OVERLAY,
+            KEY_LYRIC_OVERLAY_DISPLAY_ID,
+            KEY_LYRIC_OVERLAY_HIDDEN_APPS,
+            KEY_LYRIC_OVERLAY_FULL_HEIGHT,
+            KEY_OVERLAY_HANDLE_COLLAPSE,
+            KEY_OVERLAY_HANDLE_PLAY_PAUSE,
+            KEY_OVERLAY_HANDLE_PLAYER,
+            KEY_OVERLAY_HANDLES,
+            KEY_OVERLAY_HANDLE_ORDER,
         )
         behavior.forEach { key ->
-            assertFalse("行为键不该分两套：$key", key in Prefs.STYLE_KEYS)
+            assertFalse("行为键不该分两套：$key", key in STYLE_KEYS)
         }
         // 外观键的代表项必须在内（漏一个 = 那项夜里改了不生效）
         listOf(
-            Prefs.KEY_LYRIC_OVERLAY_TEXT_SP,
-            Prefs.KEY_LYRIC_OVERLAY_BG_COLOR,
-            Prefs.KEY_LYRIC_OVERLAY_BG_ALPHA,
-            Prefs.KEY_LYRIC_OVERLAY_TEXT_COLOR,
-            Prefs.KEY_LYRIC_OVERLAY_WIDTH,
-            Prefs.KEY_LYRIC_OVERLAY_X_PCT,
-            Prefs.KEY_LYRIC_OVERLAY_FULL_Y_PCT,
+            KEY_LYRIC_OVERLAY_TEXT_SP,
+            KEY_LYRIC_OVERLAY_BG_COLOR,
+            KEY_LYRIC_OVERLAY_BG_ALPHA,
+            KEY_LYRIC_OVERLAY_TEXT_COLOR,
+            KEY_LYRIC_OVERLAY_WIDTH,
+            KEY_LYRIC_OVERLAY_X_PCT,
+            KEY_LYRIC_OVERLAY_FULL_Y_PCT,
         ).forEach { key ->
-            assertTrue("外观键应分两套：$key", key in Prefs.STYLE_KEYS)
+            assertTrue("外观键应分两套：$key", key in STYLE_KEYS)
         }
     }
 
@@ -236,7 +236,7 @@ class OverlayStylePrefsTest {
     fun `描边开关属于外观键并分两套`() {
         assertTrue(
             "描边开关是外观项，夜里关掉不该影响白天",
-            Prefs.KEY_LYRIC_OVERLAY_STROKE_ON in Prefs.STYLE_KEYS,
+            KEY_LYRIC_OVERLAY_STROKE_ON in STYLE_KEYS,
         )
         prefs.themeMode = ThemeMode.LIGHT
         prefs.lyricOverlayStrokeEnabled = false
@@ -256,16 +256,16 @@ class OverlayStylePrefsTest {
     @Test
     fun `标题位置与分角色字号分两套`() {
         listOf(
-            Prefs.KEY_LYRIC_OVERLAY_TITLE_POS,
-            Prefs.KEY_LYRIC_OVERLAY_TITLE_ALIGN,
-            Prefs.KEY_LYRIC_OVERLAY_TITLE_C,
-            Prefs.KEY_LYRIC_OVERLAY_TITLE_STROKE_ON,
-            Prefs.KEY_LYRIC_OVERLAY_TITLE_SP,
-            Prefs.KEY_LYRIC_OVERLAY_CURRENT_SP,
-            Prefs.KEY_LYRIC_OVERLAY_CONTEXT_SP,
-            Prefs.KEY_LYRIC_OVERLAY_CONTEXT_C,
+            KEY_LYRIC_OVERLAY_TITLE_POS,
+            KEY_LYRIC_OVERLAY_TITLE_ALIGN,
+            KEY_LYRIC_OVERLAY_TITLE_C,
+            KEY_LYRIC_OVERLAY_TITLE_STROKE_ON,
+            KEY_LYRIC_OVERLAY_TITLE_SP,
+            KEY_LYRIC_OVERLAY_CURRENT_SP,
+            KEY_LYRIC_OVERLAY_CONTEXT_SP,
+            KEY_LYRIC_OVERLAY_CONTEXT_C,
         ).forEach { key ->
-            assertTrue("外观键应分两套：$key", key in Prefs.STYLE_KEYS)
+            assertTrue("外观键应分两套：$key", key in STYLE_KEYS)
         }
 
         prefs.themeMode = ThemeMode.LIGHT

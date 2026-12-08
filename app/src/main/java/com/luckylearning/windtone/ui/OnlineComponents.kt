@@ -1,0 +1,289 @@
+package com.luckylearning.windtone.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.Radius
+import com.luckylearning.windtone.R
+import com.luckylearning.windtone.data.online.OnlineResolver
+import com.luckylearning.windtone.data.online.OnlineUrlMemo
+import com.luckylearning.windtone.data.online.source.OnlineTrack
+import com.luckylearning.windtone.data.online.script.LxLoadReport
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
+/**
+ * 详情盖在列表上，列表不离开组合。
+ *
+ * 歌单和排行榜以前在 [AnimatedContent] 里用 if/else 把列表换成详情。
+ * 进详情时列表被移出组合，返回时用原来的滚动状态装回一个新节点。
+ * 这一下之后两个列表都不再吃纵向滑动。列表留在底层，详情只盖住它。
+ */
+@Composable
+internal fun LxStackedDetail(
+    showDetail: Boolean,
+    modifier: Modifier = Modifier,
+    list: @Composable () -> Unit,
+    detail: @Composable () -> Unit,
+) {
+    Box(modifier.fillMaxSize()) {
+        list()
+        AnimatedVisibility(
+            visible = showDetail,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInHorizontally(tween(SettingsMotion.SlideMs)) { width -> width } +
+                fadeIn(tween(SettingsMotion.FadeMs)),
+            exit = slideOutHorizontally(tween(SettingsMotion.SlideMs)) { width -> width } +
+                fadeOut(tween(SettingsMotion.FadeMs)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                detail()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SourceStatusBanner(
+    ready: Boolean,
+    report: LxLoadReport,
+    onManage: () -> Unit,
+) {
+    if (!ready) {
+        Text(
+            stringResource(R.string.online_sources_loading),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        return
+    }
+    if (report.sources.isEmpty()) {
+        Surface(
+            color = MaterialTheme.colorScheme.errorContainer,
+            shape = RoundedCornerShape(Radius.m),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(Radius.m))
+                .clickable(onClick = onManage),
+        ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text(
+                    stringResource(R.string.online_no_script_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(R.string.online_open_sources),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+        }
+        return
+    }
+    // 有音源时不再占一整行：一个小圆点 + 数量，长列表页顶部保持干净
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            stringResource(R.string.online_loaded_sources, report.sources.size),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        if (report.errors.isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(R.string.online_source_errors, report.errors.joinToString("; ")),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun EmptyHint(text: String) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(AppVisual.WindGradient),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(AppIcons.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun TrackRow(
+    track: OnlineTrack,
+    onPlay: () -> Unit,
+    onFavorite: () -> Unit,
+    /** 已收藏：心形实心 + 主色。以前只有在长按菜单里能收藏、行内没有任何标记，看起来「点了没变」 */
+    favorite: Boolean = false,
+    /** 首屏错峰（毫秒）：避免同一帧为整屏行同时发起封面请求 */
+    staggerMs: Long = 0L,
+    /** 混排列表里的来源角标；单来源页面不传 */
+    sourceLabel: String? = null,
+) {
+    var menu by remember { mutableStateOf(false) }
+    // 列表标签以「这份音源真能给的最高档」为准；播过之后换成实际档位（补链完成会 +1 计数）
+    val revision = OnlineUrlMemo.revision.intValue
+    val quality = remember(track.stableKey, revision) { OnlineResolver.displayQuality(track) }
+    Box {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(Radius.m),
+            modifier = Modifier
+                .fillMaxWidth()
+                .pressScale()
+                .clip(RoundedCornerShape(Radius.m))
+                .combinedClickable(onClick = onPlay, onLongClick = { menu = true }),
+        ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LxTrackCover(
+                track = track,
+                targetPx = COVER_PX,
+                modifier = Modifier.size(48.dp),
+                shape = RoundedCornerShape(Radius.m),
+                initialSize = 16.sp,
+                staggerMs = staggerMs,
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    track.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    // 时长未知（0）时公共 formatDuration 给 "--:--"，这里当空处理，
+                    // 免得每条搜索结果的副行都挂一个占位时长
+                    listOf(track.displayArtist, track.album.orEmpty(), formatDuration(track.durationMs))
+                        .filter { it.isNotBlank() && it != "--:--" }
+                        .joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (sourceLabel != null) {
+                    Text(
+                        sourceLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (quality != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    quality.shortLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            IconButton(onClick = onFavorite, modifier = Modifier.size(38.dp)) {
+                Icon(
+                    imageVector = if (favorite) AppIcons.Favorite else AppIcons.FavoriteBorder,
+                    contentDescription = stringResource(
+                        if (favorite) R.string.cd_unfavorite else R.string.cd_favorite,
+                    ),
+                    tint = if (favorite) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.online_play_this)) },
+                onClick = { menu = false; onPlay() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.online_favorite)) },
+                onClick = { menu = false; onFavorite() },
+            )
+        }
+    }
+}
+

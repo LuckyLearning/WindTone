@@ -122,9 +122,6 @@ internal fun SettingsRootPage(
     minSongDurationSec: Int,
     pages: List<SettingsPage>,
     onNavigate: (SettingsPage) -> Unit,
-    /** 在线播放卡的副标题显示当前音源模式：这是全局开关，进页前就该看得见 */
-    sourceMode: com.luckylearning.windtone.data.SourceMode =
-        com.luckylearning.windtone.data.SourceMode.LOCAL,
 ) {
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }

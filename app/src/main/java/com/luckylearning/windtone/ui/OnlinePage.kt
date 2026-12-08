@@ -1,61 +1,24 @@
 package com.luckylearning.windtone.ui
 
 import com.luckylearning.windtone.data.runCatchingCancellable
-import android.graphics.Bitmap
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,40 +26,25 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalUiFormFactor
-import com.luckylearning.windtone.ui.theme.Radius
-import com.luckylearning.windtone.ui.theme.Spacing
 import com.luckylearning.windtone.ui.theme.glassContainerColor
 import com.luckylearning.windtone.ui.theme.isDarkScheme
-import com.luckylearning.windtone.ui.theme.windShadow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import com.luckylearning.windtone.MusicApp
@@ -105,39 +53,27 @@ import com.luckylearning.windtone.data.db.MusicDb
 import com.luckylearning.windtone.data.DownloadedSongs
 import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.Prefs
-import com.luckylearning.windtone.data.db.PlaylistEntity
-import com.luckylearning.windtone.data.db.PlaylistSongEntity
-import com.luckylearning.windtone.data.db.SongEntity
-import com.luckylearning.windtone.data.db.SongStateEntity
-import com.luckylearning.windtone.data.db.toSong
 import com.luckylearning.windtone.data.model.Song
-import com.luckylearning.windtone.data.LibrarySearch
 import com.luckylearning.windtone.data.SearchHistoryStore
 import com.luckylearning.windtone.data.online.BuiltInSearch
 import com.luckylearning.windtone.data.online.OnlineCatalog
 import com.luckylearning.windtone.data.online.OnlineBoards
-import com.luckylearning.windtone.data.online.OnlineCover
 import com.luckylearning.windtone.data.online.OnlineLibrary
 import com.luckylearning.windtone.data.online.OnlineLists
 import com.luckylearning.windtone.data.online.OnlineRecent
-import com.luckylearning.windtone.data.online.OnlineResolver
 import com.luckylearning.windtone.data.online.OnlineSonglists
-import com.luckylearning.windtone.data.online.OnlineUrlMemo
 import com.luckylearning.windtone.data.online.SavedSheetStore
 import com.luckylearning.windtone.data.online.source.OnlineSourceRegistry
 import com.luckylearning.windtone.data.online.source.OnlineTrack
-import com.luckylearning.windtone.data.online.script.LxLoadReport
 import com.luckylearning.windtone.data.online.script.LxScript
-import com.luckylearning.windtone.data.online.script.LxScriptSource
 import com.luckylearning.windtone.data.online.script.LxScriptStore
 import com.luckylearning.windtone.data.online.script.LxSourceManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.util.UUID
-import java.util.concurrent.TimeUnit
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * 洛雪源页面：搜索 + 歌单 + 排行榜 + 我的列表 + 脚本管理 + 点播。
@@ -177,6 +113,10 @@ internal fun OnlinePage(
     currentKey: String? = null,
     /** 「我的 → 本地音乐」：融合后本地曲库是「我的」里的一张子页 */
     onOpenLocal: () -> Unit = {},
+    /** 新建自建列表：统一新建入口，交给主界面弹 NewPlaylistDialog */
+    onNewPlaylist: () -> Unit = {},
+    /** 本次导航是压栈（前进，新页从右进）还是退栈（后退，从左进） */
+    navForward: Boolean = true,
     /** 本地曲库：搜索时与在线结果混排 */
     localSongs: List<Song> = emptyList(),
     onPlayLocal: (List<Song>, Int) -> Unit = { _, _ -> },
@@ -309,10 +249,12 @@ internal fun OnlinePage(
     // 最近播放是页面内的一层：后注册者优先，先关它，再退分区
     // 这两个覆盖层必须让位给播放页：播放页在底下展开时若被它们吃掉返回，
     // 用户按返回会关掉一层看不见的界面，以为「返回没反应」。
-    BackHandler(enabled = recentOpen && !playerExpanded) { recentOpen = false }
-    BackHandler(enabled = downloadsOpen && !playerExpanded) { downloadsOpen = false }
+    // 三层都带 backEnabled：抽屉 / 设置盖住本页时让位给上层先收自己，
+    // 否则按返回会关掉一层看不见的详情，用户以为「返回没反应」。
+    BackHandler(enabled = backEnabled && recentOpen) { recentOpen = false }
+    BackHandler(enabled = backEnabled && downloadsOpen) { downloadsOpen = false }
     // 收藏详情与另外两层同级；后注册者优先，所以放在最后
-    BackHandler(enabled = favoritesOpen && !playerExpanded) { favoritesOpen = false }
+    BackHandler(enabled = backEnabled && favoritesOpen) { favoritesOpen = false }
 
     // 栈把子页收起时，本地详情跟着收。切到别的分区时不擦掉底下那一帧的结果，
     // 返回还要看得到。
@@ -665,7 +607,6 @@ internal fun OnlinePage(
         }
     }
 
-
     // 顶栏用的深浅判定：与主题同源，不在别处单分开来
     val topBarDark = isDarkScheme()
     val sideNav = LocalUiFormFactor.current.hasSideNav
@@ -782,7 +723,7 @@ internal fun OnlinePage(
             targetState = place,
             modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
             transitionSpec = {
-                SettingsMotion.slide(forward = LxBackStack.forward(initialState, targetState))
+                SettingsMotion.slide(forward = navForward)
             },
             // 歌单 / 排行榜的「列表 ↔ 详情」不换内容槽。换槽会把列表移出组合，
             // 返回时滚动节点是新装上的，纵向滑动会停住。详情改由槽内覆盖。
@@ -988,6 +929,7 @@ internal fun OnlinePage(
                                 }
                             },
                             onOpenLocal = onOpenLocal,
+                            onNewList = onNewPlaylist,
                             onOpenRecent = { loadRecent() },
                             onOpenDownloads = {
                                 downloadsOpen = true
@@ -1100,1050 +1042,4 @@ internal fun OnlinePage(
         }
     }
 
-}
-
-
-/**
- * 发现页头：四个高频入口 + 排行榜。
- *
- * 它们都指向「我的」里同一份数据，不再按本地 / 在线各开一个入口。
- */
-@Composable
-private fun DiscoverShortcuts(
-    onFavorites: () -> Unit,
-    onRecent: () -> Unit,
-    onDownloads: () -> Unit,
-    onLocal: () -> Unit,
-    onBoards: () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ShortcutCard(stringResource(R.string.vp_favorites), AppIcons.Favorite, Modifier.weight(1f), onFavorites)
-            ShortcutCard(stringResource(R.string.vp_recent), AppIcons.BarChart, Modifier.weight(1f), onRecent)
-            ShortcutCard(stringResource(R.string.vp_downloads), AppIcons.QueueMusic, Modifier.weight(1f), onDownloads)
-            ShortcutCard(stringResource(R.string.mine_local_music), AppIcons.LibraryMusic, Modifier.weight(1f), onLocal)
-        }
-        TextButton(
-            onClick = onBoards,
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-        ) {
-            Text(stringResource(R.string.online_tab_boards) + " ›")
-        }
-    }
-}
-
-@Composable
-private fun ShortcutCard(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    LxCard(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(vertical = 10.dp)) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                icon,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun SearchBody(
-    listState: LazyListState,
-    keyword: String,
-    onKeyword: (String) -> Unit,
-    searching: Boolean,
-    onSearch: () -> Unit,
-    selectedSource: String,
-    onSelectSource: (String) -> Unit,
-    /** 接口动态探测出的可搜索平台；界面不再写死四家 */
-    sourceIds: List<String> = BuiltInSearch.SOURCES,
-    sourceNames: Map<String, String> = BuiltInSearch.SOURCE_NAMES,
-    searched: Boolean,
-    results: List<BuiltInSearch.Result>,
-    loadingMore: Map<String, Boolean>,
-    onLoadMore: (BuiltInSearch.Result) -> Unit,
-    /** 搜索历史（最新在前）；未搜索或输入框为空时展示 */
-    history: List<String> = emptyList(),
-    onPickHistory: (String) -> Unit = {},
-    onDeleteHistory: (String) -> Unit = {},
-    onClearHistory: () -> Unit = {},
-    favoriteKeys: Set<String> = emptySet(),
-    /** 本地曲库：与在线结果混排显示，不再需要切模式单独搜一次 */
-    localSongs: List<Song> = emptyList(),
-    onPlayLocal: (List<Song>, Int) -> Unit = { _, _ -> },
-    onFavoriteLocal: (Song) -> Unit = {},
-    onPlay: (List<OnlineTrack>, Int) -> Unit,
-    onFavorite: (OnlineTrack) -> Unit,
-) {
-    // 本地命中与在线结果同屏；「本地」chip 时只有这一段。
-    val localHits = remember(keyword, searched, localSongs, selectedSource) {
-        if (searched && keyword.isNotBlank() && localSongs.isNotEmpty()) {
-            LibrarySearch.search(localSongs, keyword).take(50)
-        } else emptyList()
-    }
-    Column(Modifier.fillMaxSize()) {
-        // 搜索区做成一张卡：输入框与按钮同属一个容器，避免两个控件各自为政
-        Surface(
-            shape = RoundedCornerShape(Radius.l),
-            color = glassContainerColor(),
-            border = BorderStroke(1.dp, AppVisual.glassBorder(isDarkScheme())),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .windShadow(level = 2, shape = RoundedCornerShape(Radius.l)),
-        ) {
-            Row(
-                Modifier.padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = keyword,
-                    onValueChange = onKeyword,
-                    placeholder = { Text(stringResource(R.string.online_search_hint)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(Radius.m),
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = onSearch,
-                    enabled = !searching,
-                    shape = RoundedCornerShape(Radius.l),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-                ) {
-                    Text(if (searching) stringResource(R.string.online_searching) else stringResource(R.string.online_search))
-                }
-            }
-        }
-        // 历史只在「还没搜」或「输入框已清空」时出现：搜完就让位给结果，不长期占屏。
-        if (history.isNotEmpty() && (keyword.isBlank() || !searched)) {
-            SearchHistoryRow(
-                history = history,
-                onPick = onPickHistory,
-                onDelete = onDeleteHistory,
-                onClear = onClearHistory,
-            )
-        }
-        SourceFilterRow(
-            selected = selectedSource,
-            sourceIds = sourceIds,
-            sourceNames = sourceNames,
-            onSelect = onSelectSource,
-            modifier = Modifier.padding(horizontal = 12.dp),
-        )
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                // 搜索是「等一屏结果」，用骨架保持列表的形状，结果回来时不会整页跳一下
-                searching -> LxListSkeleton(rows = 6)
-                !searched -> LxEmptyPane(title = stringResource(R.string.online_idle_hint))
-                results.all { it.tracks.isEmpty() } && localHits.isEmpty() -> {
-                    val errors = results.mapNotNull { it.error }
-                    if (errors.isNotEmpty() && errors.size == results.size) {
-                        LxEmptyPane(
-                            title = stringResource(R.string.online_all_sources_failed),
-                            hint = errors.joinToString("\n"),
-                        )
-                    } else {
-                        LxEmptyPane(title = stringResource(R.string.online_no_result))
-                    }
-                }
-                else -> LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                ) {
-                    // 本地曲与在线曲同屏：同名同歌手在各自分区里都能看到，用来源角标区分。
-                    if (localHits.isNotEmpty()) {
-                        item(key = "head_local") {
-                            LxSectionTitle(
-                                text = stringResource(R.string.source_local),
-                                count = localHits.size,
-                            )
-                        }
-                        itemsIndexed(
-                            localHits,
-                            key = { _, song -> "local:${song.stableKey}" },
-                        ) { index, song ->
-                            MySongRow(
-                                song = song,
-                                favorite = song.stableKey in favoriteKeys,
-                                showFavorite = true,
-                                onPlay = { onPlayLocal(localHits, index) },
-                                onFavorite = { onFavoriteLocal(song) },
-                                sourceLabel = stringResource(R.string.source_local),
-                            )
-                        }
-                    }
-                    results.forEach { group ->
-                        // UI 层最后一道防线：即使数据层漏了重复，也不把重复 key 交给 LazyColumn。
-                        // 播放列表与 itemsIndexed 必须用同一份去重后的 tracks，否则索引会错位。
-                        val tracks = group.tracks.distinctBy { it.stableKey }
-                        if (tracks.isEmpty()) return@forEach
-                        item(key = "head_${group.source}") {
-                            LxSectionTitle(
-                                text = BuiltInSearch.SOURCE_NAMES[group.source] ?: group.source,
-                                count = tracks.size,
-                            )
-                        }
-                        itemsIndexed(
-                            tracks,
-                            key = { _, track -> "${group.source}:${track.stableKey}" },
-                        ) { index, track ->
-                            TrackRow(
-                                track = track,
-                                favorite = track.stableKey in favoriteKeys,
-                                onPlay = { onPlay(tracks, index) },
-                                onFavorite = { onFavorite(track) },
-                                staggerMs = (index % 8) * 30L,
-                                sourceLabel = (BuiltInSearch.SOURCE_NAMES[group.source] ?: group.source)
-                                    .removeSuffix("音乐"),
-                            )
-                        }
-                        item(key = "more_${group.source}") {
-                            val loading = loadingMore[group.source] == true
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                TextButton(onClick = { onLoadMore(group) }, enabled = !loading) {
-                                    if (loading) {
-                                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                                        Spacer(Modifier.width(8.dp))
-                                    }
-                                    Text(
-                                        if (loading) stringResource(R.string.online_searching)
-                                        else stringResource(R.string.online_load_more),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * 搜索历史：标题 + 清空，下面按 `FlowRow` 自适应折行。
- *
- * 每一项是「文字 + 独立 ×」：整块点 = 用这个词重搜，× 只删这一条。
- * 不能整块长按删除 —— 搜索页的主要动作是「再搜一次」，长按会把这件事藏起来。
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SearchHistoryRow(
-    history: List<String>,
-    onPick: (String) -> Unit,
-    onDelete: (String) -> Unit,
-    onClear: () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.online_search_history),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.weight(1f))
-            TextButton(
-                onClick = onClear,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-            ) {
-                Text(stringResource(R.string.common_clear), style = MaterialTheme.typography.labelSmall)
-            }
-        }
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            history.forEach { query ->
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.s))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .clickable { onPick(query) }
-                        .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        query,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 200.dp),
-                    )
-                    IconButton(onClick = { onDelete(query) }, modifier = Modifier.size(24.dp)) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.cd_remove_history),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * 详情盖在列表上，列表不离开组合。
- *
- * 歌单和排行榜以前在 [AnimatedContent] 里用 if/else 把列表换成详情。
- * 进详情时列表被移出组合，返回时用原来的滚动状态装回一个新节点。
- * 这一下之后两个列表都不再吃纵向滑动。列表留在底层，详情只盖住它。
- */
-@Composable
-internal fun LxStackedDetail(
-    showDetail: Boolean,
-    modifier: Modifier = Modifier,
-    list: @Composable () -> Unit,
-    detail: @Composable () -> Unit,
-) {
-    Box(modifier.fillMaxSize()) {
-        list()
-        AnimatedVisibility(
-            visible = showDetail,
-            modifier = Modifier.fillMaxSize(),
-            enter = slideInHorizontally(tween(SettingsMotion.SlideMs)) { width -> width } +
-                fadeIn(tween(SettingsMotion.FadeMs)),
-            exit = slideOutHorizontally(tween(SettingsMotion.SlideMs)) { width -> width } +
-                fadeOut(tween(SettingsMotion.FadeMs)),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                detail()
-            }
-        }
-    }
-}
-
-/** 榜单列表：按平台分组。卡片带主色小标记，不再是三列纯文字按钮。 */
-@Composable
-private fun BoardsList(
-    /** 由 `OnlinePage` 顶层持有：点进某个榜单再返回，停在上次看到的分组 */
-    listState: LazyListState = rememberLazyListState(),
-    /** 接口动态探测出的榜单清单；探测全失败时由调用方回退常量表 */
-    groups: List<OnlineBoards.Group> = OnlineBoards.GROUPS,
-    onOpen: (OnlineBoards.Board) -> Unit,
-) {
-    LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("board-list"),
-        state = listState,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-    ) {
-        groups.forEach { group ->
-            item(key = "g_${group.source}") {
-                LxSectionTitle(group.name)
-            }
-            group.boards.chunked(3).forEachIndexed { rowIndex, row ->
-                item(key = "r_${group.source}_$rowIndex") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { board ->
-                            Surface(
-                                shape = RoundedCornerShape(Radius.m),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 64.dp)
-                                    .clip(RoundedCornerShape(Radius.m))
-                                    .clickable { onOpen(board) },
-                            ) {
-                                Column(
-                                    Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Box(
-                                        Modifier
-                                            .size(width = 18.dp, height = 3.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary),
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        board.name,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                }
-                            }
-                        }
-                        // 补空位，避免最后一行按钮被拉宽
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** 榜单详情：头部信息 + 与搜索结果同一套行样式，点一首从该首开始连续播放整个榜单 */
-@Composable
-private fun BoardDetail(
-    title: String,
-    tracks: List<OnlineTrack>,
-    loading: Boolean,
-    error: String?,
-    favoriteKeys: Set<String> = emptySet(),
-    /** 当前播放曲目的稳定键：头部「定位当前播放」据此滚到那一行 */
-    currentKey: String? = null,
-    listState: LazyListState = rememberLazyListState(),
-    /** 换了一个榜才 +1。和 [scrolledGen] 一起避免返回时再滚回顶部。 */
-    scrollGen: Int = 0,
-    scrolledGen: Int = 0,
-    onScrolled: (Int) -> Unit = {},
-    onPlay: (Int) -> Unit,
-    onFavorite: (OnlineTrack) -> Unit,
-) {
-    when {
-        loading -> LxListSkeleton(rows = 8)
-        tracks.isEmpty() -> LxEmptyPane(title = error ?: AppStrings.s(R.string.online_board_empty))
-        else -> {
-            val locateScope = rememberCoroutineScope()
-            fun locateCurrent() {
-                val key = currentKey
-                if (key.isNullOrBlank()) {
-                    postNotice(AppStrings.s(R.string.online_locate_none))
-                    return
-                }
-                // LazyColumn 的第 0 项是榜单头部，曲目从第 1 项开始
-                val index = tracks.indexOfFirst { it.stableKey == key }
-                if (index < 0) {
-                    postNotice(AppStrings.s(R.string.online_locate_missing))
-                    return
-                }
-                locateScope.launch { listState.animateScrollToItem(index + 1) }
-            }
-            // 列表已经在组合里再滚。骨架还显示时调用会停在「等第一次布局」，
-            // 而且那次布局要等骨架撤掉才会发生。
-            LaunchedEffect(scrollGen) {
-                if (scrollGen == 0 || scrollGen == scrolledGen) return@LaunchedEffect
-                listState.scrollToItem(0)
-                onScrolled(scrollGen)
-            }
-            LazyColumn(
-            Modifier.fillMaxSize().padding(horizontal = 12.dp),
-            state = listState,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-        ) {
-            item(key = "head") {
-                Surface(
-                    shape = RoundedCornerShape(Radius.l),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            AppStrings.s(R.string.online_sheet_song_count, tracks.size),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        // 48dp 目标：车机上也要一按就中
-                        IconButton(
-                            onClick = ::locateCurrent,
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Locate,
-                                contentDescription = stringResource(R.string.online_locate_current),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-            }
-            itemsIndexed(tracks, key = { _, track -> track.stableKey }) { index, track ->
-                TrackRow(
-                    track = track,
-                    favorite = track.stableKey in favoriteKeys,
-                    onPlay = { onPlay(index) },
-                    onFavorite = { onFavorite(track) },
-                    staggerMs = (index % 8) * 30L,
-                )
-            }
-        }
-        }
-    }
-}
-
-/** 源筛选：全部 + 四家。切换只影响**下一次搜索**，不重跑当前结果（避免误触打乱列表） */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SourceFilterRow(
-    selected: String,
-    sourceIds: List<String>,
-    sourceNames: Map<String, String>,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val options = listOf("all", "local") + sourceIds
-    LazyRow(
-        modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-    ) {
-        items(options) { id ->
-            LxFilterChip(
-                selected = selected == id,
-                onClick = { onSelect(id) },
-                label = {
-                    Text(
-                        when (id) {
-                            "all" -> stringResource(R.string.online_filter_all)
-                            "local" -> stringResource(R.string.source_local)
-                            else -> sourceNames[id]?.removeSuffix("音乐") ?: id
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun SourceStatusBanner(
-    ready: Boolean,
-    report: LxLoadReport,
-    onManage: () -> Unit,
-) {
-    if (!ready) {
-        Text(
-            stringResource(R.string.online_sources_loading),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
-        return
-    }
-    if (report.sources.isEmpty()) {
-        Surface(
-            color = MaterialTheme.colorScheme.errorContainer,
-            shape = RoundedCornerShape(Radius.m),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(Radius.m))
-                .clickable(onClick = onManage),
-        ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                Text(
-                    stringResource(R.string.online_no_script_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.online_open_sources),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                )
-            }
-        }
-        return
-    }
-    // 有音源时不再占一整行：一个小圆点 + 数量，长列表页顶部保持干净
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            stringResource(R.string.online_loaded_sources, report.sources.size),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
-        if (report.errors.isNotEmpty()) {
-            Spacer(Modifier.width(8.dp))
-            Text(
-                stringResource(R.string.online_source_errors, report.errors.joinToString("; ")),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun EmptyHint(text: String) {
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier
-                .size(72.dp)
-                .clip(CircleShape)
-                .background(AppVisual.WindGradient),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(AppIcons.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-internal fun TrackRow(
-    track: OnlineTrack,
-    onPlay: () -> Unit,
-    onFavorite: () -> Unit,
-    /** 已收藏：心形实心 + 主色。以前只有在长按菜单里能收藏、行内没有任何标记，看起来「点了没变」 */
-    favorite: Boolean = false,
-    /** 首屏错峰（毫秒）：避免同一帧为整屏行同时发起封面请求 */
-    staggerMs: Long = 0L,
-    /** 混排列表里的来源角标；单来源页面不传 */
-    sourceLabel: String? = null,
-) {
-    var menu by remember { mutableStateOf(false) }
-    // 列表标签以「这份音源真能给的最高档」为准；播过之后换成实际档位（补链完成会 +1 计数）
-    val revision = OnlineUrlMemo.revision.intValue
-    val quality = remember(track.stableKey, revision) { OnlineResolver.displayQuality(track) }
-    Box {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(Radius.m),
-            modifier = Modifier
-                .fillMaxWidth()
-                .pressScale()
-                .clip(RoundedCornerShape(Radius.m))
-                .combinedClickable(onClick = onPlay, onLongClick = { menu = true }),
-        ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LxTrackCover(
-                track = track,
-                targetPx = COVER_PX,
-                modifier = Modifier.size(48.dp),
-                shape = RoundedCornerShape(Radius.m),
-                initialSize = 16.sp,
-                staggerMs = staggerMs,
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    track.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    // 时长未知（0）时公共 formatDuration 给 "--:--"，这里当空处理，
-                    // 免得每条搜索结果的副行都挂一个占位时长
-                    listOf(track.displayArtist, track.album.orEmpty(), formatDuration(track.durationMs))
-                        .filter { it.isNotBlank() && it != "--:--" }
-                        .joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (sourceLabel != null) {
-                    Text(
-                        sourceLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (quality != null) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    quality.shortLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            IconButton(onClick = onFavorite, modifier = Modifier.size(38.dp)) {
-                Icon(
-                    imageVector = if (favorite) AppIcons.Favorite else AppIcons.FavoriteBorder,
-                    contentDescription = stringResource(
-                        if (favorite) R.string.cd_unfavorite else R.string.cd_favorite,
-                    ),
-                    tint = if (favorite) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.online_play_this)) },
-                onClick = { menu = false; onPlay() },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.online_favorite)) },
-                onClick = { menu = false; onFavorite() },
-            )
-        }
-    }
-}
-
-/**
- * 音源管理：导入 / 启停 / 排序 / 「某平台用哪份脚本」。
- *
- * 为什么要有「排序」和「平台选择」两套东西：
- *  - **排序**决定默认顺序（自动模式下第一个能取到地址的脚本胜出）；
- *  - **平台选择**是洛雪里「音源」那个下拉的手动覆盖 —— 同一个平台装了两份脚本、
- *    其中一份对某类歌（比如无损）更全时，用户可以在不改顺序的前提下只给这个平台换人。
- * 两者叠加后的实际顺序由 `OnlineSourceRegistry.candidates` 给出，与本页展示一致。
- */
-@Composable
-private fun SourceManagerPage(
-    scripts: List<LxScript>,
-    report: LxLoadReport,
-    choices: List<PlatformChoice>,
-    onChooseSource: (platform: String, ownerId: String?) -> Unit,
-    onMove: (LxScript, Int) -> Unit,
-    onImport: (String, Boolean) -> Unit,
-    onToggle: (LxScript) -> Unit,
-    onDelete: (LxScript) -> Unit,
-    onReload: () -> Unit,
-) {
-    var text by remember { mutableStateOf("") }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // 概览：加载结果 + 隐私说明 + 重新加载
-        LxCard(contentPadding = PaddingValues(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.online_source_loaded, report.sources.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        stringResource(R.string.online_source_privacy),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                TextButton(
-                    onClick = onReload,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Text(stringResource(R.string.online_reload))
-                }
-            }
-            if (report.errors.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.online_source_errors, report.errors.joinToString("; ")),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        }
-
-        // 导入：输入框与两个入口合在一张卡里
-        LxCard(contentPadding = PaddingValues(14.dp)) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text(stringResource(R.string.online_source_url_hint)) },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                shape = RoundedCornerShape(Radius.m),
-            )
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    onClick = { onImport(text, true) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Text(stringResource(R.string.online_import_url))
-                }
-                TextButton(
-                    onClick = { onImport(text, false) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Text(stringResource(R.string.online_import_code))
-                }
-            }
-        }
-
-        if (choices.isNotEmpty()) {
-            LxSectionTitle(stringResource(R.string.online_source_pick_title))
-            LxCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(
-                    stringResource(R.string.online_source_pick_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(4.dp))
-                choices.forEach { choice ->
-                    PlatformSourceRow(choice = choice, onChoose = onChooseSource)
-                }
-            }
-        }
-
-        LxSectionTitle(
-            stringResource(R.string.online_scripts_title),
-            count = scripts.size,
-        )
-        if (scripts.isEmpty()) {
-            LxCard(contentPadding = PaddingValues(14.dp)) {
-                Text(
-                    stringResource(R.string.online_no_script_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            LxCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
-                scripts.forEachIndexed { index, script ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (script.enabled) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                ),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                script.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                if (script.enabled) stringResource(R.string.online_source_enabled)
-                                else stringResource(R.string.online_source_disabled),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        // 顺序即优先级（自动模式下先试上面的）；只有停用的脚本也不影响顺序语义
-                        TextButton(
-                            enabled = index > 0,
-                            onClick = { onMove(script, -1) },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                        ) {
-                            Text(stringResource(R.string.move_up), style = MaterialTheme.typography.labelSmall)
-                        }
-                        TextButton(
-                            enabled = index < scripts.lastIndex,
-                            onClick = { onMove(script, 1) },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                        ) {
-                            Text(stringResource(R.string.move_down), style = MaterialTheme.typography.labelSmall)
-                        }
-                        TextButton(
-                            onClick = { onToggle(script) },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                if (script.enabled) stringResource(R.string.off)
-                                else stringResource(R.string.on),
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                        IconButton(onClick = { onDelete(script) }, modifier = Modifier.size(38.dp)) {
-                            Icon(
-                                Icons.Filled.Delete,
-                                stringResource(R.string.delete),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                    if (index != scripts.lastIndex) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(start = 14.dp)
-                                .height(1.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * 「某个平台用哪份脚本」的一行。
- *
- * 只有一个候选时不摆下拉（选择没有意义，摆出来反而让人以为还有别的）；
- * 多个候选时点开是「自动 / 各脚本」，与洛雪的音源下拉同义。
- */
-@Composable
-private fun PlatformSourceRow(
-    choice: PlatformChoice,
-    onChoose: (platform: String, ownerId: String?) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val selectedLabel = choice.options.firstOrNull { it.first == choice.selected }?.second
-        ?: stringResource(R.string.online_source_auto)
-    Row(
-        Modifier.fillMaxWidth().padding(top = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(choice.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Box {
-            TextButton(
-                enabled = choice.options.size > 1,
-                onClick = { expanded = true },
-            ) { Text(selectedLabel) }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.online_source_auto)) },
-                    onClick = {
-                        expanded = false
-                        onChoose(choice.platform, null)
-                    },
-                )
-                choice.options.forEach { (ownerId, label) ->
-                    DropdownMenuItem(
-                        text = { Text(label) },
-                        onClick = {
-                            expanded = false
-                            onChoose(choice.platform, ownerId)
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** 音源管理里「某个平台用哪份脚本」的一行 */
-private data class PlatformChoice(
-    val platform: String,
-    /** 平台显示名（酷我音乐 / QQ 音乐 …） */
-    val title: String,
-    /** 用户手选的 ownerId；null = 自动（按脚本顺序） */
-    val selected: String?,
-    /** ownerId → 脚本名 */
-    val options: List<Pair<String, String>>,
-)
-
-/**
- * 从注册表现算一份候选表。
- *
- * 不缓存：音源管理是低频弹窗，而注册表在导入 / 停用 / 删除 / 重排后都会整体重建，
- * 缓存反而要多写一套失效逻辑。列表最多几条，算一次是零成本。
- */
-private fun platformChoices(): List<PlatformChoice> =
-    OnlineSourceRegistry.platformIds.map { pid ->
-        PlatformChoice(
-            platform = pid,
-            title = platformTitle(pid),
-            selected = OnlineSourceRegistry.preferredFor(pid),
-            options = OnlineSourceRegistry.sourcesFor(pid).map { it.ownerId to it.providerLabel },
-        )
-    }
-
-/** 平台名：内置搜索认识的四家用它的表，其余（wy / xm）用脚本源的中文名 */
-private fun platformTitle(id: String): String =
-    BuiltInSearch.SOURCE_NAMES[id] ?: LxScriptSource.DISPLAY_NAMES[id] ?: id
-
-/**
- * 「我的收藏」的曲目：红心写的是本地 `song_state.favorite`，与本地模式的收藏夹是同一份数据。
- *
- * 洛雪模式下的在线曲同样入库（[OnlineLibrary.upsert]），所以这里不需要按来源过滤 ——
- * 在线曲与本地曲都该出现在同一份收藏里，用户视角只有一个「我的收藏」。
- *
- * 过滤放在 Kotlin 而不是 SQL：用户把歌移出曲库（`excluded`）或文件已丢失
- * （`missingSince`）之后收藏标记还留着，但界面上不该出现、点进去也播不了。
- * App 内的收藏列表用内存曲库（天然不含这些行），这里要对齐同一口径。
- */
-internal suspend fun loadFavorites(db: MusicDb): List<Song> = withContext(Dispatchers.IO) {
-    val ids = db.songStateDao().favoriteIdsByRecent()
-    if (ids.isEmpty()) return@withContext emptyList()
-    val rows = db.songDao().byIds(ids).associateBy { it.id }
-    val states = db.songStateDao().bySongIds(ids).associateBy { it.songId }
-    favoriteSongsOf(ids, rows, states)
-}
-
-/**
- * 收藏 id → 曲目（纯函数，便于单测）。
- * 入参 [rows] 与 [states] 由调用方批量查好，顺序以 [ids] 为准。
- */
-internal fun favoriteSongsOf(
-    ids: List<Long>,
-    rows: Map<Long, SongEntity>,
-    states: Map<Long, SongStateEntity>,
-): List<Song> = ids.mapNotNull { id ->
-    val row = rows[id] ?: return@mapNotNull null
-    if (row.excluded || row.missingSince != 0L) return@mapNotNull null
-    row.toSong(states[id])
-}
-
-/** 48dp @ xxhdpi 的物理像素，交给解码器按需降采样 */
-private const val COVER_PX = 144
-
-private suspend fun downloadScript(url: String): String? = withContext(Dispatchers.IO) {
-    runCatching {
-        val client = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .build()
-        client.newCall(Request.Builder().url(url).build()).execute().use {
-            if (!it.isSuccessful) return@withContext null
-            it.body?.string()
-        }
-    }.getOrNull()
 }

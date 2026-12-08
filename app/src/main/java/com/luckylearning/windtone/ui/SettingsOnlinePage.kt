@@ -44,7 +44,6 @@ import com.luckylearning.windtone.data.DownloadedSongs
 import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.SettingsDefaults
-import com.luckylearning.windtone.data.SourceMode
 import com.luckylearning.windtone.data.formatByteSize
 import com.luckylearning.windtone.data.treeDisplayName
 import com.luckylearning.windtone.data.online.source.Quality
@@ -53,6 +52,7 @@ import com.luckylearning.windtone.playback.OnlineMediaCache
 @Composable
 internal fun SettingsOnlinePage(
     onOpenPlaylists: () -> Unit,
+    onOpenSources: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var limit by remember { mutableLongStateOf(OnlineMediaCache.limitBytes(context)) }
@@ -121,6 +121,13 @@ internal fun SettingsOnlinePage(
     }
 
     SectionTitle(stringResource(R.string.sources))
+    // 音源管理的唯一入口（2026-12-08 用户拍板）：导航里不再单列，统一从这里进。
+    ActionRow(
+        title = stringResource(R.string.online_manage_sources),
+        subtitle = stringResource(R.string.online_open_sources),
+        onClick = onOpenSources,
+        chevron = true,
+    )
     ActionRow(
         title = stringResource(R.string.online_playlists_m3u),
         subtitle = stringResource(R.string.add_m3u_m3u8_or_pls),

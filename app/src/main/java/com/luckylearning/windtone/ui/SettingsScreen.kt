@@ -225,6 +225,8 @@ fun SettingsScreen(
      */
     initialPage: SettingsPage = SettingsPage.ROOT,
     onClose: () -> Unit,
+    /** 音源管理唯一入口：从在线设置页跳到发现页的音源管理分区 */
+    onOpenSources: () -> Unit = {},
     onDynamicTheme: (Boolean) -> Unit,
     /** Material You 跟随壁纸取色开关 */
     onMaterialYou: (Boolean) -> Unit = {},
@@ -517,7 +519,6 @@ fun SettingsScreen(
                             minSongDurationSec = minSongDurationSec,
                             pages = SettingsMenuOrder.pages(menuOrder),
                             onNavigate = { page = it },
-                            sourceMode = settingsPrefs.sourceMode,
                         )
 
                         SettingsPage.APPEARANCE -> SettingsAppearancePage(
@@ -630,6 +631,7 @@ fun SettingsScreen(
 
                         SettingsPage.ONLINE_HUB -> SettingsOnlinePage(
                             onOpenPlaylists = { page = SettingsPage.ONLINE },
+                            onOpenSources = onOpenSources,
                         )
 
                         SettingsPage.MENU_ORDER -> SettingsMenuOrderPage(

@@ -1,6 +1,5 @@
 package com.luckylearning.windtone.ui
 
-import com.luckylearning.windtone.data.SourceMode
 import com.luckylearning.windtone.state.LibraryView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,42 +51,50 @@ class LxNavigationTest {
     }
 
     @Test
-    fun forwardIsDeeperDetailOrALaterSection() {
-        val search = LxFrame(LxSection.SEARCH)
-        val results = search.copy(detail = LxDetail.RESULTS)
-        assertTrue(LxBackStack.forward(search, results))
-        assertFalse(LxBackStack.forward(results, search))
-        assertTrue(LxBackStack.forward(search, LxFrame(LxSection.BOARDS)))
-        assertFalse(LxBackStack.forward(LxFrame(LxSection.BOARDS), search))
+    fun forwardFollowsStackPushAndPopNotEnumOrder() {
+        // 同帧钻进 / 退出子页
+        val root = listOf(LxFrame(LxSection.SEARCH))
+        val withDetail = listOf(LxFrame(LxSection.SEARCH, LxDetail.RESULTS))
+        assertTrue(LxBackStack.forward(root, withDetail))
+        assertFalse(LxBackStack.forward(withDetail, root))
+
+        // 关键回归：从「歌单」点抽屉的「搜索」是压一帧（前进），
+        // SEARCH 的枚举序号虽然比 SHEETS 小，也不能判成后退。
+        val sheets = listOf(LxFrame(LxSection.SHEETS))
+        val sheetsToSearch = LxBackStack.select(sheets, LxSection.SEARCH)
+        assertTrue(LxBackStack.forward(sheets, sheetsToSearch))
+        assertFalse(LxBackStack.forward(sheetsToSearch, sheets))
+
+        // 反向压栈：从「搜索」进「排行榜」同样是前进
+        val toBoards = LxBackStack.select(root, LxSection.BOARDS)
+        assertTrue(LxBackStack.forward(root, toBoards))
+        assertFalse(LxBackStack.forward(toBoards, root))
     }
 
     @Test
     fun unifiedMenuHasEverySectionOnce() {
-        // 模式开关已删除：三种 mode 入参都返回同一份菜单。
         val expected = listOf(
             "lx:SEARCH", "lx:SHEETS", "lx:BOARDS", "lx:MINE", "aliyun", "scan", "settings",
         )
-        assertEquals(expected, SourceMenus.ids(SourceMode.LOCAL))
-        assertEquals(expected, SourceMenus.ids(SourceMode.CLOUD))
-        assertEquals(expected, SourceMenus.ids(SourceMode.LX))
+        assertEquals(expected, SourceMenus.ids())
         // 音源管理已收进设置，不再占一级入口。
         assertFalse(expected.contains("lx:SOURCES"))
     }
 
     @Test
-    fun selectionFollowsTheActiveSectionNotAnotherMode() {
+    fun selectionFollowsTheActiveSection() {
         val search = SourceMenuItem.Lx(LxSection.SEARCH)
         assertTrue(
-            SourceMenus.isSelected(search, SourceMode.LOCAL, LibraryView.SONGS, false, LxSection.SEARCH),
+            SourceMenus.isSelected(search, LibraryView.SONGS, false, LxSection.SEARCH),
         )
         assertFalse(
-            SourceMenus.isSelected(search, SourceMode.LX, LibraryView.SONGS, false, LxSection.BOARDS),
+            SourceMenus.isSelected(search, LibraryView.SONGS, false, LxSection.BOARDS),
         )
         assertTrue(
-            SourceMenus.isSelected(SourceMenuItem.Aliyun, SourceMode.LOCAL, LibraryView.SONGS, true, LxSection.SEARCH),
+            SourceMenus.isSelected(SourceMenuItem.Aliyun, LibraryView.SONGS, true, LxSection.SEARCH),
         )
         assertFalse(
-            SourceMenus.isSelected(SourceMenuItem.Aliyun, SourceMode.LOCAL, LibraryView.SONGS, false, LxSection.SEARCH),
+            SourceMenus.isSelected(SourceMenuItem.Aliyun, LibraryView.SONGS, false, LxSection.SEARCH),
         )
     }
 }

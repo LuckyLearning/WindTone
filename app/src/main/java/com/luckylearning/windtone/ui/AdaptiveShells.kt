@@ -57,8 +57,6 @@ fun AdaptiveNavRail(
     current: LibraryView,
     aliyunActive: Boolean,
     actions: AdaptiveNavActions,
-    sourceMode: com.luckylearning.windtone.data.SourceMode =
-        com.luckylearning.windtone.data.SourceMode.LOCAL,
     onlineActive: Boolean = false,
     lxSection: LxSection = LxSection.SEARCH,
 ) {
@@ -70,7 +68,6 @@ fun AdaptiveNavRail(
         aliyunActive = aliyunActive,
         onOpenAliyun = actions.onOpenAliyun,
         onOpenScanScope = actions.onOpenScanScope,
-        sourceMode = sourceMode,
         onlineActive = onlineActive,
         onOpenOnline = actions.onOpenOnline,
         lxSection = lxSection,
@@ -85,8 +82,6 @@ fun AdaptiveNavDrawer(
     current: LibraryView,
     aliyunActive: Boolean,
     actions: AdaptiveNavActions,
-    sourceMode: com.luckylearning.windtone.data.SourceMode =
-        com.luckylearning.windtone.data.SourceMode.LOCAL,
     lxSection: LxSection = LxSection.SEARCH,
     modifier: Modifier = Modifier,
 ) {
@@ -100,7 +95,6 @@ fun AdaptiveNavDrawer(
         onClose = actions.onClose,
         aliyunActive = aliyunActive,
         onOpenAliyun = actions.onOpenAliyun,
-        sourceMode = sourceMode,
         onOpenOnline = actions.onOpenOnline,
         lxSection = lxSection,
         onSelectLx = actions.onSelectLx,

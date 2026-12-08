@@ -40,7 +40,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.R
-import com.luckylearning.windtone.data.SourceMode
 import com.luckylearning.windtone.state.LibraryView
 import androidx.compose.ui.unit.IntOffset
 import com.luckylearning.windtone.ui.pressScale
@@ -83,8 +82,6 @@ internal fun LibraryDrawer(
     /** 阿里云盘页是否打开（v1.1.75：云盘页升为一级入口，与曲库视图互斥显示） */
     aliyunActive: Boolean = false,
     onOpenAliyun: () -> Unit = {},
-    /** 音源模式决定这个抽屉显示哪一组菜单项（设置页下拉框驱动） */
-    sourceMode: SourceMode = SourceMode.LOCAL,
     onOpenOnline: () -> Unit = {},
     /** 洛雪当前分区，用来高亮左侧「搜索 / 歌单 / 排行榜 / 音源管理」 */
     lxSection: LxSection = LxSection.SEARCH,
@@ -152,7 +149,6 @@ internal fun LibraryDrawer(
                     onClose = onClose,
                     aliyunActive = aliyunActive,
                     onOpenAliyun = onOpenAliyun,
-                    sourceMode = sourceMode,
                     onOpenOnline = onOpenOnline,
                     lxSection = lxSection,
                     onSelectLx = onSelectLx,
@@ -171,7 +167,6 @@ private fun DrawerPanel(
     onClose: () -> Unit,
     aliyunActive: Boolean,
     onOpenAliyun: () -> Unit,
-    sourceMode: SourceMode,
     onOpenOnline: () -> Unit,
     lxSection: LxSection,
     onSelectLx: (LxSection) -> Unit,
@@ -197,9 +192,9 @@ private fun DrawerPanel(
                 .fillMaxSize()
                 .padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 16.dp),
         ) {
-            DrawerBrand(stringResource(SourceMenus.subtitleRes(sourceMode)))
+            DrawerBrand(stringResource(SourceMenus.subtitleRes()))
 
-            val groups = SourceMenus.groups(sourceMode)
+            val groups = SourceMenus.groups()
             groups.forEachIndexed { index, group ->
                 if (index == groups.lastIndex) {
                     // .d-gap{flex:1} —— 把最后一组（更多）压到底部
@@ -211,7 +206,7 @@ private fun DrawerPanel(
                         label = drawerItemLabel(item),
                         icon = drawerItemIcon(item),
                         selected = SourceMenus.isSelected(
-                            item, sourceMode, currentView, aliyunActive, lxSection,
+                            item, currentView, aliyunActive, lxSection,
                         ),
                         onClick = {
                             dispatchDrawerItem(

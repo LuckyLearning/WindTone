@@ -36,7 +36,7 @@ import kotlinx.coroutines.flow.first
  * （协程被取消是另一回事，必须照常抛出去，否则破坏结构化并发。）
  *
  * ## 键名与 SharedPreferences 完全相同
- * 直接用 `Prefs.KEY_*` 的字符串做 `xxxPreferencesKey`，不另造一套键名 ——
+ * 直接用 `KEY_*` 的字符串做 `xxxPreferencesKey`，不另造一套键名 ——
  * 双写与回退都依赖「同一个键在两边是同一个键」。
  */
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "windtone_settings")
