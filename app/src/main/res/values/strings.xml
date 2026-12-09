@@ -1960,8 +1960,6 @@
     <string name="vp_recent">最近播放</string>
     <string name="vp_recently_added">最近添加</string>
     <string name="vp_most_played">最常播放</string>
-    <string name="vp_never_played">从未播放</string>
-    <string name="vp_dormant">很久没听</string>
     <string name="vp_not_virtual">不是虚拟列表：%1$d</string>
     <string name="vp_app_root">听风</string>
     <string name="vp_song_count">%1$d 首</string>

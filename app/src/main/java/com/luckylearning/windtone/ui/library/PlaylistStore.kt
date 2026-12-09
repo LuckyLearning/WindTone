@@ -11,8 +11,6 @@ import com.luckylearning.windtone.data.online.SavedSheetStore
 import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.state.VirtualPlaylist
 import com.luckylearning.windtone.state.playlistCoverSongs
-import com.luckylearning.windtone.state.dormantSongs
-import com.luckylearning.windtone.state.neverPlayedSongs
 import com.luckylearning.windtone.state.recentlyAddedSongs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
@@ -156,10 +154,6 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
             .toList()
         // 「最近添加」：按歌曲自身 dateAdded（扫描入库时间），不查 song_state
         val recentlyAdded = recentlyAddedSongs(_library.value.songs)
-        // 智能歌单：从未播放 / 很久没听（口径见 UiState.kt 两个纯函数）
-        val allStates = index.allStates()
-        val neverPlayed = neverPlayedSongs(_library.value.songs, allStates)
-        val dormant = dormantSongs(_library.value.songs, allStates, System.currentTimeMillis())
         // 「边播边存」：只读用户授权的下载目录，不写曲库、不触发扫描。
         // 目录没变过就直接复用上一轮结果，不碰 SAF（脏标记见 downloadsDirty）。
         val downloadDir = session.prefs.onlineSaveDirectoryUri
@@ -184,8 +178,6 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
                 extraMostPlayed = most,
                 extraFavorites = favorites,
                 extraRecentlyAdded = recentlyAdded,
-                extraNeverPlayed = neverPlayed,
-                extraDormant = dormant,
                 extraDownloads = downloads,
                 downloadsConfigured = downloadDir.isNotBlank(),
                 // 虚拟歌单的曲目已经算出来了：「打开我的收藏」这类入口等的就是这一步
@@ -229,8 +221,6 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
                 playlist.virtual && playlist.id == VirtualPlaylist.RECENTLY_ADDED -> _library.value.extraRecentlyAdded
                 playlist.virtual && playlist.id == VirtualPlaylist.MOST_PLAYED -> _library.value.extraMostPlayed
                 playlist.virtual && playlist.id == VirtualPlaylist.FAVORITES -> _library.value.extraFavorites
-                playlist.virtual && playlist.id == VirtualPlaylist.NEVER_PLAYED -> _library.value.extraNeverPlayed
-                playlist.virtual && playlist.id == VirtualPlaylist.DORMANT -> _library.value.extraDormant
                 playlist.virtual && playlist.id == VirtualPlaylist.DOWNLOADS -> {
                     val cached = _library.value.extraDownloads
                     if (cached.isNotEmpty()) {

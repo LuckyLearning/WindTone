@@ -612,8 +612,6 @@ internal fun OnlinePage(
         VirtualPlaylist.DOWNLOADS -> R.string.vp_downloads
         VirtualPlaylist.RECENTLY_ADDED -> R.string.vp_recently_added
         VirtualPlaylist.MOST_PLAYED -> R.string.vp_most_played
-        VirtualPlaylist.NEVER_PLAYED -> R.string.vp_never_played
-        VirtualPlaylist.DORMANT -> R.string.vp_dormant
         else -> R.string.online_mine_empty
     }
 

@@ -254,17 +254,16 @@ fun MainScreen(
         lxStack = next
     }
     /**
-     * 「我的」里的四个按曲库现算的智能列表（最近添加 / 最常播放 / 从未播放 / 很久没听）。
+     * 「我的」里的两个按曲库现算的智能列表（最近添加 / 最常播放）。
      *
      * 它们是「曲库内存状态的一个视图」，不是数据库里的歌单；以前只在本地「歌单」视图
      * 里露过面，2026-12-08 把列表全部收进「我的」之后搬到这里，本地音乐只剩曲库浏览。
+     * 「从未播放」「很久没听」曾在这里，2026-12-09 用户反馈实际用不上，已删除。
      */
     val recallVirtuals = remember(library) {
         listOf(
             VirtualPlaylist.RECENTLY_ADDED,
             VirtualPlaylist.MOST_PLAYED,
-            VirtualPlaylist.NEVER_PLAYED,
-            VirtualPlaylist.DORMANT,
         ).map { virtualPlaylistInfo(it, library) }
     }
     /** 智能列表 → 曲目：同样从曲库内存里取，不查库、不发请求 */
@@ -275,8 +274,6 @@ fun MainScreen(
                 VirtualPlaylist.RECENT -> library.extraRecent
                 VirtualPlaylist.RECENTLY_ADDED -> library.extraRecentlyAdded
                 VirtualPlaylist.MOST_PLAYED -> library.extraMostPlayed
-                VirtualPlaylist.NEVER_PLAYED -> library.extraNeverPlayed
-                VirtualPlaylist.DORMANT -> library.extraDormant
                 VirtualPlaylist.DOWNLOADS -> library.extraDownloads
                 else -> emptyList()
             }
@@ -728,8 +725,8 @@ fun MainScreen(
                         onDeepLink = { section, detail ->
                             navigate(LxBackStack.open(lxStack, section, detail))
                         },
-                        // 「我的」里那四个按曲库现算的智能列表（最近添加 / 最常播放 /
-                        // 从未播放 / 很久没听）。曲目直接从内存里的曲库取，不落库、不请求。
+                        // 「我的」里那两个按曲库现算的智能列表（最近添加 / 最常播放）。
+                        // 曲目直接从内存里的曲库取，不落库、不请求。
                         localVirtuals = recallVirtuals,
                         songsOfVirtual = songsOfVirtual,
                         navForward = navForward,

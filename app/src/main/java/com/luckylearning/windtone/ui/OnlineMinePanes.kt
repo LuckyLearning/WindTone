@@ -49,7 +49,7 @@ internal data class MineVirtualRow(
 /**
  * 融合后的「我的」分区。
  *
- * 这里是**全部列表的家**：收藏、最近播放、下载目录、四个智能列表、自建列表与
+ * 这里是**全部列表的家**：收藏、最近播放、下载目录、两个智能列表、自建列表与
  * 从平台收进的列表都在这一页。本地曲库只作为「本地音乐」子页从这里进入，
  * 不再自己带一份「我的列表」（2026-12-08 用户反馈：本地音乐打开看到的是
  * 我的列表，新建的列表也跑到那里去了）。
@@ -59,7 +59,7 @@ internal data class MineVirtualRow(
 internal fun MyListsPane(
     lists: List<OnlineLists.Summary>,
     loading: Boolean,
-    /** 智能列表（收藏 / 最近 / 下载 / 最近添加 / 最常播放 / 从未播放 / 很久没听） */
+    /** 智能列表（收藏 / 最近 / 下载 / 最近添加 / 最常播放） */
     virtuals: List<MineVirtualRow>,
     onOpenVirtual: (Long) -> Unit,
     onOpen: (OnlineLists.Summary) -> Unit,
