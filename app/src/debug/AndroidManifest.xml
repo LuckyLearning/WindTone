@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      仅 debug 变体：允许 `adb shell` / Macrobenchmark 采样性能数据（perfetto / atrace）。
+
+      API 29 起「可调试」与「可采样」是两件事：debuggable 包默认**不允许**系统采样
+      profile，基准测试会直接报 "app is not profileable"。这一行把它打开。
+      正式包（release）不包含本文件，所以线上行为不受影响。
+    -->
+    <application>
+        <profileable android:shell="true" />
+    </application>
+</manifest>

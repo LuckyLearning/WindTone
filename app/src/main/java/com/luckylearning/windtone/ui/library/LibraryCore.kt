@@ -22,6 +22,7 @@ import com.luckylearning.windtone.data.StorageHotplugBus
 import com.luckylearning.windtone.data.SongDeleter
 import com.luckylearning.windtone.data.SortOrder
 import com.luckylearning.windtone.data.db.SongEntity
+import com.luckylearning.windtone.data.db.keepKnownMeta
 import com.luckylearning.windtone.data.db.toEntity
 import com.luckylearning.windtone.data.db.toSong
 import com.luckylearning.windtone.data.derivedFolderPath
@@ -409,6 +410,8 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         if (raw.isEmpty()) return@withContext onlineSongs()
         val folderIdByDocId = session.folders.folders.associate { it.docId to it.id }
         val existing = dao.allIdUri().associate { it.uri to it.id }
+        // 四列元数据只补空、不清值：快扫拿不到流派/年份时，不该抹掉上次深扫读到的标签
+        val metaByUri = dao.allMeta().associateBy { it.uri }
         // 用户主动「移出曲库」的歌：整行跳过，既不更新也不重置排除标记，
         // 于是重扫之后它们仍然不会回到曲库（这正是与「软删」的区别所在）。
         val excluded = dao.excludedUris().toSet()
@@ -432,6 +435,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 val oldId = existing[song.stableKey]
                 val row = song.toEntity(oldId ?: 0L, folderId)
                     .copy(lastSeenAt = scanStart, missingSince = 0L)
+                    .keepKnownMeta(metaByUri[song.stableKey])
                 if (oldId == null) {
                     newRows.add(row)
                     newPositions.add(i)
@@ -505,16 +509,9 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         // 每曲状态（收藏 / 标签覆盖 / 歌词偏移）一次读全，之后同步可用
         val states = withContext(Dispatchers.IO) { db.songStateDao().all() }
         index.replaceStates(states)
-        // G1/G2/G3：扫描字段写入 Prefs，并按当前曲库 prune（防 JSON 膨胀）；冷启动盖回
-        withContext(Dispatchers.IO) {
-            session.genreYears.syncFromLibrary(raw)
-            session.albumArtists.syncFromLibrary(raw)
-            session.discNumbers.syncFromLibrary(raw)
-        }
-        val overlaid = session.discNumbers.overlay(
-            session.albumArtists.overlay(session.genreYears.overlay(raw)),
-        )
-        val songs = overlaid.map { song ->
+        // 流派 / 年代 / 合辑艺人 / 碟号自 v8 起是 songs 表的列，装载时随行读出，
+        // 不必再向 Prefs 侧 JSON 缓存 overlay 三次（旧实现每首歌要 copy 三遍）
+        val songs = raw.map { song ->
             val st = index.stateOf(song.dbId) ?: return@map song
             song.copy(
                 title = st.overrideTitle?.takeIf { it.isNotBlank() } ?: song.title,

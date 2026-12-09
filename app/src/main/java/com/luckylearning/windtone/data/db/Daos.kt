@@ -10,6 +10,21 @@ import androidx.room.Update
 /** `id ↔ uri` 轻量映射行：扫描落库与队列持久化时用来批量换算，避免逐条查询。 */
 data class IdUri(val id: Long, val uri: String)
 
+/**
+ * 曲库四列元数据的轻量投影（v8）。
+ *
+ * 扫描落库前一次性取回，用来「只补空、不清值」：某些扫描路径（如 MediaStore 快扫）
+ * 拿不到流派 / 年份，若直接整行覆盖，会把上一次深扫读到的标签抹成 null。
+ * 旧实现靠 `putFromSongs` 只写非空字段规避了这个问题，搬进 Room 后必须显式保留。
+ */
+data class SongMeta(
+    val uri: String,
+    val genre: String?,
+    val year: Int?,
+    val albumArtist: String?,
+    val discNumber: Int?,
+)
+
 /** 目录歌曲数统计行 */
 data class FolderCount(val folderId: Long, val songCount: Int)
 
@@ -41,6 +56,10 @@ interface SongDao {
     /** 被用户主动「移出曲库」的 uri：扫描时据此跳过，让排除在重扫后依然生效 */
     @Query("SELECT uri FROM songs WHERE excluded = 1")
     suspend fun excludedUris(): List<String>
+
+    /** 四列元数据投影（见 [SongMeta]）：扫描落库时用来保留上次扫描读到的标签 */
+    @Query("SELECT uri, genre, year, albumArtist, discNumber FROM songs")
+    suspend fun allMeta(): List<SongMeta>
 
     @Query("SELECT id FROM songs WHERE uri = :uri")
     suspend fun idOf(uri: String): Long?

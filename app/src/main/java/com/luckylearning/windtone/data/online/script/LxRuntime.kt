@@ -15,7 +15,6 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -80,12 +79,9 @@ class LxRuntime(
     private val key: String = UUID.randomUUID().toString()
     private val thread = HandlerThread("windtone-lx-${script.id.take(16)}").apply { start() }
     private val handler = Handler(thread.looper)
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .callTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val client = com.luckylearning.windtone.data.online.OnlineHttp.client(
+        connectSeconds = 15, readSeconds = 20, callSeconds = 30,
+    )
 
     private var js: QuickJSContext? = null
 

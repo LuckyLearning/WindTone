@@ -20,6 +20,7 @@ import com.luckylearning.windtone.data.ThemeMode
 import com.luckylearning.windtone.overlay.ForegroundAppLog
 import com.luckylearning.windtone.overlay.LyricOverlayBus
 import com.luckylearning.windtone.state.LibraryUiState
+import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.state.UpdateUiState
 import com.luckylearning.windtone.ui.theme.MusicPlayerTheme
@@ -63,6 +64,7 @@ class SettingsScreenTest {
      */
     private fun render(
         player: PlayerUiState = PlayerUiState(),
+        overlay: OverlayUiState = OverlayUiState(),
         themeMode: ThemeMode = SettingsDefaults.THEME_MODE,
         dynamicTheme: Boolean = SettingsDefaults.DYNAMIC_THEME,
         onThemeMode: (ThemeMode) -> Unit = {},
@@ -90,6 +92,7 @@ class SettingsScreenTest {
                 SettingsScreen(
                     library = LibraryUiState(),
                     player = player,
+                    overlay = overlay,
                     update = UpdateUiState(),
                     themeMode = themeMode,
                     dynamicTheme = dynamicTheme,
@@ -222,7 +225,7 @@ class SettingsScreenTest {
      */
     @Test
     fun overlayBackReturnsToLyricsPageNotRoot() {
-        render(player = PlayerUiState(lyricOverlay = true))
+        render(overlay = OverlayUiState(lyricOverlay = true))
         openOverlayPage()
         // v1.2.54 第二版：页面上只剩「主开关 + 折叠卡」，用最上面那张卡的标题打点
         compose.onNodeWithText("外观与预设").performScrollTo().assertIsDisplayed()
@@ -383,10 +386,9 @@ class SettingsScreenTest {
         var textColor: Int? = null
         render(
             player = PlayerUiState(
-                lyricScale = 1.3f,
+                lyricScale = 1.3f), overlay = OverlayUiState(
                 lyricOverlay = true,
-                lyricOverlayTextColor = 0xFF4FC3F7.toInt(),
-            ),
+                lyricOverlayTextColor = 0xFF4FC3F7.toInt()),
             onLyricScale = { scale = it },
             onLyricOverlayTextColor = { textColor = it },
         )
@@ -435,7 +437,7 @@ class SettingsScreenTest {
      */
     @Test
     fun overlayAppearanceOptionsHideWhenOverlayOff() {
-        render(player = PlayerUiState(lyricOverlay = false))
+        render(overlay = OverlayUiState(lyricOverlay = false))
 
         // v1.1.52 拆页后这些项都在「悬浮歌词」子页
         openOverlayPage()
@@ -466,7 +468,7 @@ class SettingsScreenTest {
      */
     @Test
     fun overlayAppearanceOptionsAppearWhenOverlayOn() {
-        render(player = PlayerUiState(lyricOverlay = true, lyricOverlayFullHeight = false))
+        render(overlay = OverlayUiState(lyricOverlay = true, lyricOverlayFullHeight = false))
 
         // v1.1.52：这些项从「歌词」子页拆到了「悬浮歌词」子页
         openOverlayPage()
@@ -498,7 +500,7 @@ class SettingsScreenTest {
      */
     @Test
     fun overlayLinesDialogOffersAutoFit() {
-        render(player = PlayerUiState(lyricOverlay = true, lyricOverlayFullHeight = false))
+        render(overlay = OverlayUiState(lyricOverlay = true, lyricOverlayFullHeight = false))
 
         openOverlayPage()
         expandOverlayAdvanced()
@@ -520,10 +522,9 @@ class SettingsScreenTest {
     @Test
     fun overlaySizeAndBackgroundControlsAppear() {
         render(
-            player = PlayerUiState(
+            overlay = OverlayUiState(
                 lyricOverlay = true,
-                lyricOverlayFullHeight = false,
-            ),
+                lyricOverlayFullHeight = false),
         )
         openOverlayPage()
         expandOverlayAdvanced()
@@ -542,7 +543,7 @@ class SettingsScreenTest {
      */
     @Test
     fun overlayBackgroundIsAlwaysCustomizable() {
-        render(player = PlayerUiState(lyricOverlay = true, lyricOverlayFullHeight = false))
+        render(overlay = OverlayUiState(lyricOverlay = true, lyricOverlayFullHeight = false))
 
         openOverlayPage()
         expandOverlayAdvanced()
@@ -565,7 +566,7 @@ class SettingsScreenTest {
     fun overlayFontSizeUsesPtStepper() {
         var lastSp = -1
         render(
-            player = PlayerUiState(lyricOverlay = true, lyricOverlayTextSp = 28),
+            overlay = OverlayUiState(lyricOverlay = true, lyricOverlayTextSp = 28),
             onLyricOverlayTextSp = { lastSp = it },
         )
 
@@ -591,10 +592,9 @@ class SettingsScreenTest {
     @Test
     fun overlayTitleBlockExposesPositionAlignColorAndOutline() {
         render(
-            player = PlayerUiState(
+            overlay = OverlayUiState(
                 lyricOverlay = true,
-                lyricOverlayShowTitle = true,
-            ),
+                lyricOverlayShowTitle = true),
         )
         openOverlayPage()
         expandOverlayAdvanced()
@@ -609,7 +609,7 @@ class SettingsScreenTest {
     /** v1.2.54：标题关掉时，标题块里的位置 / 对齐 / 颜色 / 描边必须全部收起 */
     @Test
     fun overlayTitleBlockCollapsesWhenTitleOff() {
-        render(player = PlayerUiState(lyricOverlay = true, lyricOverlayShowTitle = false))
+        render(overlay = OverlayUiState(lyricOverlay = true, lyricOverlayShowTitle = false))
         openOverlayPage()
         expandOverlayAdvanced()
 
@@ -625,7 +625,7 @@ class SettingsScreenTest {
      */
     @Test
     fun overlayPerRoleStylingHidesContextRowsForSingleLine() {
-        render(player = PlayerUiState(lyricOverlay = true, lyricOverlayLines = 1))
+        render(overlay = OverlayUiState(lyricOverlay = true, lyricOverlayLines = 1))
         openOverlayPage()
         expandOverlayAdvanced()
 
@@ -643,7 +643,7 @@ class SettingsScreenTest {
      */
     @Test
     fun overlayPageIsCollapsedIntoCardsByDefault() {
-        render(player = PlayerUiState(lyricOverlay = true))
+        render(overlay = OverlayUiState(lyricOverlay = true))
 
         openOverlayPage()
 
@@ -671,7 +671,7 @@ class SettingsScreenTest {
      */
     @Test
     fun overlayLineSpacingHidesForSingleLine() {
-        render(player = PlayerUiState(lyricOverlay = true, lyricOverlayLines = 1))
+        render(overlay = OverlayUiState(lyricOverlay = true, lyricOverlayLines = 1))
         openOverlayPage()
         expandOverlayAdvanced()
 
@@ -681,7 +681,7 @@ class SettingsScreenTest {
     /** v1.2.54：行数 >1 时「其他行」的三项（颜色 / 字号 / 压暗）出现 */
     @Test
     fun overlayPerRoleStylingShowsContextRowsForMultiLine() {
-        render(player = PlayerUiState(lyricOverlay = true, lyricOverlayLines = 3))
+        render(overlay = OverlayUiState(lyricOverlay = true, lyricOverlayLines = 3))
         openOverlayPage()
         expandOverlayAdvanced()
 
@@ -822,7 +822,7 @@ class SettingsScreenTest {
 
     @Test
     fun lyricsPageKeepsOnlyHiddenAppsRow() {
-        render(player = PlayerUiState(lyricOverlay = true))
+        render(overlay = OverlayUiState(lyricOverlay = true))
 
         compose.onNodeWithText("歌词").performClick()
         compose.waitForIdle()
@@ -854,7 +854,7 @@ class SettingsScreenTest {
         var hidden: Set<String>? = null
         render(
             // 调试分区默认隐藏，本用例要验的是分区内的接线，所以直接以「已解锁」状态渲染
-            player = PlayerUiState(lyricOverlay = true, debugUnlocked = true),
+            player = PlayerUiState( debugUnlocked = true), overlay = OverlayUiState(lyricOverlay = true),
             onForegroundLogEnabled = { logEnabled = it },
             onLyricOverlayHiddenApps = { hidden = it },
         )

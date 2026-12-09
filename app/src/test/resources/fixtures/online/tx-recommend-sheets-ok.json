@@ -1,0 +1,25 @@
+{
+  "code": 0,
+  "playlist": {
+    "code": 0,
+    "data": {
+      "FeedRsp": {
+        "HasMore": true,
+        "List": [
+          {
+            "Playlist": {
+              "basic": {
+                "tid": 7884463000,
+                "title": "抖音热歌",
+                "play_cnt": 49896185,
+                "creator": { "nick": "反派大魔王" },
+                "cover": { "medium_url": "https://p.y.qq.com/r.jpg" },
+                "desc": "热歌<br>精选"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  基准测试模块的清单。
+
+  `tools:node="remove"` 把 application 标签里那些与基准无关的东西挡在外面：
+  这里没有 Activity、没有 Service，只有 instrumentation 声明（由 com.android.test 插件生成）。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />

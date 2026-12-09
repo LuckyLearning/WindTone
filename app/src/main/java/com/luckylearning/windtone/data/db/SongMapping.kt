@@ -34,6 +34,10 @@ internal fun SongEntity.toSong(state: SongStateEntity? = null): Song? {
         folderPath = folderPath,
         source = src,
         trackNo = trackNo,
+        genre = genre,
+        year = year,
+        albumArtist = albumArtist,
+        discNumber = discNumber,
         lrcUri = lrcUri?.let { Uri.parse(it) },
         dateAdded = dateAdded,
     )
@@ -63,8 +67,28 @@ internal fun Song.toEntity(existingId: Long, folderId: Long?): SongEntity = Song
     folderPath = folderPath,
     mediaStoreId = id,
     trackNo = trackNo,
+    genre = genre,
+    year = year,
+    albumArtist = albumArtist,
+    discNumber = discNumber,
     lrcUri = lrcUri?.toString(),
     dateAdded = dateAdded,
     lastSeenAt = 0L,
     missingSince = 0L,
 )
+
+/**
+ * 用上一次落库的元数据补齐本次扫描缺的四列（流派 / 年份 / 合辑艺人 / 碟号）。
+ *
+ * 只补空、不清值 —— 与旧 `GenreYearCache.putFromSongs`「仅写入非空字段」的口径一致。
+ * 缺了它，一次拿不到标签的快扫就会把深扫读到的标签抹成 null。
+ */
+internal fun SongEntity.keepKnownMeta(prev: SongMeta?): SongEntity {
+    if (prev == null) return this
+    return copy(
+        genre = genre ?: prev.genre,
+        year = year ?: prev.year,
+        albumArtist = albumArtist ?: prev.albumArtist,
+        discNumber = discNumber ?: prev.discNumber,
+    )
+}

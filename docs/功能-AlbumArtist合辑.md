@@ -14,27 +14,27 @@ title: 功能 · Album Artist 合辑浏览
 - 无 albumArtist 且无 artist 归「未知合辑艺人」；空库时列表诚实为空。
 - 组内排序：专辑 → 曲序 → 标题（与歌手组内类似）。
 
-## 取舍：不升 Room schema
+## 持久化（v1.3.35 变更）
 
-`SongEntity` **没有** albumArtist 列；`MusicDb` 使用 `fallbackToDestructiveMigration()`，升 schema 会清库。
+初版为回避升 schema，曾把 albumArtist 塞进 `music_player_prefs` 的 `album_artist_json`（`AlbumArtistCache`），
+冷启动靠 `applyLibrary` 再盖一层 overlay。
 
-本版做法（对齐 G1）：
+**MusicDb v8 起改为随扫描直接落列**（`songs.albumArtist`），`AlbumArtistCache` 已删除；
+`keepKnownMeta(prev)` 保证重扫缺值时不清旧值。
 
 | 层 | 做法 |
 |---|---|
-| 内存 `Song` | 增加可选 `albumArtist: String?`（不入表） |
+| 内存 `Song` | 可选 `albumArtist: String?` |
 | 扫描 | MediaStore `ALBUM_ARTIST`（API 30+）；MMR `METADATA_KEY_ALBUMARTIST` |
-| 持久 | Prefs JSON 侧缓存 `album_artist_json`（`AlbumArtistCache`，同 `music_player_prefs`） |
-| 冷启动 | `applyLibrary`：`putFromSongs` + `overlay`（在 genre/year overlay 之外再盖一层） |
-
-**不**重建数据库。若日后要进 Room，再单独评估 Migration / 接受清库。
+| 持久 | `songs.albumArtist` 列（`MusicDb` v8） |
+| 冷启动 | 直接读 Room，无 overlay 层 |
 
 ## 实现要点
 
 | 符号 | 作用 |
 |---|---|
 | `AlbumArtist.kt` | `normalizeAlbumArtist` / `effectiveAlbumArtist` / `buildAlbumArtistGroups` |
-| `AlbumArtistCache` | Prefs JSON 读写与 overlay |
+| `SongEntity.albumArtist` | 持久列；映射见 `SongMapping.kt` |
 | `LibraryView.ALBUM_ARTIST` | 抽屉与车机导航随 `entries` 自动出现 |
 | `LibraryCore.refreshGroups` / `openGroup` | 分组与进组播放列表 |
 

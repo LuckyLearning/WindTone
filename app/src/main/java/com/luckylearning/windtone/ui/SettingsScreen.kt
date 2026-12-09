@@ -7,6 +7,7 @@ import com.luckylearning.windtone.overlay.LyricOverlayBridge
 import com.luckylearning.windtone.overlay.LyricOverlayBus
 import com.luckylearning.windtone.overlay.OverlaySnapshot
 import com.luckylearning.windtone.state.LibraryUiState
+import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.state.UpdateUiState
 
@@ -204,6 +205,8 @@ internal val PagePositionsSaver = listSaver<MutableList<Int>, Int>(
 fun SettingsScreen(
     library: LibraryUiState,
     player: PlayerUiState,
+    /** 悬浮窗那 50 项（v1.3.35 从 PlayerUiState 拆出），只由悬浮歌词页消费 */
+    overlay: OverlayUiState = OverlayUiState(),
     update: UpdateUiState,
     /**
      * 界面明暗模式（v1.2.4）。带默认值是为了测试与预览能只传关心的参数；
@@ -545,6 +548,7 @@ fun SettingsScreen(
 
                         SettingsPage.LYRICS -> SettingsLyricsPage(
                             player = player,
+                            style = overlay,
                             onLyricScale = onLyricScale,
                             onLyricTapSeeks = onLyricTapSeeks,
                             onPlayerA11yAction = onPlayerA11yAction,
@@ -552,7 +556,8 @@ fun SettingsScreen(
                         )
 
                         SettingsPage.OVERLAY -> SettingsOverlayPage(
-                            player = player,
+                            style = overlay,
+                            carMode = player.carMode,
                             canDrawOverlay = canDrawOverlay,
                             overlayHealth = overlayHealth,
                             onLyricOverlay = onLyricOverlay,
@@ -658,6 +663,7 @@ fun SettingsScreen(
 
                         SettingsPage.DIAGNOSIS -> SettingsDiagnosisPage(
                             player = player,
+                            overlay = overlay,
                             library = library,
                             crashLogCount = crashLogCount,
                             crashLogText = crashLogText,

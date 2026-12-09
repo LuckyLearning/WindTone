@@ -7,6 +7,7 @@ import com.luckylearning.windtone.data.OverlayPresetTracker
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.SettingsRepository
 import com.luckylearning.windtone.overlay.LyricOverlayBridge
+import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.PlayerUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -35,6 +36,8 @@ class OverlaySettings(
     private val messages: MessageBus,
     private val scope: CoroutineScope,
     private val state: MutableStateFlow<PlayerUiState>,
+    /** 悬浮窗那 50 个开关 / 外观字段（v1.3.35 从 [PlayerUiState] 拆出） */
+    private val overlay: MutableStateFlow<OverlayUiState>,
     private val themeSeed: MutableStateFlow<Int?>,
     private val host: Host,
 ) : OverlayActions {
@@ -64,7 +67,7 @@ class OverlaySettings(
      */
     override fun setLyricOverlay(enabled: Boolean) {
         settings.setOverlayEnabled(enabled)
-        state.update { it.copy(lyricOverlay = enabled) }
+        overlay.update { it.copy(lyricOverlay = enabled) }
         LyricOverlayBridge.sync(app, enabled)
         if (enabled) {
             if (host.hasController) {
@@ -73,16 +76,16 @@ class OverlaySettings(
             startOverlayPreview()
         } else {
             // 关掉时顺手退出调整态：否则 overlayEditing 会变成没有出口的孤儿
-            if (state.value.overlayEditing) {
+            if (overlay.value.overlayEditing) {
                 LyricOverlayBridge.setEditing(false)
-                state.update { it.copy(overlayEditing = false) }
+                overlay.update { it.copy(overlayEditing = false) }
             }
         }
     }
 
     override fun setLyricOverlayLines(lines: Int) {
         val normalized = settings.setOverlayLines(lines)
-        state.update { it.copy(lyricOverlayLines = normalized) }
+        overlay.update { it.copy(lyricOverlayLines = normalized) }
         previewOverlayAfterConfigChange()
     }
 
@@ -90,15 +93,15 @@ class OverlaySettings(
         when (kind) {
             0 -> {
                 settings.setOverlayHandleCollapse(enabled)
-                state.update { it.copy(overlayHandleCollapse = enabled) }
+                overlay.update { it.copy(overlayHandleCollapse = enabled) }
             }
             1 -> {
                 settings.setOverlayHandlePlayPause(enabled)
-                state.update { it.copy(overlayHandlePlayPause = enabled) }
+                overlay.update { it.copy(overlayHandlePlayPause = enabled) }
             }
             2 -> {
                 settings.setOverlayHandlePlayer(enabled)
-                state.update { it.copy(overlayHandlePlayer = enabled) }
+                overlay.update { it.copy(overlayHandlePlayer = enabled) }
             }
             // kind 3（无障碍钮）已改为三档（2026-10-31），不再走这个布尔口子，
             // 见 setOverlayHandleA11yMode —— 这里遇到 3 直接忽略，别静默写成"开"。
@@ -116,76 +119,76 @@ class OverlaySettings(
      */
     override fun setOverlayHandleA11yMode(mode: Int) {
         settings.setOverlayHandleA11yMode(mode)
-        state.update { it.copy(overlayHandleA11yMode = mode.coerceIn(0, 2)) }
+        overlay.update { it.copy(overlayHandleA11yMode = mode.coerceIn(0, 2)) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setOverlayHandles(enabled: Boolean) {
         settings.setOverlayHandles(enabled)
-        state.update { it.copy(overlayHandles = enabled) }
+        overlay.update { it.copy(overlayHandles = enabled) }
         // 侧钮的增删由服务在下一帧自检（syncHandlesVisibility），这里只需催一次重绘
         previewOverlayAfterConfigChange()
     }
 
     override fun setOverlayHandleOrder(orderCsv: String) {
         settings.setOverlayHandleOrder(orderCsv)
-        state.update { it.copy(overlayHandleOrder = settings.prefs.overlayHandleOrder) }
+        overlay.update { it.copy(overlayHandleOrder = settings.prefs.overlayHandleOrder) }
         // 顺序变了不增删 View，但要让服务按新序重排 y；bumpAppearance → syncHandlesVisibility
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayFullHeight(enabled: Boolean) {
         settings.setOverlayFullHeight(enabled)
-        state.update { it.copy(lyricOverlayFullHeight = enabled) }
+        overlay.update { it.copy(lyricOverlayFullHeight = enabled) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayFullWidthPercent(percent: Int) {
         val normalized = settings.setOverlayFullWidthPercent(percent)
-        state.update { it.copy(lyricOverlayFullWidthPercent = normalized) }
+        overlay.update { it.copy(lyricOverlayFullWidthPercent = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayFullOffsetPercent(percent: Int) {
         val normalized = settings.setOverlayFullOffsetPercent(percent)
-        state.update { it.copy(lyricOverlayFullOffsetPercent = normalized) }
+        overlay.update { it.copy(lyricOverlayFullOffsetPercent = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayShowTitle(show: Boolean) {
         settings.setOverlayShowTitle(show)
-        state.update { it.copy(lyricOverlayShowTitle = show) }
+        overlay.update { it.copy(lyricOverlayShowTitle = show) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayTitleSp(titleSp: Int) {
         val normalized = settings.setOverlayTitleSp(titleSp)
-        state.update { it.copy(lyricOverlayTitleSp = normalized) }
+        overlay.update { it.copy(lyricOverlayTitleSp = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayTextSp(textSp: Int) {
         val normalized = settings.setOverlayTextSp(textSp)
-        state.update { it.copy(lyricOverlayTextSp = normalized) }
+        overlay.update { it.copy(lyricOverlayTextSp = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayPauseMode(mode: Int) {
         val normalized = settings.setOverlayPauseMode(mode)
-        state.update { it.copy(lyricOverlayPauseMode = normalized) }
+        overlay.update { it.copy(lyricOverlayPauseMode = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayAlign(align: Int) {
         val normalized = settings.setOverlayAlign(align)
-        state.update { it.copy(lyricOverlayAlign = normalized) }
+        overlay.update { it.copy(lyricOverlayAlign = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayHiddenApps(apps: Set<String>) {
         val normalized = apps.filterTo(LinkedHashSet()) { it.isNotBlank() }
         settings.setOverlayHiddenApps(normalized)
-        state.update { it.copy(lyricOverlayHiddenApps = normalized) }
+        overlay.update { it.copy(lyricOverlayHiddenApps = normalized) }
         // 不预览（隐藏效果在 App 内看不到），但要把服务叫醒去启停检测
         LyricOverlayBridge.bumpAppearance()
     }
@@ -207,13 +210,13 @@ class OverlaySettings(
 
     override fun setLyricOverlayWidthPercent(percent: Int) {
         val normalized = settings.setOverlayWidthPercent(percent)
-        state.update { it.copy(lyricOverlayWidthPercent = normalized) }
+        overlay.update { it.copy(lyricOverlayWidthPercent = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayTextColor(color: Int) {
         settings.setOverlayTextColor(color)
-        state.update { it.copy(lyricOverlayTextColor = color) }
+        overlay.update { it.copy(lyricOverlayTextColor = color) }
         previewOverlayAfterConfigChange()
     }
 
@@ -221,110 +224,110 @@ class OverlaySettings(
 
     override fun setLyricOverlayBoxHeightPercent(percent: Int) {
         val normalized = settings.setOverlayBoxHeightPercent(percent)
-        state.update { it.copy(lyricOverlayBoxHeightPercent = normalized) }
+        overlay.update { it.copy(lyricOverlayBoxHeightPercent = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayFullHeightPercent(percent: Int) {
         val normalized = settings.setOverlayFullHeightPercent(percent)
-        state.update { it.copy(lyricOverlayFullHeightPercent = normalized) }
+        overlay.update { it.copy(lyricOverlayFullHeightPercent = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayXPercent(percent: Int) {
         val normalized = settings.setOverlayXPercent(percent)
-        state.update { it.copy(lyricOverlayXPercent = normalized) }
+        overlay.update { it.copy(lyricOverlayXPercent = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayYPercent(percent: Int) {
         val normalized = settings.setOverlayYPercent(percent)
-        state.update { it.copy(lyricOverlayYPercent = normalized) }
+        overlay.update { it.copy(lyricOverlayYPercent = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayFullYPercent(percent: Int) {
         val normalized = settings.setOverlayFullYPercent(percent)
-        state.update { it.copy(lyricOverlayFullYPercent = normalized) }
+        overlay.update { it.copy(lyricOverlayFullYPercent = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayBgColor(color: Int) {
         settings.setOverlayBgColor(color)
         // Prefs 会把 alpha 位置成不透明，这里读回同一个值，避免 UI 与落盘不一致
-        state.update { it.copy(lyricOverlayBgColor = prefs.lyricOverlayBgColor) }
+        overlay.update { it.copy(lyricOverlayBgColor = prefs.lyricOverlayBgColor) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayBgAlphaPercent(percent: Int) {
         val normalized = settings.setOverlayBgAlphaPercent(percent)
-        state.update { it.copy(lyricOverlayBgAlphaPercent = normalized) }
+        overlay.update { it.copy(lyricOverlayBgAlphaPercent = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayCornerRadiusDp(value: Int) {
         val normalized = settings.setLyricOverlayCornerRadiusDp(value)
-        state.update { it.copy(lyricOverlayCornerRadiusDp = normalized) }
+        overlay.update { it.copy(lyricOverlayCornerRadiusDp = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayBorderWidthDp(value: Int) {
         val normalized = settings.setLyricOverlayBorderWidthDp(value)
-        state.update { it.copy(lyricOverlayBorderWidthDp = normalized) }
+        overlay.update { it.copy(lyricOverlayBorderWidthDp = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayBorderColor(value: Int) {
         val normalized = settings.setLyricOverlayBorderColor(value)
-        state.update { it.copy(lyricOverlayBorderColor = normalized) }
+        overlay.update { it.copy(lyricOverlayBorderColor = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayLineSpacingDp(value: Int) {
         val normalized = settings.setLyricOverlayLineSpacingDp(value)
-        state.update { it.copy(lyricOverlayLineSpacingDp = normalized) }
+        overlay.update { it.copy(lyricOverlayLineSpacingDp = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayCurrentColor(value: Int) {
         val normalized = settings.setLyricOverlayCurrentColor(value)
-        state.update { it.copy(lyricOverlayCurrentColor = normalized) }
+        overlay.update { it.copy(lyricOverlayCurrentColor = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayDimPercent(value: Int) {
         val normalized = settings.setLyricOverlayDimPercent(value)
-        state.update { it.copy(lyricOverlayDimPercent = normalized) }
+        overlay.update { it.copy(lyricOverlayDimPercent = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayStrokeEnabled(value: Boolean) {
         settings.setLyricOverlayStrokeEnabled(value)
-        state.update { it.copy(lyricOverlayStrokeEnabled = value) }
+        overlay.update { it.copy(lyricOverlayStrokeEnabled = value) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayStrokeWidthDp(value: Int) {
         val normalized = settings.setLyricOverlayStrokeWidthDp(value)
-        state.update { it.copy(lyricOverlayStrokeWidthDp = normalized) }
+        overlay.update { it.copy(lyricOverlayStrokeWidthDp = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayStrokeColor(value: Int) {
         val normalized = settings.setLyricOverlayStrokeColor(value)
-        state.update { it.copy(lyricOverlayStrokeColor = normalized) }
+        overlay.update { it.copy(lyricOverlayStrokeColor = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayFadeMs(value: Int) {
         val normalized = settings.setLyricOverlayFadeMs(value)
-        state.update { it.copy(lyricOverlayFadeMs = normalized) }
+        overlay.update { it.copy(lyricOverlayFadeMs = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayTitleMode(value: Int) {
         val normalized = settings.setLyricOverlayTitleMode(value)
-        state.update { it.copy(lyricOverlayTitleMode = normalized) }
+        overlay.update { it.copy(lyricOverlayTitleMode = normalized) }
         previewOverlayAfterConfigChange()
     }
 
@@ -332,61 +335,61 @@ class OverlaySettings(
 
     override fun setLyricOverlayTitlePos(value: Int) {
         val normalized = settings.setLyricOverlayTitlePos(value)
-        state.update { it.copy(lyricOverlayTitlePos = normalized) }
+        overlay.update { it.copy(lyricOverlayTitlePos = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayTitleAlign(value: Int) {
         val normalized = settings.setLyricOverlayTitleAlign(value)
-        state.update { it.copy(lyricOverlayTitleAlign = normalized) }
+        overlay.update { it.copy(lyricOverlayTitleAlign = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayTitleColor(value: Int) {
         val normalized = settings.setLyricOverlayTitleColor(value)
-        state.update { it.copy(lyricOverlayTitleColor = normalized) }
+        overlay.update { it.copy(lyricOverlayTitleColor = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayTitleStrokeEnabled(value: Boolean) {
         val normalized = settings.setLyricOverlayTitleStrokeEnabled(value)
-        state.update { it.copy(lyricOverlayTitleStrokeEnabled = normalized) }
+        overlay.update { it.copy(lyricOverlayTitleStrokeEnabled = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayTitleStrokeWidthDp(value: Int) {
         val normalized = settings.setLyricOverlayTitleStrokeWidthDp(value)
-        state.update { it.copy(lyricOverlayTitleStrokeWidthDp = normalized) }
+        overlay.update { it.copy(lyricOverlayTitleStrokeWidthDp = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayTitleStrokeColor(value: Int) {
         val normalized = settings.setLyricOverlayTitleStrokeColor(value)
-        state.update { it.copy(lyricOverlayTitleStrokeColor = normalized) }
+        overlay.update { it.copy(lyricOverlayTitleStrokeColor = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayCurrentSp(value: Int) {
         val normalized = settings.setLyricOverlayCurrentSp(value)
-        state.update { it.copy(lyricOverlayCurrentSp = normalized) }
+        overlay.update { it.copy(lyricOverlayCurrentSp = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayContextSp(value: Int) {
         val normalized = settings.setLyricOverlayContextSp(value)
-        state.update { it.copy(lyricOverlayContextSp = normalized) }
+        overlay.update { it.copy(lyricOverlayContextSp = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setLyricOverlayContextColor(value: Int) {
         val normalized = settings.setLyricOverlayContextColor(value)
-        state.update { it.copy(lyricOverlayContextColor = normalized) }
+        overlay.update { it.copy(lyricOverlayContextColor = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setWordByWord(enabled: Boolean) {
         val normalized = settings.setWordByWord(enabled)
-        state.update { it.copy(wordByWord = normalized) }
+        overlay.update { it.copy(wordByWord = normalized) }
         // 服务侧要据此起停 60ms 逐字通道 + 给无轴歌词补伪字级；外观版本一变即重算
         com.luckylearning.windtone.overlay.LyricOverlayBridge.bumpAppearance()
         previewOverlayAfterConfigChange()
@@ -394,13 +397,13 @@ class OverlaySettings(
 
     override fun setWordSungColor(value: Int) {
         val normalized = settings.setWordSungColor(value)
-        state.update { it.copy(wordSungColor = normalized) }
+        overlay.update { it.copy(wordSungColor = normalized) }
         previewOverlayAfterConfigChange()
     }
 
     override fun setWordUnsungAlpha(value: Float) {
         val normalized = settings.setWordUnsungAlpha(value)
-        state.update { it.copy(wordUnsungAlpha = normalized) }
+        overlay.update { it.copy(wordUnsungAlpha = normalized) }
         previewOverlayAfterConfigChange()
     }
 
@@ -449,7 +452,7 @@ class OverlaySettings(
         val borderColor = settings.setLyricOverlayBorderColor(preset.borderColor)
         val pause = settings.setOverlayPauseMode(preset.pauseMode)
         val fade = settings.setLyricOverlayFadeMs(preset.fadeMs)
-        state.update {
+        overlay.update {
             it.copy(
                 lyricOverlayLines = lines,
                 lyricOverlayWidthPercent = width,
@@ -495,7 +498,7 @@ class OverlaySettings(
 
     override fun setOverlayEditing(editing: Boolean) {
         LyricOverlayBridge.setEditing(editing)
-        state.update { it.copy(overlayEditing = editing) }
+        overlay.update { it.copy(overlayEditing = editing) }
     }
 
     override fun setAppForeground(foreground: Boolean) {
@@ -555,7 +558,7 @@ class OverlaySettings(
      *     两件事分别做，失败时更容易定位是哪一环没跑）。
      */
     internal fun reloadOverlayStyle() {
-        state.update {
+        overlay.update {
             it.copy(
                 lyricOverlayLines = prefs.lyricOverlayLines,
                 lyricOverlayShowTitle = prefs.lyricOverlayShowTitle,

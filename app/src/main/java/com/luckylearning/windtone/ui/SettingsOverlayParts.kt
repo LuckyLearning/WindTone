@@ -8,7 +8,7 @@ import com.luckylearning.windtone.data.OVERLAY_FACTORY_PARAMS
 import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.currentOverlayPreset
 import com.luckylearning.windtone.overlay.OverlayPositioner
-import com.luckylearning.windtone.state.PlayerUiState
+import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.overlayPresetParams
 
 import androidx.compose.foundation.Canvas
@@ -47,8 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun presetSummary(player: PlayerUiState): String {
-    val params = player.overlayPresetParams()
+internal fun presetSummary(style: OverlayUiState): String {
+    val params = style.overlayPresetParams()
     val matched = currentOverlayPreset(params)
     return when {
         matched != null -> matched.displayName
@@ -58,24 +58,24 @@ internal fun presetSummary(player: PlayerUiState): String {
 }
 
 @Composable
-internal fun positionSummary(player: PlayerUiState): String = if (player.lyricOverlayFullHeight) {    stringResource(
+internal fun positionSummary(style: OverlayUiState): String = if (style.lyricOverlayFullHeight) {    stringResource(
         R.string.overlay_summary_full,
-        player.lyricOverlayFullWidthPercent,
-        player.lyricOverlayFullHeightPercent,
+        style.lyricOverlayFullWidthPercent,
+        style.lyricOverlayFullHeightPercent,
     )
 } else {
     stringResource(
         R.string.overlay_summary_strip,
-        player.lyricOverlayWidthPercent,
-        overlayLinesHint(player.lyricOverlayLines),
+        style.lyricOverlayWidthPercent,
+        overlayLinesHint(style.lyricOverlayLines),
     )
 }
 
 @Composable
-internal fun textSummary(player: PlayerUiState): String = stringResource(
+internal fun textSummary(style: OverlayUiState): String = stringResource(
     R.string.overlay_summary_text,
-    player.lyricOverlayTextSp,
-    OVERLAY_ALIGN_LABELS[player.lyricOverlayAlign.coerceIn(0, 1)],
+    style.lyricOverlayTextSp,
+    OVERLAY_ALIGN_LABELS[style.lyricOverlayAlign.coerceIn(0, 1)],
 )
 
 /**
@@ -110,34 +110,34 @@ internal fun stepUp(sp: Int, bodySp: Int): Int {
 }
 
 @Composable
-internal fun titleSummary(player: PlayerUiState): String {
-    if (!player.lyricOverlayShowTitle) return stringResource(R.string.overlay_summary_title_off)
+internal fun titleSummary(style: OverlayUiState): String {
+    if (!style.lyricOverlayShowTitle) return stringResource(R.string.overlay_summary_title_off)
     val pos = stringResource(
-        if (player.lyricOverlayTitlePos == 0) R.string.overlay_title_pos_top else R.string.overlay_title_pos_bottom,
+        if (style.lyricOverlayTitlePos == 0) R.string.overlay_title_pos_top else R.string.overlay_title_pos_bottom,
     )
     val align = stringResource(
-        when (player.lyricOverlayTitleAlign) {
+        when (style.lyricOverlayTitleAlign) {
             1 -> R.string.overlay_align_left
             2 -> R.string.overlay_align_right
             else -> R.string.overlay_align_center
         },
     )
-    return stringResource(R.string.overlay_summary_title, pos, align, player.lyricOverlayTitleSp)
+    return stringResource(R.string.overlay_summary_title, pos, align, style.lyricOverlayTitleSp)
 }
 
 @Composable
-internal fun backgroundSummary(player: PlayerUiState): String =
-    if (player.lyricOverlayBgAlphaPercent == 0) {
+internal fun backgroundSummary(style: OverlayUiState): String =
+    if (style.lyricOverlayBgAlphaPercent == 0) {
         stringResource(R.string.overlay_summary_bg_none)
     } else {
-        stringResource(R.string.overlay_summary_bg, player.lyricOverlayBgAlphaPercent)
+        stringResource(R.string.overlay_summary_bg, style.lyricOverlayBgAlphaPercent)
     }
 
 @Composable
-internal fun behaviorSummary(player: PlayerUiState): String = stringResource(
+internal fun behaviorSummary(style: OverlayUiState): String = stringResource(
     R.string.overlay_summary_behavior,
-    OVERLAY_PAUSE_LABELS[player.lyricOverlayPauseMode.coerceIn(0, 1)],
-    player.lyricOverlayFadeMs,
+    OVERLAY_PAUSE_LABELS[style.lyricOverlayPauseMode.coerceIn(0, 1)],
+    style.lyricOverlayFadeMs,
 )
 
 /**

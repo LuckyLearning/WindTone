@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.ui.AppStrings
+import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.PlayerUiState
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,6 +38,7 @@ class DiagnosticsReportTest {
         DiagnosticsReport.collect(
             context = context,
             player = PlayerUiState(),
+            overlay = OverlayUiState(),
             library = LibraryUiState(),
         ),
     )

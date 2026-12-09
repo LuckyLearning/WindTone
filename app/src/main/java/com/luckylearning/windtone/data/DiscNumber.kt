@@ -5,10 +5,9 @@ import com.luckylearning.windtone.data.model.Song
 /**
  * 多碟专辑 discNumber 纯函数口径（G3）。
  *
- * Room SongEntity **没有** discNumber 列；MediaStore 的 TRACK 常把碟号编进高 16 位
- * （(disc << 16) | track），本版优先从已有 [Song.trackNo] 解码，避免升 schema。
- * 文件夹 / 深扫走 MMR DISC_NUMBER 时写入 [Song.discNumber]，并由 [DiscNumberCache]
- * Prefs 侧缓存以便冷启动盖回。
+ * MediaStore 的 TRACK 常把碟号编进高 16 位（(disc << 16) | track），这里优先从
+ * 已有 [Song.trackNo] 解码；文件夹 / 深扫走 MMR DISC_NUMBER 时直接得碟号。
+ * 自 MusicDb v8 起 `disc_number` 是 `songs` 表的列，随扫描落库。
  */
 
 /** MediaStore TRACK：低 16 位曲序，高 16 位碟号（碟号 >0 时有效）。 */

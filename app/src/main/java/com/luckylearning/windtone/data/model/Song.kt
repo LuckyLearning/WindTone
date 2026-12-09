@@ -44,23 +44,23 @@ data class Song(
     val lrcUri: Uri? = null,
     /**
      * 流派标签（MediaStore GENRE / MMR；无则 null）。
-     * **不入 Room**——见 [com.luckylearning.windtone.data.GenreYearCache]。
+     * MusicDb v8 起入 `songs.genre` 列，随扫描持久化。
      */
     val genre: String? = null,
     /**
      * 发行年（四位；MediaStore YEAR / MMR DATE·YEAR；无则 null）。
-     * **不入 Room**——见 [com.luckylearning.windtone.data.GenreYearCache]。
+     * MusicDb v8 起入 `songs.year` 列。
      */
     val year: Int? = null,
     /**
      * 合辑艺人 / Album Artist（MediaStore ALBUM_ARTIST / MMR；无则 null）。
-     * **不入 Room**——见 [com.luckylearning.windtone.data.AlbumArtistCache]。
+     * MusicDb v8 起入 `songs.album_artist` 列。
      * 浏览时优先本字段，空则回退 [artist]（见 effectiveAlbumArtist）。
      */
     val albumArtist: String? = null,
     /**
      * 碟号（多碟专辑；MediaStore TRACK 高 16 位 / MMR DISC_NUMBER；无则 null）。
-     * **不入 Room**——见 [com.luckylearning.windtone.data.DiscNumberCache]。
+     * MusicDb v8 起入 `songs.disc_number` 列。
      * 亦可从 [trackNo] 的 MediaStore 编码即时解码（见 effectiveDiscNumber）。
      */
     val discNumber: Int? = null,

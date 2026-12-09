@@ -344,9 +344,6 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 
-    // 设置域新存储：与 SharedPreferences 双写过渡，见 data/SettingsDataStore.kt
-    implementation(libs.androidx.datastore.preferences)
-
     implementation(libs.pinyin4j)
 
     // 阿里云盘扫码授权：本地生成登录二维码（见 data/aliyun/AliyunQrLogin.kt）

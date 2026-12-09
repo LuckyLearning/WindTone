@@ -7,7 +7,6 @@ import com.luckylearning.windtone.data.online.source.Quality
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -159,7 +158,18 @@ object OnlineSonglists {
         val error: String? = null,
     )
 
-    data class Detail(val sheet: Sheet?, val tracks: List<OnlineTrack>)
+    /**
+     * 歌单详情。
+     *
+     * [error] 非 null = 这次请求失败，**不是**「这个歌单是空的」。两者在界面上要分开：
+     * 失败给「重试」，真空歌单给「暂无歌曲」。v1.3.33 之前失败被吞成空列表，
+     * 用户点进去看到的是一张「空歌单」，只能退出去重进 —— 这也是当时「有的点开是空白」的来源。
+     */
+    data class Detail(
+        val sheet: Sheet?,
+        val tracks: List<OnlineTrack>,
+        val error: String? = null,
+    )
 
     // 分类只请求一次：各家分类都是静态的，来回切平台不该每次重打接口
     private val tagCache = mutableMapOf<String, List<TagGroup>>()
@@ -187,7 +197,8 @@ object OnlineSonglists {
     suspend fun detail(source: String, id: String, page: Int = 1): Detail = withContext(Dispatchers.IO) {
         runCatching { fetchDetail(source, id, page) }
             .onFailure { Log.w(TAG, "歌单详情失败 $source/$id: ${it.message}") }
-            .getOrDefault(Detail(null, emptyList()))
+            // 失败不能吞成「正常空详情」：界面靠 error 区分「重试」与「暂无歌曲」
+            .getOrElse { Detail(null, emptyList(), error = it.message ?: "failed") }
     }
 
     // ---------------------------------------------------------------- 分类
@@ -954,10 +965,7 @@ object OnlineSonglists {
         "Referer" to "https://m.music.migu.cn/",
     )
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .build()
+    private val client = OnlineHttp.client(connectSeconds = 10, readSeconds = 20, callSeconds = 30)
 
     private fun httpGet(url: String, headers: Map<String, String> = emptyMap()): String {
         val b = Request.Builder()

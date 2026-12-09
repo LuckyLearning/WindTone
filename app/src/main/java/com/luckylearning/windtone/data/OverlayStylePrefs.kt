@@ -25,10 +25,8 @@ import android.content.SharedPreferences
  *    一律原样透传 —— 否则判「该用哪套」时要读 `theme_mode`，就会自己调自己。
  *  - `all` 透传原始表的全部键值（含 `d_` 前缀），预热 / 存量搬运要的就是这个全集。
  *  - 监听器原样透传：本类只改键名解析，不改变「谁在监听」。
- *  - ⚠️ **DataStore 镜像（`SettingsDataStore`）不在本包装内**：那批写是异步派发的，
- *    执行时主题可能已经变了，套用同一份映射反而会写错套。它现在**只写不读**，
- *    键名不分流不影响任何可见行为；等真正切读路径时，必须在 setter 里
- *    用 `OverlayStyleScope.key(base, 当前是否夜间)` 落明确键名。
+ *  - 写入一律套用当前明暗（`STYLE_KEYS` 里的键落明确键名），因此**不要**在异步线程里
+ *    延迟写外观键 —— 那时主题可能已经变了。所有外观写入都发生在 UI 事件的同步路径上。
  */
 internal class OverlayStylePrefs(
     private val base: SharedPreferences,

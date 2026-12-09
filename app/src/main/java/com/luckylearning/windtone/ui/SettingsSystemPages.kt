@@ -29,6 +29,7 @@ import com.luckylearning.windtone.overlay.LyricOverlayBridge
 import com.luckylearning.windtone.overlay.LyricOverlayBus
 import com.luckylearning.windtone.overlay.OverlaySnapshot
 import com.luckylearning.windtone.state.LibraryUiState
+import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.state.UpdateUiState
 
@@ -194,6 +195,8 @@ internal fun SettingsAboutPage(
 @OptIn(UnstableApi::class)
 internal fun SettingsDiagnosisPage(
     player: PlayerUiState,
+    /** 诊断包要报悬浮窗的隐藏名单规模（v1.3.35 拆流后单独传） */
+    overlay: OverlayUiState,
     /** 诊断包要读曲库规模（曲数 / 分组数），与内存段一起构成排障快照 */
     library: LibraryUiState,
     crashLogCount: Int,
@@ -486,7 +489,7 @@ internal fun SettingsDiagnosisPage(
                 scope.launch {
                     val report = withContext(Dispatchers.IO) {
                         val built = DiagnosticsReport.build(
-                            DiagnosticsReport.collect(context, player, library),
+                            DiagnosticsReport.collect(context, player, library, overlay),
                         )
                         DiagnosticsReport.saveToFile(context, built)
                         built
@@ -665,7 +668,7 @@ internal fun SettingsDiagnosisPage(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             recentUnique.forEach { entry ->
-                val inList = entry.pkg in player.lyricOverlayHiddenApps
+                val inList = entry.pkg in overlay.lyricOverlayHiddenApps
                 val label = ForegroundAppLog.labelOf(context, entry.pkg) ?: entry.pkg
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -689,7 +692,7 @@ internal fun SettingsDiagnosisPage(
                     TextButton(
                         enabled = !inList,
                         onClick = {
-                            onLyricOverlayHiddenApps(player.lyricOverlayHiddenApps + entry.pkg)
+                            onLyricOverlayHiddenApps(overlay.lyricOverlayHiddenApps + entry.pkg)
                             postNotice(AppStrings.s(R.string.diag_added, label))
                         },
                     ) { Text(if (inList) stringResource(R.string.in_list) else stringResource(R.string.add_to_list)) }
@@ -715,7 +718,7 @@ internal fun SettingsDiagnosisPage(
                     // 一行 = 时间 + 「名字 / 包名」两行 + 「加入名单」按钮。
                     // v1.1.30 起可以直接点「加入名单」，不必再复制包名去歌词子页粘贴 ——
                     // 车机上长按复制、切页、粘贴这套动作基本没人愿意做。
-                    val inList = entry.pkg in player.lyricOverlayHiddenApps
+                    val inList = entry.pkg in overlay.lyricOverlayHiddenApps
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -744,7 +747,7 @@ internal fun SettingsDiagnosisPage(
                         TextButton(
                             enabled = !inList,
                             onClick = {
-                                onLyricOverlayHiddenApps(player.lyricOverlayHiddenApps + entry.pkg)
+                                onLyricOverlayHiddenApps(overlay.lyricOverlayHiddenApps + entry.pkg)
                                 postNotice(AppStrings.s(R.string.already_listed, (entry.label ?: entry.pkg)))
                             },
                         ) { Text(if (inList) stringResource(R.string.in_list) else stringResource(R.string.add_to_list)) }

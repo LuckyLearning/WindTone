@@ -216,13 +216,7 @@ class OnlineSonglistsTest {
     @Test
     fun txRecommendSheetsReadFeedRspList() {
         // QQ 推荐档是 FeedRsp.List[].Playlist.basic，与分类档 content.v_item[].basic 不同层
-        val json = """
-            {"code":0,"playlist":{"code":0,"data":{"FeedRsp":{"HasMore":true,"List":[
-              {"Playlist":{"basic":{"tid":7884463000,"title":"抖音热歌","play_cnt":49896185,
-                "creator":{"nick":"反派大魔王"},"cover":{"medium_url":"https://p.y.qq.com/r.jpg"},
-                "desc":"热歌<br>精选"}}}
-            ]}}}}
-        """.trimIndent()
+        val json = Fixtures.text("online/tx-recommend-sheets-ok.json")
         val page = OnlineSonglists.parseTxRecommendSheets(json, 1)
         assertEquals(1, page.items.size)
         val sheet = page.items[0]
@@ -239,13 +233,7 @@ class OnlineSonglistsTest {
 
     @Test
     fun kwDetailMapsBitrateToQuality() {
-        val json = """
-            {"result":"ok","id":2858093057,"title":"快来听抖音里的儿歌","pic":"http://pic/150.jpg",
-             "uname":"小精灵","playnum":3470109,"total":31,"info":"刷抖音",
-             "musiclist":[{"id":28513310,"name":"雪宝宝","artist":"早教歌曲","album":"0-1岁",
-               "duration":99,"albumid":123,
-               "N_MINFO":"level:p,bitrate:320,format:mp3,size:8Mb;level:h,bitrate:128,format:mp3,size:3Mb"}]}
-        """.trimIndent()
+        val json = Fixtures.text("online/kw-detail-ok.json")
         val detail = OnlineSonglists.parseKwDetail(json)
         assertEquals("快来听抖音里的儿歌", detail.sheet?.name)
         assertEquals(1, detail.tracks.size)

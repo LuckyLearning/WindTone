@@ -34,17 +34,18 @@ enum class Quality(val id: String, val label: String) {
 /**
  * 音源能力集。
  *
- * 与洛雪的 `supportActions` 对齐：脚本 init 时声明自己支持哪些 action，宿主据此决定
- * UI 上哪些入口可用（不支持的就不显示，而不是点了报错）。
+ * **只声明 [MusicSource] 上真有方法的项**。这个约束是 v1.3.35 补上的：枚举里曾经还有
+ * `PLAYLIST` / `LEADERBOARD` / `ALBUM` / `ARTIST`，但接口从来没有对应的方法，全仓也没有
+ * 任何一处读它们 —— 它们描述的是一种「如果脚本支持」的想象，而不是可执行的能力。
+ * 后果是看代码的人会以为「加了 PLAYLIST 就能取歌单」，而实际榜单和歌单全部走内置直连。
+ *
+ * 现在三项与接口一一对应：`SEARCH` ↔ [MusicSource.search]、`LYRIC` ↔ [MusicSource.lyric]、
+ * `PIC` ↔ [MusicSource.cover]。要加新能力，先加方法再加枚举。
  */
 enum class Capability {
     SEARCH,
-    LEADERBOARD,
-    PLAYLIST,
     LYRIC,
     PIC,
-    ALBUM,
-    ARTIST,
 }
 
 /**

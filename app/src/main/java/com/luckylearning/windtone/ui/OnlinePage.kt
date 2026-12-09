@@ -505,9 +505,11 @@ internal fun OnlinePage(
                 val r = OnlineSonglists.detail(sheet.source, sheet.id)
                 if (sheetKey != key) return@launch
                 sheetTracks = r.tracks
-                sheetError = if (r.tracks.isEmpty()) {
-                    AppStrings.s(R.string.online_sheet_empty)
-                } else null
+                sheetError = when {
+                    r.error != null -> AppStrings.s(R.string.online_sheet_load_failed)
+                    r.tracks.isEmpty() -> AppStrings.s(R.string.online_sheet_empty)
+                    else -> null
+                }
             } finally {
                 if (sheetKey == key) sheetLoading = false
             }

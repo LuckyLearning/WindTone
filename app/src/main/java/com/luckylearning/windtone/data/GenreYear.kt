@@ -6,8 +6,8 @@ import com.luckylearning.windtone.state.GroupInfo
 /**
  * 流派 / 年代浏览的纯函数口径（G1）。
  *
- * Room SongEntity **没有** genre / year 列；本版用 Prefs 侧缓存（见 [GenreYearCache]）
- * 挂在 [Song] 内存字段上，避免升 schema 触发 destructive 清库。
+ * 自 MusicDb v8 起 `genre` / `year` 是 `songs` 表的列，扫描落库即持久化；
+ * 本文件只剩「归一化与归组」的纯逻辑（可纯 JVM 单测）。
  */
 
 const val UNKNOWN_GENRE_LABEL = "未知流派"

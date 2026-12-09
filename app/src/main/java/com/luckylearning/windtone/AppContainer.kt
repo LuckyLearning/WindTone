@@ -13,9 +13,6 @@ import com.luckylearning.windtone.data.UpdateRepository
 import com.luckylearning.windtone.data.db.MusicDb
 import com.luckylearning.windtone.playback.PlaybackEngine
 import com.luckylearning.windtone.playback.PlaybackStore
-import com.luckylearning.windtone.data.AlbumArtistCache
-import com.luckylearning.windtone.data.DiscNumberCache
-import com.luckylearning.windtone.data.GenreYearCache
 
 /**
  * 应用级依赖容器（手写服务定位器）。
@@ -35,8 +32,8 @@ class AppContainer(private val app: Application) {
     val prefs: Prefs by lazy { Prefs(app) }
 
     /**
-     * 设置域持久化门面：所有设置写入的唯一接缝（DataStore 迁移时只改它内部）。
-     * 与 [prefs] 包同一份 SharedPreferences —— 读仍直通 [prefs]，写走这里。
+     * 设置域持久化门面：所有设置写入的唯一接缝。
+     * 读写都落同一份 SharedPreferences —— 读直通 [prefs]，写走这里做夹取与回读。
      */
     val settings: SettingsRepository by lazy { SettingsRepository(prefs) }
 
@@ -53,12 +50,7 @@ class AppContainer(private val app: Application) {
     /** 全局一次性提示总线（替代原先借道 `LibraryUiState.message` 的做法） */
     val messages: MessageBus by lazy { MessageBus() }
 
-
-    /** G1 流派/年代 Prefs 缓存（不入 Room） */
-    val genreYears: GenreYearCache by lazy { GenreYearCache(app) }
-    val albumArtists: AlbumArtistCache by lazy { AlbumArtistCache(app) }
-    val discNumbers: DiscNumberCache by lazy { DiscNumberCache(app) }
-
+    /** 收藏切换（写入 songState.favorite，并同步内存索引与提示） */
     val favorites: FavoriteToggle by lazy { FavoriteToggle(app, db, songIndex, messages) }
 
     /** 数据自检 / 清理 / 重置 */

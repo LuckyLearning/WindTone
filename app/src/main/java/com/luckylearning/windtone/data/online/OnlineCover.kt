@@ -18,8 +18,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
 import kotlinx.coroutines.isActive
-import okhttp3.Dispatcher
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -104,16 +102,7 @@ object OnlineCover {
      * 表现就是滑得快的那几行永远是占位、滑慢或重进才有图。
      * 真正的超时从拿到名额之后才开始算，见 [fetchBytes]。
      */
-    private val client = OkHttpClient.Builder()
-        .dispatcher(Dispatcher().apply {
-            maxRequests = 64
-            maxRequestsPerHost = 16
-        })
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .callTimeout(12, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val client = OnlineHttp.client(connectSeconds = 6, readSeconds = 10, callSeconds = 12)
 
     /** 同时真正打出去的封面请求。多出来的在信号量上挂起，不消耗超时。 */
     private val slots = Semaphore(6)

@@ -345,7 +345,7 @@ fun MainScreen(
                     val nowCanDraw = playerVm.canDrawOverlay()
                     val changed = nowCanDraw != canDrawOverlay
                     canDrawOverlay = nowCanDraw
-                    if (changed && nowCanDraw && !player.lyricOverlay) playerVm.setLyricOverlay(true)
+                    if (changed && nowCanDraw && !playerVm.overlay.value.lyricOverlay) playerVm.setLyricOverlay(true)
                     // 安装权限同理：从「安装未知应用」授权页回来若已授权，直接续上装包，
                     // 不再要求用户重新点一次（旧版这里断掉，用户只能杀进程重来）。
                     updateVm.onAppForeground()
@@ -887,11 +887,14 @@ fun MainScreen(
                 var dynamicThemeOn by remember { mutableStateOf(playerVm.dynamicThemeEnabled()) }
                 var materialYouOn by remember { mutableStateOf(playerVm.materialYouEnabled()) }
                 var autoCheckUpdateOn by remember { mutableStateOf(updateVm.autoCheckUpdateEnabled()) }
+                // 悬浮窗状态只在本层可见时订阅：离开设置页就取消，改字号不会波及主界面
+                val overlayStyle by playerVm.overlay.collectAsStateWithLifecycle()
                 // 下载线路同样只存在 SharedPreferences 里，用本地 state 兜住显示
                 var downloadRouteOn by remember { mutableStateOf(updateVm.downloadRoute()) }
                 SettingsScreen(
                     library = library,
                     player = player,
+                    overlay = overlayStyle,
                     update = update,
                     themeMode = themeMode,
                     dynamicTheme = dynamicThemeOn,

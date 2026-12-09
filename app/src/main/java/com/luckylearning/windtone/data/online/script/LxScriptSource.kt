@@ -35,9 +35,10 @@ class LxScriptSource(
 
     override val providerLabel: String get() = scriptName
 
-    // 本接口没有独立的 PLAY 能力项；musicUrl 是脚本存在的前提，不额外声明。
+    // 脚本只负责「把 raw 换成直链」与可选的歌词 / 封面；**不含 SEARCH** ——
+    // 洛雪 mobile 的 preload 对 kw/kg/tx/wy/mg 只放行 musicUrl，脚本没有搜索能力，
+    // 本类的 search() 也恒返回空（发现歌曲一律走 BuiltInSearch）。
     override val capabilities: Set<Capability> = setOfNotNull(
-        Capability.SEARCH,
         if ("lyric" in declared.actions) Capability.LYRIC else null,
         if ("pic" in declared.actions) Capability.PIC else null,
     )

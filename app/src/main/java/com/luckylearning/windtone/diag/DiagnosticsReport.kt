@@ -18,6 +18,7 @@ import com.luckylearning.windtone.overlay.AccessibilityWatchdog
 import com.luckylearning.windtone.overlay.ForegroundAppDetector
 import com.luckylearning.windtone.overlay.ForegroundProbe
 import com.luckylearning.windtone.state.LibraryUiState
+import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.ui.AppStrings
 import java.text.SimpleDateFormat
@@ -126,6 +127,7 @@ internal object DiagnosticsReport {
         context: Context,
         player: PlayerUiState,
         library: LibraryUiState,
+        overlay: OverlayUiState,
     ): Facts {
         val dm = context.resources.displayMetrics
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
@@ -203,12 +205,12 @@ internal object DiagnosticsReport {
             lyricLines = player.lyrics.lines.size,
             lyricOffsetMs = player.lyricOffsetMs,
             lyricScale = player.lyricScale,
-            overlayOn = player.lyricOverlay,
-            overlayFullHeight = player.lyricOverlayFullHeight,
-            overlayLines = player.lyricOverlayLines,
-            overlayTextSp = player.lyricOverlayTextSp,
-            overlayPauseMode = player.lyricOverlayPauseMode,
-            hiddenAppsCount = player.lyricOverlayHiddenApps.size,
+            overlayOn = overlay.lyricOverlay,
+            overlayFullHeight = overlay.lyricOverlayFullHeight,
+            overlayLines = overlay.lyricOverlayLines,
+            overlayTextSp = overlay.lyricOverlayTextSp,
+            overlayPauseMode = overlay.lyricOverlayPauseMode,
+            hiddenAppsCount = overlay.lyricOverlayHiddenApps.size,
             librarySongs = library.songs.size,
             libraryVisible = library.visible.size,
             libraryScanning = library.scanning,

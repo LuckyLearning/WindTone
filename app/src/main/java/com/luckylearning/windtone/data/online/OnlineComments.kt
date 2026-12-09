@@ -8,7 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
@@ -72,11 +71,7 @@ object OnlineComments {
 
     open class CommentException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
+    private val client = OnlineHttp.client(connectSeconds = 12, readSeconds = 15, callSeconds = 20)
 
     private const val MAX_RETRIES = 2
 

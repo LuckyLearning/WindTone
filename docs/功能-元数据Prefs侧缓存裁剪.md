@@ -1,4 +1,15 @@
+---
+layout: default
+title: 功能 · 元数据 Prefs 侧缓存裁剪（已撤销）
+---
+
 # 元数据 Prefs 侧缓存裁剪（G1/G2/G3 perf）
+
+> **本文为历史记录，机制已整体撤销（v1.3.35）。**
+> `genre` / `year` / `albumArtist` / `discNumber` 现随扫描直接落 `songs` 四列（`MusicDb` v8），
+> `GenreYearCache` / `AlbumArtistCache` / `DiscNumberCache` / `MetadataPrefsPolicy` 与对应单测已删除。
+> 现状见 [数据库设计-MusicDb](数据库设计-MusicDb.md) 与 [重构-架构收口-v1.3.35](重构-架构收口-v1.3.35.md)。
+> 下文保留为「为什么当时要 prune / 限上限」的推理记录。
 
 ## 背景
 
@@ -13,7 +24,7 @@
 | 点 | 做法 |
 | --- | --- |
 | prune | `syncFromLibrary` = `putFromSongs` + `retainOnly(当前曲库 stableKey)` |
-| 硬上限 | `MetadataPrefsPolicy.MAX_ENTRIES` = 20 000；超限按键名字典序截断 |
+| 硬上限 | `MetadataPrefsPolicy.MAX_ENTRIES` = 20 000；超限按键名字典序截断 |
 | memo | 进程内 `@Volatile` 解析结果；`save` 时更新，避免重复解析 |
 | 调用点 | `LibraryCore.applyLibrary` IO 块改调 `syncFromLibrary` |
 
@@ -27,6 +38,8 @@
 
 - `MetadataPrefsPolicyTest`：retain / 清空 / 硬上限截断
 - `GenreYearCacheTest`：写入后 prune 陈旧键、overlay 仍可读
+
+（两者已随机制删除。）
 
 ## 未改
 

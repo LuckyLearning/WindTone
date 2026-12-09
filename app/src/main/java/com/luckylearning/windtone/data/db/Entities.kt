@@ -76,6 +76,21 @@ data class SongEntity(
     /** 来源内数字 ID（MediaStore 的 _ID 等），仅作展示与排障 */
     val mediaStoreId: Long = 0L,
     val trackNo: Int = 0,
+    /**
+     * 流派（MediaStore `GENRE` / MMR 标签）。v8 起入列。
+     *
+     * v8 之前这四个字段（流派 / 年代 / 合辑艺人 / 碟号）因为「不改 schema」的约束
+     * 被塞进 `music_player_prefs` 的三个 JSON 大串（GenreYearCache 等）。那是
+     * 结构化数据放 KV 的典型错位：整串解析、整文件重写、还要自己写 prune 与上限。
+     * 现在 Room 允许破坏性迁移，直接进列，扫描落库即得，不必再 overlay 三次。
+     */
+    val genre: String? = null,
+    /** 发行年（四位；无则 null）。见 [genre] */
+    val year: Int? = null,
+    /** 合辑艺人 / Album Artist；空则浏览时回退 [artist]。见 [genre] */
+    val albumArtist: String? = null,
+    /** 碟号（多碟专辑；无则 null）。见 [genre] */
+    val discNumber: Int? = null,
     /** 已定位到的同名 .lrc / .txt 歌词文件 */
     val lrcUri: String? = null,
     val dateAdded: Long = 0L,

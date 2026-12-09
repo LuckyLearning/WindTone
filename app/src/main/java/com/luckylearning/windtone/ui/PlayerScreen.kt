@@ -2,6 +2,7 @@ package com.luckylearning.windtone.ui
 import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.state.PlayMode
 import com.luckylearning.windtone.state.playModeOf
+import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.lyrics.LyricSource
 import com.luckylearning.windtone.data.online.source.OnlineTrack
@@ -141,6 +142,8 @@ private const val INFO_FACTS_DELAY_MS = 120L
 @Composable
 fun PlayerScreen(
     state: PlayerUiState,
+    /** 悬浮窗那 50 项（v1.3.35 拆出）；播放页只在「更多 → 悬浮窗」两处读它 */
+    overlay: OverlayUiState = OverlayUiState(),
     progressFlow: StateFlow<PlaybackProgress>,
     onClose: () -> Unit,
     onToggle: () -> Unit,
@@ -1174,12 +1177,12 @@ fun PlayerScreen(
                 }
             },
             onAudioInfo = { showOptions = false; onShowAudioInfo() },
-            lyricOverlay = state.lyricOverlay,
+            lyricOverlay = overlay.lyricOverlay,
             canDrawOverlay = canDrawOverlay,
             onToggleLyricOverlay = {
                 when {
                     // 已开 → 直接关
-                    state.lyricOverlay -> onLyricOverlay(false)
+                    overlay.lyricOverlay -> onLyricOverlay(false)
                     // 未授权 → 先跳系统授权页；授权返回后由 MainActivity 的 onResume
                     // 重新对账并自动打开开关（与设置页那套完全一致，这里不预置 true，
                     // 免得界面显示「已开启」而桌面上什么都没有）
@@ -1188,7 +1191,7 @@ fun PlayerScreen(
                 }
             },
             // v1.1.78 歌词菜单：开关副标题报当前预设名 + 「悬浮窗样式」速选入口
-            overlayPresetLabel = overlayPresetLabel(state.overlayPresetParams()),
+            overlayPresetLabel = overlayPresetLabel(overlay.overlayPresetParams()),
             onOpenOverlayStyle = { showOptions = false; showOverlayStyle = true },
             abLoopAMs = state.abLoopAMs,
             abLoopBMs = state.abLoopBMs,
@@ -1202,7 +1205,7 @@ fun PlayerScreen(
     if (showOverlayStyle) {
         OverlayStyleSheet(
             carMode = layoutSpec.isCar,
-            currentParams = state.overlayPresetParams(),
+            currentParams = overlay.overlayPresetParams(),
             onApply = onApplyOverlayPreset,
             onOpenSettings = onOpenSettings,
             onDismiss = { showOverlayStyle = false },

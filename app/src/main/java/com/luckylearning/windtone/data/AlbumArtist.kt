@@ -6,8 +6,8 @@ import com.luckylearning.windtone.state.GroupInfo
 /**
  * Album Artist（合辑艺人）浏览的纯函数口径（G2）。
  *
- * Room SongEntity **没有** albumArtist 列；本版用 Prefs 侧缓存（见 [AlbumArtistCache]）
- * 挂在 [Song] 内存字段上，避免升 schema 触发 destructive 清库。
+ * 自 MusicDb v8 起 `album_artist` 是 `songs` 表的列，随扫描落库；
+ * 本文件只剩归组口径的纯逻辑。
  *
  * 归组优先 [Song.albumArtist]，空则回退 [Song.artist]，使 Various Artists / 合辑
  * 与「按歌手浏览」分开：合辑曲目归到合辑艺人名下，而不被拆进各演唱者。

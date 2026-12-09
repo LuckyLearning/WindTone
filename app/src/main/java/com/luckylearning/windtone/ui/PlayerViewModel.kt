@@ -17,6 +17,7 @@ import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.runCatchingCancellable
 import com.luckylearning.windtone.overlay.LyricOverlayBus
 import com.luckylearning.windtone.playback.PlayerActions
+import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.state.PlayerUiState
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,14 @@ class PlayerViewModel(private val app: Application) :
     private val audioInfoCache = AudioInfoCache()
 
     val player: StateFlow<PlayerUiState> = engine.player
+
+    /**
+     * 悬浮窗那一整块的状态（开关 / 行为 / 外观 50 项）。
+     *
+     * 与 [player] 分开订阅：设置页只关心它，播放页 / 主界面只关心 [player] ——
+     * 改一个字号的广播半径从「整棵界面树」缩到「悬浮歌词设置页」。
+     */
+    val overlay: StateFlow<OverlayUiState> = engine.overlay
 
     val progress: StateFlow<PlaybackProgress> = engine.progress
 
@@ -78,20 +87,17 @@ class PlayerViewModel(private val app: Application) :
             emptyList()
         }
         val state = if (songId > 0L) container.db.songStateDao().bySongId(songId) else null
-        // genre / year / albumArtist / discNumber 不入 Room，扫描时写在 Prefs 侧缓存里；
-        // 从数据库直接构造的 Song 这几个字段是 null，这里盖回来一次，信息页才有完整标签。
-        val tagged = container.discNumbers.overlay(
-            container.albumArtists.overlay(container.genreYears.overlay(song))
-        )
+        // 流派 / 年代 / 合辑艺人 / 碟号自 v8 起是 songs 表的列：从数据库构造的 Song 自带，
+        // 不需要再从 Prefs 缓存盖回来
         SongFacts(
             playlistNames = playlists,
             playCount = state?.playCount ?: 0,
             lastPlayedAt = state?.lastPlayedAt ?: 0L,
             playedMs = state?.playedMs ?: 0L,
-            genre = tagged.genre,
-            year = tagged.year,
-            albumArtist = tagged.albumArtist,
-            discNumber = tagged.discNumber,
+            genre = song.genre,
+            year = song.year,
+            albumArtist = song.albumArtist,
+            discNumber = song.discNumber,
         )
     }
 

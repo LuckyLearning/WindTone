@@ -32,7 +32,7 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.overlay.A11yRuntime
 import com.luckylearning.windtone.overlay.OverlayCollapseHelper
-import com.luckylearning.windtone.state.PlayerUiState
+import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.windShadow
 
@@ -132,7 +132,7 @@ private fun overlayHandleOrderTitle(kind: OverlayCollapseHelper.OverlayHandleKin
  */
 @Composable
 internal fun SideHandleRows(
-    player: PlayerUiState,
+    style: OverlayUiState,
     onOverlayHandle: (Int, Boolean) -> Unit,
     onOverlayHandleA11yMode: (Int) -> Unit,
     onOverlayHandleOrder: (String) -> Unit,
@@ -141,19 +141,19 @@ internal fun SideHandleRows(
     SwitchRow(
         title = stringResource(R.string.oh_show_collapse),
         subtitle = stringResource(R.string.oh_show_collapse_sub),
-        checked = player.overlayHandleCollapse,
+        checked = style.overlayHandleCollapse,
         onCheckedChange = { onOverlayHandle(0, it) },
     )
     SwitchRow(
         title = stringResource(R.string.oh_show_play_pause),
         subtitle = stringResource(R.string.oh_show_play_pause_sub),
-        checked = player.overlayHandlePlayPause,
+        checked = style.overlayHandlePlayPause,
         onCheckedChange = { onOverlayHandle(1, it) },
     )
     SwitchRow(
         title = stringResource(R.string.oh_show_player),
         subtitle = stringResource(R.string.oh_show_player_sub),
-        checked = player.overlayHandlePlayer,
+        checked = style.overlayHandlePlayer,
         onCheckedChange = { onOverlayHandle(2, it) },
     )
     // 无障碍钮三档（2026-10-31）：原来只有开/关，而"一直显示"在多一颗钮就少一块屏的
@@ -170,10 +170,10 @@ internal fun SideHandleRows(
             stringResource(R.string.oh_a11y_mode_only_off),
             stringResource(R.string.oh_a11y_mode_off),
         ),
-        selectedIndex = a11yModes.indexOf(player.overlayHandleA11yMode).coerceAtLeast(0),
+        selectedIndex = a11yModes.indexOf(style.overlayHandleA11yMode).coerceAtLeast(0),
         onSelect = { onOverlayHandleA11yMode(a11yModes[it]) },
         onReset = resetAction(
-            player.overlayHandleA11yMode != SettingsDefaults.OVERLAY_HANDLE_A11Y_MODE,
+            style.overlayHandleA11yMode != SettingsDefaults.OVERLAY_HANDLE_A11Y_MODE,
         ) {
             onOverlayHandleA11yMode(SettingsDefaults.OVERLAY_HANDLE_A11Y_MODE)
         },
@@ -193,7 +193,7 @@ internal fun SideHandleRows(
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
     )
     val handleOrder = OverlayCollapseHelper.mergeHandleOrder(
-        player.overlayHandleOrder.split(',').map { it.trim() }.filter { it.isNotEmpty() },
+        style.overlayHandleOrder.split(',').map { it.trim() }.filter { it.isNotEmpty() },
     )
     handleOrder.forEachIndexed { index, kind ->
         Row(
@@ -219,7 +219,7 @@ internal fun SideHandleRows(
                 // 不标注的话，用户会以为设置没生效（2026-10-31）。
                 if (kind == OverlayCollapseHelper.OverlayHandleKind.A11Y &&
                     !OverlayCollapseHelper.a11yHandleVisible(
-                        mode = player.overlayHandleA11yMode,
+                        mode = style.overlayHandleA11yMode,
                         running = A11yRuntime.running(context),
                     )
                 ) {

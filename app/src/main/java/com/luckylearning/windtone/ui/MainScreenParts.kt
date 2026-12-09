@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 
@@ -79,8 +80,12 @@ internal fun PlayerPane(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
+        // 只在播放页真正展开时订阅悬浮窗状态：设置页里改字号不会唤醒主界面，
+        // 而播放页的「更多 → 悬浮窗」确实需要看到开关与预设名实时变化。
+        val overlayStyle by playerVm.overlay.collectAsStateWithLifecycle()
         PlayerScreen(
             state = player,
+            overlay = overlayStyle,
             progressFlow = playerVm.progress,
             onClose = playerVm::closePlayer,
             onToggle = playerVm::togglePlay,

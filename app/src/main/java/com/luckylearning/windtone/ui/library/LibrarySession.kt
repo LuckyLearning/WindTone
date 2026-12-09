@@ -46,9 +46,6 @@ internal class LibrarySession(app: Application) {
     internal val db = container.db
     internal val lyricsLoader = container.lyricsLoader
     internal val index = container.songIndex
-    internal val genreYears = container.genreYears
-    internal val albumArtists = container.albumArtists
-    internal val discNumbers = container.discNumbers
     internal val bus = container.messages
     internal val playback = container.playback
 

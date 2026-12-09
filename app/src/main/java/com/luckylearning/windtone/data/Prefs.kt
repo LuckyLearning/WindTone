@@ -2,10 +2,6 @@ package com.luckylearning.windtone.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import com.luckylearning.windtone.playback.FocusLossMode
 import com.luckylearning.windtone.playback.ReplayGainMode
 import com.luckylearning.windtone.R
@@ -217,24 +213,18 @@ enum class DownloadRoute(val prefix: String?) {
  * —— 加一个外观键时，把它登记进 [STYLE_KEYS] 即可（行为键别登记，理由见那里的注释）。
  * 只回答「现在用哪套」的三个方法见第 5 区开头的 `overlayStyleIsDark()` 一族。
  *
- * ## 双写迁移（v1.1.37）
- * 存储正从 SharedPreferences 迁往 DataStore（见 [SettingsDataStore]）。分三步走，**本版只做第一步**：
+ * ## 存储形态（v1.3.35 收口）
+ * 设置只有**一份**存储：`music_player_prefs` 这一张 SharedPreferences 表。
  *
- *  - **第一步（本版）双写 + 搬存量**：每个 setter 同时写 SharedPreferences（同步）与
- *    DataStore（异步）；首次启动由 [SettingsDataStore.backfillFrom] 把存量灌进 DataStore。
- *    **读仍然只走 SharedPreferences** —— 见下方「为什么这一步不切读路径」。
- *  - **第二步（后续版本）切读**：待 DataStore 在真机上稳定跑够一个版本，再把 getter 改为读
- *    DataStore 的内存快照。届时 setter 需同步更新快照，否则「写完立刻回读」会读到旧值。
- *  - **第三步（再后续）删 SharedPreferences**：读已不依赖它，双写与 backfill 一并拆除。
+ * v1.1.37 曾经起过一次「SharedPreferences → DataStore」迁移，做到「双写 + 搬存量」就停了：
+ * 读一直走 SharedPreferences，DataStore 只写不读。挂了十几个版本之后，它的唯一效果是
+ * **每改一个设置都多排一次串行 IO**（`limitedParallelism(1)`），而合并器只接进了 6 个
+ * 悬浮窗键，其余 119 处都是直写。设置项总共百来个小 KV，SP 的「同步读 + 异步写」
+ * 完全够用，DataStore 的事务性与 Flow 订阅在这里一次都没被用上 —— 所以整条双写与
+ * `SettingsDataStore` 一并删除，不为一个不打算完成的三步迁移继续付利息。
  *
- * 双写放在这里而不是调用方，是为了「不管谁落盘，新存储都不会变旧」。
- *
- * ### 为什么这一步不切读路径
- * DataStore 的写是异步的，读它的内存快照就意味着「写完不能立刻读到」——
- * 单测里 `setSpeed(2.0f)` 紧接着回读得到 0.5f，正是这么翻车的。
- * 而 setter 同步更新的快照又会和「预热时装填的快照」抢先后（启动头几毫秒的竞态），
- * 治干净要么加锁要么加版本号，代价远大于收益。**先让新存储在只写模式下跑稳，再切读**，
- * 是存储迁移的标准做法：写切换与读切换分开，任何一步都能独立回滚。
+ * 若将来确实需要「设置变更可被订阅」，正确的做法是给 `SettingsRepository` 加一条
+ * 变更流（写入点自己 `emit`），而不是换存储层。
  */
 class Prefs private constructor(context: Context) {
 
@@ -255,96 +245,6 @@ class Prefs private constructor(context: Context) {
      */
     private val sp: SharedPreferences =
         OverlayStylePrefs(raw, STYLE_KEYS) { overlayStyleIsDark() }
-
-    /** 新存储（DataStore）；与 [sp] 双写过渡 */
-    private val store = SettingsDataStore(context, dataStoreOverride)
-
-    /**
-     * 双写与预热用的作用域。
-     *
-     * 随本实例存活 —— 而本实例按 Application 缓存（见 companion 的 `invoke`），
-     * 所以它实际上与应用同寿。
-     *
-     * 两个刻意的选择：
-     *  1. **不用 `Dispatchers.Main`**：这些都是「落个盘、搬个存量」的杂活，没有任何理由
-     *     占用主线程；更要紧的是主 looper 一旦繁忙（首帧、曲库全量扫描），迁移就会被拖着，
-     *     而 Robolectric 的主 looper 是暂停的，挂上去的协程会直接挂死。
-     *  2. **并行度锁成 1**（`limitedParallelism(1)`）：连续两次改同一个设置
-     *     （如先 1.5 倍速再 2 倍速）必须**按派发顺序**落到 DataStore。若用线程池，
-     *     两次异步写可能乱序落地，DataStore 停在旧值而 SharedPreferences 已是新值 ——
-     *     两边从此分家。单线程串行则天然保序。
-     *
-     * DataStore 自己的磁盘 IO 在它内部另切线程，这里只是排队。
-     */
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
-
-    init {
-        // 搬存量。失败不影响启动：读一直走 SharedPreferences（那边数据始终完整），
-        // 下次启动会再试一次（KEY_MIGRATED 没落下，backfill 会重跑）。
-        ioScope.launch { runCatching { store.warmUp(raw) } }
-    }
-
-    // ------------------------------------------------------- DataStore 写合并（A14）
-
-    /**
-     * 待落盘的 DataStore 写，按**键**合并。
-     *
-     * ## 为什么要合并
-     *
-     * 设置页拖滑块时，同一个键会在几十毫秒里被写十几次（悬浮窗的宽度 / 高度 /
-     * 位置 / 透明度都是这种）。每次 setter 都开一个 DataStore 事务，等于把这个
-     * IO 队列塞满 —— 设置页跟着迟钝，而中间那些值**没有任何意义**（用户根本没停在
-     * 那些位置上）。
-     *
-     * ## 为什么合并是安全的
-     *
-     * 读写权威一直是 `SharedPreferences`（`sp` 在 setter 里同步 `apply()`，
-     * 读路径全走 `sp`）。DataStore 目前只是**双写镜像**，晚 120ms 落盘不影响任何
-     * 读取；即使进程在这 120ms 内被杀，丢的也只是镜像里的一个中间值，
-     * 下次启动 `warmUp` 会从 `sp` 补齐。
-     *
-     * ## 保序
-     *
-     * `ioScope` 本来就是 `limitedParallelism(1)` 的单线程，flush 与其它写天然串行，
-     * 不同键之间不会乱序。
-     */
-    private val pendingStoreWrites = java.util.concurrent.ConcurrentHashMap<String, suspend () -> Unit>()
-
-    @Volatile
-    private var storeFlushJob: kotlinx.coroutines.Job? = null
-
-    /** 合并窗口：这段时间内同键的重复写只留最后一次 */
-    private val storeFlushDelayMs = 120L
-
-    private fun enqueueStoreWrite(key: String, write: suspend () -> Unit) {
-        pendingStoreWrites[key] = write
-        if (storeFlushJob?.isActive != true) {
-            storeFlushJob = ioScope.launch {
-                kotlinx.coroutines.delay(storeFlushDelayMs)
-                flushStoreWrites()
-            }
-        }
-    }
-
-    private suspend fun flushStoreWrites() {
-        // 循环到取空为止：flush 过程中设置页仍在拖时，新值会被下一轮带走
-        while (true) {
-            val batch = pendingStoreWrites.keys.toList()
-            if (batch.isEmpty()) return
-            for (key in batch) {
-                val write = pendingStoreWrites.remove(key) ?: continue
-                runCatching { write() }
-            }
-        }
-    }
-
-    /** 单测用：当前待落盘的键数（合并生效时应远小于写入次数） */
-    internal fun pendingStoreWritesForTest(): Int = pendingStoreWrites.size
-
-    /** 供设置页「退出时立刻落盘」用：不等窗口，立刻把待写的镜像推下去 */
-    fun flushStoreWritesNow() {
-        ioScope.launch { flushStoreWrites() }
-    }
 
     // ============================================================ 1. 音乐库与扫描
 
@@ -376,10 +276,6 @@ class Prefs private constructor(context: Context) {
                 .putBoolean(KEY_LIB_LOSSLESS_ONLY, value.losslessOnly)
                 .putString(KEY_LIB_FORMAT_EXTS, exts)
                 .apply()
-            ioScope.launch {
-                store.putBoolean(KEY_LIB_LOSSLESS_ONLY, value.losslessOnly)
-                store.putString(KEY_LIB_FORMAT_EXTS, exts)
-            }
         }
 
     var scanScope: ScanScope
@@ -389,7 +285,6 @@ class Prefs private constructor(context: Context) {
             .getOrDefault(ScanScope.UNSET)
         set(value) {
             sp.edit().putString(KEY_SCAN_SCOPE, value.name).apply()
-            ioScope.launch { store.putString(KEY_SCAN_SCOPE, value.name) }
         }
 
     /**
@@ -404,7 +299,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_SCAN_SCOPE_CHOSEN, sp.contains(KEY_SCAN_SCOPE))
         set(value) {
             sp.edit().putBoolean(KEY_SCAN_SCOPE_CHOSEN, value).apply()
-            ioScope.launch { store.putBoolean(KEY_SCAN_SCOPE_CHOSEN, value) }
         }
 
     /**
@@ -417,7 +311,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_LAST_SCAN_FP, "").orEmpty()
         set(value) {
             sp.edit().putString(KEY_LAST_SCAN_FP, value).apply()
-            ioScope.launch { store.putString(KEY_LAST_SCAN_FP, value) }
         }
 
     /** 上一次扫描完成的时间戳（毫秒），0 表示从未扫过 */
@@ -425,14 +318,12 @@ class Prefs private constructor(context: Context) {
         get() = sp.getLong(KEY_LAST_SCAN_AT, 0L)
         set(value) {
             sp.edit().putLong(KEY_LAST_SCAN_AT, value).apply()
-            ioScope.launch { store.putLong(KEY_LAST_SCAN_AT, value) }
         }
 
     /** 是否启用「深度扫描」（读取同目录 .lrc 歌词文件） */
     var deepScanEnabled: Boolean        get() = sp.getBoolean(KEY_DEEP_SCAN, false)
         set(value) {
             sp.edit().putBoolean(KEY_DEEP_SCAN, value).apply()
-            ioScope.launch { store.putBoolean(KEY_DEEP_SCAN, value) }
         }
 
     /**
@@ -440,8 +331,8 @@ class Prefs private constructor(context: Context) {
      *
      * 规则可以是目录名（`录音`）或路径片段（`DCIM/Camera`），语义见 [ScanBlocklist]。
      * 存储用换行拼接的字符串 —— SharedPreferences 的 StringSet 在部分 ROM 上会
-     * 返回未拷贝的引用（改了集合等于改了存储），DataStore 又只有 String；换行
-     * 拼接是最不容易踩坑的形态。空行自动忽略。
+     * 返回未拷贝的引用（改了集合等于改了存储）；换行拼接是最不容易踩坑的形态。
+     * 空行自动忽略。
      */
     var scanBlocklist: Set<String>
     get() = sp.getString(KEY_SCAN_BLOCKLIST, "").orEmpty()
@@ -452,7 +343,6 @@ class Prefs private constructor(context: Context) {
     set(value) {
         val joined = value.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString("\n")
         sp.edit().putString(KEY_SCAN_BLOCKLIST, joined).apply()
-        ioScope.launch { store.putString(KEY_SCAN_BLOCKLIST, joined) }
     }
 
     /**
@@ -464,7 +354,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_MIN_DURATION_SEC, SettingsDefaults.MIN_DURATION_SEC)
         set(value) {
             sp.edit().putInt(KEY_MIN_DURATION_SEC, value.coerceIn(0, 3600)).apply()
-            ioScope.launch { store.putInt(KEY_MIN_DURATION_SEC, value.coerceIn(0, 3600)) }
         }
 
     /**
@@ -487,14 +376,12 @@ class Prefs private constructor(context: Context) {
     fun setSortOrder(viewName: String, order: SortOrder) {
         val perView = KEY_SORT_PREFIX + viewName
         sp.edit().putString(perView, order.name).apply()
-        ioScope.launch { store.putString(perView, order.name) }
     }
 
     /** 清掉某个视图的排序覆盖，让它回到 [LibraryView.defaultSort] */
     fun resetSortOrder(viewName: String) {
         val perView = KEY_SORT_PREFIX + viewName
         sp.edit().remove(perView).apply()
-        ioScope.launch { store.remove(perView) }
     }
 
     /** 上次停留的浏览视图（歌曲 / 专辑 / 歌手 / 文件夹 / 歌单），重启后恢复 */
@@ -502,7 +389,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_VIEW, "SONGS").orEmpty()
         set(value) {
             sp.edit().putString(KEY_VIEW, value).apply()
-            ioScope.launch { store.putString(KEY_VIEW, value) }
         }
 
     // ============================================================ 2. 播放
@@ -512,7 +398,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getFloat(KEY_SPEED, SettingsDefaults.SPEED)
         set(value) {
             sp.edit().putFloat(KEY_SPEED, value).apply()
-            ioScope.launch { store.putFloat(KEY_SPEED, value) }
         }
 
     /**
@@ -526,7 +411,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_PITCH, SettingsDefaults.PITCH_SEMITONES)
         set(value) {
             sp.edit().putInt(KEY_PITCH, value).apply()
-            ioScope.launch { store.putInt(KEY_PITCH, value) }
         }
 
     /** 跳过音频文件里的静音段（整轨/现场录音常用） */
@@ -534,7 +418,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_SKIP_SILENCE, SettingsDefaults.SKIP_SILENCE)
         set(value) {
             sp.edit().putBoolean(KEY_SKIP_SILENCE, value).apply()
-            ioScope.launch { store.putBoolean(KEY_SKIP_SILENCE, value) }
         }
 
     /**
@@ -546,7 +429,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_FOCUS_LOSS_MODE, SettingsDefaults.FOCUS_LOSS_MODE).orEmpty()
         set(value) {
             sp.edit().putString(KEY_FOCUS_LOSS_MODE, value).apply()
-            ioScope.launch { store.putString(KEY_FOCUS_LOSS_MODE, value) }
         }
 
     /** 音效按输出设备自动挂档总开关（默认关） */
@@ -554,7 +436,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_DEVICE_SCHEME_ENABLED, SettingsDefaults.DEVICE_SCHEME_ENABLED)
         set(value) {
             sp.edit().putBoolean(KEY_DEVICE_SCHEME_ENABLED, value).apply()
-            ioScope.launch { store.putBoolean(KEY_DEVICE_SCHEME_ENABLED, value) }
         }
 
     /**
@@ -565,7 +446,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_DEVICE_SCHEME_BINDINGS, SettingsDefaults.DEVICE_SCHEME_BINDINGS).orEmpty()
         set(value) {
             sp.edit().putString(KEY_DEVICE_SCHEME_BINDINGS, value).apply()
-            ioScope.launch { store.putString(KEY_DEVICE_SCHEME_BINDINGS, value) }
         }
 
     /** 当前挂档会话的设备键（空 = 不在会话中）；设置页与诊断展示用 */
@@ -573,7 +453,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_DEVICE_SCHEME_CURRENT, SettingsDefaults.DEVICE_SCHEME_CURRENT).orEmpty()
         set(value) {
             sp.edit().putString(KEY_DEVICE_SCHEME_CURRENT, value).apply()
-            ioScope.launch { store.putString(KEY_DEVICE_SCHEME_CURRENT, value) }
         }
 
     /**
@@ -584,7 +463,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_DEVICE_STASH, SettingsDefaults.DEVICE_STASH).orEmpty()
         set(value) {
             sp.edit().putString(KEY_DEVICE_STASH, value).apply()
-            ioScope.launch { store.putString(KEY_DEVICE_STASH, value) }
         }
 
     /**
@@ -595,7 +473,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_QUEUE_SNAPSHOTS, SettingsDefaults.QUEUE_SNAPSHOTS).orEmpty()
         set(value) {
             sp.edit().putString(KEY_QUEUE_SNAPSHOTS, value).apply()
-            ioScope.launch { store.putString(KEY_QUEUE_SNAPSHOTS, value) }
         }
 
     /**
@@ -607,7 +484,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_BT_CAR_LYRIC, SettingsDefaults.BT_CAR_LYRIC)
         set(value) {
             sp.edit().putBoolean(KEY_BT_CAR_LYRIC, value).apply()
-            ioScope.launch { store.putBoolean(KEY_BT_CAR_LYRIC, value) }
         }
 
     /**
@@ -621,7 +497,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_AUTO_RESUME, SettingsDefaults.AUTO_RESUME)
         set(value) {
             sp.edit().putBoolean(KEY_AUTO_RESUME, value).apply()
-            ioScope.launch { store.putBoolean(KEY_AUTO_RESUME, value) }
         }
 
     /**
@@ -635,7 +510,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_AUTO_PLAY_ON_BOOT, SettingsDefaults.AUTO_PLAY_ON_BOOT)
         set(value) {
             sp.edit().putBoolean(KEY_AUTO_PLAY_ON_BOOT, value).apply()
-            ioScope.launch { store.putBoolean(KEY_AUTO_PLAY_ON_BOOT, value) }
         }
 
     // ============================================================ 3. 播放页歌词
@@ -645,7 +519,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getFloat(KEY_LYRIC_SCALE, SettingsDefaults.LYRIC_SCALE)
         set(value) {
             sp.edit().putFloat(KEY_LYRIC_SCALE, value).apply()
-            ioScope.launch { store.putFloat(KEY_LYRIC_SCALE, value) }
         }
 
     /**
@@ -660,7 +533,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_OVERLAY_HANDLE_COLLAPSE, SettingsDefaults.OVERLAY_HANDLE_COLLAPSE)
         set(value) {
             sp.edit().putBoolean(KEY_OVERLAY_HANDLE_COLLAPSE, value).apply()
-            ioScope.launch { store.putBoolean(KEY_OVERLAY_HANDLE_COLLAPSE, value) }
         }
 
     /** 单颗侧钮：播放 / 暂停（v1.3.0） */
@@ -668,7 +540,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_OVERLAY_HANDLE_PLAY_PAUSE, SettingsDefaults.OVERLAY_HANDLE_PLAY_PAUSE)
         set(value) {
             sp.edit().putBoolean(KEY_OVERLAY_HANDLE_PLAY_PAUSE, value).apply()
-            ioScope.launch { store.putBoolean(KEY_OVERLAY_HANDLE_PLAY_PAUSE, value) }
         }
 
     /** 单颗侧钮：打开播放页（v1.3.0） */
@@ -676,7 +547,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_OVERLAY_HANDLE_PLAYER, SettingsDefaults.OVERLAY_HANDLE_PLAYER)
         set(value) {
             sp.edit().putBoolean(KEY_OVERLAY_HANDLE_PLAYER, value).apply()
-            ioScope.launch { store.putBoolean(KEY_OVERLAY_HANDLE_PLAYER, value) }
         }
 
     /**
@@ -706,7 +576,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 2)
             sp.edit().putInt(KEY_OVERLAY_HANDLE_A11Y_MODE, v).apply()
-            ioScope.launch { store.putInt(KEY_OVERLAY_HANDLE_A11Y_MODE, v) }
         }
 
     /** 悬浮窗侧钮开关（v1.2.0；仅在车载模式下生效） */
@@ -714,7 +583,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_OVERLAY_HANDLES, SettingsDefaults.OVERLAY_HANDLES)
         set(value) {
             sp.edit().putBoolean(KEY_OVERLAY_HANDLES, value).apply()
-            ioScope.launch { store.putBoolean(KEY_OVERLAY_HANDLES, value) }
         }
 
     /** 悬浮窗侧钮上下顺序（B1），CSV；非法/缺项由 OverlayCollapseHelper.mergeHandleOrder 合并 */
@@ -724,7 +592,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val normalized = value.ifBlank { SettingsDefaults.OVERLAY_HANDLE_ORDER }
             sp.edit().putString(KEY_OVERLAY_HANDLE_ORDER, normalized).apply()
-            ioScope.launch { store.putString(KEY_OVERLAY_HANDLE_ORDER, normalized) }
         }
 
     /**
@@ -736,7 +603,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_GAPLESS_PLAYBACK, SettingsDefaults.GAPLESS_PLAYBACK)
         set(value) {
             sp.edit().putBoolean(KEY_GAPLESS_PLAYBACK, value).apply()
-            ioScope.launch { store.putBoolean(KEY_GAPLESS_PLAYBACK, value) }
         }
 
     /**
@@ -751,7 +617,6 @@ class Prefs private constructor(context: Context) {
         }.getOrDefault(SourceMode.LOCAL)
         set(value) {
             sp.edit().putString(KEY_SOURCE_MODE, value.name).apply()
-            ioScope.launch { store.putString(KEY_SOURCE_MODE, value.name) }
         }
 
     /**
@@ -766,7 +631,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.takeIf { it in QUALITY_IDS } ?: SettingsDefaults.ONLINE_QUALITY
             sp.edit().putString(KEY_ONLINE_QUALITY, v).apply()
-            ioScope.launch { store.putString(KEY_ONLINE_QUALITY, v) }
         }
 
     /**
@@ -780,7 +644,6 @@ class Prefs private constructor(context: Context) {
             ?: SettingsDefaults.ONLINE_SOURCE_CHOICE
         set(value) {
             sp.edit().putString(KEY_ONLINE_SOURCE_CHOICE, value).apply()
-            ioScope.launch { store.putString(KEY_ONLINE_SOURCE_CHOICE, value) }
         }
 
     /** 在线后续曲预取（默认关，A11） */
@@ -788,7 +651,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_ONLINE_CACHE_PREFETCH, SettingsDefaults.ONLINE_CACHE_PREFETCH)
         set(value) {
             sp.edit().putBoolean(KEY_ONLINE_CACHE_PREFETCH, value).apply()
-            ioScope.launch { store.putBoolean(KEY_ONLINE_CACHE_PREFETCH, value) }
         }
 
     /** 当前曲并行分片下载（默认关，A11） */
@@ -796,7 +658,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_ONLINE_PARALLEL_DOWNLOAD, SettingsDefaults.ONLINE_PARALLEL_DOWNLOAD)
         set(value) {
             sp.edit().putBoolean(KEY_ONLINE_PARALLEL_DOWNLOAD, value).apply()
-            ioScope.launch { store.putBoolean(KEY_ONLINE_PARALLEL_DOWNLOAD, value) }
         }
 
     /** 边播边存（默认关；只保存到用户授权的 SAF 目录） */
@@ -804,7 +665,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_ONLINE_SAVE_TO_DIRECTORY, SettingsDefaults.ONLINE_SAVE_TO_DIRECTORY)
         set(value) {
             sp.edit().putBoolean(KEY_ONLINE_SAVE_TO_DIRECTORY, value).apply()
-            ioScope.launch { store.putBoolean(KEY_ONLINE_SAVE_TO_DIRECTORY, value) }
         }
 
     /** 边播边存的目录（SAF 树 URI；空串表示未选） */
@@ -813,7 +673,6 @@ class Prefs private constructor(context: Context) {
             ?: SettingsDefaults.ONLINE_SAVE_DIRECTORY_URI
         set(value) {
             sp.edit().putString(KEY_ONLINE_SAVE_DIRECTORY_URI, value).apply()
-            ioScope.launch { store.putString(KEY_ONLINE_SAVE_DIRECTORY_URI, value) }
         }
 
     /** 播放页左侧竖排是否显示「无障碍状态」按钮（v1.1.92） */
@@ -821,14 +680,12 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_PLAYER_A11Y_ACTION, SettingsDefaults.PLAYER_A11Y_ACTION)
         set(value) {
             sp.edit().putBoolean(KEY_PLAYER_A11Y_ACTION, value).apply()
-            ioScope.launch { store.putBoolean(KEY_PLAYER_A11Y_ACTION, value) }
         }
 
     var lyricTapSeeks: Boolean
         get() = sp.getBoolean(KEY_LYRIC_TAP_SEEKS, SettingsDefaults.LYRIC_TAP_SEEKS)
         set(value) {
             sp.edit().putBoolean(KEY_LYRIC_TAP_SEEKS, value).apply()
-            ioScope.launch { store.putBoolean(KEY_LYRIC_TAP_SEEKS, value) }
         }
 
     /**
@@ -857,7 +714,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, SettingsDefaults.PLAYER_PANE_COUNT - 1)
             sp.edit().putInt(KEY_PLAYER_PANE, v).apply()
-            ioScope.launch { store.putInt(KEY_PLAYER_PANE, v) }
         }
 
     // ============================================================ 4. 均衡器与音效
@@ -867,7 +723,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_EQ_ENABLED, false)
         set(value) {
             sp.edit().putBoolean(KEY_EQ_ENABLED, value).apply()
-            ioScope.launch { store.putBoolean(KEY_EQ_ENABLED, value) }
         }
 
     /**
@@ -882,7 +737,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_EQ_PRESET_ID, "").orEmpty()
         set(value) {
             sp.edit().putString(KEY_EQ_PRESET_ID, value).apply()
-            ioScope.launch { store.putString(KEY_EQ_PRESET_ID, value) }
         }
 
     /** 各频段的增益（JSON 数组），空串 = 平台默认（未手动调过） */
@@ -890,7 +744,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_EQ_BANDS, "").orEmpty()
         set(value) {
             sp.edit().putString(KEY_EQ_BANDS, value).apply()
-            ioScope.launch { store.putString(KEY_EQ_BANDS, value) }
         }
 
     /** 低音增强强度（0 = 关） */
@@ -898,7 +751,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_EQ_BASS, 0)
         set(value) {
             sp.edit().putInt(KEY_EQ_BASS, value).apply()
-            ioScope.launch { store.putInt(KEY_EQ_BASS, value) }
         }
 
     /** 虚拟环绕声强度（0 = 关） */
@@ -906,7 +758,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_EQ_VIRTUAL, 0)
         set(value) {
             sp.edit().putInt(KEY_EQ_VIRTUAL, value).apply()
-            ioScope.launch { store.putInt(KEY_EQ_VIRTUAL, value) }
         }
 
     /** 响度增强（LoudnessEnhancer 目标增益，单位 mB） */
@@ -915,7 +766,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 1500)
             sp.edit().putInt(KEY_EQ_LOUDNESS, v).apply()
-            ioScope.launch { store.putInt(KEY_EQ_LOUDNESS, v) }
         }
 
     /**
@@ -929,7 +779,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_EQ_REVERB_ID, "").orEmpty()
         set(value) {
             sp.edit().putString(KEY_EQ_REVERB_ID, value).apply()
-            ioScope.launch { store.putString(KEY_EQ_REVERB_ID, value) }
         }
 
     // ---------------- 音效方案与播放过渡（v1.1.52） ----------------
@@ -951,14 +800,12 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_SOFT_EQ_USER_CONFIRM, SettingsDefaults.SOFT_EQ_USER_CONFIRM)
         set(value) {
             sp.edit().putBoolean(KEY_SOFT_EQ_USER_CONFIRM, value).apply()
-            ioScope.launch { store.putBoolean(KEY_SOFT_EQ_USER_CONFIRM, value) }
         }
 
     var soundSchemeId: String
         get() = sp.getString(KEY_SOUND_SCHEME_ID, SettingsDefaults.SOUND_SCHEME_ID).orEmpty()
         set(value) {
             sp.edit().putString(KEY_SOUND_SCHEME_ID, value).apply()
-            ioScope.launch { store.putString(KEY_SOUND_SCHEME_ID, value) }
         }
 
     /** 车载模式当前音效方案。空串 = 进入车载模式不改声音。 */
@@ -966,7 +813,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_CAR_SCHEME_ID, SettingsDefaults.CAR_SCHEME_ID).orEmpty()
         set(value) {
             sp.edit().putString(KEY_CAR_SCHEME_ID, value).apply()
-            ioScope.launch { store.putString(KEY_CAR_SCHEME_ID, value) }
         }
 
     /**
@@ -977,7 +823,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_SOUND_STASH, SettingsDefaults.SOUND_STASH).orEmpty()
         set(value) {
             sp.edit().putString(KEY_SOUND_STASH, value).apply()
-            ioScope.launch { store.putString(KEY_SOUND_STASH, value) }
         }
 
     /** 切歌淡入淡出（自动切歌时旧曲结尾淡出、新曲开头淡入） */
@@ -985,7 +830,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_FADE_ENABLED, SettingsDefaults.FADE_ENABLED)
         set(value) {
             sp.edit().putBoolean(KEY_FADE_ENABLED, value).apply()
-            ioScope.launch { store.putBoolean(KEY_FADE_ENABLED, value) }
         }
 
     /** 淡入 / 淡出单向时长（毫秒），合法区间见 [SettingsDefaults.FADE_DURATION_RANGE] */
@@ -993,7 +837,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_FADE_DURATION_MS, SettingsDefaults.FADE_DURATION_MS)
         set(value) {
             sp.edit().putInt(KEY_FADE_DURATION_MS, value).apply()
-            ioScope.launch { store.putInt(KEY_FADE_DURATION_MS, value) }
         }
 
     /**
@@ -1005,7 +848,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(-100, 100)
             sp.edit().putInt(KEY_STEREO_BALANCE, v).apply()
-            ioScope.launch { store.putInt(KEY_STEREO_BALANCE, v) }
         }
 
     /** 曲间响度平衡（自动压低响度过大的歌，分析结果缓存在应用私有目录） */
@@ -1013,7 +855,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_LOUDNESS_BALANCE, SettingsDefaults.LOUDNESS_BALANCE)
         set(value) {
             sp.edit().putBoolean(KEY_LOUDNESS_BALANCE, value).apply()
-            ioScope.launch { store.putBoolean(KEY_LOUDNESS_BALANCE, value) }
         }
 
     /**
@@ -1026,7 +867,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 120)
             sp.edit().putInt(KEY_SKIP_INTRO_SECONDS, v).apply()
-            ioScope.launch { store.putInt(KEY_SKIP_INTRO_SECONDS, v) }
         }
 
     /** H2：距结束 ≤ 该秒数时切下一首（0 = 关闭，上限 120） */
@@ -1036,7 +876,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 120)
             sp.edit().putInt(KEY_SKIP_OUTRO_SECONDS, v).apply()
-            ioScope.launch { store.putInt(KEY_SKIP_OUTRO_SECONDS, v) }
         }
 
     /**
@@ -1048,7 +887,6 @@ class Prefs private constructor(context: Context) {
         )
         set(value) {
             sp.edit().putString(KEY_REPLAY_GAIN_MODE, value.name).apply()
-            ioScope.launch { store.putString(KEY_REPLAY_GAIN_MODE, value.name) }
         }
 
     /**
@@ -1062,7 +900,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_EQ_USER_PRESETS, SettingsDefaults.EQ_USER_PRESETS).orEmpty()
         set(value) {
             sp.edit().putString(KEY_EQ_USER_PRESETS, value).apply()
-            ioScope.launch { store.putString(KEY_EQ_USER_PRESETS, value) }
         }
 
     /**
@@ -1073,7 +910,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_SCENE_ID, SettingsDefaults.SCENE_ID).orEmpty()
         set(value) {
             sp.edit().putString(KEY_SCENE_ID, value).apply()
-            ioScope.launch { store.putString(KEY_SCENE_ID, value) }
         }
 
     /** Snapshot before entering a scene ([com.luckylearning.windtone.playback.SceneStash]); empty = none */
@@ -1081,7 +917,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_SCENE_STASH, SettingsDefaults.SCENE_STASH).orEmpty()
         set(value) {
             sp.edit().putString(KEY_SCENE_STASH, value).apply()
-            ioScope.launch { store.putString(KEY_SCENE_STASH, value) }
         }
 
     // ============================================================ 5. 桌面悬浮歌词
@@ -1227,7 +1062,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_LYRIC_OVERLAY_DISPLAY_ID, SettingsDefaults.OVERLAY_DISPLAY_ID)
         set(value) {
             sp.edit().putInt(KEY_LYRIC_OVERLAY_DISPLAY_ID, value).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_DISPLAY_ID, value) }
         }
 
     /**
@@ -1242,7 +1076,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_LYRIC_OVERLAY, SettingsDefaults.LYRIC_OVERLAY)
         set(value) {
             sp.edit().putBoolean(KEY_LYRIC_OVERLAY, value).apply()
-            ioScope.launch { store.putBoolean(KEY_LYRIC_OVERLAY, value) }
         }
 
     /**
@@ -1264,7 +1097,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(SettingsDefaults.OVERLAY_LINES_RANGE.first, SettingsDefaults.OVERLAY_LINES_RANGE.last)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_LINES, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_LINES, v) }
         }
 
     /** 悬浮窗最上面是否显示「歌名 + 歌手」两行小字（默认关闭） */
@@ -1272,7 +1104,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_LYRIC_OVERLAY_TITLE, SettingsDefaults.OVERLAY_SHOW_TITLE)
         set(value) {
             sp.edit().putBoolean(KEY_LYRIC_OVERLAY_TITLE, value).apply()
-            ioScope.launch { store.putBoolean(KEY_LYRIC_OVERLAY_TITLE, value) }
         }
 
     /**
@@ -1298,7 +1129,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceAtLeast(SettingsDefaults.OVERLAY_FONT_MIN_SP)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_TITLE_SP, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_TITLE_SP, v) }
         }
 
     /**
@@ -1351,7 +1181,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceAtLeast(SettingsDefaults.OVERLAY_FONT_MIN_SP)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_TEXT_SP, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_TEXT_SP, v) }
         }
 
     /**
@@ -1377,7 +1206,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 100)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_BG_ALPHA, v).apply()
-            enqueueStoreWrite(KEY_LYRIC_OVERLAY_BG_ALPHA) { store.putInt(KEY_LYRIC_OVERLAY_BG_ALPHA, v) }
         }
 
     // ---------------- 样式细节（v1.1.52）----------------
@@ -1389,7 +1217,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 28)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_CORNER, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_CORNER, v) }
         }
 
     /** 背景边框宽度（dp）：0 = 无边框 */
@@ -1399,7 +1226,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 4)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_BORDER_W, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_BORDER_W, v) }
         }
 
     /** 背景边框颜色（ARGB）。保留原 alpha：默认就是半透明白（0x66FFFFFF），细线不该画成实心 */
@@ -1407,7 +1233,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_LYRIC_OVERLAY_BORDER_C, SettingsDefaults.OVERLAY_BORDER_COLOR)
         set(value) {
             sp.edit().putInt(KEY_LYRIC_OVERLAY_BORDER_C, value).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_BORDER_C, value) }
         }
 
     /** 单条字幕的额外行距（dp）：改了之后行数「自动」会跟着重算 */
@@ -1417,7 +1242,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 12)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_LINE_SPACING, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_LINE_SPACING, v) }
         }
 
     /** 当前行颜色：0 = 跟随「文字颜色」 */
@@ -1425,7 +1249,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_LYRIC_OVERLAY_CURRENT_COLOR, SettingsDefaults.OVERLAY_CURRENT_COLOR)
         set(value) {
             sp.edit().putInt(KEY_LYRIC_OVERLAY_CURRENT_COLOR, value).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_CURRENT_COLOR, value) }
         }
 
     /** 上下句压暗程度（%）：无底板时有保底下限（见 OverlayLegibility） */
@@ -1438,7 +1261,6 @@ class Prefs private constructor(context: Context) {
                 SettingsDefaults.OVERLAY_DIM_RANGE.last,
             )
             sp.edit().putInt(KEY_LYRIC_OVERLAY_DIM, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_DIM, v) }
         }
 
     /**
@@ -1456,7 +1278,6 @@ class Prefs private constructor(context: Context) {
         )
         set(value) {
             sp.edit().putBoolean(KEY_LYRIC_OVERLAY_STROKE_ON, value).apply()
-            ioScope.launch { store.putBoolean(KEY_LYRIC_OVERLAY_STROKE_ON, value) }
         }
 
     /** 文字描边宽度（dp）：0 = 自动（有底板 3dp 柔光 / 无底板 2dp 硬描边） */
@@ -1466,7 +1287,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 4)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_STROKE_W, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_STROKE_W, v) }
         }
 
     /** 描边颜色（ARGB） */
@@ -1475,7 +1295,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value or 0xFF000000.toInt()
             sp.edit().putInt(KEY_LYRIC_OVERLAY_STROKE_C, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_STROKE_C, v) }
         }
 
     /** 换行动画时长（ms）：0 = 关闭动画 */
@@ -1485,7 +1304,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 500)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_FADE, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_FADE, v) }
         }
 
     /** 标题显示内容：0 歌名 + 歌手 / 1 只歌名 / 2 只歌手 / 3 单行「歌名 - 歌手」（超 10 字仅歌名） */
@@ -1494,7 +1312,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 3)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_TITLE_MODE, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_TITLE_MODE, v) }
         }
 
     /** 暂停时的表现：0 淡出（默认，保留最后一句便于看清唱到哪）/ 1 隐藏 */
@@ -1503,7 +1320,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 1)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_PAUSE_MODE, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_PAUSE_MODE, v) }
         }
 
     // ------------------------------------------------ 标题块与分角色样式（v1.2.54）
@@ -1514,7 +1330,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 1)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_TITLE_POS, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_TITLE_POS, v) }
         }
 
     /** 标题块对齐：0 居中（默认）/ 1 居左 / 2 居右。与歌词对齐互不影响 */
@@ -1523,7 +1338,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 2)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_TITLE_ALIGN, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_TITLE_ALIGN, v) }
         }
 
     /**
@@ -1536,7 +1350,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_LYRIC_OVERLAY_TITLE_C, SettingsDefaults.OVERLAY_TITLE_COLOR)
         set(value) {
             sp.edit().putInt(KEY_LYRIC_OVERLAY_TITLE_C, value).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_TITLE_C, value) }
         }
 
     /** 标题描边开关（默认关） */
@@ -1544,7 +1357,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_LYRIC_OVERLAY_TITLE_STROKE_ON, SettingsDefaults.OVERLAY_TITLE_STROKE_ON)
         set(value) {
             sp.edit().putBoolean(KEY_LYRIC_OVERLAY_TITLE_STROKE_ON, value).apply()
-            ioScope.launch { store.putBoolean(KEY_LYRIC_OVERLAY_TITLE_STROKE_ON, value) }
         }
 
     /** 标题描边宽度（dp，1..4）；开关关掉时不画 */
@@ -1560,7 +1372,6 @@ class Prefs private constructor(context: Context) {
                 SettingsDefaults.OVERLAY_TITLE_STROKE_WIDTH_RANGE.last,
             )
             sp.edit().putInt(KEY_LYRIC_OVERLAY_TITLE_STROKE_W, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_TITLE_STROKE_W, v) }
         }
 
     /** 标题描边颜色（ARGB） */
@@ -1568,7 +1379,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_LYRIC_OVERLAY_TITLE_STROKE_C, SettingsDefaults.OVERLAY_TITLE_STROKE_COLOR)
         set(value) {
             sp.edit().putInt(KEY_LYRIC_OVERLAY_TITLE_STROKE_C, value).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_TITLE_STROKE_C, value) }
         }
 
     /** 当前行字号（sp）：0 = 跟随正文（默认），其余为绝对磅值，不设上限 */
@@ -1578,7 +1388,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceAtLeast(0)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_CURRENT_SP, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_CURRENT_SP, v) }
         }
 
     /** 其他行（上下句）字号（sp）：0 = 跟随正文（默认），其余为绝对磅值，不设上限 */
@@ -1588,7 +1397,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceAtLeast(0)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_CONTEXT_SP, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_CONTEXT_SP, v) }
         }
 
     /** 其他行颜色：0 = 跟随歌词文字色（默认，再按压暗算不透明度），其余为 ARGB */
@@ -1596,7 +1404,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_LYRIC_OVERLAY_CONTEXT_C, SettingsDefaults.OVERLAY_CONTEXT_COLOR)
         set(value) {
             sp.edit().putInt(KEY_LYRIC_OVERLAY_CONTEXT_C, value).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_CONTEXT_C, value) }
         }
 
     /**
@@ -1607,7 +1414,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_WORD_BY_WORD, SettingsDefaults.OVERLAY_WORD_BY_WORD)
         set(value) {
             sp.edit().putBoolean(KEY_WORD_BY_WORD, value).apply()
-            ioScope.launch { store.putBoolean(KEY_WORD_BY_WORD, value) }
         }
 
     /** 已唱字颜色（ARGB）：0 = 跟随当前行色（默认） */
@@ -1615,7 +1421,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_WORD_SUNG_COLOR, SettingsDefaults.OVERLAY_WORD_SUNG_COLOR)
         set(value) {
             sp.edit().putInt(KEY_WORD_SUNG_COLOR, value).apply()
-            ioScope.launch { store.putInt(KEY_WORD_SUNG_COLOR, value) }
         }
 
     /** 未唱字不透明度：夹在 [SettingsDefaults.WORD_UNSUNG_ALPHA_MIN, MAX]，防全透明读不出 */
@@ -1628,7 +1433,6 @@ class Prefs private constructor(context: Context) {
                 SettingsDefaults.WORD_UNSUNG_ALPHA_MAX,
             )
             sp.edit().putFloat(KEY_WORD_UNSUNG_ALPHA, v).apply()
-            ioScope.launch { store.putFloat(KEY_WORD_UNSUNG_ALPHA, v) }
         }
 
     /**
@@ -1643,7 +1447,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 1)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_ALIGN, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_ALIGN, v) }
         }
 
     /**
@@ -1663,8 +1466,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(SettingsDefaults.OVERLAY_WIDTH_RANGE.first, SettingsDefaults.OVERLAY_WIDTH_RANGE.last)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_WIDTH, v).apply()
-            // A14：拖动滑块时同键连发，合并成一次 DataStore 落盘
-            enqueueStoreWrite(KEY_LYRIC_OVERLAY_WIDTH) { store.putInt(KEY_LYRIC_OVERLAY_WIDTH, v) }
         }
 
     /** 悬浮窗里的歌词文字颜色（ARGB，默认纯白） */
@@ -1672,7 +1473,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_LYRIC_OVERLAY_TEXT_COLOR, SettingsDefaults.OVERLAY_TEXT_COLOR)
         set(value) {
             sp.edit().putInt(KEY_LYRIC_OVERLAY_TEXT_COLOR, value).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_TEXT_COLOR, value) }
         }
 
     /**
@@ -1690,7 +1490,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_LYRIC_OVERLAY_FULL_HEIGHT, SettingsDefaults.OVERLAY_FULL_HEIGHT)
         set(value) {
             sp.edit().putBoolean(KEY_LYRIC_OVERLAY_FULL_HEIGHT, value).apply()
-            ioScope.launch { store.putBoolean(KEY_LYRIC_OVERLAY_FULL_HEIGHT, value) }
         }
 
     /**
@@ -1707,7 +1506,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(SettingsDefaults.OVERLAY_FULL_WIDTH_RANGE.first, SettingsDefaults.OVERLAY_FULL_WIDTH_RANGE.last)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_FULL_WIDTH, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_FULL_WIDTH, v) }
         }
 
     /**
@@ -1722,7 +1520,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(SettingsDefaults.OVERLAY_FULL_OFFSET_RANGE.first, SettingsDefaults.OVERLAY_FULL_OFFSET_RANGE.last)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_FULL_OFFSET, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_FULL_OFFSET, v) }
         }
 
     /**
@@ -1736,7 +1533,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_LYRIC_OVERLAY_X, Int.MIN_VALUE)
         set(value) {
             sp.edit().putInt(KEY_LYRIC_OVERLAY_X, value).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_X, value) }
         }
 
     /**
@@ -1748,7 +1544,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getInt(KEY_LYRIC_OVERLAY_Y, Int.MIN_VALUE)
         set(value) {
             sp.edit().putInt(KEY_LYRIC_OVERLAY_Y, value).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_Y, value) }
         }
 
     // ------------------------------------------------ 自定义尺寸 / 位置 / 背景（v1.1.48）
@@ -1775,7 +1570,6 @@ class Prefs private constructor(context: Context) {
                 SettingsDefaults.OVERLAY_BOX_HEIGHT_RANGE.last,
             )
             sp.edit().putInt(KEY_LYRIC_OVERLAY_BOX_HEIGHT, v).apply()
-            enqueueStoreWrite(KEY_LYRIC_OVERLAY_BOX_HEIGHT) { store.putInt(KEY_LYRIC_OVERLAY_BOX_HEIGHT, v) }
         }
 
     /** 全屏形态的窗口高度（屏高百分比，30..100，默认 100 = 减去车机 Dock 让位） */
@@ -1788,9 +1582,6 @@ class Prefs private constructor(context: Context) {
                 SettingsDefaults.OVERLAY_FULL_HEIGHT_RANGE.last,
             )
             sp.edit().putInt(KEY_LYRIC_OVERLAY_FULL_HEIGHT_PCT, v).apply()
-            enqueueStoreWrite(KEY_LYRIC_OVERLAY_FULL_HEIGHT_PCT) {
-                store.putInt(KEY_LYRIC_OVERLAY_FULL_HEIGHT_PCT, v)
-            }
         }
 
     /**
@@ -1806,7 +1597,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 100)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_X_PCT, v).apply()
-            enqueueStoreWrite(KEY_LYRIC_OVERLAY_X_PCT) { store.putInt(KEY_LYRIC_OVERLAY_X_PCT, v) }
         }
 
     /** 单条字幕的纵向位置（可移动余量的百分比，0..100；-1 = 未迁移） */
@@ -1815,7 +1605,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 100)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_Y_PCT, v).apply()
-            enqueueStoreWrite(KEY_LYRIC_OVERLAY_Y_PCT) { store.putInt(KEY_LYRIC_OVERLAY_Y_PCT, v) }
         }
 
     /** 全屏形态的纵向位置（可移动余量的百分比，0..100，默认 0 = 贴顶） */
@@ -1825,7 +1614,6 @@ class Prefs private constructor(context: Context) {
         set(value) {
             val v = value.coerceIn(0, 100)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_FULL_Y_PCT, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_FULL_Y_PCT, v) }
         }
 
     /** 背景颜色（ARGB，alpha 位不使用 —— 不透明度由 [lyricOverlayBgAlphaPercent] 单独管） */
@@ -1835,7 +1623,6 @@ class Prefs private constructor(context: Context) {
             // 只保留 RGB：alpha 走独立滑块，避免两个地方都能改不透明度
             val v = value or 0xFF000000.toInt()
             sp.edit().putInt(KEY_LYRIC_OVERLAY_BG_COLOR, v).apply()
-            ioScope.launch { store.putInt(KEY_LYRIC_OVERLAY_BG_COLOR, v) }
         }
 
     // ============================================================ 6. 前台检测与调试
@@ -1890,7 +1677,6 @@ class Prefs private constructor(context: Context) {
                 hiddenAppsCache = java.util.Collections.unmodifiableSet(LinkedHashSet(copy))
             }
             sp.edit().putStringSet(KEY_LYRIC_OVERLAY_HIDDEN_APPS, copy).apply()
-            ioScope.launch { store.putStringSet(KEY_LYRIC_OVERLAY_HIDDEN_APPS, HashSet(copy)) }
         }
 
     /** 名单的进程内快照；null = 还没读过（见 [lyricOverlayHiddenApps]） */
@@ -1912,7 +1698,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_FOREGROUND_LOG_ENABLED, SettingsDefaults.FOREGROUND_LOG_ENABLED)
         set(value) {
             sp.edit().putBoolean(KEY_FOREGROUND_LOG_ENABLED, value).apply()
-            ioScope.launch { store.putBoolean(KEY_FOREGROUND_LOG_ENABLED, value) }
         }
 
     /**
@@ -1925,7 +1710,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_DEBUG_UNLOCKED, SettingsDefaults.DEBUG_UNLOCKED)
         set(value) {
             sp.edit().putBoolean(KEY_DEBUG_UNLOCKED, value).apply()
-            ioScope.launch { store.putBoolean(KEY_DEBUG_UNLOCKED, value) }
         }
 
     // ============================================================ 7. 外观与主题
@@ -1945,7 +1729,6 @@ class Prefs private constructor(context: Context) {
             .getOrDefault(SettingsDefaults.THEME_MODE)
         set(value) {
             sp.edit().putString(KEY_THEME_MODE, value.name).apply()
-            ioScope.launch { store.putString(KEY_THEME_MODE, value.name) }
         }
 
     /** 主题是否跟随封面取色 */
@@ -1953,7 +1736,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_DYNAMIC_THEME, SettingsDefaults.DYNAMIC_THEME)
         set(value) {
             sp.edit().putBoolean(KEY_DYNAMIC_THEME, value).apply()
-            ioScope.launch { store.putBoolean(KEY_DYNAMIC_THEME, value) }
         }
 
     /**
@@ -1964,7 +1746,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_MATERIAL_YOU, SettingsDefaults.MATERIAL_YOU)
         set(value) {
             sp.edit().putBoolean(KEY_MATERIAL_YOU, value).apply()
-            ioScope.launch { store.putBoolean(KEY_MATERIAL_YOU, value) }
         }
 
     /**
@@ -1975,7 +1756,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_CAR_MODE, SettingsDefaults.CAR_MODE)
         set(value) {
             sp.edit().putBoolean(KEY_CAR_MODE, value).apply()
-            ioScope.launch { store.putBoolean(KEY_CAR_MODE, value) }
         }
 
     /** G7: bluetooth auto enter car layout */
@@ -1983,28 +1763,24 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_BT_AUTO_CAR_ENABLED, SettingsDefaults.BT_AUTO_CAR_ENABLED)
         set(value) {
             sp.edit().putBoolean(KEY_BT_AUTO_CAR_ENABLED, value).apply()
-            ioScope.launch { store.putBoolean(KEY_BT_AUTO_CAR_ENABLED, value) }
         }
 
     var btAutoCarAnyDevice: Boolean
         get() = sp.getBoolean(KEY_BT_AUTO_CAR_ANY_DEVICE, SettingsDefaults.BT_AUTO_CAR_ANY_DEVICE)
         set(value) {
             sp.edit().putBoolean(KEY_BT_AUTO_CAR_ANY_DEVICE, value).apply()
-            ioScope.launch { store.putBoolean(KEY_BT_AUTO_CAR_ANY_DEVICE, value) }
         }
 
     var btAutoCarDevices: String
         get() = sp.getString(KEY_BT_AUTO_CAR_DEVICES, SettingsDefaults.BT_AUTO_CAR_DEVICES).orEmpty()
         set(value) {
             sp.edit().putString(KEY_BT_AUTO_CAR_DEVICES, value).apply()
-            ioScope.launch { store.putString(KEY_BT_AUTO_CAR_DEVICES, value) }
         }
 
     var btAutoCarRestore: Boolean
         get() = sp.getBoolean(KEY_BT_AUTO_CAR_RESTORE, SettingsDefaults.BT_AUTO_CAR_RESTORE)
         set(value) {
             sp.edit().putBoolean(KEY_BT_AUTO_CAR_RESTORE, value).apply()
-            ioScope.launch { store.putBoolean(KEY_BT_AUTO_CAR_RESTORE, value) }
         }
 
     /** G7 session flag (runtime; not in SettingsDefaultsTest). */
@@ -2012,7 +1788,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_BT_AUTO_CAR_SESSION, false)
         set(value) {
             sp.edit().putBoolean(KEY_BT_AUTO_CAR_SESSION, value).apply()
-            ioScope.launch { store.putBoolean(KEY_BT_AUTO_CAR_SESSION, value) }
         }
 
     /** Stash prior carMode: "" none / "0" off / "1" on */
@@ -2020,7 +1795,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_BT_AUTO_CAR_STASH, "").orEmpty()
         set(value) {
             sp.edit().putString(KEY_BT_AUTO_CAR_STASH, value).apply()
-            ioScope.launch { store.putString(KEY_BT_AUTO_CAR_STASH, value) }
         }
 
     // ============================================================ 8. 应用内更新
@@ -2035,7 +1809,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_AUTO_UPDATE, SettingsDefaults.AUTO_UPDATE)
         set(value) {
             sp.edit().putBoolean(KEY_AUTO_UPDATE, value).apply()
-            ioScope.launch { store.putBoolean(KEY_AUTO_UPDATE, value) }
         }
 
     /** 上次检查更新的时间戳（毫秒），用于限制自动检查频率 */
@@ -2043,7 +1816,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getLong(KEY_LAST_UPDATE_CHECK, 0L)
         set(value) {
             sp.edit().putLong(KEY_LAST_UPDATE_CHECK, value).apply()
-            ioScope.launch { store.putLong(KEY_LAST_UPDATE_CHECK, value) }
         }
 
     /**
@@ -2059,7 +1831,6 @@ class Prefs private constructor(context: Context) {
         }.getOrDefault(DownloadRoute.AUTO)
         set(value) {
             sp.edit().putString(KEY_UPDATE_ROUTE, value.name).apply()
-            ioScope.launch { store.putString(KEY_UPDATE_ROUTE, value.name) }
         }
 
     /**
@@ -2073,7 +1844,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_UPDATE_READY_APK, "") ?: ""
         set(value) {
             sp.edit().putString(KEY_UPDATE_READY_APK, value).apply()
-            ioScope.launch { store.putString(KEY_UPDATE_READY_APK, value) }
         }
 
     /** 待安装 APK 对应的版本号（与 [updateReadyApkPath] 成对出现） */
@@ -2081,7 +1851,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString(KEY_UPDATE_READY_APK_VERSION, "") ?: ""
         set(value) {
             sp.edit().putString(KEY_UPDATE_READY_APK_VERSION, value).apply()
-            ioScope.launch { store.putString(KEY_UPDATE_READY_APK_VERSION, value) }
         }
 
     // ================================================================ 私有
@@ -2114,17 +1883,6 @@ class Prefs private constructor(context: Context) {
         internal fun clearCacheForTest() {
             synchronized(instances) { instances.clear() }
         }
-
-        /**
-         * 供测试：给之后新建的实例注入一个独立 DataStore（生产恒为 null）。
-         *
-         * 全局单例（`Context.settingsDataStore`）绑定**首个访问者的文件目录**，而 Robolectric
-         * 每个方法换新 Application —— 迁移测试跟在别的 Robolectric 类后面跑时，写会落到
-         * 已经作废的目录并被 `safeEdit` 静默吞掉，表现为「迁移永远不落地」的顺序敏感 flaky。
-         * 与 [SettingsDataStore] 的测试注入口是同一套做法。
-         */
-        internal var dataStoreOverride: androidx.datastore.core.DataStore<
-            androidx.datastore.preferences.core.Preferences>? = null
 
     }
 }

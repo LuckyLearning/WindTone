@@ -68,8 +68,8 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 | 签名库 | `.toolchain/keystore/windtone.jks`（alias `windtone`）—— **本地与 CI 同一套** |
 | APK 产物名 | `WindTone-v1.1.3.apk`（debug：`WindTone-v1.1.3-debug.apk`）—— 版本号随发版变化 |
 | 应用显示名 | 只有中文 `听风`（`values/strings.xml`，`translatable="false"`） |
-| 数据库 | `music_player.db`，Room **v5**，9 张表（schema 快照在 `app/schemas/`） |
-| 单元测试 | **349 个**：`lyrics/` / `UpdateChecker` / `PlayMode` 为纯 JVM；`db/` 与 `playback/` 走 Robolectric（真实 SQLite）；`ui/` 是 Compose 界面冒烟（见 §11.13） |
+| 数据库 | `music_player.db`，Room **v8**，9 张表（schema 快照在 `app/schemas/`） |
+| 单元测试 | **1766 个**：`lyrics/` / `UpdateChecker` / `PlayMode` 为纯 JVM；`db/` 与 `playback/` 走 Robolectric（真实 SQLite）；`ui/` 是 Compose 界面冒烟（见 §11.13） |
 
 ### ⚠️ 兼容口径（2026-10-14 起，务必先读）
 
@@ -493,8 +493,9 @@ state             界面状态类型，ViewModel 与 UI 共用；**不依赖 ui 
 ```kotlin
 // lib.library
 val library:   StateFlow<LibraryUiState>    // 曲库与浏览（歌曲、视图、分组、歌单、搜索……）
-// playerVm.player / .progress / .themeSeed
-val player:    StateFlow<PlayerUiState>     // 播放器（当前曲、歌词、队列、EQ 开关……）
+// playerVm.player / .overlay / .progress / .themeSeed
+val player:    StateFlow<PlayerUiState>     // 播放核心（当前曲、歌词、队列、EQ 开关……）
+val overlay:   StateFlow<OverlayUiState>    // ⚠️ 悬浮窗 50 项（开关 / 外观 / 逐字）**单独**一个流
 val progress:  StateFlow<PlaybackProgress>  // ⚠️ 进度**单独**一个流，250ms 刷新
 val themeSeed: StateFlow<Int?>              // 封面主色（MusicPlayerTheme 拿它生成色板）
 // updateVm.update
@@ -503,6 +504,11 @@ val update:    StateFlow<UpdateUiState>     // 更新检查 / 下载 / 安装
 ```
 
 > **性能约定（重要）**：播放进度**故意**从 `PlayerUiState` 拆出来单独放在 `progress` 流里，并把订阅下沉到叶子组件（进度条、时间文本）。这样 250ms 一次的重组不会波及整个主界面。**新加"随进度变化"的 UI 时，请订阅 `progress` 而不是 `player`**，否则会把主界面拖回每 250ms 全量重组。
+>
+> **悬浮窗同理（v1.3.35）**：50 个 `lyricOverlay*` / `overlay*` / `word*` 字段全在 `overlay`，不在 `player` 里。
+> 设置页拖字号、改透明度只唤醒 `overlay` 的订阅者（`PlayerPane` 内、设置层内），**订阅点必须在真正用到它的子树里**，
+> 放在 `MainScreen` 顶层等于白拆。写 `OverlaySettings` 时用 `overlay.update {}`，只有 `carMode` 这类混合字段走 `state`。
+>
 >
 > **跨域提示**走 `MessageBus`（`lib.messages` 是它的 `SharedFlow`），`MainScreen` 统一收集后弹 Snackbar。
 > 任何一层都可以 `bus.post("...")`，不需要知道界面长什么样；也不要再把提示塞回某个 UiState。
@@ -579,13 +585,13 @@ engine.loadLyrics(song)
 
 ### 5.1 Room 数据库
 
-文件 `music_player.db`（**勿改名**），`MusicDb`，`version = 5`，`exportSchema = true`
+文件 `music_player.db`（**勿改名**），`MusicDb`，`version = 8`，`exportSchema = true`
 （schema 快照落在 `app/schemas/com.luckylearning.windtone.data.db.MusicDb/`，**入库**）。
 详细字段表与红线见 `docs/数据库设计-MusicDb.md`，这里只给地图：
 
 | 表 | 主键 | 用途 |
 |---|---|---|
-| `songs` | `id`（自增）+ `uri` 唯一索引 | **曲库本体**（不是缓存）。`missingSince > 0` = 软删；`excluded = 1` = 用户主动移出 |
+| `songs` | `id`（自增）+ `uri` 唯一索引 | **曲库本体**（不是缓存）。`missingSince > 0` = 软删；`excluded = 1` = 用户主动移出；v8 新增 `genre` / `year` / `albumArtist` / `discNumber` 四列（原 Prefs JSON 缓存） |
 | `folders` | `id` + `docId` 唯一索引 | 导入目录的**唯一事实源**（含顺序 `sort` 与 `songCount`、`excluded`） |
 | `song_state` | `songId`（外键 CASCADE） | 每曲一行宽表：收藏 + 统计 + 歌词偏移 + 标签覆盖 |
 | `playlists` | `id` | 歌单元信息 |
@@ -676,6 +682,7 @@ Prefs 里**也没有**任何遗留键搬迁逻辑或 `data_v4_migrated` 之类�
 2026-10-15 已把 `Prefs.onChanged()`（返回取消订阅 lambda 的那个封装）**当死代码删除**，全工程 0 调用者：
 界面各自同步读属性就够，SharedPreferences 读本身极轻；真要"另一处改了这里跟着变"，让写入方回调即可。
 **不迁 DataStore**——留下的全是同步读、启动即用的标量，迁过去要改几十处调用点，收益只有一个 Flow。
+（2026-10-21 曾试过"只切写路径"的半成品双写，2026-12-09 判定镜像无读取方、纯负担，**已整条删除**，见 `重构-架构收口-v1.3.35.md` ②。）
 
 ---
 
@@ -2445,6 +2452,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 - 文档：`docs/archive/功能-i18n扫尾扫仓.md`
 - D2 歌单 M3U 导入：**2026-12-08 已整体移除**（用户「导入 M3U / 导出为 M3U 都去掉」）；
   `M3uLocalImport` 与单测已删，`M3uStore` 只留歌曲信息编辑；历史见 `功能-歌单M3U导入.md`
-- 元数据 Prefs 侧缓存裁剪：`MetadataPrefsPolicy` + G1/G2/G3 `syncFromLibrary`；见 `功能-元数据Prefs侧缓存裁剪.md`
+- 元数据 Prefs 侧缓存裁剪：**已随 MusicDb v8 整体撤销** —— 流派/年代/合辑艺人/碟号进入 `songs` 表四列，
+  三个 `*Cache` 与 `MetadataPrefsPolicy` 已删除；见 `docs/重构-架构收口-v1.3.35.md`
 - 下一项建议：真机 §5（用户）；开发侧可选 **内容库名 i18n（P3）**（仍勿把 E6/长稳当写码）
 

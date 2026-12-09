@@ -7,7 +7,6 @@ import com.luckylearning.windtone.data.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -230,12 +229,7 @@ object OnlineBoards {
         }
     }
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(18, TimeUnit.SECONDS)
-        .callTimeout(25, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val client = OnlineHttp.client(connectSeconds = 12, readSeconds = 18, callSeconds = 25)
 
     /**
      * 拉一个榜单的歌曲。

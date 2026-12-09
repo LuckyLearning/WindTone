@@ -60,6 +60,7 @@ import com.luckylearning.windtone.overlay.LyricOverlayBridge
 import com.luckylearning.windtone.overlay.LyricOverlayBus
 import com.luckylearning.windtone.overlay.LyricOverlayService
 import com.luckylearning.windtone.playback.parallel.ParallelDownloadRegistry
+import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.state.QueueEntry
@@ -120,16 +121,39 @@ class PlaybackEngine(
     private val _player = MutableStateFlow(
         PlayerUiState(
             lyricScale = prefs.lyricScale,
+            lyricTapSeeks = prefs.lyricTapSeeks,
+            showA11yAction = prefs.playerA11yAction,
+            playerPane = prefs.playerPane,
+            carMode = prefs.carMode,
+            foregroundLogEnabled = prefs.foregroundLogEnabled,
+            debugUnlocked = prefs.debugUnlocked,
+            // 车载模式：启动直接进播放页（跳过库主页）
+            playerExpanded = prefs.carMode,
+            speed = prefs.playbackSpeed,
+            pitchSemitones = prefs.playbackPitchSemitones,
+            skipSilence = prefs.skipSilence,
+            skipIntroSeconds = prefs.skipIntroSeconds,
+            skipOutroSeconds = prefs.skipOutroSeconds,
+            autoResume = prefs.autoResume,
+            autoPlayOnBoot = prefs.autoPlayOnBoot,
+        )
+    )
+    val player: StateFlow<PlayerUiState> = _player.asStateFlow()
+
+    /**
+     * 悬浮窗那一整块的状态（50 个开关 / 外观字段）。
+     *
+     * 与 [player] 分开是 v1.3.35 的结构性改动：这些值只是 Prefs 的 UI 镜像，
+     * 合并成一条流时「改一个字号」会把播放页与主界面一起叫醒。见 [OverlayUiState] 的类注释。
+     */
+    private val _overlay = MutableStateFlow(
+        OverlayUiState(
             overlayHandles = prefs.overlayHandles,
             overlayHandleCollapse = prefs.overlayHandleCollapse,
             overlayHandlePlayPause = prefs.overlayHandlePlayPause,
             overlayHandlePlayer = prefs.overlayHandlePlayer,
             overlayHandleA11yMode = prefs.overlayHandleA11yMode,
             overlayHandleOrder = prefs.overlayHandleOrder,
-            lyricTapSeeks = prefs.lyricTapSeeks,
-            showA11yAction = prefs.playerA11yAction,
-            playerPane = prefs.playerPane,
-            carMode = prefs.carMode,
             lyricOverlay = prefs.lyricOverlay,
             lyricOverlayLines = prefs.lyricOverlayLines,
             lyricOverlayFullHeight = prefs.lyricOverlayFullHeight,
@@ -139,15 +163,10 @@ class PlaybackEngine(
             lyricOverlayTitleSp = prefs.lyricOverlayTitleSp,
             lyricOverlayTextSp = prefs.lyricOverlayTextSp,
             lyricOverlayPauseMode = prefs.lyricOverlayPauseMode,
-            // v1.1.29：悬浮窗按应用隐藏 + 前台应用记录开关
             lyricOverlayHiddenApps = prefs.lyricOverlayHiddenApps,
-            foregroundLogEnabled = prefs.foregroundLogEnabled,
-            debugUnlocked = prefs.debugUnlocked,
             lyricOverlayAlign = prefs.lyricOverlayAlign,
-            // v1.1.4 新增：悬浮窗宽度与文字颜色
             lyricOverlayWidthPercent = prefs.lyricOverlayWidthPercent,
             lyricOverlayTextColor = prefs.lyricOverlayTextColor,
-            // v1.1.48：尺寸 / 位置 / 背景可自定义
             lyricOverlayBoxHeightPercent = prefs.lyricOverlayBoxHeightPercent,
             lyricOverlayFullHeightPercent = prefs.lyricOverlayFullHeightPercent,
             // -1 = 还没从旧像素坐标迁移过：界面先按默认值显示，服务挂窗后会写回真实值
@@ -166,11 +185,9 @@ class PlaybackEngine(
             lyricOverlayDimPercent = prefs.lyricOverlayDimPercent,
             lyricOverlayStrokeWidthDp = prefs.lyricOverlayStrokeWidthDp,
             lyricOverlayStrokeColor = prefs.lyricOverlayStrokeColor,
-            // v1.2.53 漏了这一个：重启后界面显示「描边开」而实际是关的，用户得点两次才能打开
             lyricOverlayStrokeEnabled = prefs.lyricOverlayStrokeEnabled,
             lyricOverlayFadeMs = prefs.lyricOverlayFadeMs,
             lyricOverlayTitleMode = prefs.lyricOverlayTitleMode,
-            // v1.2.54：标题块 / 分角色样式
             lyricOverlayTitlePos = prefs.lyricOverlayTitlePos,
             lyricOverlayTitleAlign = prefs.lyricOverlayTitleAlign,
             lyricOverlayTitleColor = prefs.lyricOverlayTitleColor,
@@ -183,18 +200,9 @@ class PlaybackEngine(
             wordByWord = prefs.wordByWord,
             wordSungColor = prefs.wordSungColor,
             wordUnsungAlpha = prefs.wordUnsungAlpha,
-            // 车载模式：启动直接进播放页（跳过库主页）
-            playerExpanded = prefs.carMode,
-            speed = prefs.playbackSpeed,
-            pitchSemitones = prefs.playbackPitchSemitones,
-            skipSilence = prefs.skipSilence,
-            skipIntroSeconds = prefs.skipIntroSeconds,
-            skipOutroSeconds = prefs.skipOutroSeconds,
-            autoResume = prefs.autoResume,
-            autoPlayOnBoot = prefs.autoPlayOnBoot,
         )
     )
-    val player: StateFlow<PlayerUiState> = _player.asStateFlow()
+    val overlay: StateFlow<OverlayUiState> = _overlay.asStateFlow()
 
     /** 高频播放进度：独立于 [player]，避免每 200ms 触发整界面重组 */
     private val _progress = MutableStateFlow(PlaybackProgress())
@@ -224,6 +232,7 @@ class PlaybackEngine(
         messages = messages,
         scope = scope,
         state = _player,
+        overlay = _overlay,
         themeSeed = _themeSeed,
         host = object : OverlaySettings.Host {
             override val hasController: Boolean get() = controller != null
@@ -232,7 +241,7 @@ class PlaybackEngine(
             override val isPlaying: Boolean get() = controller?.isPlaying ?: false
 
             override fun publishOverlay(positionMs: Long, playing: Boolean) =
-                OverlayTickHelper.publishLyric(positionMs, playing, _player.value)
+                OverlayTickHelper.publishLyric(positionMs, playing, _player.value, _overlay.value.wordByWord)
 
             override fun startTicker() = startPositionTicker()
 
@@ -490,7 +499,7 @@ class PlaybackEngine(
         }
         scope.launch {
             LyricOverlayBridge.exitEditingRequests.collect {
-                if (_player.value.overlayEditing) {
+                if (_overlay.value.overlayEditing) {
                     setOverlayEditing(false)
                     messages.post(AppStrings.s(R.string.pe_overlay_auto_locked))
                 }
@@ -500,7 +509,7 @@ class PlaybackEngine(
         // 否则设置页的「水平位置」滑块还停在拖动之前的值，看着像没保存。
         scope.launch {
             LyricOverlayBridge.positionSaves.collect {
-                val s = _player.value
+                val s = _overlay.value
                 val offset = prefs.lyricOverlayFullOffsetPercent
                 val fullY = prefs.lyricOverlayFullYPercent
                 // 单条形态的位置可能存在 -1（未迁移）；-1 时保留界面上的当前值
@@ -511,7 +520,7 @@ class PlaybackEngine(
                     s.lyricOverlayXPercent != xPct ||
                     s.lyricOverlayYPercent != yPct
                 ) {
-                    _player.update {
+                    _overlay.update {
                         it.copy(
                             lyricOverlayFullOffsetPercent = offset,
                             lyricOverlayFullYPercent = fullY,
@@ -2607,7 +2616,7 @@ class PlaybackEngine(
                 // 悬浮歌词：与进度同频驱动，去重在 LyricOverlayBridge 内部按内容比对完成。
                 // 转发逻辑抽到 OverlayTickHelper，开关关闭时直接跳过。
                 if (prefs.lyricOverlay) {
-                    OverlayTickHelper.publishLyric(pos, playing, _player.value)
+                    OverlayTickHelper.publishLyric(pos, playing, _player.value, _overlay.value.wordByWord)
                     // 逐字：把本次已读到的 pos 与本地时间戳推到独立时钟（零额外 binder）。
                     // 仅在开关打开时推，省掉关着时的一条 StateFlow 更新。
                     // 必须与 OverlayContentResolver 同一口径：它用 pos + 用户歌词偏移选行，

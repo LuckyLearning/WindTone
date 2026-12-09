@@ -14,6 +14,7 @@ import com.luckylearning.windtone.overlay.LyricOverlayBus
 import com.luckylearning.windtone.overlay.OverlayPositioner
 import com.luckylearning.windtone.overlay.OverlaySnapshot
 import com.luckylearning.windtone.state.LibraryUiState
+import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.state.UpdateUiState
 import com.luckylearning.windtone.state.overlayPresetParams
@@ -114,6 +115,8 @@ import kotlin.math.roundToInt
 @Composable
 internal fun SettingsLyricsPage(
     player: PlayerUiState,
+    /** 悬浮窗那 50 项（v1.3.35 从 PlayerUiState 拆出）；本页只读其中 3 项用于摘要 */
+    style: OverlayUiState,
     onLyricScale: (Float) -> Unit,
     /** 点歌词行是否跳转（默认关，v1.1.23） */
     onLyricTapSeeks: (Boolean) -> Unit,
@@ -185,12 +188,12 @@ internal fun SettingsLyricsPage(
     // 口径（用户）：它只是**歌词的一种显示位置**（屏幕上 vs 桌面上），不是并列的另一类设置；
     // 主页也因此收回一张卡。进入后子页标题仍是「悬浮歌词」，返回逐级退回本页。
     SectionTitle(stringResource(R.string.floating_lyrics))
-    val presetNow = overlayPresetLabel(player.overlayPresetParams())
+    val presetNow = overlayPresetLabel(style.overlayPresetParams())
     ActionRow(
         title = stringResource(R.string.home_screen_floating_lyrics),
         subtitle = when {
-            !player.lyricOverlay -> stringResource(R.string.off_shows_the_current_lyric)
-            player.lyricOverlayFullHeight -> stringResource(R.string.on_full_screen_lyrics_style, presetNow)
+            !style.lyricOverlay -> stringResource(R.string.off_shows_the_current_lyric)
+            style.lyricOverlayFullHeight -> stringResource(R.string.on_full_screen_lyrics_style, presetNow)
             else -> stringResource(R.string.on_single_subtitle_style, presetNow)
         },
         onClick = onOpenOverlay,

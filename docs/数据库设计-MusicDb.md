@@ -6,9 +6,9 @@ nav_order: 12
 parent: 开发文档
 ---
 
-# WindTone 数据库开发文档（MusicDb · v6）
+# WindTone 数据库开发文档（MusicDb · v8）
 
-> 更新：2026-12-08 · 对应代码：`data/db/`（`MusicDb` version **7**）· `data/Prefs.kt`
+> 更新：2026-12-09 · 对应代码：`data/db/`（`MusicDb` version **8**）· `data/Prefs.kt`
 > 回答的问题：**现在哪些数据存在哪、为什么这么分、怎么迁、改的时候别碰什么。**
 
 ---
@@ -29,7 +29,7 @@ parent: 开发文档
 
 ---
 
-## 二、Room v6 结构（9 表 / 8 DAO）
+## 二、Room v8 结构（9 表 / 8 DAO）
 
 文件 `music_player.db`（**勿改名**），`exportSchema = true`，schema 快照在
 `app/schemas/com.luckylearning.windtone.data.db.MusicDb/`（**入库**，改表后必须跟着提交）。
@@ -47,6 +47,7 @@ parent: 开发文档
 | `folderId` | 外键 → `folders.id`，**ON DELETE SET NULL** |
 | `folderPath` | 文件夹视图分组键（SAF = 解码文档 ID，深度扫描 = 绝对路径） |
 | `mediaStoreId` | 来源内的数字 id（MediaStore 的 `_ID`），仅展示与排障 |
+| `genre` / `year` / `albumArtist` / `discNumber` | **v8 新增**：流派 / 发行年 / 合辑艺人 / 碟号。此前因「不改 schema」被塞在 `music_player_prefs` 的三个 JSON 大串里（`GenreYearCache` 等），整串解析 + 整文件重写；现在随扫描直接落列。扫描缺值时 `keepKnownMeta` 只补空不清值 |
 | `lrcUri/dateAdded` | 侧车歌词；加入时间 |
 | `lastSeenAt` | 本轮扫描见到它的时间戳 |
 | `missingSince` | `0` = 可用；`> 0` = 文件暂不可见（**软删**） |

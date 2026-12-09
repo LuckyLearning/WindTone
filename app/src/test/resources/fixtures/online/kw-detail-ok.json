@@ -1,0 +1,21 @@
+{
+  "result": "ok",
+  "id": 2858093057,
+  "title": "快来听抖音里的儿歌",
+  "pic": "http://pic/150.jpg",
+  "uname": "小精灵",
+  "playnum": 3470109,
+  "total": 31,
+  "info": "刷抖音",
+  "musiclist": [
+    {
+      "id": 28513310,
+      "name": "雪宝宝",
+      "artist": "早教歌曲",
+      "album": "0-1岁",
+      "duration": 99,
+      "albumid": 123,
+      "N_MINFO": "level:p,bitrate:320,format:mp3,size:8Mb;level:h,bitrate:128,format:mp3,size:3Mb"
+    }
+  ]
+}

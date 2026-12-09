@@ -56,13 +56,13 @@ object OverlayTickHelper {
      * 内容不变时不会真的去动 View。无歌词时 resolver 会回落成歌名，连歌名都没有
      * 时才算「没东西可显示」，窗口保持隐藏。
      */
-    fun publishLyric(positionMs: Long, playing: Boolean, state: PlayerUiState) {
+    fun publishLyric(positionMs: Long, playing: Boolean, state: PlayerUiState, wordByWord: Boolean) {
         val resolved = OverlayContentResolver.resolve(
             lyrics = state.lyrics,
             positionMs = positionMs,
             offsetMs = state.lyricOffsetMs,
             title = state.current?.title.orEmpty(),
-            wordByWord = state.wordByWord,
+            wordByWord = wordByWord,
         )
         LyricOverlayBridge.publish(
             resolved = resolved,

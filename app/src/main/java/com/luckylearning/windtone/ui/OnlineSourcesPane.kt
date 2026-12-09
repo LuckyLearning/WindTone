@@ -46,7 +46,6 @@ import com.luckylearning.windtone.data.online.script.LxScript
 import com.luckylearning.windtone.data.online.script.LxScriptSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 import androidx.compose.runtime.getValue
@@ -326,10 +325,9 @@ internal fun platformTitle(id: String): String =
 
 internal suspend fun downloadScript(url: String): String? = withContext(Dispatchers.IO) {
     runCatching {
-        val client = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .build()
+        val client = com.luckylearning.windtone.data.online.OnlineHttp.client(
+            connectSeconds = 15, readSeconds = 20, callSeconds = 30,
+        )
         client.newCall(Request.Builder().url(url).build()).execute().use {
             if (!it.isSuccessful) return@withContext null
             it.body?.string()

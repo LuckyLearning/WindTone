@@ -12,7 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -65,12 +64,7 @@ object OnlineLyrics {
             size > CACHE_SIZE
     }
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
-        .callTimeout(10, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val client = OnlineHttp.client(connectSeconds = 6, readSeconds = 8, callSeconds = 10)
 
     /**
      * 取一首在线歌的歌词。非在线歌一律返回 null（由 [com.luckylearning.windtone.data.LyricsLoader]
