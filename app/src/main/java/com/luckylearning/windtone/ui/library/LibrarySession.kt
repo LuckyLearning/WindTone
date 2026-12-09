@@ -79,7 +79,7 @@ internal class LibrarySession(app: Application) {
 
     internal val core: LibraryCore = LibraryCore(this)
     internal val folders: FolderController = FolderController(this)
-    internal val m3u: M3uStore = M3uStore(this)
+    internal val songInfo: SongInfoStore = SongInfoStore(this)
     internal val playlists: PlaylistStore = PlaylistStore(this)
     internal val selection: SelectionController = SelectionController(this)
     internal val reports: ReportController = ReportController(this)

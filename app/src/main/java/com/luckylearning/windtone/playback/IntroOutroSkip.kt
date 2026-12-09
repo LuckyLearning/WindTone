@@ -10,8 +10,6 @@ package com.luckylearning.windtone.playback
  */
 object IntroOutroSkip {
     const val MAX_SECONDS = 120
-    const val DEFAULT_INTRO_SEC = 0
-    const val DEFAULT_OUTRO_SEC = 0
 
     fun clampSeconds(sec: Int): Int = sec.coerceIn(0, MAX_SECONDS)
 

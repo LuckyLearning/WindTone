@@ -43,7 +43,7 @@ data class AdaptiveNavActions(
     val onSelectView: (LibraryView) -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenAliyun: () -> Unit,
-    /** 洛雪源页（设置 → 音源模式 = LX 时内容区就是这一页） */
+    /** 洛雪源页（在线音乐 → 洛雪音源） */
     val onOpenOnline: () -> Unit = {},
     /** 洛雪分区：搜索 / 歌单 / 排行榜 / 音源管理。抽屉和车机左导航共用。 */
     val onSelectLx: (LxSection) -> Unit = {},

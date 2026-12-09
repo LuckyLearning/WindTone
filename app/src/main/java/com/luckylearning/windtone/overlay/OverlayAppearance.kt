@@ -21,15 +21,6 @@ import android.view.Gravity
  */
 object OverlayAppearance {
 
-    /**
-     * 悬浮歌词字号的**软参考**区间（sp）—— 只写在文档 / 提示里，**不再夹取**。
-     *
-     * v1.1.51 起字号是连续值；v1.2.54 起干脆取消上下限（用户要求「用磅、不设区间」）：
-     * 手机竖屏 16–22sp 舒服，车机看距离 24–32sp 才够，但「够不够大」只有用户自己知道，
-     * 代码不该替他决定上限。这两个常量仅用于说明推荐范围。
-     */
-    const val RECOMMENDED_TEXT_SP_MIN = 12
-    const val RECOMMENDED_TEXT_SP_MAX = 60
 
     /**
      * 暂停态的不透明度（0..1）。

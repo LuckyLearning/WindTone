@@ -52,7 +52,7 @@ import kotlinx.coroutines.withContext
  * （如 [PlaylistStore.refreshPlaylists] / [SelectionController.exitSelection]）。
  *
  * 「文件夹 / SAF / 歌词 / 权限」这一摊见 [FolderController]，
- * 「M3U 与歌曲信息编辑」这一摊见 [M3uStore]——它们原先是本文件的分节，
+ * 「歌曲信息编辑」这一摊见 [SongInfoStore]——它原先是本文件的分节，
  * 因为内容仍然过长被按同一边界再拆出去。
  */
 internal class LibraryCore(private val session: LibrarySession) : LibraryActions {

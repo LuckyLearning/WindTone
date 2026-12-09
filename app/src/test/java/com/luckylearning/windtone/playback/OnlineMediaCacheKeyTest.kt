@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
  * 网盘直链的缓存键（v1.1.43）。
  *
  * 这里钉住的是「同一首歌换个签名还能命中缓存」—— 这是弱网下重听不再卡的关键。
- * 反过来也要钉住「普通在线地址不受影响」，否则会把在线歌单的缓存行为一起改坏。
+ * 反过来也要钉住「普通在线地址不受影响」，否则会把平台在线歌曲的缓存行为一起改坏。
  */
 @RunWith(RobolectricTestRunner::class)
 class OnlineMediaCacheKeyTest {

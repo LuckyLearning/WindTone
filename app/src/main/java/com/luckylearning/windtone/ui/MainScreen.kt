@@ -227,9 +227,6 @@ fun MainScreen(
     drawerOpener.onOpen = { drawerOpen = true }
     // 阿里云盘：从「我的」进入的一个入口，不再是独立模式。
     var showAliyun by remember { mutableStateOf(false) }
-    val appPrefs = remember {
-        (context.applicationContext as com.luckylearning.windtone.MusicApp).container.prefs
-    }
     // 分区栈是唯一的一级导航源（2026-12-08 去掉底部 tab）：抽屉 / 车机左导航 /
     // 发现页快捷入口 / 返回，全部只改这一份栈，不再有第二套 tab 状态。
     //
@@ -761,7 +758,7 @@ fun MainScreen(
                             playerVm.playQueue(songs, index)
                         },
                         // 云盘是「我的」里临时打开的子页：返回一律关掉它回「我的」，
-                        // 与上层 showAliyun 的 BackHandler 同一口径（不再读废弃的 sourceMode）。
+                        // 与上层 showAliyun 的 BackHandler 同一口径。
                         onClose = { showAliyun = false },
                         onOpenDrawer = { drawerOpen = true },
                         // 抽屉开着时云盘页不拦返回键：返回键优先收抽屉（云盘页在子目录
@@ -918,7 +915,6 @@ fun MainScreen(
                     onCarMode = playerVm::setCarMode,
                     onLyricOverlay = playerVm::setLyricOverlay,
                     onTestBootPlayback = playerVm::startPlaybackInBackground,
-                    onPlayQueue = playerVm::playQueue,
                     onLyricOverlayLines = playerVm::setLyricOverlayLines,
                     onLyricOverlayHandles = playerVm::setOverlayHandles,
                     onOverlayHandle = playerVm::setOverlayHandle,

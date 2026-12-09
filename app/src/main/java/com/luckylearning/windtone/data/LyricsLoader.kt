@@ -178,7 +178,7 @@ class LyricsLoader(private val context: Context) {
 
     private suspend fun readEmbedded(song: Song): EmbeddedTagResult? {
         val ext = song.displayName.substringAfterLast('.', "").lowercase()
-        // 远程（网盘 / 在线歌单）拿不到文件描述符，只能按 Range 取文件头解析
+        // 远程（网盘 / 在线音源）拿不到文件描述符，只能按 Range 取文件头解析
         if (isRemote(song.uri)) return readRemoteEmbedded(song, ext)
         return runCatching {
             // 只关闭 ParcelFileDescriptor，底层 fd 随之释放；FileInputStream 无需单独关闭

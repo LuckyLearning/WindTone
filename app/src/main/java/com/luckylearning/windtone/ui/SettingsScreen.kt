@@ -132,13 +132,10 @@ enum class SettingsPage(val title: String) {
     /** 诊断与排障 —— 二级页，入口在「关于与更新」里（原「调试」分区） */
     DIAGNOSIS(AppStrings.s(R.string.diagnostics_troubleshooting)),
 
-    /** 在线歌单（M3U / M3U8 / PLS）—— v1.1.37 */
-    ONLINE(AppStrings.s(R.string.online_playlists)),
-
     // 「阿里云盘」页（原 SettingsPage.ALIYUN）已于 v1.1.75 移除：
     // 云盘页升为一级入口（抽屉 → 在线音乐 → 阿里云盘），不再嵌在设置里。
 
-    /** 在线播放：在线歌单、缓存 */
+    /** 在线播放：缓存与下载 */
     ONLINE_HUB(AppStrings.s(R.string.set_lab_online_title)),
 
     /** 调整主页分类卡顺序，本身不是一张分类卡 */
@@ -167,7 +164,6 @@ internal fun SettingsPage.parent(): SettingsPage = when (this) {
     // 2026-11-25：在线播放从实验室提升为一级卡，父级改回主页
     SettingsPage.ONLINE_HUB -> SettingsPage.ROOT
     SettingsPage.MENU_ORDER -> SettingsPage.LAB
-    SettingsPage.ONLINE -> SettingsPage.ONLINE_HUB
     else -> SettingsPage.ROOT
 }
 
@@ -239,8 +235,6 @@ fun SettingsScreen(
     onLyricOverlay: (Boolean) -> Unit,
     /** 立刻走一次「开机后台起播」（v1.1.27，诊断页用） */
     onTestBootPlayback: () -> Unit,
-    /** 播放一批在线条目（v1.1.37）：(队列, 起始下标) */
-    onPlayQueue: (List<Song>, Int) -> Unit,
     onLyricOverlayLines: (Int) -> Unit,
     /** 悬浮歌词全屏高度（v1.1.19） */
     onLyricOverlayHandles: (Boolean) -> Unit = {},
@@ -379,9 +373,6 @@ fun SettingsScreen(
     val menuContext = LocalContext.current
     val menuStore = remember { SettingsMenuStore(menuContext) }
     var menuOrder by remember { mutableStateOf(menuStore.load()) }
-    // 根页「在线播放」卡的副标题要显示当前音源模式：在子页改完返回时 page 变化会重组，
-    // 这里每次重组读一次 Prefs（内存缓存，开销可忽略），不额外维护一份 state。
-    val settingsPrefs = remember { Prefs(menuContext) }
 
     // 子页里按返回键先回上一级（v1.1.80 起是逐级退：悬浮歌词 → 歌词 → 主页）
     BackHandler(enabled = page != SettingsPage.ROOT) { page = page.parent() }
@@ -635,7 +626,6 @@ fun SettingsScreen(
                         )
 
                         SettingsPage.ONLINE_HUB -> SettingsOnlinePage(
-                            onOpenPlaylists = { page = SettingsPage.ONLINE },
                             onOpenSources = onOpenSources,
                         )
 
@@ -646,9 +636,6 @@ fun SettingsScreen(
                                 menuStore.save(next)
                             },
                         )
-
-                        SettingsPage.ONLINE -> OnlinePlaylistsPage(onPlay = onPlayQueue)
-
 
                         // 2026-10-30：「关于与诊断」拆成两级 ——
                         // 一级只放版本与更新，排障工具降为 [SettingsPage.DIAGNOSIS] 子页。

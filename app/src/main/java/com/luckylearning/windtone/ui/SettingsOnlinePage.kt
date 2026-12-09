@@ -51,7 +51,6 @@ import com.luckylearning.windtone.playback.OnlineMediaCache
 
 @Composable
 internal fun SettingsOnlinePage(
-    onOpenPlaylists: () -> Unit,
     onOpenSources: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -128,13 +127,6 @@ internal fun SettingsOnlinePage(
         onClick = onOpenSources,
         chevron = true,
     )
-    ActionRow(
-        title = stringResource(R.string.online_playlists_m3u),
-        subtitle = stringResource(R.string.add_m3u_m3u8_or_pls),
-        onClick = onOpenPlaylists,
-        chevron = true,
-    )
-
     SectionTitle(stringResource(R.string.playback_cache))
     Text(
         stringResource(R.string.used, formatByteSize(used)),

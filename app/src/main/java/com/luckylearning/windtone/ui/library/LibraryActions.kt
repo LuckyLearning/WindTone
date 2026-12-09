@@ -18,8 +18,8 @@ import com.luckylearning.windtone.state.LibraryView
  * 带默认值的 [scan] 保留在接口上：Kotlin 规定重写**不能**再声明默认值，
  * 所以默认值只能挂在接口声明上，由调用点静态解析。
  *
- * 原先把「文件夹 / SAF / 歌词 / 权限」拆去了 [FolderActions]，把「M3U 与歌曲信息编辑」
- * 拆去了 [M3uActions]——同一个实现类 [LibraryCore] 已超过千行，按分节边界分开后
+ * 原先把「文件夹 / SAF / 歌词 / 权限」拆去了 [FolderActions]，把「歌曲信息编辑」
+ * 拆去了 [SongInfoActions]——同一个实现类 [LibraryCore] 已超过千行，按分节边界分开后
  * 每摊都能独立阅读；`LibraryViewModel` 的委托列表相应变成三块。
  */
 interface LibraryActions {

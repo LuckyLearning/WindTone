@@ -179,9 +179,6 @@ object SoftEqPath {
         return resolved
     }
 
-    /** Apply explicit mB gains on soft default centers. */
-    fun applyGainsMb(gainsMb: IntArray, presetId: String = ""): SoftEqCurve.Resolved =
-        applyResolved(SoftEqCurve.fromGainsMb(gainsMb, SoftEqCurve.CENTERS_HZ, presetId))
 
     fun currentGainsMb(): IntArray = processor.currentGainsMb()
 

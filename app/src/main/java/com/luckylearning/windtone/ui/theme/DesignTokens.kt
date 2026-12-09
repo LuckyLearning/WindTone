@@ -39,8 +39,6 @@ object AppVisual {
     val WindGradient: Brush
         get() = Brush.linearGradient(WindStops, start = Offset.Zero, end = Offset.Infinite)
 
-    val WindSoftGradient: Brush
-        get() = Brush.linearGradient(WindSoftStops, start = Offset.Zero, end = Offset.Infinite)
 
     /** 车机主播放键用（140°，比品牌渐变收敛，避免中控大屏大面积过亮）。对应 --grad-action。 */
     val ActionGradient: Brush
@@ -81,9 +79,6 @@ object AppVisual {
         val Folder = Color(0xFF3B82C4)
         val Playlist = Color(0xFF17A398)
     }
-
-    /** 收藏红心（--fav）：浅色主题偏深、深色主题偏亮。 */
-    fun favColor(dark: Boolean): Color = if (dark) Color(0xFFFF7A8A) else Color(0xFFD93852)
 
     // ============================================================ 玻璃拟态
     /**

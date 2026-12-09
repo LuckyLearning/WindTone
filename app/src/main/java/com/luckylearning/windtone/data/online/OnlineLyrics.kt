@@ -121,8 +121,6 @@ object OnlineLyrics {
         fetchTextWithRetry(track)?.takeIf { it.isNotBlank() }
     }
 
-    /** 供单测与诊断使用：清空缓存（切音源、改歌词偏移调试时） */
-    fun clearCache() = synchronized(cache) { cache.clear() }
 
     // ---------------------------------------------------------------- 分派
 

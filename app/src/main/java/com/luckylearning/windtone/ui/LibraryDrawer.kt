@@ -56,9 +56,9 @@ import com.luckylearning.windtone.ui.theme.windShadow
  *    → `RoundedCornerShape(topEnd / bottomEnd)`；
  *  - 滑入用 spring 自然减速（不过冲），收起时滑出屏幕左侧；时长跟随系统动画缩放；
  *  - 遮罩 `--dim`（深色 .62 / 浅色 .34）**盖住下层内容并吃掉触摸**，点它收起；
- *  - 品牌块 = 44dp 圆形 halo（primaryContainer）+「听风」16sp/800 + 当前音源模式副标题；
- *  - 菜单按 [SourceMenus] 整组切换：本地只有曲库，云盘只有阿里云盘，洛雪是
- *    搜索 / 歌单 / 排行榜 / 我的列表 / 音源管理。设置始终在。扫描范围只在本地。
+ *  - 品牌块 = 44dp 圆形 halo（primaryContainer）+「听风」16sp/800 + 副标题；
+ *  - 菜单由统一导航栈（`LxBackStack`）驱动：曲库 / 在线音乐 / 我的 / 设置；
+ *    音源模式下拉框与按模式整组切换已随统一播放器移除。
  *  - 选中项：风之渐变实底胶囊 + 加粗 + 白字 + 靛蓝投影（v2，对应 `.d-item.on`）。
  *
  * ⚠️ 抽屉盖在迷你播放条之上、但不盖播放页 / 设置页这类全屏覆盖层 ——

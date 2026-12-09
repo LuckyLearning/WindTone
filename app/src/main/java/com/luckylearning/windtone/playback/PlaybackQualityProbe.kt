@@ -40,7 +40,6 @@ object PlaybackQualityProbe : AnalyticsListener {
 
     private val underruns = AtomicInteger(0)
 
-    fun underrunCount(): Int = underruns.get()
 
     fun resetForTest() {
         decoderName = null

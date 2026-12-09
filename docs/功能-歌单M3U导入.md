@@ -1,8 +1,9 @@
 # 歌单 M3U 导入（D2）
 
-> ⚠️ **已于 2026-12-08 移除**：用户反馈「导入 / 导出 M3U 用不上」，入口、实现
-> （`M3uStore` 的两段、`M3uLocalImport`）与文案一并删除；`M3uParser` 保留给在线
-> 播放列表（m3u / m3u8 / pls 直链）。本文只作历史记录。
+> ⚠️ **全部 M3U 功能已移除**：本地导入 / 导出 **2026-12-08** 删；在线列表（m3u / m3u8 / pls 直链）
+> 随 **v1.3.36（2026-12-09）** 整条下线——`M3uParser` / `NetworkPlaylistFetcher` /
+> `OnlinePlaylistRules` / `OnlinePlaylists` / `OnlinePlaylistsPage` 及相关单测、文案全部删除。
+> 原先只装歌曲信息编辑的类已改名 `SongInfoStore` / `SongInfoActions`。本文只作历史记录。
 
 与「导出为 M3U」对称：用户从文件选择器打开 `.m3u` / `.m3u8`，按本机曲库匹配后新建歌单。
 

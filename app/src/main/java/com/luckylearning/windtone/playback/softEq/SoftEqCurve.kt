@@ -46,8 +46,6 @@ object SoftEqCurve {
             }
         }
 
-        fun copyGains(): IntArray = gainsMb.copyOf()
-        fun copyCenters(): IntArray = centersHz.copyOf()
 
         override fun equals(other: Any?): Boolean {
             if (this === other) return true

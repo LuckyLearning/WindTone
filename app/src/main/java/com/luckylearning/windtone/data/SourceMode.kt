@@ -3,10 +3,10 @@ package com.luckylearning.windtone.data
 import com.luckylearning.windtone.R
 
 /**
- * 音源模式：设置页的一个下拉框决定曲线库入口与内容页。
+ * 音源场景标识：**只用于收听报告分桶与统计**，不是设置项，也不再决定导航。
  *
- * 三档互斥，不是三个独立开关——用户实际的使用场景是「这段时间只听某一种」，
- * 三个开关会让抽屉里同时出现三条入口、谁高亮说不清（v1.1.75 云盘升一级时踩过）。
+ * 统一播放器后（2026-12-08）抽屉与内容页由 `LxBackStack` 唯一决定，
+ * 「音源模式下拉框」已删除。这里的三档仍要保留：报告要能区分本机 / 云盘 / 洛雪的收听时长。
  */
 enum class SourceMode {
     /** 本机曲库（默认） */
@@ -19,12 +19,6 @@ enum class SourceMode {
     LX,
     ;
 
-    /** 文案资源走 UiText 体系的同一约定，避免字符串散落在 Compose 里 */
-    fun labelRes(): Int = when (this) {
-        LOCAL -> R.string.source_mode_local
-        CLOUD -> R.string.source_mode_cloud
-        LX -> R.string.source_mode_lx
-    }
 }
 
 /**

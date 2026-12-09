@@ -39,7 +39,7 @@ internal fun SettingsLabPage(
         modifier = Modifier.padding(vertical = 6.dp),
     )
 
-    // 「在线播放」已于 2026-11-25 提升为设置主页的一级卡（音源模式是硬开关），
+    // 「在线播放」已于 2026-11-25 提升为设置主页的一级卡（在线能力是常用项），
     // 不再从实验室进 —— 这里只留真正的实验项。
     ActionRow(
         title = stringResource(R.string.set_lab_menu_order_title),

@@ -25,7 +25,7 @@ enum class SortOrder {
     /** 文件夹视图专用：按目录完整路径排（同名目录靠它才能稳定区分） */
     FOLDER_PATH,
 
-    /** 歌单视图专用：保持 M3U 里写死的顺序（用户自己拖出来的那个顺序） */
+    /** 歌单视图专用：保持用户自己拖出来的顺序 */
     PLAYLIST_ORDER,
     ;
 
@@ -605,19 +605,6 @@ class Prefs private constructor(context: Context) {
             sp.edit().putBoolean(KEY_GAPLESS_PLAYBACK, value).apply()
         }
 
-    /**
-     * 音源模式（本地 / 云盘 / 洛雪源）。抽屉菜单与内容页都读这一处，
-     * 不允许各页面自己再存一份状态。
-     */
-    var sourceMode: SourceMode
-        get() = runCatching {
-            SourceMode.valueOf(
-                sp.getString(KEY_SOURCE_MODE, SettingsDefaults.SOURCE_MODE) ?: SettingsDefaults.SOURCE_MODE,
-            )
-        }.getOrDefault(SourceMode.LOCAL)
-        set(value) {
-            sp.edit().putString(KEY_SOURCE_MODE, value.name).apply()
-        }
 
     /**
      * 在线音质偏好（`128k` / `320k` / `flac` / `flac24bit`；空 = 最高可用）。

@@ -1888,7 +1888,7 @@ class PlaybackEngine(
     /** 播放页停在第几页：落盘，下次进播放页保持这一状态 */
     override fun setPlayerPane(pane: PlayerPane) {
         // 相同值直接返回：切歌时**每次**都会把页面拨回图片页，若已在图片页就没必要
-        // 为一次没变化的值写两次存储（SharedPreferences + DataStore）。
+        // 为一次没变化的值写盘。
         if (_player.value.playerPane == pane.index) return
         prefs.playerPane = pane.index
         _player.update { it.copy(playerPane = pane.index) }
@@ -1979,10 +1979,6 @@ class PlaybackEngine(
         prefs.btAutoCarRestore = restore
     }
 
-    fun setBtAutoCarDevicesRaw(raw: String) {
-        prefs.btAutoCarDevices = raw
-        btAutoCarMonitor.syncRegistration()
-    }
 
     fun addConnectedBtDevicesToRemembered() {
         val cur = BtAutoCarPolicy.decodeDevices(prefs.btAutoCarDevices).toMutableList()

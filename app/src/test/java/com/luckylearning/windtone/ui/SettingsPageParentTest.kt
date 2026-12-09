@@ -27,7 +27,6 @@ class SettingsPageParentTest {
         // 2026-11-25：在线播放提升为一级卡，父级是主页而不是实验室
         assertEquals(SettingsPage.ROOT, SettingsPage.ONLINE_HUB.parent())
         assertEquals(SettingsPage.LAB, SettingsPage.MENU_ORDER.parent())
-        assertEquals(SettingsPage.ONLINE_HUB, SettingsPage.ONLINE.parent())
     }
 
     @Test

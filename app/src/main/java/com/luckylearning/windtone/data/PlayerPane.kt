@@ -26,8 +26,6 @@ enum class PlayerPane(val index: Int) {
     /** 上一张「页」；已是第一页时为 null（此时该切上一首）。 */
     fun previous(): PlayerPane? = entries.getOrNull(ordinal - 1)
 
-    /** 相对本页偏移 [delta] 页；越界时返回 null（用于边界判定）。 */
-    fun shift(delta: Int): PlayerPane? = entries.getOrNull(ordinal + delta)
 
     companion object {
         /** 进播放页的出厂默认页：图片页有主体也有歌词，信息密度最平衡。 */

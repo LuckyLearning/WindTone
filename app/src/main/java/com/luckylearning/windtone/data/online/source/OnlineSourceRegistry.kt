@@ -46,11 +46,6 @@ object OnlineSourceRegistry {
         map = LinkedHashMap(map).apply { put(source.id, kept + source) }
     }
 
-    @Synchronized
-    fun unregister(id: String) {
-        if (!map.containsKey(id)) return
-        map = LinkedHashMap(map).apply { remove(id) }
-    }
 
     @Synchronized
     fun clear() {

@@ -27,8 +27,8 @@ import kotlinx.coroutines.launch
  * 起进度计时器、记录前后台状态。引擎实现这个接口，其余全部留在这里。
  *
  * 设置落盘一律走 [settings]（`data/SettingsRepository`）—— 那是唯一接缝，
- * DataStore 迁移时只改那一处。读仍直通 `prefs`：外观每帧都要对一次账，
- * 需要同步读，reactive 读随迁移一起到位。
+ * 要改存储形态只需改那一处。读仍直通 `prefs`：外观每帧都要对一次账，需要同步读；
+ * DataStore 双写已删除，SharedPreferences 是唯一权威。
  */
 class OverlaySettings(
     private val app: Application,

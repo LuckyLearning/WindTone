@@ -115,16 +115,12 @@
     <!-- ================================================================
          侧边抽屉
          ================================================================ -->
-    <string name="drawer_group_library">音乐库</string>
-    <string name="drawer_group_online">在线音乐</string>
     <string name="drawer_group_lx">在线音乐</string>
     <string name="drawer_aliyun">阿里云盘</string>
     <string name="drawer_group_more">更多</string>
     <string name="drawer_scan_scope">扫描范围</string>
     <string name="drawer_settings">设置</string>
     <string name="drawer_brand_subtitle">WindTone · 本地音乐</string>
-    <string name="drawer_brand_cloud">WindTone · 阿里云盘</string>
-    <string name="drawer_brand_lx">WindTone · 洛雪音源</string>
 
     <!-- ================================================================
          复数字符串（中文只有 other）
@@ -147,7 +143,6 @@
     <string name="set_lab_title">实验室功能</string>
     <string name="set_lab_desc">这里放还没有定型的功能：先跑一段时间，确认稳定、不会误伤日常使用之后，再移到正式位置。它们依然是正式实现，只是入口先放在这里。</string>
     <string name="set_lab_online_title">在线播放</string>
-    <string name="set_lab_online_subtitle">在线列表 · 播放缓存 · 收听报告（阿里云盘已升为抽屉一级入口）</string>
     <string name="set_lab_menu_order_title">调整菜单顺序</string>
     <string name="set_lab_menu_order_subtitle">拖动不顺手时用上移 / 下移排列主页分类卡</string>
     <string name="set_tag_experimental">实验</string>
@@ -189,8 +184,6 @@
     <string name="accessibility_service_off">无障碍服务（未开启）</string>
     <string name="usage_access_granted">使用情况权限（已授予）</string>
     <string name="usage_access_not_granted">使用情况权限（未授予）</string>
-    <string name="the_overlay_will_not_disappear">悬浮窗不会因此消失。没有 adb 也能用：无障碍服务在系统设置里手动开启。</string>
-    <string name="could_not_open_accessibility_settings">打不开无障碍设置页，请手动前往：设置 → 辅助功能</string>
     <string name="accessibility_settings">无障碍设置</string>
     <string name="a11y_watch_channel">前台识别自检</string>
     <string name="a11y_watch_channel_desc">无障碍服务被系统关掉时提醒，点一下即可重新开启</string>
@@ -215,7 +208,6 @@
     <string name="fg_help_copy">复制说明</string>
     <string name="fg_help_copied">说明已复制</string>
     <string name="fg_help_open_settings">打开系统设置</string>
-    <string name="could_not_open_usage_access">打不开使用情况权限页（部分车机没有这一页）</string>
     <string name="usage_access">使用情况权限</string>
     <string name="log_readability">实测日志可读</string>
     <string name="not_tested_informational_only">未测试（不影响任何功能，仅作信息）</string>
@@ -223,7 +215,6 @@
     <string name="not_readable_expected_since_android">不可读（符合预期：Android 4.1 起需 adb 授予 READ_LOGS）</string>
     <string name="unknown">未知</string>
     <string name="last_switches_newest_first">最近 %1$s 条切换（最新在上）：</string>
-    <string name="after_you_park_come_back">停车后回到这里，就能看到 360 影像等应用的包名，点右侧「加入名单」即可收起悬浮窗。</string>
     <string name="app_name_unavailable">（应用名解析不到）</string>
     <string name="in_list">已在名单</string>
     <string name="add_to_list">加入名单</string>
@@ -270,22 +261,17 @@
     <string name="check_for_updates_auto_check">检查更新 · 自动检查已开启</string>
     <string name="check_for_updates_auto_check_2">检查更新 · 自动检查已关闭</string>
     <string name="update_available">有新版本</string>
-    <string name="no_data_is_collected_or">不采集、不上传任何信息。</string>
     <string name="clear_playback_stats">清空播放统计？</string>
     <string name="clears_play_counts_total_listening">会清空播放次数、累计收听时长与「播放过的歌曲」；收藏与列表保留。该操作不可撤销。</string>
     <string name="clear_crash_log">清空崩溃日志？</string>
-    <string name="to_report_a_problem_export">如果是要反馈问题，建议先「导出日志」再清空。</string>
     <string name="show_a_6_second_preview">显示预览 6 秒</string>
     <string name="grant_in_system_settings">去系统设置授权</string>
     <string name="restart_service">重新拉起服务</string>
     <string name="reset_position_and_preview">重置位置并预览</string>
     <string name="clean_up_missing_songs_2">清理失效歌曲？</string>
-    <string name="skip_this_if_the_files">如果文件只是暂时不可用（外置存储未挂载、权限被撤销），先不要清理。该操作不可撤销。</string>
     <string name="clean_up">清理</string>
     <string name="clear_all_user_data">清空全部用户数据？</string>
-    <string name="the_library_and_imported_folders">曲库与已导入的目录会保留，列表一旦清空无法恢复。该操作不可撤销。</string>
     <string name="clear_library_and_imported_folders_2">清空曲库与导入目录？</string>
-    <string name="audio_files_on_storage_are">存储中的音频文件不会被删除。该操作不可撤销。</string>
     <string name="clear_library">清空曲库</string>
     <string name="update">更新</string>
     <string name="checking_for_updates">正在检查更新…</string>
@@ -296,7 +282,6 @@
     <string name="download_route">下载线路</string>
     <string name="open_release_page">打开发布页面</string>
     <string name="skip_this_version">忽略此版本</string>
-    <string name="mirrors_cache_responses_and_can">镜像有缓存，偶尔会慢或滞后，失败时换一条线路再试即可。</string>
     <string name="selected">已选择</string>
     <string name="testing_latency">正在测试延迟…</string>
     <string name="test_latency">测试延迟</string>
@@ -311,26 +296,20 @@
     <string name="style_presets">样式预设</string>
     <string name="parameters_changed_restore_the_original">参数已修改，恢复「%1$s」原值</string>
     <string name="last_applied_tap_to_write">上次套用：%1$s（%2$s）。点按把它的原始参数写回，当前手动修改会被覆盖</string>
-    <string name="advanced_parameters">高级参数</string>
     <string name="collapse">收起</string>
-    <string name="presets_cover_most_cases_width">预设已覆盖大部分场景；宽度 / 位置 / 字号 / 颜色 / 描边等 20 多项细参在这里</string>
     <string name="expand">展开</string>
     <string name="position_and_size">位置与尺寸</string>
     <string name="panel_width">面板宽度 %1$s%%</string>
     <string name="full_width_so_there_is">已占满屏宽（此时左右没有余量）。调小一点即可左右挪动，两侧留白也更聚焦</string>
-    <string name="of_the_width_is_available">%1$s%% 的余量供左右移动；宽度越窄，长句折行越早</string>
     <string name="panel_height">面板高度 %1$s%%</string>
     <string name="screen_height_minus_the_head">屏高减去底部车机 Dock 让位。调小一点，面板就不会一直压到屏幕最下面</string>
-    <string name="line_count_follows_the_panel">行数会跟着这块面板的高度自动增减</string>
     <string name="at_100_width_there_is">宽度 100%% 时没有可移动的余量，位置固定；先把上面的宽度调小</string>
     <string name="moves_the_panel_between_the">在左右留白之间移动歌词面板；也可以到桌面上直接左右拖（两处是同一份设置）</string>
     <string name="at_100_height_there_is">高度 100%% 时纵向没有余量；先调小高度就能上下移动</string>
     <string name="moves_the_panel_between_the_2">在上下留白之间移动面板；也可以直接到桌面上拖</string>
     <string name="floating_lyric_lines">悬浮歌词行数</string>
-    <string name="once_the_height_below_is">把下面的高度拉成百分比后，行数会跟着高度走</string>
     <string name="floating_lyric_width">悬浮歌词宽度 %1$s%%</string>
     <string name="full_width_so_it_cannot">已占满屏宽，无法左右移动；调小一点即可拖到屏幕任意位置</string>
-    <string name="the_wider_the_window_the">窗口越宽，长句折行越晚</string>
     <string name="height_auto">高度 自动</string>
     <string name="height">高度 %1$s%%</string>
     <string name="auto_sizes_to_the_number">自动 = 按显示行数撑开（默认）。想把它固定成屏幕上的一个小块，就把滑块往右拉</string>
@@ -339,7 +318,6 @@
     <string name="moves_between_the_top_and">在上下留白之间移动；桌面上直接拖也会同步到这里</string>
     <string name="font">字体</string>
     <string name="body_size_sp">正文字号</string>
-    <string name="applies_immediately_the_line_count">改完立刻生效，行数选「自动」时会跟着重新排</string>
     <string name="floating_lyric_alignment">悬浮歌词对齐</string>
     <string name="lyrics_align_left_inside_the">歌词在窗内靠左排，适合长句与固定视线</string>
     <string name="lyrics_centered_horizontally_in_the">歌词在窗内水平居中（窗口位置由拖动决定）</string>
@@ -349,7 +327,6 @@
     <string name="follows_the_text_color_above">跟随上面的文字颜色（默认）—— 上下句靠压暗区分明暗</string>
     <string name="highlights_the_current_line_in">当前句单独用这个颜色高亮，比只靠明暗更醒目</string>
     <string name="context_line_brightness">上下句亮度 %1$s%%</string>
-    <string name="never_below_61_without_a">（无底板时不低于 61%%，浅色画面上不糊）</string>
     <string name="lyric_line_spacing_compact">歌词行距 紧凑</string>
     <string name="lyric_line_spacing_dp">歌词行距 %1$sdp</string>
     <string name="gap_between_lyric_lines_reduce">歌词行与行之间的空隙；行数多窗口矮时调小能多塞一行</string>
@@ -375,7 +352,6 @@
     <string name="overlay_group_style">外观与预设</string>
     <string name="overlay_summary_factory_preset">默认预设</string>
     <string name="overlay_summary_custom_preset">自定义</string>
-    <string name="overlay_group_lyric_text">歌词文字</string>
     <string name="overlay_group_title">标题块</string>
     <!-- 逐字歌词 + 按「改谁」分卡（参照 anylyric）-->
     <string name="overlay_group_body">正文</string>
@@ -391,7 +367,6 @@
     <string name="overlay_secondary_summary">当前行上下句的字号、颜色、亮度与行距</string>
     <string name="overlay_secondary_single_line_hint">当前只显示一行歌词，没有上下句可调。切到 2 行及以上即可使用。</string>
     <string name="overlay_current_line">当前行</string>
-    <string name="overlay_context_lines">其他行</string>
     <string name="overlay_current_size">当前行字号</string>
     <string name="overlay_context_size">其他行字号</string>
     <string name="overlay_step_hint">点 −/＋ 逐档增减，不设上下限</string>
@@ -452,15 +427,12 @@
     <string name="switches_lines_instantly_with_no">换行时直接切换，不播动画；觉得歌词「跟不上」或晕动时可关掉</string>
     <string name="fade_in_duration_for_a">换到新的一句时的淡入时长；越短越跟手，默认 160ms</string>
     <string name="apps_without_the_overlay">不显示悬浮窗的应用</string>
-    <string name="cannot_find_an_app_check">找不到应用就先去「关于与诊断 → 调试 → 前台应用记录」看包名</string>
     <string name="apps_configured_tap_to_edit">已设 %1$s 个应用；点开可增删</string>
     <string name="restore_all_defaults">全部恢复默认</string>
     <string name="restores_shape_size_position_font">把形态、尺寸、位置、字体、背景、行为全部恢复到出厂值；开关和隐藏名单保持不变</string>
     <string name="once_on_you_can_adjust">打开后可调形态（单条字幕 / 全屏歌词）、宽高与位置、字号、对齐、背景颜色与不透明度、暂停表现。</string>
     <string name="running_go_to_the_home">运行中：%1$s，退到桌面即可看到歌词行</string>
     <string name="overlay_not_running">悬浮窗未启动</string>
-    <string name="some_systems_also_require_display">部分系统还需要同时允许「后台弹出界面」，否则授权后仍不显示。</string>
-    <string name="otherwise_the_screen_may_stay">否则授权后界面可能黑屏或歌词不显示。</string>
     <string name="adjust_horizontal_position_on_the">在桌面上左右调整位置</string>
     <string name="adjust_floating_lyric_position">调整悬浮歌词位置</string>
     <string name="finish_adjusting">完成调整</string>
@@ -480,7 +452,6 @@
     <string name="restore_all_defaults_2">全部恢复默认？</string>
     <string name="all_floating_lyric_styling_shape">悬浮歌词的全部样式（形态、尺寸、位置、字体、颜色、背景、行为）都会回到出厂值。开关与隐藏名单不变。</string>
     <string name="restore">恢复</string>
-    <string name="see_the_result_on_the">实际效果退到桌面查看 —— 全屏歌词不会盖住这一页，否则没法边调边看。</string>
     <string name="choose_background_color">选择背景色</string>
     <string name="far_left">最左</string>
     <string name="top">最上</string>
@@ -498,7 +469,6 @@
     <string name="downloaded_2">已下载 %1$s</string>
     <string name="package_ready">安装包已就绪</string>
     <string name="the_system_needs_permission_for">系统需要你允许「听风」安装应用，才能继续升级。点击「去授权」后打开对应开关即可。</string>
-    <string name="playlists_favorites_and_playback_stats">列表、收藏、播放统计都会保留。</string>
     <string name="grant">去授权</string>
     <string name="install_now">立即安装</string>
     <string name="install_downloaded_update">安装已下载的更新包</string>
@@ -511,11 +481,8 @@
     <string name="download_and_install">下载并安装</string>
     <string name="skip">忽略</string>
     <string name="current_route">当前线路</string>
-    <string name="lyric_files_are_not_modified">不改歌词文件，导出 LRC 时翻译仍然完整保留。</string>
-    <string name="selection_shows_a_6_second">选中后立刻给一次 6 秒预览。</string>
     <string name="auto_fit_to_height">自动（按高度适配）</string>
     <string name="lines">%1$s 行</string>
-    <string name="easier_to_read_than_the">读起来比居中的参差边缘省力。</string>
     <string name="each_line_centered_in_the">窗内每行居中，默认</string>
     <string name="align_left">居左</string>
     <string name="each_line_starts_at_the">窗内每行从左沿起排</string>
@@ -588,7 +555,6 @@
     <string name="bt_auto_car_added_none">当前没有已连接的蓝牙音频输出</string>
     <string name="bt_auto_car_added_ok">已把当前连接的设备加入名单</string>
     <string name="opens_on_the_player_large">启动直进播放页 · 大控件首页 · 切换后立即生效</string>
-    <string name="when_on_the_app_starts">开启后，设备开机时应用会自动拉起（车载场景）。</string>
     <string name="got_it">知道了</string>
     <string name="speed_and_pitch">速度与变调</string>
     <string name="speed_and_pitch_summary">%1$sx · %2$s</string>
@@ -636,14 +602,11 @@
     <string name="gapless_playback_always_on">始终开启</string>
     <string name="gapless_playback_info">听风使用单个 ExoPlayer（Media3）+ 连续 MediaItem 队列。Media3 会读取分轨的 encoder delay/padding，有元数据时专辑分轨之间听不出断点。\n\nMedia3 没有「关闭无缝」的 API。若要人为造出间隙，只能在曲与曲之间插入静音——我们刻意不做。\n\n旧版偏好开关只改存储标志、从不改播放内核，属于假开关，已在 A7 移除。设置里这一行仅作能力说明。</string>
     <string name="equalizer_and_effects">均衡器与音效</string>
-    <string name="availability_depends_on_the_device">可用性取决于本机音频系统，车机可能只支持车辆自带的音效设置</string>
     <string name="local_library">本地曲库</string>
     <string name="track_counts_and_size_per">各格式的首数与占用、无损 / 有损占比（全部按本机文件大小统计）</string>
     <string name="songs_2">%1$s 首 · %2$s</string>
     <string name="short_audio_filter_s">过滤短音频（&lt; %1$s 秒）</string>
     <string name="short_audio_filter_off">过滤短音频（未开启）</string>
-    <string name="rescans_automatically_after_a_change">修改后自动重新扫描；填 0 关闭过滤</string>
-    <string name="scan_to_authorize_and_play">扫码授权后直接播放网盘里的音乐（只读；需放在「我的应用数据/&lt;应用名&gt;」目录）</string>
     <string name="short_audio_filter">过滤短音频</string>
     <string name="scan_blocklist">扫描黑名单</string>
     <string name="scan_blocklist_sub">扫描时跳过录音、短视频碎片等目录；修改后自动重扫</string>
@@ -654,8 +617,6 @@
     <string name="minimum_duration_s">最短时长（秒）</string>
     <string name="ok">确定</string>
     <string name="sources">来源</string>
-    <string name="online_playlists_m3u">在线列表（M3U）</string>
-    <string name="add_m3u_m3u8_or_pls">添加 m3u / m3u8 / pls 直链并播放</string>
     <string name="playback_cache">播放缓存</string>
     <string name="used">已用 %1$s</string>
     <string name="cache_limit">缓存上限</string>
@@ -677,18 +638,15 @@
     <string name="online_save_directory_no_permission">目录授权已失效，请重新选择下载目录</string>
     <string name="online_save_directory_pick_failed">无法写入该目录，请换一个位置</string>
     <string name="playback_history">播放记录</string>
-    <string name="listening_time_time_of_day">阿里云盘歌曲的收听时长、时段和榜单（云盘页已在抽屉一级入口，入口不再挂这里）</string>
     <string name="lowering_the_limit_immediately_drops">调小上限会立刻删掉最久没听的歌。默认 512MB。</string>
     <string name="default_label">默认</string>
     <string name="uses_less_storage">占用更少存储</string>
     <string name="uses_more_storage">占用更多存储</string>
-    <string name="no_playable_url_was_returned">没有取到可播放的地址</string>
     <string name="untitled">未命名</string>
     <string name="category_order">分类顺序</string>
     <string name="move_cards_on_the_settings">上移、下移调整设置主页的分类卡。子页里面的开关不参加排序。</string>
     <string name="move_up">上移</string>
     <string name="move_down">下移</string>
-    <string name="online_playlists">在线列表</string>
     <string name="back">返回</string>
     <string name="player">播放页</string>
     <string name="s">%1$s 秒</string>
@@ -773,7 +731,6 @@
     <string name="lyrics_search_hint">输入歌名 / 歌手，例：晴天 周杰伦</string>
     <string name="lyrics_search_action">搜索</string>
     <string name="lyrics_search_searching">正在搜索…</string>
-    <string name="lyrics_search_fetching">正在获取歌词…</string>
     <string name="lyrics_search_empty">没有搜到歌词，换个关键词试试</string>
     <string name="lyrics_search_failed">这首没有可用歌词，换一个结果</string>
     <string name="lyrics_search_preview">歌词预览 · 共 %1$d 行</string>
@@ -933,7 +890,7 @@
     <string name="scene_chip_a11y">%1$s。%2$s</string>
 
     <!-- ================================================================
-         i18n batch 2 (2026-10-31): SheetsPlaylist / LibraryLists / OnlinePlaylistsPage
+         i18n batch 2 (2026-10-31): SheetsPlaylist / LibraryLists
          ================================================================ -->
     <string name="create">创建</string>
     <string name="save">保存</string>
@@ -954,8 +911,6 @@
     <string name="pl_delete_playlist">删除列表</string>
     <string name="pl_rename_title">重命名列表</string>
     <string name="pl_confirm">确定</string>
-    <string name="pl_empty_title">还没有自建列表</string>
-    <string name="pl_empty_body">在歌曲列表点行尾「⋮」即可加入或新建列表</string>
     <string name="pl_detail_reorder_hint">%1$d 首 · 长按行拖动排序</string>
     <string name="pl_empty_virtual_title">这个列表还是空的</string>
     <string name="pl_empty_virtual_body">多听几首歌，这里就会自动出现内容（或用启动器的「我的收藏」快捷方式）</string>
@@ -970,46 +925,16 @@
     <string name="lib_lists_empty_full_need_perm_body">全盘扫描缺少读取权限。下一步：点下方授予权限，或改为只导入某个音乐目录。</string>
     <string name="lib_lists_empty_full_body">全盘未找到音频。下一步：授予「所有文件访问权限」再扫，或改为只导入指定音乐目录。</string>
     <string name="lib_lists_empty_search_body">换个关键词试试，支持歌名、歌手、专辑、文件名，也支持拼音首字母（如 zjl）</string>
-    <string name="lib_lists_action_change_folder">更换目录</string>
     <string name="lib_lists_action_add_folder">添加文件夹</string>
     <string name="lib_lists_action_scan_music">扫描音乐</string>
     <string name="lib_lists_action_grant_scan">授予权限并扫描全盘</string>
-    <string name="lib_lists_action_rescan_full">重新扫描全盘</string>
     <string name="lib_lists_action_scan_scope">扫描范围设置</string>
     <string name="lib_lists_loading_more">正在加载更多…</string>
     <string name="lib_lists_jump_current">回到当前播放</string>
     <string name="lib_lists_group_empty_title">暂无分组</string>
     <string name="lib_lists_group_empty_body">扫描完成后即可按此维度浏览</string>
     <string name="lib_lists_remove_folder">移除目录及扫描结果</string>
-    <string name="online_section_title">在线列表</string>
-    <string name="online_section_body">支持 m3u / m3u8 / pls 直链。播放走系统播放内核，不需要下载；
-在线条目没有本地文件，因此不参与扫描、收藏与播放统计。</string>
-    <string name="online_add_title">添加在线列表</string>
-    <string name="online_add_subtitle">填播放列表地址（m3u / m3u8 / pls），也可以直接填一个 http(s) 音频直链</string>
-    <string name="online_empty">还没有添加过在线列表。
-提示：SomaFM（https://somafm.com/groovesalad.m3u）、Radio Paradise、各类自建电台的 m3u 都能直接用；HLS（.m3u8）需要整条流作为一项播放。</string>
-    <string name="online_hls_live">HLS 直播流</string>
-    <string name="online_updated_at"> · 更新于 </string>
-    <string name="online_no_entries">这份列表里没有可播放的条目</string>
-    <string name="online_play">播放</string>
-    <string name="online_refreshing">正在刷新「%1$s」…</string>
-    <string name="online_refresh_failed">刷新失败</string>
-    <string name="online_view_entries">查看条目</string>
-    <string name="online_preview_capped">仅列出前 %1$d 条（共 %2$d 条），播放不受影响</string>
-    <string name="online_tap_to_start">点任意一条从那里开始播放</string>
-    <string name="online_reading">正在读取播放列表…</string>
-    <string name="online_add_failed">添加失败</string>
-    <string name="online_rename_title">重命名在线列表</string>
-    <string name="online_name_label">名称</string>
-    <string name="online_delete_title">删除「%1$s」？</string>
-    <string name="online_delete_body">只从本机移除这条地址与已解析的条目，不影响在线内容本身。</string>
     <string name="online_error_title">没能完成</string>
-    <string name="online_url_label">播放列表地址</string>
-    <string name="online_name_optional">名称（可留空）</string>
-    <string name="online_add_hint">支持 m3u / m3u8 / pls；也接受单个 http(s) 音频直链。
-添加时会先读取一次，读不到内容不会保存。</string>
-    <string name="online_add">添加</string>
-    <string name="online_entry_count">%1$d 条</string>
 
     <!-- i18n batch 3: PlayerScreen / PlayerScreenParts (2026-10-31) -->
     <string name="cd_collapse_player">收起播放页</string>
@@ -1441,9 +1366,6 @@
     <string name="ssc_chip_folders_n">指定目录 %1$d 个</string>
 
     <!-- i18n 第 18 批：OnlineListeningReport（壳；正文复用 lr_*） -->
-    <string name="olr_title">在线收听报告</string>
-    <string name="olr_empty_plays">这段时间还没有云盘播放记录</string>
-    <string name="olr_empty_listen">这段时间还没有云盘收听记录</string>
 
     <!-- i18n 第 19 批：Aliyun 扫码登录壳（AliyunQrLoginDialog） -->
     <string name="aqr_title">扫码登录阿里云盘</string>
@@ -1624,7 +1546,6 @@
     <string name="ss_kw_download_route">下载 线路 CDN</string>
     <string name="ss_kw_lab_online">在线播放 缓存</string>
     <string name="ss_kw_menu_order">菜单顺序 分类卡 排序</string>
-    <string name="ss_kw_online_m3u">在线列表 m3u m3u8 pls</string>
     <string name="ss_kw_cache_limit">缓存上限</string>
     <string name="ss_kw_online_cache_prefetch">预取 后续 在线缓存</string>
     <string name="ss_kw_online_parallel_download">并行 分片 多连接</string>
@@ -1843,7 +1764,6 @@
     <string name="mp_other_buckets">  其它 %1$d 类   %2$s</string>
     <string name="mp_totals">  合计 Private_Dirty %1$s · Pss %2$s · Rss %3$s</string>
     <string name="mp_malloc_dist">  malloc 段分布：共 %1$d 段 · 合计 %2$s · 最大单段 %3$s · ≥1MB %4$d 段（占 %5$s） · ≥4MB %6$d 段</string>
-    <string name="mp_malloc_seg">    · %1$s  %2$s</string>
     <string name="mp_malloc_seg4">    · 脏 %1$s · 虚拟 %2$s · Rss %3$s · Pss %4$s  %5$s</string>
     <string name="mp_malloc_verdict_virtual">  判读：最大段虚拟 %1$s 但只脏 %2$s（%3$s）—— 更像已 free 未归还的分配器区域，减分配对它无效</string>
     <string name="mp_malloc_verdict_real">  判读：最大段脏页占虚拟 %1$s —— 是实打实占着的对象，继续在业务侧找谁申请的</string>
@@ -2021,7 +1941,7 @@
     <string name="fc_removed_group_empty">已移除「%1$s」，导入目录已清空，请重新选择扫描范围</string>
     <string name="fc_removed_group_songs">已移除「%1$s」的 %2$d 首歌曲</string>
     <string name="fc_removed_trees_note">，导入目录「%1$s」已一并移除</string>
-    <string name="m3u_info_updated">已更新歌曲信息（仅本应用内显示，不修改原文件）</string>
+    <string name="song_info_updated">已更新歌曲信息（仅本应用内显示，不修改原文件）</string>
     <string name="upd_new_version">发现新版本 v%1$s，可在「设置 → 更新」中升级</string>
     <string name="upd_latest_mirror">已是最新版本（v%1$s）· 经镜像线路检查，刚发布的版本可能有延迟</string>
     <string name="upd_latest">已是最新版本（v%1$s）</string>
@@ -2059,17 +1979,6 @@
     <string name="los_cd_open_player">打开播放页</string>
 
     <!-- i18n 第 28 批：OnlinePlaylistRules / BootStatusText（AppShortcut 短标签已是 shortcut_*） -->
-    <string name="opr_url_empty">地址不能为空</string>
-    <string name="opr_url_no_host">地址里缺少域名</string>
-    <string name="opr_url_bad">地址格式不对</string>
-    <string name="opr_dns">解析不到这个域名（网络不可用，或地址写错了）</string>
-    <string name="opr_dns_next">检查网络后重试，或核对列表地址是否写对</string>
-    <string name="opr_timeout">连接超时：对方没有响应，或当前网络太慢</string>
-    <string name="opr_timeout_next">换网络后重试，或稍后再刷新该列表</string>
-    <string name="opr_ssl">HTTPS 握手失败：对方的证书不受信任</string>
-    <string name="opr_ssl_next">核对系统时间是否准确，或换用可信证书的 HTTPS 地址</string>
-    <string name="opr_connect">连不上这个地址（%1$s）</string>
-    <string name="opr_connect_next">检查网络后重试；确认地址可在浏览器打开</string>
     <string name="bst_action_autoplay">后台起播（不打开界面）</string>
     <string name="bst_action_open_ui">打开主界面</string>
     <string name="bst_action_none">什么都不做</string>
@@ -2142,7 +2051,6 @@
     <string name="on">开启</string>
     <string name="close">关闭</string>
     <!-- 在线音源模块（洛雪协议）：本应用只提供中文文案，不再维护英文副本 -->
-<string name="online_page_title">洛雪音源</string>
     <string name="online_manage_sources">音源管理</string>
     <string name="online_search_hint">搜索歌曲或歌手</string>
     <string name="online_search">搜索</string>
@@ -2164,7 +2072,6 @@
     <string name="online_open_sources">打开音源管理</string>
     <string name="online_open_menu">打开菜单</string>
     <string name="online_all_sources_failed">所有音源都失败了，请检查网络。</string>
-    <string name="online_group_count">%1$d 首</string>
     <string name="online_load_more">加载更多</string>
     <string name="online_more_no_more">没有更多了</string>
     <string name="online_search_history">搜索历史</string>
@@ -2203,7 +2110,6 @@
     <string name="online_sheet_load_failed">歌单没有加载出来，可能是网络或接口暂时不通。</string>
     <string name="online_retry">重试</string>
     <string name="online_sheet_song_count">%1$d 首</string>
-    <string name="online_sheet_default_name">在线歌单</string>
     <!-- 在线歌单排序：各家服务端支持的能力不同，只显示当前平台真正生效的项 -->
     <string name="online_sort_recommend">推荐</string>
     <string name="online_sort_hot">最热</string>
@@ -2223,9 +2129,6 @@
     <string name="online_mine_empty">还没有收进任何歌单。在平台歌单里点「收进我的列表」后会出现在这里。</string>
     <string name="online_list_delete_confirm">删除后不可恢复；列表里的歌仍在曲库里，不会一起删掉。</string>
     <string name="online_save_failed">保存失败，请重试</string>
-    <string name="online_loading">加载中…</string>
-    <string name="source_mode_title">音源模式</string>
-    <string name="source_mode_subtitle">切换后抽屉菜单与内容页一起改变</string>
     <string name="source_mode_local">本地曲库</string>
     <string name="source_mode_cloud">阿里云盘</string>
     <string name="source_mode_lx">洛雪音源</string>

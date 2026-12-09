@@ -12,7 +12,7 @@ import com.luckylearning.windtone.ui.library.DuplicateActions
 import com.luckylearning.windtone.ui.library.FolderActions
 import com.luckylearning.windtone.ui.library.LibraryActions
 import com.luckylearning.windtone.ui.library.LibrarySession
-import com.luckylearning.windtone.ui.library.M3uActions
+import com.luckylearning.windtone.ui.library.SongInfoActions
 import com.luckylearning.windtone.ui.library.PlaylistActions
 import com.luckylearning.windtone.ui.library.ReportActions
 import com.luckylearning.windtone.ui.library.SelectionActions
@@ -29,8 +29,8 @@ import kotlinx.coroutines.launch
  *
  * 它自己不装任何行为——各摊行为分别住在 `ui.library` 包下的实现类里
  * （曲库 [com.luckylearning.windtone.ui.library.LibraryCore] / 文件夹
- * [com.luckylearning.windtone.ui.library.FolderController] / M3U 与歌曲信息
- * [com.luckylearning.windtone.ui.library.M3uStore] / 歌单 / 批量多选 / 收听报告 / 重复清理），
+ * [com.luckylearning.windtone.ui.library.FolderController] / 歌曲信息编辑
+ * [com.luckylearning.windtone.ui.library.SongInfoStore] / 歌单 / 批量多选 / 收听报告 / 重复清理），
  * 动作面用 Kotlin 的 `by` 整块委托出去（与 `PlayerViewModel` 对 `PlayerActions` 的惯用法一致），
  * 所以这里没有几十个转发方法，只有三条「默认值依赖实例状态」的方法（见下面那段说明）。
  *
@@ -43,7 +43,7 @@ class LibraryViewModel private constructor(
 ) : AndroidViewModel(app),
     LibraryActions by session.core,
     FolderActions by session.folders,
-    M3uActions by session.m3u,
+    SongInfoActions by session.songInfo,
     PlaylistActions by session.playlists,
     SelectionActions by session.selection,
     ReportActions by session.reports,

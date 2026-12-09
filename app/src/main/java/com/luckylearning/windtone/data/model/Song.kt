@@ -5,11 +5,11 @@ import androidx.compose.runtime.Immutable
 import com.luckylearning.windtone.data.online.OnlineKeys
 
 /**
- * 歌曲来源：系统媒体库 / SAF 导入的文件夹 / 直接文件路径（深度扫描）/ 在线列表（M3U·PLS）/
+ * 歌曲来源：系统媒体库 / SAF 导入的文件夹 / 直接文件路径（深度扫描）/ 网盘远程项 /
  * 在线音源（洛雪协议）。
  *
  * [REMOTE] 与 [ONLINE] 都是「没有本地文件」的来源，但两者**必须分开**：
- *  - [REMOTE] 的 uri 就是最终可播地址（M3U 里写死的 http 直链），拿到即可播；
+ *  - [REMOTE] 的 uri 就是最终可播地址（网盘给出的 http 直链），拿到即可播；
  *  - [ONLINE] 的 uri 只是**身份**（`lx:kw:228908`），必须经音源解析出直链才能播，
  *    而且直链有短时效、可能要换源。
  *
@@ -119,7 +119,7 @@ data class Song(
     /**
      * 曲目是否由**本机文件**承载（可读标签、可取内嵌封面、可删文件）。
      *
-     * 本地扫描三种来源为真；M3U 远程项与在线音源项为假。
+     * 本地扫描三种来源为真；网盘远程项与在线音源项为假。
      */
     val isLocalFile: Boolean
         get() = source == SongSource.MEDIA_STORE || source == SongSource.FOLDER || source == SongSource.FILE

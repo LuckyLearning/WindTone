@@ -50,9 +50,6 @@ class OnlineTrackStore(context: Context) {
 
     suspend fun remove(stableKey: String) = mutate { map.remove(stableKey) }
 
-    suspend fun removeAll(stableKeys: Collection<String>) = mutate {
-        stableKeys.forEach { map.remove(it) }
-    }
 
     /**
      * 只保留 [keep] 里的条目。音源被删除或曲目被移出曲库后调用，

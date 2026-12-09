@@ -101,7 +101,7 @@ internal val LibraryView.icon: ImageVector
  *
  * 用在两处：首次进入某视图、以及用户点「↺ 恢复默认」时。
  * 默认值与视图的直觉对齐 —— 歌曲 / 文件夹按名称，专辑按专辑名，歌手按歌手名，
- * 歌单按 M3U 里写死的顺序（用户自己拖出来的那个顺序）。
+ * 歌单按用户自己拖出来的顺序。
  */
 internal val LibraryView.defaultSort: SortOrder
     get() = when (this) {

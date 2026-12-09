@@ -102,7 +102,7 @@ internal class BinaryReader(private val channel: SeekableByteChannel) : Closeabl
         /**
          * 用一段内存字节构造（v1.1.43）。
          *
-         * 远程音频（网盘 / 在线歌单）拿不到 fd，只能按 Range 取前若干字节回来解析标签。
+         * 远程音频（网盘 / 在线音源）拿不到 fd，只能按 Range 取前若干字节回来解析标签。
          * 取不到的部分读作 -1，解析器据此判断「标签不在这一段里」——所以调用方必须
          * 只对「标签一定在文件开头」的容器走这条路（flac / mp3 / ogg），m4a 的 moov
          * 可能在尾部，不在此列。

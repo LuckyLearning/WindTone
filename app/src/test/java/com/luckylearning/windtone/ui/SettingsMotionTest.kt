@@ -59,8 +59,6 @@ class SettingsMotionTest {
                 page.depth(),
             )
         }
-        // 在线歌单（M3U）嵌在「在线播放」里；在线播放已提升为一级卡，故它是二层
-        assertEquals(2, SettingsPage.ONLINE.depth())
     }
 
     /**

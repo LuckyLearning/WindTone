@@ -558,17 +558,6 @@ internal fun OnlinePage(
         }
     }
 
-    /** 打开「最近播放」：每次重查，刚播过的歌要立刻排在最前 */
-    fun loadRecent() {
-        openMyList = null
-        openVirtual = VirtualPlaylist.RECENT
-        onOpenDetail(LxDetail.VIRTUAL)
-        recentLoading = true
-        scope.launch {
-            recentSongs = withContext(Dispatchers.IO) { OnlineRecent.songs(context) }
-            recentLoading = false
-        }
-    }
 
     /** 智能列表的曲目：三种有独立数据源（收藏 / 最近 / 下载），其余由本地曲库现算 */
     fun virtualSongsOf(id: Long): List<Song> = when (id) {

@@ -13,12 +13,13 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.ui.AppStrings
 
 /**
- * M3U 与歌曲信息编辑域的**实现**（M3U 导入导出 + `song_overrides` 本地标签覆盖）。
+ * 歌曲信息编辑域的**实现**（`song_overrides` 本地标签覆盖）。
  *
- * 从 [LibraryCore] 里按分节边界拆出来的一摊：它只负责「文件 ↔ 本地库」的搬运与落盘，
- * 曲库列表本身的重排 / 字母索引 / 分组复用 [LibraryCore] 的 `internal` 辅助方法。
+ * 从 [LibraryCore] 里按分节边界拆出来的一摊：它只负责把用户改的标题 / 艺人 / 专辑
+ * 落进 `song_overrides`，曲库列表本身的重排 / 字母索引 / 分组复用 [LibraryCore] 的
+ * `internal` 辅助方法。原先还装着 M3U 导入导出，功能移除后于 2026-12-09 改名。
  */
-internal class M3uStore(private val session: LibrarySession) : M3uActions {
+internal class SongInfoStore(private val session: LibrarySession) : SongInfoActions {
 
     private val app = session.app
     private val repository = session.repository
@@ -77,12 +78,9 @@ internal class M3uStore(private val session: LibrarySession) : M3uActions {
             playback.setLibrarySongs(sorted)
             session.core.refreshGroups()
             playback.renameCurrentSong(uri, t.ifBlank { song.title })
-            pushMessage(AppStrings.s(R.string.m3u_info_updated).ifEmpty { "已更新歌曲信息（仅本应用内显示，不修改原文件）" })
+            pushMessage(AppStrings.s(R.string.song_info_updated).ifEmpty { "已更新歌曲信息（仅本应用内显示，不修改原文件）" })
         }
     }
-
-    // M3U 导入 / 导出已于 2026-12-08 移除（用户反馈用不上），只保留上面的
-    // `song_overrides` 本地标签覆盖。
 
     private fun pushMessage(text: String) = session.pushMessage(text)
 }

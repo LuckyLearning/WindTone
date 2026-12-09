@@ -44,7 +44,6 @@ internal const val KEY_OVERLAY_HANDLE_A11Y_MODE = "overlay_handle_a11y_mode"
 internal const val KEY_OVERLAY_HANDLE_A11Y = "overlay_handle_a11y"
 internal const val KEY_OVERLAY_HANDLE_ORDER = "overlay_handle_order"
 internal const val KEY_GAPLESS_PLAYBACK = "gapless_playback"
-internal const val KEY_SOURCE_MODE = "source_mode"
 internal const val KEY_ONLINE_QUALITY = "online_quality"
 /** 平台 → 脚本 ownerId 的选择（JSON；空 = 自动） */
 internal const val KEY_ONLINE_SOURCE_CHOICE = "online_source_choice"

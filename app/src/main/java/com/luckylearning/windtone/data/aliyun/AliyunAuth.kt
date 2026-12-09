@@ -403,8 +403,6 @@ object AliyunEndpoints {
     /** 官方 token 端点（刷新 / 换取共用） */
     const val TOKEN_URL = "https://openapi.alipan.com/oauth/access_token"
 
-    /** OpenList 在线刷新接口 —— 旧扫码驱动（`alicloud_oa`，开放平台应用 client） */
-    const val RENEW_API = "https://api.oplist.org/alicloud/renewapi"
 
     /**
      * OpenList 在线刷新接口 —— 扫码登录驱动（`alicloud_cs`，网页版登录 client）。

@@ -356,12 +356,11 @@ data/                     ── 数据与 IO 层 ──
   db/Daos.kt              7 个 DAO + 投影类
   db/MusicDb.kt           Room 装配（entities / version / schema 导出）；**本版不注册任何迁移**
   db/SongMapping.kt       SongEntity ↔ Song 映射（含标签覆盖合并）
-  online/                 ── 在线播放列表（m3u / m3u8 / pls）──
-    M3uParser.kt          纯解析：M3U/PLS/HLS 判定、相对路径解析、`Artist - Title` 拆分（17 例单测）
-    OnlinePlaylistRules.kt 纯规则：地址规范化 / 默认名 / MIME / 网页识别 / 4MB 上限 / GB18030 回落 / 异常转人话
-    NetworkPlaylistFetcher.kt 唯一碰网络的文件（HttpURLConnection + 超时 + UA）
-    OnlinePlaylists.kt    编排与持久化（SharedPreferences + JSON）：add / refresh / rename / remove / toSongs
-                          （`fetcher` 是注入点，单测不连网；见 `docs/数据层重构规划.md` §14）
+  online/                 ── 在线音源（洛雪协议 + 内置搜索）──
+    OnlineHttp.kt         唯一的 OkHttp 来源：共享连接池 / Dispatcher，8 处调用点收敛
+    source/               音源注册与脚本宿主；songlist / board / comment / search / cover / lyrics 等
+    ⚠️ M3U 在线列表整条链（M3uParser / OnlinePlaylistRules / NetworkPlaylistFetcher /
+       OnlinePlaylists / OnlinePlaylistsPage）已于 v1.3.36 删除，别再按旧目录找文件
 
 lyrics/                   ── 纯 JVM 逻辑，可单测 ──
   Lyrics.kt               Lyrics / LyricLine / LyricSource 模型
@@ -413,7 +412,7 @@ ui/                       ── 展示层 ──
     LibrarySession.kt      共享状态宿主（唯一的 `StateFlow<LibraryUiState>` / messages / scope）+ 装配
     LibraryActions.kt / LibraryCore.kt(778)        扫描 / 视图 / 排序 / 搜索 / 收藏 / 删文件 / 统计 / 搜索历史
     FolderActions.kt / FolderController.kt(365)    导入目录 / SAF / 歌词刷新 / 权限 / 移除扫描结果
-    M3uActions.kt / M3uStore.kt                     歌曲信息编辑（song_overrides）；M3U 导入导出 2026-12-08 已移除
+    SongInfoActions.kt / SongInfoStore.kt           歌曲信息编辑（song_overrides）；与播放列表格式无关
     PlaylistActions.kt / PlaylistStore.kt(234)     歌单
     SelectionActions.kt / SelectionController.kt(167) 批量多选
     ReportActions.kt / ReportController.kt(107)    收听报告
@@ -846,7 +845,7 @@ v1.1.12 之前快捷方式就是去那里找，永远返回 null，于是只切�
 LibraryViewModel(app)  ──► LibrarySession(app)  持有唯一的 StateFlow<LibraryUiState> / messages / scope
    LibraryActions  by session.core        → LibraryCore.kt          （扫描/视图/排序/搜索/收藏/删文件/统计/搜索历史）
    FolderActions   by session.folders     → FolderController.kt     （导入目录/SAF/歌词刷新/权限/移除扫描结果）
-   M3uActions      by session.m3u         → M3uStore.kt             （歌曲信息编辑；M3U 导入导出已移除）
+   SongInfoActions by session.songInfo    → SongInfoStore.kt        （歌曲信息编辑）
    PlaylistActions by session.playlists   → PlaylistStore.kt
    SelectionActions by session.selection  → SelectionController.kt
    ReportActions   by session.reports     → ReportController.kt
@@ -1896,7 +1895,7 @@ Box(Modifier.fillMaxSize().padding(bottom = bottomSafe))
 - **各视图只列适用的排序项**（`LibraryView.sortOptions`），文案随视图变（`SortOrder.labelFor(view)`）：
   同一个 `TITLE` 在文件夹视图里叫「按文件夹名」。车机的排序键只在本视图的 `sortOptions` 内轮换。
 - ⚠️ **`SortOrder.PLAYLIST_ORDER` 必须在 `MusicRepository.sort()` 开头提前 `return songs`**：
-  它过不了 `sortedWith`，一旦落进去，用户自己拖出来的 M3U 顺序会被重排掉。
+  它过不了 `sortedWith`，一旦落进去，用户自己拖出来的歌单顺序会被重排掉。
 - 切视图（`LibraryCore.setView`）要**重排歌曲列表**并把新排序带进去 —— 每个视图带着自己那份进来。
 - `SortOrderPrefsTest` 钉住三级回落、视图隔离与「每个视图的菜单里必须有它自己的默认项」。
 
@@ -2450,6 +2449,10 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 - 性能：仅自检冷路径；无大缓存
 - 验证：`compileDebugKotlin` + `OverlayPositionerTest`
 - 文档：`docs/archive/功能-i18n扫尾扫仓.md`
+- **v1.3.36（2026-12-09）M3U 全下线 + 死代码清理**：本地导入 / 导出（2026-12-08 已删）之外，
+  在线列表（m3u/m3u8/pls 直链）整条删除；解析器 / 抓取器 / 规则 / 编排 / 设置页入口 / 94+ 条零引用文案
+  一并移除；`M3uStore` → `SongInfoStore`。另清 27 个文件中的 0 引用符号（音源模式 Prefs、按来源最近播放、
+  悬浮窗旧档常量、无人调用的 API）并改正 DataStore / 音源模式相关失真注释。
 - D2 歌单 M3U 导入：**2026-12-08 已整体移除**（用户「导入 M3U / 导出为 M3U 都去掉」）；
   `M3uLocalImport` 与单测已删，`M3uStore` 只留歌曲信息编辑；历史见 `功能-歌单M3U导入.md`
 - 元数据 Prefs 侧缓存裁剪：**已随 MusicDb v8 整体撤销** —— 流派/年代/合辑艺人/碟号进入 `songs` 表四列，

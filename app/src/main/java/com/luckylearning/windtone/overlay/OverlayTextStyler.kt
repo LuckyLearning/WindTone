@@ -40,8 +40,6 @@ internal object OverlayTextStyler {
      */
     private const val STRIP_CONTEXT_ALPHA = 150
 
-    /** 单条模式压暗基准对应的 dim 百分比（与 [OverlayLegibility.DEFAULT_DIM_PERCENT] 一致） */
-    private const val STRIP_CONTEXT_BASE_DIM = 42
 
     /** 给颜色换一个透明度通道（保留用户自选的色相） */
     fun withAlpha(color: Int, alpha: Int): Int =

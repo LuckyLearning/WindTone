@@ -104,8 +104,8 @@
 | ~~scr-baidu-login~~ | ~~百度网盘~~ | — | — | **已删除**：产品只保留阿里云盘 | 删除 | 2026-10-25 |
 | ~~scr-baidu-browse~~ | ~~百度网盘浏览~~ | — | — | **已删除** | 删除 | 2026-10-25 |
 | scr-online-hub | ㉝ 设置页 · 在线播放（实验室入口） | 手机 | 09-online.html | SettingsOnlinePage.kt · ONLINE_HUB（实验室 → 在线播放） | 新建 |  |
-| scr-online-playlists | ㉝B 在线歌单列表 | 手机 | 09-online.html | OnlinePlaylistsPage.kt · SettingsPage.ONLINE | 新建 |  |
-| scr-dlg-online-add | ㉝C 对话框 · 添加在线歌单 | 手机 | 09-online.html | OnlinePlaylistsPage.kt · OnlinePlaylistAddDialog | 新建 |  |
+| ~~scr-online-playlists~~ | ㉝B 在线歌单列表 | 手机 | 09-online.html | **v1.3.36 移除** | 历史稿 |  |
+| ~~scr-dlg-online-add~~ | ㉝C 对话框 · 添加在线歌单 | 手机 | 09-online.html | **v1.3.36 移除** | 历史稿 |  |
 | scr-listening-report | ㉞ 收听报告（本地 / 在线共用版式） | 手机 | 09-online.html | ListeningReportScreen.kt · 本地 listen_log 或 OnlineListeningReport | 新建 |  |
 
 ## 车机 N/A（手机专属）

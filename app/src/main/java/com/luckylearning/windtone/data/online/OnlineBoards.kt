@@ -169,8 +169,6 @@ object OnlineBoards {
         }
     }
 
-    private fun formOf(map: Map<String, String>): String =
-        map.entries.joinToString("&") { "${it.key}=${java.net.URLEncoder.encode(it.value, "UTF-8")}" }
 
     internal fun parseKwBoardList(text: String): List<Board> {
         val arr = JSONObject(text).optJSONArray("child") ?: return emptyList()

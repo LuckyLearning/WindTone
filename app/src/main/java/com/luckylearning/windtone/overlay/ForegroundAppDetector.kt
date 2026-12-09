@@ -498,9 +498,6 @@ internal object ForegroundAppDetector {
     fun canOpenAccessibilityPage(context: Context): Boolean =
         accessibilitySettingsIntents(context).any { resolvable(context, it) }
 
-    /** 本机是否存在「使用情况访问」页 */
-    fun canOpenUsageAccessPage(context: Context): Boolean =
-        usageAccessIntents().any { resolvable(context, it) }
 
     private fun resolvable(context: Context, intent: Intent): Boolean = runCatching {
         context.packageManager.resolveActivity(intent, 0) != null

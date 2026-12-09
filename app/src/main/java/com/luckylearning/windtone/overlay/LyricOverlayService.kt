@@ -1005,20 +1005,6 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         return (screenW * percent.coerceIn(1, 100) / 100f).toInt().coerceAtLeast(dp(MIN_OVERLAY_WIDTH_DP))
     }
 
-    /**
-     * 全屏模式的外形（尺寸 + 位置），把 dp 让位换算集中在这一处。
-     *
-     * 三个调用点（安装时、改宽度 / 位置、转屏）必须用同一份算法，否则
-     * 「设置里看着靠右、屏幕上却在中间」这种偏差极难解释。
-     */
-    private fun fullFrameFor(screenW: Int, screenH: Int, prefs: Prefs): OverlayPositioner.FullFrame =
-        OverlayPositioner.fullFrame(
-            screenW = screenW,
-            screenH = screenH,
-            bottomReserved = dp(SettingsDefaults.OVERLAY_DOCK_RESERVED_DP),
-            widthPercent = prefs.lyricOverlayFullWidthPercent,
-            offsetPercent = prefs.lyricOverlayFullOffsetPercent,
-        )
 
     /** 状态栏高度（像素），拿不到时按 24dp 兜底 */
     private fun statusBarHeight(): Int {
@@ -2593,9 +2579,6 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
          */
         private const val TOP_OFFSET_DP = 64
 
-        /** 锁定态底板：半透明（默认档）与实底 */
-        private val TRANSLUCENT_BACKDROP_COLOR = Color.argb(140, 0, 0, 0)
-        private val SOLID_BACKDROP_COLOR = Color.argb(228, 0, 0, 0)
 
         /** 编辑态底板与描边：此刻要明确告诉用户「这块能拖」 */
         private val EDIT_BACKDROP_COLOR = Color.argb(150, 0, 0, 0)

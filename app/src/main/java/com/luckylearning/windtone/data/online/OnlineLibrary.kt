@@ -92,19 +92,4 @@ class OnlineLibrary(context: Context) {
         OnlineUrlMemo.forget(stableKey)
     }
 
-    /**
-     * 回收「曲库里已经没有」的源内信息。
-     *
-     * 用户删歌 / 移出曲库 / 换音源之后，`online_tracks.json` 里会留下再也不会用到的条目。
-     * 不做这件事不会出错，但文件会一直变大；在「设置 → 在线与音源 → 清理」里手动触发即可。
-     */
-    suspend fun pruneOrphans(): Int = withContext(Dispatchers.IO) {
-        val dao = MusicDb.get(appContext).songDao()
-        // 用 onlineUris（含已排除 / 软删）而不是 visible：被排除的在线歌用户还能放回来，
-        // 它的 raw 一旦清掉就再也取不到直链，只能重新搜一遍。
-        val alive = dao.onlineUris().toSet()
-        val before = store.size()
-        store.prune(alive)
-        before - store.size()
-    }
 }

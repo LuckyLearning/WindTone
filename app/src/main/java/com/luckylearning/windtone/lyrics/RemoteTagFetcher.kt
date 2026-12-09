@@ -10,7 +10,7 @@ import java.net.URL
 /**
  * 远程音频的「文件头标签」读取。
  *
- * 场景：阿里云盘 / 在线歌单里的歌，歌词内嵌在文件里，本地 fd 路径对 http(s) 不可用。
+ * 场景：阿里云盘 / 在线音源里的歌，歌词内嵌在文件里，本地 fd 路径对 http(s) 不可用。
  * 用 Range 只取文件开头一小段交给 [EmbeddedTags]。百度网盘产品面已删除，不再注入其 UA/token。
  */
 internal object RemoteTagFetcher {

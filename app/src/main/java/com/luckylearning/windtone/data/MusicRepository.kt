@@ -150,7 +150,7 @@ class MusicRepository(
     }
 
     fun sort(songs: List<Song>, order: SortOrder): List<Song> {
-        // 「歌单内顺序」= 调用方给什么顺序就是什么（M3U 里写死的那个），不能过
+        // 「歌单内顺序」= 调用方给什么顺序就是什么（用户拖出来的那个），不能过
         // sortedWith —— 那会把它重新排掉，用户自己拖出来的顺序就白拖了。
         if (order == SortOrder.PLAYLIST_ORDER) return songs
         fun text(s: String?): String = s.orEmpty().lowercase()

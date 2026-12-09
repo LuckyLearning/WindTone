@@ -25,7 +25,7 @@ class CachePrefetchPolicyTest {
     fun `后面没有在线歌时什么都不预取`() {
         assertTrue(CachePrefetchPolicy.candidates(listOf("content", "file")).isEmpty())
         assertTrue(CachePrefetchPolicy.candidates(emptyList()).isEmpty())
-        // scheme 大小写不该影响判断（M3U 里常见大写 HTTP）
+        // scheme 大小写不该影响判断（在线源里常见大写 HTTP）
         assertEquals(listOf(0), CachePrefetchPolicy.candidates(listOf("HTTP")))
     }
 

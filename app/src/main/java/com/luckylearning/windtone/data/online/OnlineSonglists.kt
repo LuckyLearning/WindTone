@@ -72,7 +72,7 @@ object OnlineSonglists {
         RISE,
         ;
 
-        /** 文案走资源，UI 里不写死中文（与 SourceMode.labelRes() 同一约定） */
+        /** 文案走资源，UI 里不写死中文（与 UserFacingCopy 同一约定） */
         fun labelRes(): Int = when (this) {
             RECOMMEND -> R.string.online_sort_recommend
             HOT -> R.string.online_sort_hot

@@ -25,17 +25,10 @@ object OverlayLegibility {
     /** 出厂默认的压暗百分比（与播放页 0.42 对齐） */
     const val DEFAULT_DIM_PERCENT = 42
 
-    /** 有底板时上下句的不透明度（与播放页 0.42 对齐） */
-    const val CONTEXT_ALPHA_WITH_BACKDROP = 0x6B
 
     /** 无底板时上下句的不透明度（≈61%）：不压这么暗才能在浅底上读得清 */
     const val CONTEXT_ALPHA_NO_BACKDROP = 0x9B
 
-    /** 有底板时译文行的不透明度 */
-    const val TRANSLATION_ALPHA_WITH_BACKDROP = 0xA0
-
-    /** 无底板时译文行的不透明度（≈74%） */
-    const val TRANSLATION_ALPHA_NO_BACKDROP = 0xBD
 
     /** 译文相对上下句多出来的那档亮度（有底板） */
     private const val TRANSLATION_DELTA_WITH_BACKDROP = 53

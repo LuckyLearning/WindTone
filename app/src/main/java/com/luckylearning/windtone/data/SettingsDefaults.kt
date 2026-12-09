@@ -128,8 +128,6 @@ object SettingsDefaults {
     /** 下载目录（SAF 树 URI）。空 = 未选择，恢复默认即清空。 */
     const val ONLINE_SAVE_DIRECTORY_URI = ""
 
-    /** 音源模式默认本机曲库。改这个常量等于改所有新装用户的默认入口。 */
-    const val SOURCE_MODE = "LOCAL"
 
     /**
      * 在线音质偏好：空串 = 「最高可用」（不限制，由音源能力决定）。
@@ -291,8 +289,6 @@ object SettingsDefaults {
      */
     const val OVERLAY_BG_ALPHA_PERCENT = 55
 
-    /** 不透明度区间：0 = 完全透明（无底板），100 = 实底 */
-    val OVERLAY_BG_ALPHA_RANGE = 0..100
 
     /**
      * 旧「无 / 半透明 / 实底」三档对应的不透明度 —— 只用于迁移。

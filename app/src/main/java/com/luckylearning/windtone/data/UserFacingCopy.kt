@@ -14,7 +14,7 @@ import com.luckylearning.windtone.ui.AppStrings
  */
 object UserFacingCopy {
 
-    /** @deprecated 用 [nextMark]；保留常量名给旧调用点编译期发现。 */
+    /** 字符串模板里的「下一步：」兜底；[nextMark] 取不到文案资源时用它。 */
     const val NEXT_MARK = "下一步："
 
     fun nextMark(): String {

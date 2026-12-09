@@ -170,19 +170,6 @@ internal fun LxCountPill(count: Int) {
     )
 }
 
-/** 筛选 chip 的统一横向容器：左右 12dp、间距 6dp。 */
-@Composable
-internal fun LxChipRow(
-    modifier: Modifier = Modifier,
-    content: LazyListScope.() -> Unit,
-) {
-    LazyRow(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-        content = content,
-    )
-}
-
 /**
  * 歌单 / 榜单封面。
  *

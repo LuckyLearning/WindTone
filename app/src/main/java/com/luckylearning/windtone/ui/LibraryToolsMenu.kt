@@ -15,7 +15,7 @@ import com.luckylearning.windtone.state.LibraryUiState
  *
  * 重构前这段菜单内联在 [LibraryHeader] 里，车机头部 `CarLibraryHeader` 只有
  * 「标题 + 曲数 + 搜索」，⋮ 里的 9 个就地动作（扫描范围 / 重扫 / 全盘扫描 /
- * 导入目录 / 权限 / 重匹配歌词 / 导入 M3U / 深度扫描 / 收听报告）在车机上
+ * 导入目录 / 权限 / 重匹配歌词 / 深度扫描 / 收听报告）在车机上
  * **整块消失**——典型的功能按端裁剪。
  *
  * 现在抽成同一个 Composable + 同一份 [LibraryToolsActions]：手机挂在顶栏 ⋮，
