@@ -136,8 +136,6 @@ internal fun OnlinePage(
     backEnabled: Boolean = true,
     /** 已收藏的稳定键（与曲库共用一份）：行内心形据此显示实心 */
     favoriteKeys: Set<String> = emptySet(),
-    /** 当前播放曲目的稳定键：歌单/榜单长列表的「定位当前播放」据此找到那一行 */
-    currentKey: String? = null,
     /** 「我的 → 本地音乐」：融合后本地曲库是「我的」里的一张子页 */
     onOpenLocal: () -> Unit = {},
     /** 新建自建列表：统一新建入口，交给主界面弹 NewPlaylistDialog */
@@ -268,6 +266,8 @@ internal fun OnlinePage(
     // 已经取过的榜单 / 歌单。返回列表再点同一项时复用结果，不重拉、不跳回顶部；
     // 换一项才清空并从头加载。
     var boardKey by remember { mutableStateOf<String?>(null) }
+    /** 榜单页当前选中的平台：只铺这一家的榜，由顶部下拉切换（2026-12-09 起） */
+    var boardSource by remember { mutableStateOf<String?>(null) }
     var sheetKey by remember { mutableStateOf<String?>(null) }
     // 新开一个榜单/歌单才滚回顶部。记在页面外面：详情离开组合再回来时代数没变，不再滚。
     var boardScrollGen by remember { mutableIntStateOf(0) }
@@ -486,18 +486,14 @@ internal fun OnlinePage(
         }
     }
 
-    fun loadSheet(sheet: OnlineSonglists.Sheet) {
-        openSheet = sheet
-        onOpenDetail(LxDetail.SHEET)
-        val key = "${sheet.source}:${sheet.id}"
-        val cached = sheetKey == key && sheetTracks.isNotEmpty()
-        if (!cached) {
-            sheetKey = key
-            sheetScrollGen++
-            sheetTracks = emptyList()
-            sheetError = null
-            sheetLoading = true
-        }
+    /** 榜单详情失败后的重试：清掉「已加载」标记再走一次 [loadBoard] */
+    fun retryBoard() {
+        val board = openBoard ?: return
+        boardKey = null
+        loadBoard(board)
+    }
+
+    fun fetchSheet(sheet: OnlineSonglists.Sheet, key: String, cached: Boolean) {
         scope.launch {
             // 收藏状态每次都重查：用户可能刚在「我的列表」里删掉了它
             val saved = withContext(Dispatchers.IO) { OnlineLists.isSaved(context, sheet) }
@@ -516,6 +512,36 @@ internal fun OnlinePage(
                 if (sheetKey == key) sheetLoading = false
             }
         }
+    }
+
+    fun loadSheet(sheet: OnlineSonglists.Sheet) {
+        openSheet = sheet
+        onOpenDetail(LxDetail.SHEET)
+        val key = "${sheet.source}:${sheet.id}"
+        val cached = sheetKey == key && sheetTracks.isNotEmpty()
+        if (!cached) {
+            sheetKey = key
+            sheetScrollGen++
+            sheetTracks = emptyList()
+            sheetError = null
+            sheetLoading = true
+        }
+        fetchSheet(sheet, key, cached)
+    }
+
+    /**
+     * 详情取数失败后的重试。以前空态只是一行字，用户除了退出去重进没有别的办法；
+     * 现在详情页给「重试」，与歌单网格的重试同一口径。
+     */
+    fun retrySheet() {
+        val sheet = openSheet ?: return
+        val key = "${sheet.source}:${sheet.id}"
+        sheetKey = key
+        sheetScrollGen++
+        sheetTracks = emptyList()
+        sheetError = null
+        sheetLoading = true
+        fetchSheet(sheet, key, cached = false)
     }
 
     fun loadMyList(list: OnlineLists.Summary) {
@@ -968,13 +994,13 @@ internal fun OnlinePage(
                                 saving = sheetSaving,
                                 saved = sheetSaved,
                                 favoriteKeys = favoriteKeys,
-                                currentKey = currentKey,
                                 listState = sheetDetailState,
                                 scrollGen = sheetScrollGen,
                                 scrolledGen = sheetScrolledGen,
                                 onScrolled = { sheetScrolledGen = it },
                                 onPlay = { playTracks(sheetTracks, it, sheet?.name.orEmpty()) },
                                 onFavorite = { toggleFavorite(it) },
+                                onRetry = { retrySheet() },
                                 onSaveToList = { saveSheetToList(sheet) },
                             )
                         },
@@ -1043,17 +1069,21 @@ internal fun OnlinePage(
                 }
                 LxSection.BOARDS -> {
                     val board = openBoard
+                    // 榜单清单：探测结果优先，全失败回退常量表。只渲染用户选中的那一家的榜。
+                    val boardGroups = catalog?.let { snap ->
+                        snap.boardIds().mapNotNull { id ->
+                            snap.boards[id]?.takeIf { it.isNotEmpty() }
+                                ?.let { OnlineBoards.Group(id, snap.nameOf(id), it) }
+                        }
+                    }?.takeIf { it.isNotEmpty() } ?: OnlineBoards.GROUPS
                     LxStackedDetail(
                         showDetail = target.detail == LxDetail.BOARD && board != null,
                         list = {
                             BoardsList(
                                 listState = boardListState,
-                                groups = catalog?.let { snap ->
-                                    snap.boardIds().mapNotNull { id ->
-                                        snap.boards[id]?.takeIf { it.isNotEmpty() }
-                                            ?.let { OnlineBoards.Group(id, snap.nameOf(id), it) }
-                                    }
-                                }?.takeIf { it.isNotEmpty() } ?: OnlineBoards.GROUPS,
+                                groups = boardGroups,
+                                source = boardSource ?: boardGroups.firstOrNull()?.source.orEmpty(),
+                                onSelectSource = { boardSource = it },
                                 onOpen = { loadBoard(it) },
                             )
                         },
@@ -1064,13 +1094,13 @@ internal fun OnlinePage(
                                 loading = boardLoading,
                                 error = boardError,
                                 favoriteKeys = favoriteKeys,
-                                currentKey = currentKey,
                                 listState = boardDetailState,
                                 scrollGen = boardScrollGen,
                                 scrolledGen = boardScrolledGen,
                                 onScrolled = { boardScrolledGen = it },
                                 onPlay = { playTracks(boardTracks, it, board?.name.orEmpty()) },
                                 onFavorite = { toggleFavorite(it) },
+                                onRetry = { retryBoard() },
                             )
                         },
                     )

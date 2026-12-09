@@ -2245,9 +2245,6 @@
     <string name="comment_unsupported">该歌曲暂不支持评论</string>
     <string name="comment_failed">获取评论失败</string>
     <string name="comment_more_failed">加载更多失败</string>
-    <string name="online_locate_current">定位当前播放</string>
-    <string name="online_locate_none">没有正在播放的歌曲</string>
-    <string name="online_locate_missing">当前歌曲不在本列表</string>
     <string name="retry">重试</string>
     <!-- 融合播放器：底部三 tab -->
     <string name="mine_local_music">本地音乐</string>

@@ -739,7 +739,6 @@ fun MainScreen(
                         playerExpanded = player.playerExpanded,
                         backEnabled = !drawerOpen && !showSettings && !player.playerExpanded,
                         favoriteKeys = library.favoriteUris,
-                        currentKey = player.current?.stableKey,
                         onOpenLocal = { navigate(LxBackStack.open(lxStack, LxSection.LOCAL)) },
                         onNewPlaylist = { newPlaylistDialog = true },
                         requestedVirtual = pendingVirtual,

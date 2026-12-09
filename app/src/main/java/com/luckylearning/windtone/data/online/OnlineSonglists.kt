@@ -43,11 +43,16 @@ object OnlineSonglists {
      * 在线歌单的服务端排序语义。各家参数值不同（见 [sorts] / `fetchList`），
      * UI 只认这个统一枚举，具体 id 在数据层按平台映射。
      *
-     * 2026-11-30 逐家实测 + 洛雪原版 sortList 对照：
-     * - 酷狗 `getSpecial?t=<id>`：推荐 5 / 最热 6 / 最新 7 / 热藏 3 / 飙升 8，**分类下也生效**；
+     * 2026-12-09 复核（真机反馈「最新/最热效果不对劲」时逐家抓包）：
+     * - 酷狗 `getSpecial?t=<id>`：**t 一个参数兼两用** —— 带分类时 `t` 必须是分类 id，
+     *   不带分类时才是排序位（推荐 5 / 最热 6 / 最新 7 / 热藏 3 / 飙升 8）。
+     *   以前 `t=排序位&c=分类` 两个都传，实测 `c` 被服务端忽略 → 选分类不生效、
+     *   切排序换的是全局池，正是「感觉效果不对劲」的来源；
      * - 酷我 `getRcmPlayList?order=<id>`：最新 new / 最热 hot，仅「无分类」推荐档生效；
-     * - QQ：推荐走 GetRecommendWhole，最热 category_id=3、最新 category_id=2（实测是不同内容池），仅推荐档生效；
-     * - 咪咕原版把排序注释掉了，没有排序参数。
+     * - QQ：**没有排序能力**。以前拿 `category_id=3 / 2` 冒充最热/最新，实测 3 是
+     *   「欧美」一类的真实分类，切过去只是换了个分类池，现全部撤掉，只留推荐与分类；
+     * - 咪咕原版把排序注释掉了，没有排序参数；
+     * - 网易云 `/api/playlist/list?order=hot|new`：分类档同样生效。
      */
     enum class Sort {
         /** 推荐（接口默认顺序） */
@@ -75,7 +80,9 @@ object OnlineSonglists {
     /** 该平台可用的排序项；空列表 = 界面不放排序入口。顺序即 UI 显示顺序。 */
     fun sorts(source: String): List<Sort> = when (source) {
         "kw" -> listOf(Sort.NEW, Sort.HOT) // 酷我 sortList 只有最新/最热，默认最新
-        "tx" -> listOf(Sort.RECOMMEND, Sort.HOT, Sort.NEW)
+        // QQ 的 get_category_content 没有排序参数，3/2 是真实分类（欧美等）不是「最热/最新」，
+        // 冒充的入口已撤掉 —— 见 Sort 的注释
+        "tx" -> emptyList()
         "kg" -> listOf(Sort.RECOMMEND, Sort.HOT, Sort.NEW, Sort.HOT_COLLECT, Sort.RISE)
         // 洛雪 wy sortList 只启用「最热」；playlist/list 的 order=new 实测可用，这里放开两档
         "wy" -> listOf(Sort.HOT, Sort.NEW)
@@ -89,8 +96,23 @@ object OnlineSonglists {
         else -> Sort.RECOMMEND
     }
 
-    /** 排序是否只在「无分类/推荐」档生效；酷狗全档生效，其余两家仅在推荐档。 */
-    fun sortNeedsNoTag(source: String): Boolean = source == "kw" || source == "tx"
+    /**
+     * 排序是否只在「无分类/推荐」档生效。酷狗也是：它的 `t` 一个参数兼两用，
+     * 选了分类就只能拿分类 id，排序位没地方放。
+     */
+    fun sortNeedsNoTag(source: String): Boolean = source == "kw" || source == "tx" || source == "kg"
+
+    /** 酷狗列表接口的 `t`：带分类时是分类 id，否则是排序位（1.3.33 修复见 [Sort] 注释） */
+    internal fun kgT(tagId: String, sort: Sort): String =
+        tagId.ifBlank {
+            when (sort) {
+                Sort.HOT -> "6"
+                Sort.NEW -> "7"
+                Sort.HOT_COLLECT -> "3"
+                Sort.RISE -> "8"
+                else -> "5"
+            }
+        }
 
     /**
      * 该平台是否有「全部/推荐」档（不传分类直接出歌单）。
@@ -303,35 +325,21 @@ object OnlineSonglists {
         }
         "tx" -> {
             if (tagId.isBlank()) {
-                when (sort) {
-                    Sort.RECOMMEND -> {
-                        // 推荐档走 GetRecommendWhole，返回结构 FeedRsp.List[].Playlist.basic，
-                        // 与分类档的 content.v_item[].basic 不同，单独解析
-                        val body = """{"comm":{"cv":1602,"ct":20},"playlist":""" +
-                            """"module":"music.playlist.PlaylistSquare","method":"GetRecommendWhole",""" +
-                            """"param":{"IsReqFeed":true,"FeedReq":{"From":${(page - 1) * LIST_PAGE},"Size":$LIST_PAGE}}}"""
-                        parseTxRecommendSheets(httpGet(txUrl(body)), page)
-                    }
-                    // 最热=3 / 最新=2：实测是两个不同的分类内容池，仍是分类档那一套结构
-                    Sort.HOT -> parseTxCategorySheets(3, page)
-                    Sort.NEW -> parseTxCategorySheets(2, page)
-                    else -> parseTxCategorySheets(3, page)
-                }
+                // 推荐档走 GetRecommendWhole，返回结构 FeedRsp.List[].Playlist.basic，
+                // 与分类档的 content.v_item[].basic 不同，单独解析
+                val body = """{"comm":{"cv":1602,"ct":20},"playlist":""" +
+                    """"module":"music.playlist.PlaylistSquare","method":"GetRecommendWhole",""" +
+                    """"param":{"IsReqFeed":true,"FeedReq":{"From":${(page - 1) * LIST_PAGE},"Size":$LIST_PAGE}}}"""
+                parseTxRecommendSheets(httpGet(txUrl(body)), page)
             } else {
                 parseTxCategorySheets(tagId.toIntOrNull() ?: 0, page)
             }
         }
         "kg" -> {
-            // 酷狗 t 是排序位（洛雪 sortList：推荐5/最热6/最新7/热藏3/飙升8），分类档也生效
-            val t = when (sort) {
-                Sort.HOT -> 6
-                Sort.NEW -> 7
-                Sort.HOT_COLLECT -> 3
-                Sort.RISE -> 8
-                else -> 5
-            }
+            // t 兼两用：有分类传分类 id，没分类才传排序位。`c` 传了也会被忽略，别再传。
+            val t = kgT(tagId, sort)
             parseKgSheets(
-                httpGet("http://www2.kugou.kugou.com/yueku/v9/special/getSpecial?is_ajax=1&cdn=cdn&t=$t&c=$tagId&p=$page"),
+                httpGet("http://www2.kugou.kugou.com/yueku/v9/special/getSpecial?is_ajax=1&cdn=cdn&t=$t&p=$page"),
                 page,
             )
         }
@@ -530,7 +538,11 @@ object OnlineSonglists {
 
     internal fun parseKwDetail(text: String): Detail {
         val root = rootOf(text) ?: return Detail(null, emptyList())
-        if (root.optString("result") != "ok") return Detail(null, emptyList())
+        // 推荐池里较新的歌单（`getRcmPlayList` 出来的那些）响应里**没有 result 字段**，
+        // 只有老接口才带 `result=ok`。以前无条件要求 result=ok，这些歌单全被当成失败，
+        // 详情页一片空白 —— 真机「有的歌单点开是空白」就是它。现在以 musiclist 为准。
+        val rows = root.optJSONArray("musiclist")
+        if (rows == null && root.optString("result") != "ok") return Detail(null, emptyList())
         val info = Sheet(
             source = "kw",
             id = root.optString("id"),
@@ -541,7 +553,7 @@ object OnlineSonglists {
             total = root.optInt("total"),
             desc = BuiltInSearch.decodeName(root.optString("info")),
         )
-        val list = root.optJSONArray("musiclist") ?: return Detail(info, emptyList())
+        val list = rows ?: return Detail(info, emptyList())
         val out = mutableListOf<OnlineTrack>()
         for (i in 0 until list.length()) {
             val item = list.optJSONObject(i) ?: continue

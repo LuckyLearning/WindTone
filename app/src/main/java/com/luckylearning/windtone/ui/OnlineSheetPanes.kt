@@ -291,6 +291,11 @@ internal fun SonglistPane(
         state.failed = false
         state.morePaused = false
         state.loadingMore = false
+        // 换档就把上一档的结果丢掉：否则新请求失败时会留着旧卡片，
+        // 看起来像「切了排序内容变了」（2026-12-09 真机反馈）。
+        state.sheets = emptyList()
+        state.page = 1
+        state.hasMore = false
         // 这里不能 scrollToItem。loading=true 时网格被骨架替换，不在组合里；
         // LazyGridState.scroll 会先等那次布局（AwaitFirstLayoutModifier），
         // 布局又要等 loading 变 false 才会发生 —— 协程停在 scrollToItem，
@@ -590,8 +595,6 @@ internal fun SheetDetailPane(
     /** 已经收进我的列表：按钮换文案并禁用，避免再点一次建出第二条同名列表 */
     saved: Boolean = false,
     favoriteKeys: Set<String> = emptySet(),
-    /** 当前播放曲目的稳定键：头部「定位当前播放」据此滚到那一行 */
-    currentKey: String? = null,
     /** 由 `OnlinePage` 顶层持有：返回列表再进来时停在上次看的那一首 */
     listState: LazyListState = rememberLazyListState(),
     scrollGen: Int = 0,
@@ -599,29 +602,21 @@ internal fun SheetDetailPane(
     onScrolled: (Int) -> Unit = {},
     onPlay: (Int) -> Unit,
     onFavorite: (OnlineTrack) -> Unit,
+    /** 详情取数失败时的重试：空态从「只显示一行字」变成可重试 */
+    onRetry: () -> Unit = {},
     onSaveToList: () -> Unit,
 ) {
     when {
         loading -> LxListSkeleton(rows = 8)
         tracks.isEmpty() -> LxEmptyPane(
             title = error ?: AppStrings.s(R.string.online_sheet_empty),
+            action = if (error != null) {
+                { Button(onClick = onRetry) { Text(AppStrings.s(R.string.online_retry)) } }
+            } else {
+                null
+            },
         )
         else -> {
-            val locateScope = rememberCoroutineScope()
-            fun locateCurrent() {
-                val key = currentKey
-                if (key.isNullOrBlank()) {
-                    postNotice(AppStrings.s(R.string.online_locate_none))
-                    return
-                }
-                // LazyColumn 的第 0 项是歌单头部，曲目从第 1 项开始
-                val index = tracks.indexOfFirst { it.stableKey == key }
-                if (index < 0) {
-                    postNotice(AppStrings.s(R.string.online_locate_missing))
-                    return
-                }
-                locateScope.launch { listState.animateScrollToItem(index + 1) }
-            }
             LaunchedEffect(scrollGen) {
                 if (scrollGen == 0 || scrollGen == scrolledGen) return@LaunchedEffect
                 listState.scrollToItem(0)
@@ -666,42 +661,28 @@ internal fun SheetDetailPane(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(10.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Button(
-                                    onClick = onSaveToList,
-                                    enabled = !saving && !saved,
-                                    shape = RoundedCornerShape(Radius.m),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                ) {
-                                    if (saving) {
-                                        CircularProgressIndicator(
-                                            Modifier.size(14.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                    }
-                                    Text(
-                                        when {
-                                            saving -> AppStrings.s(R.string.online_saving)
-                                            saved -> AppStrings.s(R.string.online_saved_button)
-                                            else -> AppStrings.s(R.string.online_save_to_list)
-                                        },
-                                        style = MaterialTheme.typography.labelLarge,
+                            Button(
+                                onClick = onSaveToList,
+                                enabled = !saving && !saved,
+                                shape = RoundedCornerShape(Radius.m),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            ) {
+                                if (saving) {
+                                    CircularProgressIndicator(
+                                        Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary,
                                     )
+                                    Spacer(Modifier.width(8.dp))
                                 }
-                                Spacer(Modifier.width(6.dp))
-                                // 48dp 目标：车机上也要一按就中
-                                IconButton(
-                                    onClick = ::locateCurrent,
-                                    modifier = Modifier.size(48.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.Locate,
-                                        contentDescription = stringResource(R.string.online_locate_current),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
+                                Text(
+                                    when {
+                                        saving -> AppStrings.s(R.string.online_saving)
+                                        saved -> AppStrings.s(R.string.online_saved_button)
+                                        else -> AppStrings.s(R.string.online_save_to_list)
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
                             }
                         }
                     }

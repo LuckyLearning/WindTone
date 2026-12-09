@@ -169,7 +169,7 @@ class OnlineSonglistsTest {
 
     @Test
     fun sortCapabilitiesMatchRealServerSupport() {
-        // 酷狗 t 排序全档生效（2026-11-30 实测 5/6/7/3/8 均返回不同列表）
+        // 酷狗：t 一个参数兼两用，带分类时 t=分类 id，所以排序只在「无分类」档给
         assertEquals(
             listOf(
                 OnlineSonglists.Sort.RECOMMEND,
@@ -185,18 +185,29 @@ class OnlineSonglistsTest {
             listOf(OnlineSonglists.Sort.NEW, OnlineSonglists.Sort.HOT),
             OnlineSonglists.sorts("kw"),
         )
-        // QQ 有推荐/最热/最新，同样只在推荐档生效
-        assertEquals(
-            listOf(OnlineSonglists.Sort.RECOMMEND, OnlineSonglists.Sort.HOT, OnlineSonglists.Sort.NEW),
-            OnlineSonglists.sorts("tx"),
-        )
+        // QQ 的 get_category_content 没有排序参数（3/2 是真分类，不是最热/最新），不给入口
+        assertTrue(OnlineSonglists.sorts("tx").isEmpty())
         // 咪咕原版没有排序，不放入口
         assertTrue(OnlineSonglists.sorts("mg").isEmpty())
         assertTrue(OnlineSonglists.sortNeedsNoTag("kw"))
-        assertTrue(OnlineSonglists.sortNeedsNoTag("tx"))
-        assertTrue(!OnlineSonglists.sortNeedsNoTag("kg"))
+        assertTrue(OnlineSonglists.sortNeedsNoTag("kg"))
+        // 网易云的 order 在分类档也生效
+        assertFalse(OnlineSonglists.sortNeedsNoTag("wy"))
         assertEquals(OnlineSonglists.Sort.NEW, OnlineSonglists.defaultSort("kw"))
         assertEquals(OnlineSonglists.Sort.RECOMMEND, OnlineSonglists.defaultSort("kg"))
+    }
+
+    @Test
+    fun kgListTIsTagWhenBrowsingCategoryOtherwiseSortCode() {
+        // 有分类：t 必须是分类 id，排序位没地方放（以前同时传 c，实测被服务端忽略）
+        assertEquals("9", OnlineSonglists.kgT("9", OnlineSonglists.Sort.NEW))
+        assertEquals("163", OnlineSonglists.kgT("163", OnlineSonglists.Sort.RISE))
+        // 无分类：t 是排序位 推荐5 / 最热6 / 最新7 / 热藏3 / 飙升8
+        assertEquals("5", OnlineSonglists.kgT("", OnlineSonglists.Sort.RECOMMEND))
+        assertEquals("6", OnlineSonglists.kgT("", OnlineSonglists.Sort.HOT))
+        assertEquals("7", OnlineSonglists.kgT("", OnlineSonglists.Sort.NEW))
+        assertEquals("3", OnlineSonglists.kgT("", OnlineSonglists.Sort.HOT_COLLECT))
+        assertEquals("8", OnlineSonglists.kgT("", OnlineSonglists.Sort.RISE))
     }
 
     @Test
@@ -241,6 +252,27 @@ class OnlineSonglistsTest {
         // 320 在前：脚本按档位取，顺序即优先级
         assertEquals(listOf("320k", "128k"), track.qualities.map { it.id })
         assertTrue(track.raw.contains("\"songmid\":\"28513310\""))
+    }
+
+    @Test
+    fun kwDetailAcceptsResponseWithoutResultField() {
+        // 推荐池里较新的歌单真的没有 result 字段（2026-12-09 抓包），
+        // 以前无条件要求 result=ok，这些歌单点开就是一片空白。
+        val json = """
+            {"abstime":1796701427,"ctime":1649314937,"id":3704399205,
+             "info":"车载必备劲爆DJ","ispub":1,
+             "musiclist":[{"id":1,"name":"黑夜中","artist":"梁博","album":"唱作人",
+               "duration":180,"albumid":9,"N_MINFO":"bitrate:128,format:mp3,size:4Mb"}]}
+        """.trimIndent()
+        val detail = OnlineSonglists.parseKwDetail(json)
+        assertEquals("3704399205", detail.sheet?.id)
+        assertEquals(1, detail.tracks.size)
+        assertEquals("黑夜中", detail.tracks[0].title)
+    }
+
+    @Test
+    fun kwDetailStillFailsWhenNoResultAndNoMusiclist() {
+        assertEquals(0, OnlineSonglists.parseKwDetail("""{"code":-1}""").tracks.size)
     }
 
     @Test
