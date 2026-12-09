@@ -52,7 +52,13 @@ object OnlineSonglists {
      * - QQ：**没有排序能力**。以前拿 `category_id=3 / 2` 冒充最热/最新，实测 3 是
      *   「欧美」一类的真实分类，切过去只是换了个分类池，现全部撤掉，只留推荐与分类；
      * - 咪咕原版把排序注释掉了，没有排序参数；
-     * - 网易云 `/api/playlist/list?order=hot|new`：分类档同样生效。
+     * - 网易云：**匿名明文接口没有排序能力**。2026-12-09 逐值实测 ——
+     *   `order=hot` 与完全不传 order 返回同一份（687 条、前 5 个 id 完全一致，
+     *   且 playCount 不是降序，说明服务端根本没按热度排）；`order=time/update/latest`
+     *   同样被忽略；`order=new` 直接 `{"playlists":[],"total":0}`，GET / POST 都一样，
+     *   网页版 `/discover/playlist?order=new` 页面本身也显示「暂无数据 + 登录」。
+     *   所以这一家只保留默认推荐流，不给排序入口 —— 留着「最新」是点了必空的死档，
+     *   「最热」也只是推荐流的别名（内容还会随时间漂移），都会误导用户。
      */
     enum class Sort {
         /** 推荐（接口默认顺序） */
@@ -84,14 +90,13 @@ object OnlineSonglists {
         // 冒充的入口已撤掉 —— 见 Sort 的注释
         "tx" -> emptyList()
         "kg" -> listOf(Sort.RECOMMEND, Sort.HOT, Sort.NEW, Sort.HOT_COLLECT, Sort.RISE)
-        // 洛雪 wy sortList 只启用「最热」；playlist/list 的 order=new 实测可用，这里放开两档
-        "wy" -> listOf(Sort.HOT, Sort.NEW)
+        // 网易云匿名接口的 order 不生效（hot 等于不传、new 必空），不给入口，见 Sort 注释
+        "wy" -> emptyList()
         else -> emptyList()
     }
 
     /** 换平台时回退到的默认排序。酷我没有「推荐」，默认走最新。 */
     fun defaultSort(source: String): Sort = when (source) {
-        "wy" -> Sort.HOT
         "kw" -> Sort.NEW
         else -> Sort.RECOMMEND
     }
@@ -351,7 +356,7 @@ object OnlineSonglists {
             ),
             page,
         )
-        "wy" -> fetchWySheets(tagId, page, sort)
+        "wy" -> fetchWySheets(tagId, page)
         else -> SheetPage(emptyList(), page, false)
     }
 
@@ -823,11 +828,15 @@ object OnlineSonglists {
         return groups.map { (name, tags) -> TagGroup(name, tags) }
     }
 
-    private fun fetchWySheets(tagId: String, page: Int, sort: Sort): SheetPage {
-        val order = if (sort == Sort.HOT) "hot" else "new"
+    /**
+     * 网易云的**默认推荐流**。这里刻意不传 `order`：匿名明文接口对 order 不认账
+     * （`hot` 与不传完全相同，`new` 直接空），传了只会让人误以为在排序。
+     * 排序入口已在 [sorts] 里撤掉，详见 [Sort] 的注释。
+     */
+    private fun fetchWySheets(tagId: String, page: Int): SheetPage {
         val text = wyGet(
             "/api/playlist/list?cat=${URLEncoder.encode(tagId.ifBlank { "全部" }, "UTF-8")}" +
-                "&order=$order&limit=$LIST_PAGE&offset=${LIST_PAGE * (page - 1)}&total=true",
+                "&limit=$LIST_PAGE&offset=${LIST_PAGE * (page - 1)}&total=true",
         )
         return parseWySheets(text, page)
     }

@@ -189,9 +189,12 @@ class OnlineSonglistsTest {
         assertTrue(OnlineSonglists.sorts("tx").isEmpty())
         // 咪咕原版没有排序，不放入口
         assertTrue(OnlineSonglists.sorts("mg").isEmpty())
+        // 网易云匿名明文接口的 order 不认账：hot 与不传完全相同、new 直接返回空
+        // （网页版同类页面也是「暂无数据 + 登录」），跟 QQ 一样不给入口
+        assertTrue(OnlineSonglists.sorts("wy").isEmpty())
+        assertEquals(OnlineSonglists.Sort.RECOMMEND, OnlineSonglists.defaultSort("wy"))
         assertTrue(OnlineSonglists.sortNeedsNoTag("kw"))
         assertTrue(OnlineSonglists.sortNeedsNoTag("kg"))
-        // 网易云的 order 在分类档也生效
         assertFalse(OnlineSonglists.sortNeedsNoTag("wy"))
         assertEquals(OnlineSonglists.Sort.NEW, OnlineSonglists.defaultSort("kw"))
         assertEquals(OnlineSonglists.Sort.RECOMMEND, OnlineSonglists.defaultSort("kg"))

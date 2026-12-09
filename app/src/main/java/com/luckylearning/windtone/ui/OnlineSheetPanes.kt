@@ -285,7 +285,9 @@ internal fun SonglistPane(
         // 否则点了「全部」什么都不加载。
         if (state.groups.isEmpty()) return@LaunchedEffect
         val key = state.buildKey(state.source, state.tagId, state.sort)
-        if (state.loadedKey == key) return@LaunchedEffect
+        // 「已加载」必须同时满足内容还在。只比 key 的话，从某一档切走（sheets 被清空）
+        // 再切回来时会被旧的 loadedKey 短路 —— 既不发请求也不恢复，页面永远空白。
+        if (state.loadedKey == key && state.sheets.isNotEmpty()) return@LaunchedEffect
         state.loading = true
         state.error = null
         state.failed = false
