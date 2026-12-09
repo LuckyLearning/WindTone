@@ -23,7 +23,7 @@ Android 原生本地音乐播放器。**数据全部留在本机**，只在你�
 
 <div class="cards">
 <a class="card" href="功能说明.html"><b>功能说明</b><span>音乐库、歌词、播放、桌面组件与设置页的完整说明</span></a>
-<a class="card" href="ui/"><b>界面效果图</b><span>约 94 屏 · 按功能分章（手机 / 车机）；见 ui/UI清单.md</span></a>
+<a class="card" href="ui/"><b>界面效果图</b><span>唯一视觉真源 · 8 章 / 88 屏（手机 / 车机）；见 ui/README.md</span></a>
 <a class="card" href="权限与更新.html"><b>权限与更新</b><span>申请哪些权限、什么时候申请；应用内更新怎么工作</span></a>
 <a class="card" href="版本历史.html"><b>版本历史</b><span>从 1.0.0 到现在，每个版本改了什么</span></a>
 <a class="card" href="https://github.com/LuckyLearning/WindTone"><b>源码仓库</b><span>已公开 · Apache-2.0 · Issues / PR 欢迎</span></a>
@@ -96,7 +96,7 @@ Android 原生本地音乐播放器。**数据全部留在本机**，只在你�
 - [数据库设计 MusicDb](数据库设计-MusicDb.html)
 - [发版规则（版本号 + 发版流程）](版本号发版规则.html)
 - [可复现构建](可复现构建.html)
-- [转 public 检查清单](转public检查清单.html) —— 密钥扫描、Secrets、公开后待办（维护者）
+- [文档归档](archive/) —— 已替代 / 已废弃文档（i18n 批次、spike、旧 UI v2、转 public 预检等）
 - [真机验证清单](真机验证清单.html) —— 维护者发版前勾选；含车机 / 手机专项，非面向最终用户
 - [设计 · 悬浮歌词预设化](设计-悬浮歌词预设化.html) · [车载模式](设计-车载模式.html) · [悬浮窗按应用隐藏](设计-悬浮窗按应用隐藏.html)
 - [数据层重构规划](数据层重构规划.html) · [联网播放架构评审](架构评审-联网播放可行性.html)

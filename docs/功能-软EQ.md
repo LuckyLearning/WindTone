@@ -2,7 +2,7 @@
 
 > 状态：**已随 ≥ v1.2.37 出包 / E5 收口**（默认关；**E6 真机未勾**；`SoftEqSpike.ENABLED=false`）  
 > 日期：2026-10-31（Asia/Shanghai）  
-> Spike 结论：`docs/spike-软EQ.md`（有条件 GO）  
+> Spike 结论：`docs/archive/spike-软EQ.md`（有条件 GO）
 > 代码：`playback/softEq/` + `diag/SoftEqProbe.kt`  
 > `SoftEqSpike.ENABLED`：**false**（禁止默认强开）
 

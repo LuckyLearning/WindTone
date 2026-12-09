@@ -159,7 +159,7 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 | Release APK | 推送 `v*` tag | 可 workflow_dispatch（一般用 tag） |
 | Pages | 改 `docs/**`（或本 workflow）推 main | Actions → Deploy docs → Run workflow |
 
-详情与省分钟背景见 [`spike-CI提速.md`](spike-CI提速.md) §9。
+详情与省分钟背景见 [`spike-CI提速.md`](archive/spike-CI提速.md) §9。
 
 ### 0.3 Actions 额度不足时的发版策略
 
@@ -169,13 +169,13 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 
 1. **只推代码到 `main`**：`bash scripts/push.sh origin main`（铁律 5 / §0.2：一律 `.github-token`，**禁止** GCM / Vault / `gh auth` 弹窗）。
 2. **禁止** `bash scripts/release.sh …`、禁止 `git tag` / 推 `v*`、禁止改 `appVersionName` / `appVersionCode` 冲发版。
-3. 功能继续合入 main；验证推 main 即可（不强制每项立刻发版）。若有「已合入、未出包」记进 [`待发版积压.md`](待发版积压.md)；真机勾选见 [`真机验证清单.md`](真机验证清单.md) **§5**。
+3. 功能继续合入 main；验证推 main 即可（不强制每项立刻发版）。若有「已合入、未出包」记进 [`待发版积压.md`](archive/待发版积压.md)；真机勾选见 [`真机验证清单.md`](真机验证清单.md) **§5**。
 
 #### 额度恢复后
 
 > **发版不跑单测（2026-10-31）**：`scripts/release.sh` 默认跳过 `testDebugUnitTest`；单测只在功能合入时跑。`--verify` 只等云端 Release 资产（APK / mapping / latest.json），不本地测。云端 `android-release` 保留 lint Error + 签名出包，**不再**跑全量单测；`android-ci` 仍仅手动。避免「本地发版测 + Actions 再测」重复烧时间/额度。
 
-按 [`待发版积压.md`](待发版积压.md) 的顺序操作：先核已有 tag 的 Release 资产（无包则 **Re-run**，勿改号），再对新合入走标准 `release.sh`（§8.3）。构建对照 [`可复现构建.md`](可复现构建.md)；CI 省时见 [`spike-CI提速.md`](spike-CI提速.md)。
+按 [`待发版积压.md`](archive/待发版积压.md) 的顺序操作：先核已有 tag 的 Release 资产（无包则 **Re-run**，勿改号），再对新合入走标准 `release.sh`（§8.3）。构建对照 [`可复现构建.md`](可复现构建.md)；CI 省时见 [`spike-CI提速.md`](archive/spike-CI提速.md)。
 
 ## 1. 产品概览
 
@@ -282,15 +282,14 @@ WindTone/                        ← 仓库根 == Gradle 根（已扁平化，�
 │       ├─ android-release.yml   打 v* tag → 单测/lint 门禁 + 签名包 + Release（唯一自动 CI）
 │       ├─ pages.yml             docs/** → GitHub Pages（亦可手动）
 │       └─ android-ci.yml        仅 workflow_dispatch → 单测 + debug 包（日常 push 不跑）
-├─ docs/                         ⚠️ 本地开发资料，已 gitignore，**不会上传**
+├─ docs/                         项目文档（已入库；公开仓库可见；Pages 已关，不再作为发布入口）
 │   ├─ AI开发指南.md（本文）      接手必读
 │   ├─ 数据库设计-MusicDb.md     表结构 / 红线
 │   ├─ 数据层重构规划.md         v3→v4 的来龙去脉
-│   ├─ 功能规划.md / -第二期 / -第三期（第四期·云盘音乐规划文档已按用户要求删除，2026-10-20）
 │   ├─ 版本号发版规则.md          版本号规则 + 发版流程（唯一真源，含一键发版与验证链）
-│   ├─ ui-v2/index.html          ⭐ UI v2 唯一视觉真源（手机+车机并排对照、双主题、屏数现算）
+│   ├─ ui/                       ⭐ 唯一视觉真源（88 屏 / 8 章；07-spec 为统一规范）
 │   ├─ 设计-一体化UI-v2.md       审查结论 / 设计系统 / 组件矩阵 / 阶段路线图
-│   └─ ui/                       历史归档（旧 10 章 / DOM 实算 93 屏，不再作为真源）
+│   └─ archive/                  已替代 / 已废弃文档（一次性规划、i18n 批次、spike 等）
 ├─ scripts/
 │   ├─ push.sh                   用 .github-token 推送（GIT_ASKPASS，token 不落盘；退出码已根治 trap 污染）
 │   ├─ release.sh                跑单测 → 改版本号 → 提交 → 打 tag → 推送 + 推后查证（--verify 接着跑验证链）
@@ -1068,7 +1067,7 @@ export JAVA_HOME="${WINDTONE_JDK:-$JAVA_HOME}"  # 需指向非 GraalVM 的 JDK 2
 
 ### 8.3 发版流程（标准动作）
 
-> ⚠️ **先查 Actions 额度**。耗尽时**不要**跑本节命令（会打 tag、烧空额度且无 APK）——只 `push.sh` 推代码，恢复后按 [`待发版积压.md`](待发版积压.md) 补发。细则见 **§0.3**。
+> ⚠️ **先查 Actions 额度**。耗尽时**不要**跑本节命令（会打 tag、烧空额度且无 APK）——只 `push.sh` 推代码，恢复后按 [`待发版积压.md`](archive/待发版积压.md) 补发。细则见 **§0.3**。
 
 ```bash
 # 方式 A：用脚本一把梭（推荐）
@@ -1296,10 +1295,10 @@ WindTone-v{版本}-x86_64.apk         # 64 位 x86 模拟器 / 设备
 6. **不加不必要的依赖**。网络用 `HttpURLConnection` + `org.json`；取色自己实现；不引 Hilt/Retrofit/OkHttp。
 7. **改包名要同步 5 处**：源码目录、`namespace`、`applicationId`、`proguard-rules.pro` 的 `-keep`、`MusicWidgetProvider` 的 action 常量（+ Manifest 的 `intent-filter`）。FileProvider authority 用 `${applicationId}` 占位符，**不用动**。
 8. **新增 `.sh` 脚本后补可执行位**（见 §9.3）。
-9. **本地资料写 `docs/`**（已 gitignore，不会外泄）。
+9. **项目文档写 `docs/`**（已入库、公开仓库可见；**不要放密钥 / token / 本地私有路径**）。Pages 已关，docs 只作仓库内文档与版本依据。
 10. **敏感值绝不硬编码**：token、口令一律走「本地 gitignore 文件 + CI Secrets」。
 11. **版本号只在用户主动要求发版时才改**：日常功能开发不动 `appVersionName` / `appVersionCode`；只有当用户明确说「发个版本」/「release」时才用 `scripts/release.sh` 改版本号、打 tag、触发 CI。
-12. **改 UI 先改视觉真源（硬约定）**：**`docs/ui-v2/index.html` 是重构后唯一视觉真源**（2026-11-03 起）——自包含、可明暗切换、可 `file://` 直开，手机 + 车机**并排对照**是每一屏的默认结构，屏数由脚本现算不手写。设计规范、组件矩阵与阶段路线图见 `docs/设计-一体化UI-v2.md`。旧 `docs/ui/`（10 章 / DOM 实算 93 屏）**保留为历史归档，不再是真源**，「改哪屏只读哪一章」的旧规则随之停用。任何 UI 改动的顺序固定为：先改 `ui-v2` 对应屏并预览确认 → 再按设计系统改 `ui/*.kt` → 出包核对。改代码时：**形态判定只认 `LocalUiFormFactor` / `LocalUiDensity`**（由 `MusicPlayerTheme` 根部注入），禁止再写 `screenWidthDp >= 840` 之类的局部判据；间距 / 圆角 / 图标 / 海拔 / 时长一律引用 `ui/theme/Tokens.kt`，字阶走 `AppTypography`，密度尺寸查 `ui/theme/Density.kt`；新增底部弹层一律用 `AppSheet`（统一玻璃底 + 70% 限高），弹窗限高用 `DialogMaxHeight`。
+12. **改 UI 先改视觉真源（硬约定）**：**`docs/ui/` 是唯一视觉真源**（88 屏 / 8 章；统一规范在 `07-spec.html` §七·C）。「改哪屏只读哪一章」，先改对应 HTML 并预览确认，再改 Compose 代码、出包核对。早期 `ui-v2/index.html` 已于 2026-12-09 移入 `docs/archive/ui-v2/`，**不再是真源**。设计系统与组件矩阵见 `docs/设计-一体化UI-v2.md`。改代码时：**形态判定只认 `LocalUiFormFactor` / `LocalUiDensity`**（由 `MusicPlayerTheme` 根部注入），禁止再写 `screenWidthDp >= 840` 之类的局部判据；间距 / 圆角 / 图标 / 海拔 / 时长一律引用 `ui/theme/Tokens.kt`，字阶走 `AppTypography`，密度尺寸查 `ui/theme/Density.kt`；新增底部弹层一律用 `AppSheet`（统一玻璃底 + 70% 限高），弹窗限高用 `DialogMaxHeight`。
 13. **设置页是「一主六子」结构（v1.1.3 二次重构）**：主页面**只放六张二级分类入口卡**（`CategoryRow`，一屏放下）；外观 / 播放 / 歌词 / 音乐库 / 更新 / 关于与诊断各成一个子页。
     - v1.0.7 起曾是「主页面平铺外观 / 播放 / 歌词三组 + 三条子页入口」，**v1.1.3 把三组也下沉成子页** —— 起因是桌面悬浮歌词的五个外观选项加入后「歌词」一组独占两屏，主页又开始长回去。
     - 子页是 `SettingsScreen` 内部的 `SettingsPage` 枚举状态（**7 项**，`pagePositions` 数组长度必须同步），**不新建 Activity、不引导航库**；子页里返回键先回主页面。
@@ -2253,7 +2252,7 @@ internal fun Modifier.good(): Modifier = pointerInput(Unit) {
 
 - SoftEq 区块保持 SoftEqCopy / `soft_eq_*`，本批不改生产逻辑
 - `SoundSchemes` / `EqPresets` / `ReverbPresets` 名称描述仍硬编码，留给后续内容库批次
-- 文档：`docs/功能-i18n均衡器Sheet.md`
+- 文档：`docs/archive/功能-i18n均衡器Sheet.md`
 
 ### i18n 第 10 批（2026-10-31）
 
@@ -2263,7 +2262,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - 曲库格式筛选已在既有 lib_format_filter_*，本批不改
 - 设置诊断导出 chrome、DiagnosticsReport 正文留给后续
-- 文档：docs/功能-i18n启动诊断页.md
+- 文档：docs/archive/功能-i18n启动诊断页.md
 
 
 
@@ -2272,7 +2271,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 **SettingsDiagnosisPage 诊断导出 chrome**：无障碍缺失提示、后台保活、完整诊断包、一键取证、车机排障报告、非官方提示、最近应用等进 values / values-zh（`diag_*`）。Compose 用 `stringResource`，Toast 用 `AppStrings.s`。
 
 - SoftEq 诊断行、DiagnosticsReport/ForensicsScript/ForegroundProbe 正文本批不改
-- 文档：`docs/功能-i18n诊断导出.md`
+- 文档：`docs/archive/功能-i18n诊断导出.md`
 
 
 ### i18n 第 12 批（2026-10-31）
@@ -2280,7 +2279,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 **DuplicateCleanupScreen 重复清理页**：规则说明、扫描/空态/结果、确认弹窗、保留/移出徽章与元信息行进 values / values-zh（`dup_*`；标题复用 `duplicate_cleanup`，返回 `cd_back`，取消 `cancel`）。Compose 用 `stringResource`。
 
 - SheetsSong（已第 13 批）/ MainScreen / Aliyun / SoftEq 本批不改
-- 文档：`docs/功能-i18n重复清理页.md`
+- 文档：`docs/archive/功能-i18n重复清理页.md`
 
 ### i18n 第 13 批（2026-10-31）
 
@@ -2288,7 +2287,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - 本批键名：`ss_share`, `ss_play_next`, `ss_add_to_playlist`, `ss_view_album`, `ss_view_artist`, `ss_edit_info`, `ss_delete_file`, `ss_info_loading`, `ss_info_unavailable`, `ss_info_container`, `ss_info_codec`, `ss_info_sample_rate`, `ss_info_channels`, `ss_info_bits`, `ss_info_bitrate`, `ss_info_duration`, `ss_info_size`, `ss_info_mime`, `ss_info_path`, `ss_edit_title`, `ss_edit_hint`, `ss_field_title`, `ss_field_artist`, `ss_field_album`
 - MainScreen（已第 14 批）/ Aliyun / SoftEq 本批不改
-- 文档：`docs/功能-i18n单曲Sheet.md`
+- 文档：`docs/archive/功能-i18n单曲Sheet.md`
 
 ### i18n 第 14 批（2026-10-31）
 
@@ -2296,7 +2295,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - 本批键名：`ms_exit_selection`, `ms_selected_count`, `ms_select_songs`, `ms_select_all`, `ms_invert_selection`, `ms_add_to_queue`, `ms_remove_from_library`, `ms_delete_files`, `ms_save_queue_title`, `ms_save_queue_body`, `ms_playlist_name_hint`, `ms_default_playlist_name`, `ms_shortcut_empty_library`, `ms_search_not_found`, `ms_delete_song_title`, `ms_delete_song_body`, `ms_bulk_delete_title`, `ms_bulk_delete_body`, `ms_remove_folder_title`, `ms_remove_folder_body`, `ms_remove`
 - CarLibrary（已第 15 批）/ Aliyun / SoftEq / SheetsScanScope 本批不改
-- 文档：`docs/功能-i18n主界面壳.md`
+- 文档：`docs/archive/功能-i18n主界面壳.md`
 
 ### i18n 第 15 批（2026-10-31）
 
@@ -2304,7 +2303,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - 本批键名：`car_view_all_songs`, `car_search_hint`（其余复用）
 - ListeningReport / LibraryStats / SheetsScanScope / Aliyun / SoftEq 本批不改
-- 文档：`docs/功能-i18n车机曲库.md`
+- 文档：`docs/archive/功能-i18n车机曲库.md`
 
 ### i18n 第 16 批（2026-10-31）
 
@@ -2312,14 +2311,14 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - 本批键名：`lr_span_days`, `lr_loading`, `lr_section_daily`, `lr_section_hours`, `lr_section_top_played`, `lr_section_top_listened`, `lr_empty_plays`, `lr_empty_listen`, `lr_play_count`, `lr_stat_total`, `lr_stat_avg_day`, `lr_stat_active_days`, `lr_stat_peak_hour`, `lr_peak_hour_range`, `lr_today_label`, `lr_play_chart`, `ls_title`, `ls_empty`, `ls_stat_total_songs`, `ls_stat_total_size`, `ls_stat_total_duration`, `ls_stat_avg_size`, `ls_stat_format_count`, `ls_format_kinds`, `ls_section_by_size`, `ls_section_lossless_lossy`, `ls_lossless`, `ls_lossy`, `ls_unknown_format`, `ls_count_dot_size`, `ls_share_pct`, `ls_avg_bitrate`, `ls_footnote_base`, `ls_footnote_unknown_size`, `ls_footnote_m4a`
 - OnlineListeningReport / SheetsScanScope / Aliyun / SoftEq 本批不改
-- 文档：`docs/功能-i18n听歌报告与曲库统计.md`
+- 文档：`docs/archive/功能-i18n听歌报告与曲库统计.md`
 
 ### i18n 第 17 批（2026-10-31）
 
 - 范围：`SheetsScanScope.kt`（`ScanScopeSheet` / `ScanScopeChip`）面向用户壳文案
 - 前缀：`ssc_*`；复用 `drawer_scan_scope`、`lib_scan_full`、`plurals/lib_song_count`
 - 未碰 SoftEq / 播放内核 / 扫描逻辑
-- 文档：`docs/功能-i18n扫描范围Sheet.md`
+- 文档：`docs/archive/功能-i18n扫描范围Sheet.md`
 
 ### i18n 第 18 批（2026-10-31）
 
@@ -2327,7 +2326,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - 本批键名：`olr_title`, `olr_empty_plays`, `olr_empty_listen`
 - SoftEq / 播放内核 / Aliyun 其它壳本批不改
-- 文档：`docs/功能-i18n在线听歌报告.md`
+- 文档：`docs/archive/功能-i18n在线听歌报告.md`
 
 ### i18n 第 19 批（2026-10-31）
 
@@ -2335,7 +2334,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - 本批键名：`aqr_title`, `aqr_retry`, `aqr_new_code`, `aqr_close`, `aqr_gen_failed`, `aqr_fail_hint`, `aqr_web_token`, `aqr_saving`, `aqr_generating`, `aqr_generating_waited`, `aqr_generating_slow`, `aqr_status_scanned`, `aqr_status_scan`, `aqr_poll_retry`, `aqr_poll_retry_detail`, `aqr_scan_tips`, `aqr_cd_qr`, `aliyun_refresh_token_field`
 - SoftEq / 播放内核 / 云盘协议逻辑本批不改
-- 文档：`docs/功能-i18n阿里云盘壳.md`
+- 文档：`docs/archive/功能-i18n阿里云盘壳.md`
 
 
 ### i18n 第 20 批（2026-10-31）
@@ -2344,7 +2343,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - 本批键名：`sl_a11y_title`, `sl_a11y_sub_on`, `sl_a11y_sub_off`, `svm_cleaned_n`, `svm_cleaned_none`, `svm_cover_cleared`, `svm_user_data_cleared`, `svm_library_cleared`, `svm_crash_cleared`, `svm_crash_exported`, `svm_export_failed`
 - SoftEq / 播放内核 / `PlaybackErrorMessages` 本批不改
-- 文档：`docs/功能-i18n设置歌词与维护Toast.md`
+- 文档：`docs/archive/功能-i18n设置歌词与维护Toast.md`
 
 ### i18n 第 21 批（2026-10-31）
 
@@ -2352,7 +2351,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - SoftEq / 播放内核逻辑 / ParallelDownload 协议键本批不改
 - 单测改 Robolectric `zh-rCN` + `AppStrings.init`
-- 文档：`docs/功能-i18n播放失败文案.md`
+- 文档：`docs/archive/功能-i18n播放失败文案.md`
 
 ### i18n 第 22 批（2026-10-31）
 
@@ -2360,7 +2359,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - SoftEq / 播放内核逻辑 / 云协议本批不改
 - `AliyunAuthTest` 改 Robolectric `zh-rCN` + `AppStrings.init`（hint 断言仍钉中文）
-- 文档：`docs/功能-i18n播放A-B与AliyunAuth.md`
+- 文档：`docs/archive/功能-i18n播放A-B与AliyunAuth.md`
 
 ### i18n 第 23 批（2026-11-01）
 
@@ -2368,7 +2367,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - SoftEq / 播放内核 / DiagnosticsReport 外壳本批不改
 - `SettingsSearchTest` / `ForegroundProbeTest` → Robolectric `zh-rCN` + `AppStrings.init`
-- 文档：`docs/功能-i18n设置搜索与排障报告.md`
+- 文档：`docs/archive/功能-i18n设置搜索与排障报告.md`
 
 ### i18n 第 24 批（2026-11-01）
 
@@ -2376,7 +2375,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - SoftEq / 播放内核行为本批不改；Memory / Scene / PlaybackQuality / PerfMarks / ForensicsScript 正文留后续
 - `SoftEqProbeTest` / `DiagnosticsReportTest` → Robolectric `zh-rCN` + `AppStrings.init`
-- 文档：`docs/功能-i18n诊断包外壳与Probe.md`
+- 文档：`docs/archive/功能-i18n诊断包外壳与Probe.md`
 
 ### i18n 第 25 批（2026-11-01）
 
@@ -2384,7 +2383,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - SoftEq / 播放内核本批不改；ProcStats 桶标签作机器可读归类键保留
 - 相关单测 → Robolectric `zh-rCN` + `AppStrings.init`
-- 文档：`docs/功能-i18n诊断Probe扫尾.md`
+- 文档：`docs/archive/功能-i18n诊断Probe扫尾.md`
 
 ### i18n 第 26 批（2026-11-01）
 
@@ -2392,7 +2391,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 - SoftEq / 播放内核 / ProcStats 归类键本批不改
 - 相关单测：`VirtualPlaylistInfoTest`/`LibraryBrowserTest` 加 `@Config(qualifiers="zh")`；其余靠 `ifEmpty` 中文回落
-- 文档：`docs/功能-i18n扫尾扫仓.md`
+- 文档：`docs/archive/功能-i18n扫尾扫仓.md`
 - **主路径近尾**；下一项产品建议：**长稳资源回归**
 
 ### i18n 第 27 批（2026-11-01）
@@ -2402,7 +2401,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 - SoftEq / 播放内核本批不改
 - **刻意保留**：`UpdateChecker.DOWNLOAD_ABORTED_MSG` + IOException 分类匹配子串；LyricOverlay **windowGeometry** 匹配键；ProcStats / API message / 内容库名
 - `UpdateCheckerTest` → Robolectric `zh-rCN`（断言钉中文）
-- 文档：`docs/功能-i18n扫尾扫仓.md`
+- 文档：`docs/archive/功能-i18n扫尾扫仓.md`
 - **主路径 + 扫尾 Toast：已收口**；下一项曾建议 C3 标签读取 —— **已核对完成**（见下）
 
 ### C3 ReplayGain / iTunes 标签收口（2026-11-01）
@@ -2421,7 +2420,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 - SoftEq / 播放内核不改；`LyricOverlayBridge` 长诊断文另批
 - **性能**：非热路径；`AppStrings.s` + `ifEmpty`，无大对象缓存、无预加载
 - 单测：`OnlinePlaylistRulesTest` / `BootStatusTextTest`（无 Robolectric，靠中文回落）
-- 文档：`docs/功能-i18n扫尾扫仓.md`
+- 文档：`docs/archive/功能-i18n扫尾扫仓.md`
 - 下一项建议：**AliyunDrive 盘类型展示名 i18n 扫尾**（本机；仍勿把 E6/长稳开车当实现任务）
 
 ### i18n 第 29 批（2026-11-01）
@@ -2432,7 +2431,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 - **不改**云盘协议 / 下载热路径；无常驻缓存
 - SoftEq / 播放内核不改；`LyricOverlayBridge` 长诊断文另批
 - 单测：`AliyunDriveTest`
-- 文档：`docs/功能-i18n扫尾扫仓.md`
+- 文档：`docs/archive/功能-i18n扫尾扫仓.md`
 - 下一项建议：**LyricOverlayBridge 长诊断文 i18n**（本机排障冷路径；仍勿把 E6/长稳开车当实现任务；性能优先分批）
 
 ### i18n 第 30 批（2026-11-01）
@@ -2443,7 +2442,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 - SoftEq / 播放内核不改；几何句面模板仍中文协议（报告原样附带）
 - 性能：仅自检冷路径；无大缓存
 - 验证：`compileDebugKotlin` + `OverlayPositionerTest`
-- 文档：`docs/功能-i18n扫尾扫仓.md`
+- 文档：`docs/archive/功能-i18n扫尾扫仓.md`
 - D2 歌单 M3U 导入：**2026-12-08 已整体移除**（用户「导入 M3U / 导出为 M3U 都去掉」）；
   `M3uLocalImport` 与单测已删，`M3uStore` 只留歌曲信息编辑；历史见 `功能-歌单M3U导入.md`
 - 元数据 Prefs 侧缓存裁剪：`MetadataPrefsPolicy` + G1/G2/G3 `syncFromLibrary`；见 `功能-元数据Prefs侧缓存裁剪.md`
