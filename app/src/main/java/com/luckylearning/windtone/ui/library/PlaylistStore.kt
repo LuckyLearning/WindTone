@@ -65,8 +65,34 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
         }
     }
 
+    /**
+     * 合并连发的刷新请求。
+     *
+     * 触发点十几个，且「每切一首歌」都会来一次。以前每个请求各起一个协程排队进
+     * [refreshMutex]，等于把同一份全库重算串行跑十几遍 —— 车机上 CPU 被占满，
+     * 界面跟着卡。这里把「跑的过程中又来的请求」压成一次补跑：刷新本身就是
+     * 「读最新状态重算一遍」，中间那些轮次没有意义。
+     */
+    @Volatile private var refreshPending = false
+    @Volatile private var refreshDraining = false
+
     internal fun refreshPlaylists() {
-        scope.launch { refreshPlaylistsNow() }
+        refreshPending = true
+        if (refreshDraining) return
+        refreshDraining = true
+        scope.launch {
+            try {
+                while (refreshPending) {
+                    // 先清标记再跑：跑的过程中来的请求会重新置位，于是跑完补一轮
+                    refreshPending = false
+                    refreshPlaylistsNow()
+                }
+            } finally {
+                refreshDraining = false
+                // 收尾竞态：请求刚好落在「循环已退出、标志还没清」的缝隙里
+                if (refreshPending) refreshPlaylists()
+            }
+        }
     }
 
     /**
@@ -74,8 +100,19 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
      *
      * 原实现对每个歌单单独查一次关联表（N+1），且重复构建了两次全库 Map。
      * 现在改成单条 SQL 取回全部关联行 + 内存分组，Map 只建一次。
+     *
+     * ⚠️ CPU 部分**必须离开主线程**：`session.scope` 是 `Main.immediate`，
+     * 这一段要全库扫一遍（四个智能列表各一次 filter/sort、每个歌单排封面、两次全库
+     * `associateBy`）。留在原地算 = 在主线程算 —— 大曲库碰上频繁触发（播放记录、收藏、
+     * 切视图、批量操作、DownloadsBus）就会把界面冻住，真机反馈的「我的列表有时候卡死」
+     * 就是这条链。
      */
     private suspend fun refreshPlaylistsNow() = refreshMutex.withLock {
+        withContext(Dispatchers.Default) { computeAndPublish() }
+    }
+
+    /** [refreshPlaylistsNow] 的计算体：只读快照 + `_library.update`，跑在 Default 线程 */
+    private suspend fun computeAndPublish() {
         val entities = withContext(Dispatchers.IO) { db.playlistDao().all() }
         val links = withContext(Dispatchers.IO) { db.playlistDao().allSongs() }
         // 融合后「我的歌单」只有一份：自建、从平台收进的都在同一张表里。
@@ -85,7 +122,7 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
 
         val infos = entities.map { p ->
             val rows = byPlaylist[p.id].orEmpty()
-            val songs = songsOfIds(rows.map { it.songId })
+            val songs = songsOfIds(rows.map { it.songId }, songsById)
             PlaylistInfo(
                 p.id, p.name, songs.size, playlistCoverSongs(songs),
                 origin = p.origin.takeIf { it.isNotBlank() },
@@ -99,7 +136,8 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
                 .sortedByDescending { it.lastPlayedAt }
                 .map { it.songId }
                 .take(100)
-                .toList()
+                .toList(),
+            songsById,
         )
         val most = songsOfIds(
             index.allStates().asSequence()
@@ -107,7 +145,8 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
                 .sortedByDescending { it.playCount }
                 .map { it.songId }
                 .take(100)
-                .toList()
+                .toList(),
+            songsById,
         )
         // 「我的收藏」虚拟歌单：有收藏就列出全部，最近听过的排前面
         val favorites = index.allStates().asSequence()
@@ -162,10 +201,16 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
      *
      * 内存曲库优先（带用户改过的标题/歌手）；在线曲虽然也入库，但未必装载进内存曲库，
      * 这里按 id 补查一次。被移出曲库 / 文件丢失的行不再展示，与 App 内其他列表同口径。
+     *
+     * ⚠️ [memory] 必须由调用方传进来：以前每次调用都自己 `songs.associateBy` 建一遍全库 Map，
+     * 而这个函数**每个歌单调一次** —— 歌单多、曲库大时就是 O(歌单数 × 曲库量)，
+     * 几十份列表乘上万首歌，一次刷新要建几十万条 Map 表项，界面直接冻住。
      */
-    private suspend fun songsOfIds(ids: List<Long>): List<Song> {
+    private suspend fun songsOfIds(
+        ids: List<Long>,
+        memory: Map<Long, Song> = _library.value.songs.associateBy { it.dbId },
+    ): List<Song> {
         if (ids.isEmpty()) return emptyList()
-        val memory = _library.value.songs.associateBy { it.dbId }
         val missing = ids.filter { memory[it] == null }.distinct()
         val rows = if (missing.isEmpty()) emptyMap() else withContext(Dispatchers.IO) {
             db.songDao().byIds(missing).associateBy { it.id }
