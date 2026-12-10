@@ -61,12 +61,12 @@ class OnlineSongSaverTest {
     }
 
     @Test
-    fun `同一首换直链仍写同一个文件 不同首不会撞名`() {
-        val first = song("https://cdn-a.example.com/one.mp3#lx:kw:1")
-        val sameWithNewUrl = song("https://cdn-b.example.com/two.mp3#lx:kw:1")
-        val other = song("https://cdn-a.example.com/one.mp3#lx:kw:2")
+    fun `文件名只保留歌名 不带身份哈希`() {
+        // 同一首歌换直链（身份 lx:kw:1 不变、歌名不变）→ 仍落到同一个文件
+        val first = song("https://cdn-a.example.com/one.mp3#lx:kw:1", name = "晴天.mp3")
+        val sameWithNewUrl = song("https://cdn-b.example.com/two.mp3#lx:kw:1", name = "晴天.mp3")
+        assertEquals("晴天.mp3", OnlineSongSaver.outputFileName(first))
         assertEquals(OnlineSongSaver.outputFileName(first), OnlineSongSaver.outputFileName(sameWithNewUrl))
-        assertNotEquals(OnlineSongSaver.outputFileName(first), OnlineSongSaver.outputFileName(other))
     }
 
     @Test
@@ -116,22 +116,7 @@ class OnlineSongSaverTest {
     }
 
     @Test
-    fun `旁车元数据保留歌名歌手与时长`() {
-        val s = song("https://cdn.example.com/a.mp3").copy(
-            title = "晴天",
-            artist = "周杰伦",
-            album = "叶惠美",
-            durationMs = 269_000L,
-        )
-        val json = org.json.JSONObject(OnlineSongSaver.metadataJson(s))
-        assertEquals("晴天", json.getString("title"))
-        assertEquals("周杰伦", json.getString("artist"))
-        assertEquals("叶惠美", json.getString("album"))
-        assertEquals(269_000L, json.getLong("durationMs"))
-    }
-
-    @Test
-    fun `已有歌词写成带时间轴的旁车 LRC`() {
+    fun `已有歌词写成带时间轴的 LRC 文本`() {
         val lyrics = Lyrics(
             lines = listOf(
                 LyricLine(1_000L, "第一句"),

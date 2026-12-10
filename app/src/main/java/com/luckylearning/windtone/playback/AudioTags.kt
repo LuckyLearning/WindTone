@@ -1,6 +1,8 @@
 package com.luckylearning.windtone.playback
 
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.RandomAccessFile
 import java.nio.charset.StandardCharsets
 
 /**
@@ -20,6 +22,8 @@ import java.nio.charset.StandardCharsets
  *     大不了标签丢了，音频照常能播。
  *  2. **幂等**：替换已有的同类标签块（ID3v2 / VORBIS_COMMENT / PICTURE / ilst item），
  *     不重复堆叠；其它 block（STREAMINFO / SEEKTABLE / moov 里的 trak 等）原样保留。
+ *     SEEKTABLE 之所以能原样搬走：它的 `offset` 是以**首帧头**为基准算的（RFC 9639 §8.5.1），
+ *     与 metadata 区长度无关，改标签不会让它失效。
  *  3. **纯 JVM**：无 Android 依赖，单测直接在 JVM 跑。
  */
 object AudioTags {
@@ -53,26 +57,77 @@ object AudioTags {
         if (audio.isEmpty()) return audio
         return runCatching {
             when {
-                isMp3(audio) -> writeMp3(audio, meta, cover)
                 isFlac(audio) -> writeFlac(audio, meta, cover)
+                isMp3(audio) -> writeMp3(audio, meta, cover)
                 isMp4(audio) -> writeMp4(audio, meta, cover)
                 else -> audio
             }
         }.getOrDefault(audio)
     }
 
+    /**
+     * **文件级**写入：把 [src] 重新写成带标签的 [dst]，音频数据流式搬运。
+     *
+     * 为什么需要它：边播边存的音频动辄 20~50MB，[write] 的 ByteArray 版本要把整首读进堆，
+     * 超过 `maxMemory/8` 就只能放弃打标签——真机表现就是「无损文件全部未知歌手、没有封面」。
+     * 这里改成 FLAC / MP3 只读元数据区、音频帧用固定缓冲区搬，内存占用与文件大小无关。
+     *
+     * M4A 的 `moov` 可能在文件尾部，流式重排风险高，仍走内存路径；超过 [MP4_INLINE_LIMIT]
+     * 直接返回 false（调用方原样落盘，宁可不打标签也不 OOM）。
+     *
+     * @return true 表示 [dst] 是完整可播的带标签文件；false 表示未处理，调用方应使用 [src]。
+     */
+    fun writeFile(src: File, dst: File, meta: Meta, cover: ByteArray?): Boolean = runCatching {
+        if (!src.isFile || src.length() <= 0L) return false
+        RandomAccessFile(src, "r").use { raf ->
+            val head = ByteArray(minOf(12L, raf.length()).toInt())
+            raf.seek(0)
+            raf.readFully(head)
+            when {
+                flacOffset(head) >= 0 -> writeFlacStream(raf, dst, meta, cover)
+                isMp3(head) -> writeMp3Stream(raf, dst, meta, cover)
+                isMp4(head) -> {
+                    if (src.length() > MP4_INLINE_LIMIT) return false
+                    val tagged = write(src.readBytes(), meta, cover)
+                    dst.writeBytes(tagged)
+                    true
+                }
+                else -> false
+            }
+        }
+    }.getOrDefault(false)
+
     // ------------------------------------------------------------ 格式探测
 
+    /** ID3v2 标签总长（含 10 字节头与可选 footer）；无标签返回 0。只读头部 10 字节即可算。 */
+    internal fun id3Length(a: ByteArray): Int {
+        if (a.size < 10 || ascii(a, 0, 3) != "ID3") return 0
+        val ver = a[3].toInt() and 0xFF
+        val flags = a[5].toInt() and 0xFF
+        return 10 + syncSafeRead(a, 6) + if (ver >= 4 && (flags and 0x10) != 0) 10 else 0
+    }
+
     internal fun isMp3(a: ByteArray): Boolean {
-        if (a.size >= 3 && a[0] == 'I'.code.toByte() && a[1] == 'D'.code.toByte() && a[2] == '3'.code.toByte()) return true
+        val id3 = id3Length(a)
+        if (id3 > 0) {
+            // 「ID3 头 + fLaC」是部分平台给 FLAC 套的 ID3 壳，按 FLAC 处理
+            if (id3 + 4 <= a.size && ascii(a, id3, 4) == "fLaC") return false
+            return true
+        }
         // MPEG 帧同步字：0xFF + (111xxxxxx)
         if (a.size >= 2 && a[0] == 0xFF.toByte() && (a[1].toInt() and 0xE0) == 0xE0) return true
         return false
     }
 
-    internal fun isFlac(a: ByteArray): Boolean =
-        a.size >= 4 && a[0] == 'f'.code.toByte() && a[1] == 'L'.code.toByte() &&
-            a[2] == 'a'.code.toByte() && a[3] == 'C'.code.toByte()
+    /** FLAC 魔数偏移：0 = 直接以 `fLaC` 开头；>0 = 前面有 ID3v2 壳；-1 = 不是 FLAC。 */
+    internal fun flacOffset(a: ByteArray): Int {
+        if (a.size >= 4 && ascii(a, 0, 4) == "fLaC") return 0
+        val id3 = id3Length(a)
+        if (id3 > 0 && id3 + 4 <= a.size && ascii(a, id3, 4) == "fLaC") return id3
+        return -1
+    }
+
+    internal fun isFlac(a: ByteArray): Boolean = flacOffset(a) >= 0
 
     internal fun isMp4(a: ByteArray): Boolean =
         a.size >= 12 && ascii(a, 4, 4) == "ftyp"
@@ -80,14 +135,17 @@ object AudioTags {
     // ------------------------------------------------------------ MP3 / ID3v2.3
 
     private fun writeMp3(a: ByteArray, meta: Meta, cover: ByteArray?): ByteArray {
-        var pos = 0
-        if (a.size >= 10 && ascii(a, 0, 3) == "ID3") {
-            val ver = a[3].toInt() and 0xFF
-            val flags = a[5].toInt() and 0xFF
-            val tagSize = syncSafeRead(a, 6)
-            pos = 10 + tagSize + if (ver >= 4 && (flags and 0x10) != 0) 10 else 0
-            if (pos > a.size) pos = 0
-        }
+        val pos = id3Length(a).coerceAtMost(a.size)
+        val frames = mp3Frames(meta, cover)
+        if (frames.isEmpty()) return a
+        val body = concat(*frames.toTypedArray())
+        // ID3v2.3 头：ID3 + 版本(3,0) + flags(0) + syncsafe(帧区长度，含 footer 时另算)
+        val header = concat("ID3".toBytes(), byteArrayOf(3, 0, 0), syncSafe(body.size))
+        return concat(header, body, a.copyOfRange(pos, a.size))
+    }
+
+    /** ID3v2.3 帧集合；数组顺序即写入顺序。 */
+    private fun mp3Frames(meta: Meta, cover: ByteArray?): ArrayList<ByteArray> {
         val frames = ArrayList<ByteArray>()
         meta.title?.takeIf { it.isNotBlank() }?.let { frames += textFrame("TIT2", it) }
         meta.artist?.takeIf { it.isNotBlank() }?.let { frames += textFrame("TPE1", it) }
@@ -101,11 +159,7 @@ object AudioTags {
         meta.comment?.takeIf { it.isNotBlank() }?.let { frames += commentFrame(it) }
         meta.lyrics?.takeIf { it.isNotBlank() }?.let { frames += usltFrame(it) }
         cover?.takeIf { it.isNotEmpty() }?.let { frames += apicFrame(it) }
-        if (frames.isEmpty()) return a
-        val body = concat(*frames.toTypedArray())
-        // ID3v2.3 头：ID3 + 版本(3,0) + flags(0) + syncsafe(帧区长度，含 footer 时另算)
-        val header = concat("ID3".toBytes(), byteArrayOf(3, 0, 0), syncSafe(body.size))
-        return concat(header, body, a.copyOfRange(pos, a.size))
+        return frames
     }
 
     /** 文本帧：encoding=3(UTF-8) + 文本；v2.3 帧长度用普通 BE32（不是 syncsafe）。 */
@@ -154,10 +208,12 @@ object AudioTags {
     // ------------------------------------------------------------ FLAC
 
     private fun writeFlac(a: ByteArray, meta: Meta, cover: ByteArray?): ByteArray {
-        if (a.size < 8) return a
+        val base = flacOffset(a)
+        if (base < 0) return a
         val out = ByteArrayOutputStream()
+        // 输出统一去掉「ID3 壳」：FLAC 规范不允许前置 ID3，留着反而让严格的解析器认不出。
         out.write("fLaC".toBytes())
-        var p = 4
+        var p = base + 4
         var last = false
         var sawStreamInfo = false
         // STREAMINFO(type 0) 必须是第一个 block，先原样写出；其余 block 收集起来重建。
@@ -177,7 +233,8 @@ object AudioTags {
                 out.write(data)
                 sawStreamInfo = true
             } else if (type != 4 && type != 6 && type != 5) {
-                // 丢掉旧的 VORBIS_COMMENT/PICTURE/PADDING，保留 SEEKTABLE / CUESHEET / APPLICATION
+                // 丢掉旧的 VORBIS_COMMENT/PICTURE/CUESHEET，保留 SEEKTABLE / APPLICATION
+                // （SEEKTABLE 的偏移以首帧头为基准，RFC 9639 §8.5.1，不会因 metadata 变长而失效）
                 keep += type to data
             }
         }
@@ -218,7 +275,8 @@ object AudioTags {
             val b = e.toByteArray(StandardCharsets.UTF_8)
             out.write(le32(b.size)); out.write(b)
         }
-        out.write(1) // framing bit
+        // FLAC 的 VORBIS_COMMENT 块**不带** framing bit（那只属于 Ogg Vorbis 注释头）：
+        // 多写 1 字节会让块实际内容与头部声明长度不符，严格解析器可能整块丢弃。
         return out.toByteArray()
     }
 
@@ -232,6 +290,101 @@ object AudioTags {
         out.write(be32(0)); out.write(be32(0)); out.write(be32(0)); out.write(be32(0)) // w/h/depth/colors
         out.write(be32(cover.size)); out.write(cover)
         return out.toByteArray()
+    }
+
+    // ------------------------------------------------------------ 文件级流式写入
+
+    /** M4A 走内存重排的上限；再大就放弃打标签，宁可没标签也不 OOM。 */
+    private const val MP4_INLINE_LIMIT = 96L * 1024 * 1024
+
+    /** 单个 metadata block 的软上限；PADDING 超过它直接跳过。 */
+    private const val BLOCK_SOFT_LIMIT = 8 * 1024 * 1024
+
+    /**
+     * FLAC 流式重写：只把 metadata 区读进内存（通常几百 KB），音频帧用固定缓冲区搬运。
+     * 顺带丢掉旧的 PADDING，写完的文件通常比原文件更小。
+     */
+    private fun writeFlacStream(raf: RandomAccessFile, dst: File, meta: Meta, cover: ByteArray?): Boolean {
+        raf.seek(headId3Length(raf).toLong())
+        val magic = ByteArray(4)
+        raf.readFully(magic)
+        if (ascii(magic, 0, 4) != "fLaC") return false
+        var streamInfo: ByteArray? = null
+        val keep = ArrayList<Pair<Int, ByteArray>>()
+        while (true) {
+            val h = raf.read()
+            if (h < 0) return false
+            val last = (h and 0x80) != 0
+            val type = h and 0x7F
+            val lenBytes = ByteArray(3)
+            raf.readFully(lenBytes)
+            val len = be24(lenBytes, 0)
+            if (len > BLOCK_SOFT_LIMIT) {
+                // 只有 PADDING 允许超限：直接跳过（不搬进新文件）
+                if (type != 1) return false
+                raf.seek(raf.filePointer + len)
+            } else {
+                val data = ByteArray(len)
+                raf.readFully(data)
+                when (type) {
+                    0 -> streamInfo = data
+                    1 -> Unit          // 旧 PADDING：丢弃
+                    4, 5, 6 -> Unit    // 旧注释 / CUESHEET / 封面：丢弃后重建
+                    else -> keep += type to data
+                }
+            }
+            if (last) break
+        }
+        val info = streamInfo ?: return false
+        val audioOffset = raf.filePointer
+        val vc = vorbisComment(meta)
+        val pic = cover?.takeIf { it.isNotEmpty() }?.let { flacPicture(it) }
+        val tail = ArrayList<Pair<Int, ByteArray>>(keep)
+        tail += 4 to vc
+        if (pic != null) tail += 6 to pic
+        dst.outputStream().buffered(128 * 1024).use { out ->
+            out.write("fLaC".toBytes())
+            out.write(blockHeader(info.size, 0, false))
+            out.write(info)
+            tail.forEachIndexed { i, (type, data) ->
+                out.write(blockHeader(data.size, type, i == tail.size - 1))
+                out.write(data)
+            }
+            raf.seek(audioOffset)
+            raf.copyRemainingTo(out)
+        }
+        return true
+    }
+
+    /** MP3 流式重写：ID3 标签区在内存里重建，音频帧按 128KB 缓冲搬运。 */
+    private fun writeMp3Stream(raf: RandomAccessFile, dst: File, meta: Meta, cover: ByteArray?): Boolean {
+        val pos = headId3Length(raf)
+        val frames = mp3Frames(meta, cover)
+        if (frames.isEmpty()) return false
+        val body = concat(*frames.toTypedArray())
+        dst.outputStream().buffered(128 * 1024).use { out ->
+            out.write(concat("ID3".toBytes(), byteArrayOf(3, 0, 0), syncSafe(body.size)))
+            out.write(body)
+            raf.seek(pos.toLong())
+            raf.copyRemainingTo(out)
+        }
+        return true
+    }
+
+    private fun headId3Length(raf: RandomAccessFile): Int {
+        val head = ByteArray(10)
+        raf.seek(0)
+        if (raf.read(head) < 10) return 0
+        return id3Length(head)
+    }
+
+    private fun RandomAccessFile.copyRemainingTo(out: java.io.OutputStream) {
+        val buf = ByteArray(128 * 1024)
+        while (true) {
+            val n = read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+        }
     }
 
     // ------------------------------------------------------------ M4A / MP4 ilst

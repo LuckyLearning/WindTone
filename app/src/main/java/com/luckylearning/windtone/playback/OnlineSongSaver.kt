@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -50,6 +50,9 @@ import java.io.OutputStream
 object OnlineSongSaver {
 
     private const val TAG = "OnlineSongSaver"
+
+    /** 落盘 / 重写标签时的搬运缓冲：128KB 在顺序 IO 上已经能打满，同时只占一份小内存。 */
+    private const val BUFFER_SIZE = 128 * 1024
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
@@ -177,8 +180,7 @@ object OnlineSongSaver {
      *
      * 与 [enqueue] 的分工：这里不要求播放缓存完整 —— 歌词可能是换歌之后甚至重开应用后
      * 才拿到的，那时缓存里早没有这首的字节了。做法是读回已落盘的音频，把 LRC 内嵌进
-     * 标签写回（见 [AudioTags]），封面从文件自身提取后原样保留；旁车 `.lrc` 仍写一份
-     * 作为兼容性兜底，但本项目读 lyrics 时内嵌与旁车都能命中。
+     * 标签写回（见 [AudioTags]），封面从文件自身提取后原样保留。
      * 目录里没有音频文件就直接放弃，交给正常保存链。
      */
     fun updateLyricsIfSaved(context: Context, song: Song, treeUri: String, lyrics: Lyrics?) {
@@ -187,11 +189,10 @@ object OnlineSongSaver {
         if (!enabled(context, treeUri)) return
         if (!CachePrefetchPolicy.isRemote(song.uri.scheme)) return
         val name = outputFileName(song)
-        val sidecar = marker(treeUri, "${name.substringBeforeLast('.')}.lrc")
+        val marker = marker(treeUri, name)
         synchronized(lock) {
-            if (sidecar in savedLyrics) return
-            // 这首正在正常保存链里：那一路会带着歌词一起落盘，别在这里并发抢写同一个
-            // `.lrc`（SAF 可能改成「歌名 (1).lrc」，反而多出一个孤儿文件）。
+            if (marker in embeddedLyrics) return
+            // 这首正在正常保存链里：那一路会带着歌词一起落盘，别在这里并发重写同一个文件。
             val busyKey = OnlineMediaCache.stableKey(song.uri)
             if (job?.isActive == true && busyKey != null && currentKey == busyKey) return
         }
@@ -204,51 +205,16 @@ object OnlineSongSaver {
                 val existing = existingNames(resolver, tree)
                 if (name !in existing) return@runCatching
                 val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentDocId)
-                val parentUri = DocumentsContract.buildDocumentUriUsingTree(tree, parentDocId)
-
-                // 主路径：把歌词内嵌进已落盘的音频。封面从文件自身提取后原样写回，
-                // 避免重写标签时把已有封面抹掉；失败也继续写旁车兜底。
-                val docId = findDocId(resolver, children, name)
-                var embedded = false
-                if (docId != null) {
-                    val audioUri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
-                    val original = readWholeAudio(resolver, audioUri)
-                    if (original != null) {
-                        val mime = mimeTypeOf(name, song.mimeType)
-                        val ext = com.luckylearning.windtone.data.AudioFormats.extensionOf(name)
-                        val info = com.luckylearning.windtone.data.EmbeddedAudioInfo.parse(
-                            original, ext, mime, true,
-                        )
-                        val tagged = AudioTags.write(
-                            original,
-                            AudioTags.Meta(
-                                title = song.title.takeIf { it.isNotBlank() } ?: info?.title,
-                                artist = song.artist ?: info?.artist,
-                                album = song.album ?: info?.album,
-                                albumArtist = song.albumArtist,
-                                year = song.year,
-                                genre = song.genre,
-                                trackNo = song.trackNo,
-                                discNumber = song.discNumber,
-                                durationMs = song.durationMs,
-                                comment = sourceComment(song),
-                                lyrics = lrc,
-                            ),
-                            info?.picture,
-                        )
-                        embedded = runCatching {
-                            resolver.openOutputStream(audioUri, "w")?.use { it.write(tagged) } != null
-                        }.getOrDefault(false)
-                    }
-                }
-
-                // 旁车兜底：其它不读内嵌歌词的播放器也能用；本项目两条路都能解析。
-                val sidecarWritten = writeLyricsSidecar(resolver, parentUri, children, existing, name, parsed)
-                if (sidecarWritten) synchronized(lock) { savedLyrics += sidecar }
-                if (embedded || sidecarWritten) {
+                val docId = findDocId(resolver, children, name) ?: return@runCatching
+                val audioUri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
+                // 只内嵌，不再写 `.lrc` 旁车：一个文件自带歌曲、封面与歌词。
+                val ok = retrofitEmbeddedTags(app, resolver, audioUri, name, metaOf(song, lrc), null)
+                if (ok) {
+                    synchronized(lock) { embeddedLyrics += marker }
+                    removeLegacySidecars(resolver, tree, children, existing, name)
                     DownloadedSongs.invalidate()
                     DownloadsBus.notifyChanged()
-                    Log.d(TAG, "已补写歌词（内嵌=$embedded 旁车=$sidecarWritten）：$name")
+                    Log.d(TAG, "已把歌词内嵌进音频：$name")
                 }
             }.onFailure { Log.d(TAG, "补写歌词失败（忽略）: ${song.displayName}", it) }
         }
@@ -273,13 +239,13 @@ object OnlineSongSaver {
     private val savedNames = HashSet<String>()
 
     /**
-     * 已写过歌词旁车的「目录|歌词文件名」。
+     * 已内嵌过歌词的「目录|音频文件名」。
      *
-     * 单独记一份的理由（真机反馈）：先落盘音频、之后用户才手动搜到歌词时，
-     * 音频文件已经在目录里，旧实现靠 [savedNames] 直接短路返回，永远补不上 `.lrc`。
-     * 现在只有「音频已存 + 歌词已写」两件都成立才短路，缺歌词就再走一次落盘分支。
+     * 单独记一份的理由：先落盘音频、之后用户才手动搜到歌词时，音频文件已经在目录里，
+     * 旧实现靠 [savedNames] 直接短路返回，永远补不上歌词。现在只有「音频已存 + 歌词已内嵌」
+     * 两件都成立才短路，缺歌词就再走一次重写。
      */
-    private val savedLyrics = HashSet<String>()
+    private val embeddedLyrics = HashSet<String>()
 
     private fun marker(treeUri: String, name: String): String = "$treeUri|$name"
 
@@ -328,11 +294,11 @@ object OnlineSongSaver {
         val name = outputFileName(song)
         val tree = Uri.parse(treeUri)
         val marker = marker(treeUri, name)
-        val base = name.substringBeforeLast('.')
-        val sidecar = marker(treeUri, "$base.lrc")
-        // 音频已经在目录里 + 歌词也已写过 → 才真短路。歌词缺失时继续往下走，
-        // 只补旁车（真机上「先存音频、后搜到歌词」就是这个分支）。
-        if (marker in savedNames && (lyrics == null || lyrics.isEmpty || sidecar in savedLyrics)) return null
+        val lrc = lyrics?.takeIf { !it.isEmpty }?.let { lyricsToLrc(it) }
+        val meta = metaOf(song, lrc)
+        // 内存里已确认写过、且歌词也一样 → 直接短路（循环播放时不必每 3 秒查一次 SAF）。
+        // 歌词晚到时 lrc 非空但 marker 不在 embeddedLyrics 里，会继续往下走补写。
+        if (marker in savedNames && (lrc == null || marker in embeddedLyrics)) return null
         val existing = existingNames(resolver, tree)
 
         val parentDocId = docIdOf(treeUri) ?: return null
@@ -341,20 +307,17 @@ object OnlineSongSaver {
         // （externalstorage 会报 IllegalArgumentException: Invalid URI）。
         val parentUri = DocumentsContract.buildDocumentUriUsingTree(tree, parentDocId)
 
-        // 音频已经在目录里：只补歌词旁车 + 清掉老版本遗留的 .wtmeta.json/.cover。
-        // 元信息/封面已内嵌在音频里，不再依赖旁车。
+        // 音频已经在目录里：只做幂等补写（老文件缺标签 / 歌词晚到），不重复下载。
+        // 元信息、封面、歌词全部内嵌在音频本身，目录里不再有 `.lrc` 旁车。
         if (name in existing) {
-            if (writeLyricsSidecar(resolver, parentUri, children, existing, name, lyrics)) {
-                savedLyrics += sidecar
+            val docId = findDocId(resolver, children, name)
+            if (docId != null) {
+                val audioUri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
+                retrofitEmbeddedTags(context, resolver, audioUri, name, meta, cover)
             }
             removeLegacySidecars(resolver, tree, children, existing, name)
-            // v1.3.13 及之前的文件只有旁车、音频本身没有标签；升级后重新保存时补写一次，
-            // 否则老文件播放时封面/歌手依旧空白（内嵌标签齐全的文件不动）。
-            retrofitEmbeddedTags(
-                resolver, tree, children, name, song, cover,
-                lyrics = lyrics?.takeIf { !it.isEmpty }?.let { lyricsToLrc(it) },
-            )
             savedNames += marker
+            if (lrc != null) embeddedLyrics += marker
             return null
         }
 
@@ -372,43 +335,26 @@ object OnlineSongSaver {
 
         val cache = OnlineMediaCache.cacheForPrefetch(context) ?: return null
         var ok = false
+        // 临时文件承载「拼接 → 打标签」两步：全程流式，内存占用与文件大小无关。
+        // 旧实现把整首读进 ByteArray，超过 maxMemory/8 就整段跳过标签 —— 无损文件
+        // （20~50MB）因此全部落成「未知歌手 + 没有封面」，这是 v1.3.38 修的核心 bug。
+        val raw = File(context.cacheDir, "wt_save_${key.hashCode()}_raw")
+        val tagged = File(context.cacheDir, "wt_save_${key.hashCode()}_tag")
         try {
-            // 先把完整音频拼到内存，内嵌标签/封面后再一次写出。
-            // 上限用 Runtime.maxMemory() 的比例（红线：禁止写死 MB）：超大文件跳过注入，
-            // 直接写原音频，宁可没标签也不能 OOM。
-            val buffer = ByteArrayOutputStream()
-            val bytes = copyCachedSpans(cache, key, buffer)
+            val bytes = raw.outputStream().buffered(BUFFER_SIZE).use { out ->
+                copyCachedSpans(cache, key, out)
+            }
             if (bytes <= 0L) throw IOException("缓存为空")
-            val budget = (Runtime.getRuntime().maxMemory() / 8).coerceAtLeast(8L * 1024 * 1024)
-            val tagged = if (bytes <= budget) {
-                AudioTags.write(
-                    buffer.toByteArray(),
-                    AudioTags.Meta(
-                        title = song.title,
-                        artist = song.artist,
-                        album = song.album,
-                        albumArtist = song.albumArtist,
-                        year = song.year,
-                        genre = song.genre,
-                        trackNo = song.trackNo,
-                        discNumber = song.discNumber,
-                        durationMs = song.durationMs,
-                        comment = sourceComment(song),
-                        lyrics = lyrics?.takeIf { !it.isEmpty }?.let { lyricsToLrc(it) },
-                    ),
-                    cover,
-                )
-            } else {
-                buffer.toByteArray()
-            }
+            val hasTags = AudioTags.writeFile(raw, tagged, meta, cover)
+            val payload = if (hasTags) tagged else raw
             val out = resolver.openOutputStream(docUri, "w") ?: return null
-            out.use { it.write(tagged) }
-            ok = true
-            if (writeLyricsSidecar(resolver, parentUri, children, existing, name, lyrics)) {
-                savedLyrics += sidecar
+            out.use { sink ->
+                payload.inputStream().buffered(BUFFER_SIZE).use { it.copyTo(sink, BUFFER_SIZE) }
             }
+            ok = true
             removeLegacySidecars(resolver, tree, children, existing, name)
             savedNames += marker
+            if (lrc != null) embeddedLyrics += marker
             // 刚落盘的歌立刻把封面放进内存缓存：下载完点开就能看到封面，
             // 不必等列表重扫 + 再从文件解析。stableKey 与下载列表一致（都是文档 uri）。
             cover?.takeIf { it.isNotEmpty() }?.let { coverBytes ->
@@ -425,133 +371,99 @@ object OnlineSongSaver {
             DownloadsBus.notifyChanged()
             return name
         } finally {
+            raw.delete()
+            tagged.delete()
             if (!ok) runCatching { DocumentsContract.deleteDocument(resolver, docUri) }
         }
     }
 
-    /**
-     * 只写歌词旁车 `.lrc`（元信息与封面已内嵌进音频）。
-     *
-     * MIME 用 `application/octet-stream` 而非 `text/plain`：ExternalStorageProvider 会按
-     * MIME 自动补后缀，`text/plain` + `歌名.lrc` 会变成 `歌名.lrc.txt`，列表就认不出。
-     *
-     * @return 歌词旁车当前是否已在目录里（已存在也算 true），供调用方记
-     *         [savedLyrics] 用 —— 只有它和 [savedNames] 同时成立才能短路。
-     */
-    private fun writeLyricsSidecar(
-        resolver: android.content.ContentResolver,
-        parentUri: Uri,
-        children: Uri,
-        existing: Set<String>,
-        audioName: String,
-        lyrics: Lyrics?,
-    ): Boolean {
-        val base = audioName.substringBeforeLast('.')
-        val lrc = lyrics?.takeIf { !it.isEmpty }?.let { lyricsToLrc(it) }
-        if (lrc.isNullOrBlank()) return false
-        return writeTextIfAbsent(
-            resolver, parentUri, children, existing,
-            "$base.lrc", "application/octet-stream", lrc,
-        )
-    }
-
-    /** 清掉老版本遗留的 `.wtmeta.json` / `.cover` 旁车，让下载目录只剩音频（+ 兼容用 `.lrc`）。 */
-    /**
-     * 读回已落盘音频的全部字节，供「补写内嵌标签」用。
-     *
-     * 预算用堆的 1/8 且不低于 8MB（与落盘内嵌时的写入预算同口径）；超限返回 null，
-     * 宁可放弃补写也不把半截字节写回去 —— 那会直接毁掉一个能播的文件。
-     */
-    private fun readWholeAudio(
-        resolver: android.content.ContentResolver,
-        uri: Uri,
-    ): ByteArray? {
-        val budget = (Runtime.getRuntime().maxMemory() / 8).coerceAtLeast(8L * 1024 * 1024)
-        return try {
-            resolver.openInputStream(uri)?.use { input ->
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(64 * 1024)
-                var total = 0
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    if (total + n > budget) return null
-                    out.write(buf, 0, n)
-                    total += n
-                }
-                out.toByteArray()
-            }
-        } catch (_: Throwable) {
-            null
-        }?.takeIf { it.isNotEmpty() }
-    }
+    /** 落盘标签的内容：歌曲字段为主，来源平台进 comment，歌词进 LRC 字段。 */
+    private fun metaOf(song: Song, lrc: String?): AudioTags.Meta = AudioTags.Meta(
+        title = song.title.takeIf { it.isNotBlank() },
+        artist = song.artist?.takeIf { it.isNotBlank() },
+        album = song.album?.takeIf { it.isNotBlank() },
+        albumArtist = song.albumArtist?.takeIf { it.isNotBlank() },
+        year = song.year?.takeIf { it > 0 },
+        genre = song.genre?.takeIf { it.isNotBlank() },
+        trackNo = song.trackNo.takeIf { it > 0 },
+        discNumber = song.discNumber?.takeIf { it > 0 },
+        durationMs = song.durationMs.takeIf { it > 0 },
+        comment = sourceComment(song),
+        lyrics = lrc,
+    )
 
     /**
-     * 给老版本保存的文件补写内嵌标签/封面（下载入口侧）。
+     * 幂等补写：给已落盘的文件补标签 / 封面 / 歌词。
      *
-     * v1.3.14 起新文件已经在落盘时内嵌，但用户目录里 v1.3.13 的老文件只有
-     * `.wtmeta.json` / `.cover` 旁车；升级后重新播放保存走的是「文件已存在」分支，
-     * 若不补写就永远读不到内嵌信息。这里先读回音频字节做幂等检测：
-     * 只有缺歌名或缺封面才重写，已完整的文件一次 IO 都不多写。
-     * 超大文件 / 读写失败一律静默跳过，绝不影响音频可播。
+     * 只有「缺字段」才重写（整文件一次 IO 很贵）：
+     *  - 读不到标签、标题为空、歌手为空 → 重写
+     *  - 调用方给了封面但文件里没有 → 重写
+     *  - 调用方给了歌词但文件里没有 → 重写
+     *
+     * 重写走临时文件 + [AudioTags.writeFile]，全程流式，不受文件大小限制。
+     * 封面缺省时从文件自身取，避免重写把已有封面抹掉。
+     *
+     * @return true 表示确实重写过（调用方据此更新去重标记）
      */
     private fun retrofitEmbeddedTags(
+        context: Context,
         resolver: android.content.ContentResolver,
-        tree: Uri,
-        children: Uri,
+        uri: Uri,
         name: String,
-        song: Song,
+        meta: AudioTags.Meta,
         cover: ByteArray?,
-        lyrics: String? = null,
-    ) {
-        val docId = findDocId(resolver, children, name) ?: return
-        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
-        val original = readWholeAudio(resolver, uri) ?: return
+    ): Boolean {
+        val ext = com.luckylearning.windtone.data.AudioFormats.extensionOf(name)
+        val mime = mimeTypeOf(name, null)
+        val info = runCatching {
+            com.luckylearning.windtone.data.EmbeddedAudioInfo.read(context, uri, ext, mime, true)
+        }.getOrNull()
+        val effectiveCover = cover?.takeIf { it.isNotEmpty() } ?: info?.picture
+        val need = info == null ||
+            info.title.isNullOrBlank() ||
+            info.artist.isNullOrBlank() ||
+            (effectiveCover != null && info.picture == null) ||
+            (meta.lyrics != null && info.lyricsText.isNullOrBlank())
+        if (!need) return false
+        return rewriteTags(context, resolver, uri, meta, effectiveCover)
+    }
 
-        val mime = mimeTypeOf(name, song.mimeType)
-        val info = com.luckylearning.windtone.data.EmbeddedAudioInfo.parse(
-            original, com.luckylearning.windtone.data.AudioFormats.extensionOf(name), mime, true,
-        )
-        // 歌词是否已在文件里：用同一个 EmbeddedTags 解析器判断，避免每次循环重写。
-        val alreadyHasLyrics = lyrics.isNullOrBlank() || runCatching {
-            !com.luckylearning.windtone.lyrics.EmbeddedTags.parse(
-                com.luckylearning.windtone.lyrics.BinaryReader.open(original),
-                com.luckylearning.windtone.data.AudioFormats.extensionOf(name), mime, false,
-            )?.lyricsText.isNullOrBlank()
-        }.getOrDefault(false)
-        val need = info?.title.isNullOrBlank() ||
-            (cover?.isNotEmpty() == true && info?.picture == null) ||
-            !alreadyHasLyrics
-        if (!need) return
-
-        val tagged = AudioTags.write(
-            original,
-            AudioTags.Meta(
-                title = song.title,
-                artist = song.artist,
-                album = song.album,
-                albumArtist = song.albumArtist,
-                year = song.year,
-                genre = song.genre,
-                trackNo = song.trackNo,
-                discNumber = song.discNumber,
-                durationMs = song.durationMs,
-                comment = sourceComment(song),
-                lyrics = lyrics,
-            ),
-            cover,
-        )
-        if (tagged.size == original.size && tagged.contentEquals(original)) return
-        runCatching {
-            resolver.openOutputStream(uri, "w")?.use { it.write(tagged) }
-        }
-        cover?.takeIf { it.isNotEmpty() }?.let { bytes ->
+    /** 用临时文件承载「整首搬运 → 标签重写 → 写回 SAF」，内存占用与文件大小无关。 */
+    private fun rewriteTags(
+        context: Context,
+        resolver: android.content.ContentResolver,
+        uri: Uri,
+        meta: AudioTags.Meta,
+        cover: ByteArray?,
+    ): Boolean {
+        val raw = File(context.cacheDir, "wt_retro_${System.nanoTime()}_raw")
+        val tagged = File(context.cacheDir, "wt_retro_${System.nanoTime()}_tag")
+        return try {
+            val copied = runCatching {
+                resolver.openInputStream(uri)?.use { input ->
+                    raw.outputStream().buffered(BUFFER_SIZE).use { input.copyTo(it, BUFFER_SIZE) }
+                } != null
+            }.getOrDefault(false)
+            if (!copied || raw.length() <= 0L) return false
+            if (!AudioTags.writeFile(raw, tagged, meta, cover)) return false
             runCatching {
-                com.luckylearning.windtone.data.CoverRepository.rememberRaw(song.copy(uri = uri), bytes)
-            }
+                resolver.openOutputStream(uri, "w")?.use { out ->
+                    tagged.inputStream().buffered(BUFFER_SIZE).use { it.copyTo(out, BUFFER_SIZE) }
+                } != null
+            }.getOrDefault(false)
+        } finally {
+            raw.delete()
+            tagged.delete()
         }
     }
 
+    /**
+     * 清掉历史旁车，让下载目录只剩一个音频文件。
+     *
+     * 覆盖：老版本 `.wtmeta.json` / `.cover`，以及 v1.3.37 及以前写的同名 `.lrc`
+     * （v1.3.38 起歌词已整体内嵌，不再产生旁车）。只删与音频同名的文件，
+     * 用户自己放进目录的其它歌词不会被碰。
+     */
     private fun removeLegacySidecars(
         resolver: android.content.ContentResolver,
         tree: Uri,
@@ -560,7 +472,10 @@ object OnlineSongSaver {
         audioName: String,
     ) {
         val base = audioName.substringBeforeLast('.')
-        val legacy = listOf("$base.wtmeta.json", "$base.cover", "$base.wtmeta.json.txt", "$base.cover.txt")
+        val legacy = listOf(
+            "$base.wtmeta.json", "$base.cover", "$base.wtmeta.json.txt", "$base.cover.txt",
+            "$base.lrc",
+        )
         for (name in legacy) {
             if (name !in existing) continue
             val docId = findDocId(resolver, children, name) ?: continue
@@ -586,31 +501,6 @@ object OnlineSongSaver {
             }
         }
         return null
-    }
-
-    private fun writeTextIfAbsent(
-        resolver: android.content.ContentResolver,
-        parentUri: Uri,
-        children: Uri,
-        existing: Set<String>,
-        name: String,
-        mime: String,
-        text: String,
-    ): Boolean {
-        if (name in existing) return true
-        return runCatching {
-            val doc = DocumentsContract.createDocument(resolver, parentUri, mime, name)
-                ?: resolver.insert(
-                    children,
-                    ContentValues().apply {
-                        put(DocumentsContract.Document.COLUMN_DISPLAY_NAME, name)
-                        put(DocumentsContract.Document.COLUMN_MIME_TYPE, mime)
-                    },
-                )
-                ?: return false
-            resolver.openOutputStream(doc, "w")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-            true
-        }.onFailure { Log.d(TAG, "旁车写入失败：$name", it) }.getOrDefault(false)
     }
 
     private fun existingNames(resolver: android.content.ContentResolver, tree: Uri): Set<String> {
@@ -707,23 +597,11 @@ object OnlineSongSaver {
         return "来源：$label"
     }
 
-    /** 旁车元数据：只放播放页信息能直接用的字段，版本号留作以后扩展。 */
-    internal fun metadataJson(song: Song): String = org.json.JSONObject().apply {
-        put("v", 1)
-        put("title", song.title)
-        put("artist", song.artist)
-        put("album", song.album)
-        put("albumArtist", song.albumArtist)
-        put("durationMs", song.durationMs)
-        put("year", song.year)
-        put("genre", song.genre)
-        put("trackNo", song.trackNo)
-        put("discNumber", song.discNumber)
-        put("mimeType", song.mimeType)
-        put("originalKey", song.stableKey)
-    }.toString()
-
-    /** 把当前歌词写成标准 LRC；无时间轴就写纯文本，交给读取端按纯文本解析。 */
+    /**
+     * 把当前歌词写成标准 LRC；无时间轴就写纯文本，交给读取端按纯文本解析。
+     *
+     * v1.3.38 起该文本只**内嵌进音频标签**（USLT / LYRICS / ©lyr），不再落旁车 `.lrc`。
+     */
     internal fun lyricsToLrc(lyrics: Lyrics): String {
         val sb = StringBuilder()
         lyrics.title?.takeIf { it.isNotBlank() }?.let { sb.append("[ti:").append(it).append("]\n") }
@@ -772,17 +650,17 @@ object OnlineSongSaver {
     }
 
     /**
-     * 稳定文件名 = 歌名 + 身份短哈希 + 后缀。
+     * 稳定文件名 = 歌名 + 后缀。
      *
-     * 哈希来自 [Song.stableKey]：同一首换直链仍落同一个文件（重播不会越存越多）；
-     * 不同平台恰好同名也不会互相覆盖。
+     * v1.3.38 起**不再追加身份短哈希**（真机反馈：`歌名-4e5a647a.flac` 在文件管理器里
+     * 太难看）。同一目录重名由 SAF 自行处理（通常变成 `歌名 (1).flac`）；
+     * 「是否已保存」的判断改为看标签是否齐全，而不是靠文件名里的哈希。
      */
     internal fun outputFileName(song: Song): String {
         val base = song.displayName.ifBlank { song.title }
             .substringBeforeLast('.')
             .let { sanitizeFileName(it) }
-        val hash = Integer.toHexString(song.stableKey.hashCode()).padStart(8, '0').take(8)
-        return "$base-$hash.${extensionOf(song)}"
+        return "$base.${extensionOf(song)}"
     }
 
     internal fun mimeTypeOf(fileName: String, fallback: String?): String =

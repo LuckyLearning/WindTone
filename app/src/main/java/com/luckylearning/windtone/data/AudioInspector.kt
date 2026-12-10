@@ -31,8 +31,6 @@ object AudioInspector {
         val bitsPerSample: Int?,
         val durationMs: Long,
         val sizeBytes: Long,
-        /** 「假无损」检测结果（竞品借鉴：Salt Player）；非无损容器时为 NOT_APPLICABLE */
-        val fakeLossless: FakeLossless.Result? = null,
     ) {
         val sizeText: String get() = formatSize(sizeBytes)
         val durationText: String get() = formatDuration(durationMs)
@@ -69,6 +67,19 @@ object AudioInspector {
                 break
             }
 
+            // FLAC 的采样率 / 声道 / 位深 / 总样本数必然在 STREAMINFO 里。部分机型的
+            // MediaExtractor 对 SAF 文档 uri 只填 mime，导致详情页这几项显示「—」，
+            // 这里用文件头 42 字节补上（比开 extractor 快得多）。
+            val flacHead = if (ext == "flac" && (sampleRate == null || channels == null || bits == null)) {
+                runCatching { FlacStreamInfo.readHead(context, song.uri) }.getOrNull()
+            } else null
+            if (flacHead != null) {
+                sampleRate = sampleRate ?: flacHead.sampleRateHz
+                channels = channels ?: flacHead.channels
+                bits = bits ?: flacHead.bitsPerSample
+                if (durationUs <= 0L) durationUs = flacHead.durationMs * 1000
+            }
+
             val durationMs = when {
                 durationUs > 0 -> durationUs / 1000
                 song.durationMs > 0 -> song.durationMs
@@ -94,16 +105,35 @@ object AudioInspector {
                 bitsPerSample = bits,
                 durationMs = durationMs,
                 sizeBytes = song.sizeBytes,
-                // 只在无损容器上花解码代价；有损格式本身不需要「假无损」结论
-                fakeLossless = if (FakeLossless.isLosslessContainer(ext, mime)) {
-                    runCatching { FakeLossless.inspect(context, song.uri, ext, mime) }.getOrNull()
-                } else {
-                    FakeLossless.Result(FakeLossless.Verdict.NOT_APPLICABLE, null, sampleRate)
-                },
             )
         } catch (t: Throwable) {
             Log.w(TAG, "读取音频信息失败: ${song.uri}", t)
-            null
+            // MediaExtractor 失败（SAF 文档 uri 上并不少见）时，FLAC 仍可从 STREAMINFO
+            // 拿到关键参数 —— 有值就给一版信息，不要整页显示「—」。
+            val head = if (ext == "flac") {
+                runCatching { FlacStreamInfo.readHead(context, song.uri) }.getOrNull()
+            } else null
+            if (head == null) {
+                null
+            } else {
+                Info(
+                    extension = ext,
+                    container = container,
+                    codec = codecName(null, ext),
+                    mime = null,
+                    bitrateKbps = head.let { h ->
+                        if (h.durationMs > 0 && song.sizeBytes > 0) {
+                            (song.sizeBytes * 8.0 / (h.durationMs / 1000.0) / 1000.0).roundToInt()
+                        } else null
+                    },
+                    bitrateEstimated = true,
+                    sampleRateHz = head.sampleRateHz,
+                    channels = head.channels,
+                    bitsPerSample = head.bitsPerSample,
+                    durationMs = head.durationMs.takeIf { it > 0 } ?: song.durationMs,
+                    sizeBytes = song.sizeBytes,
+                )
+            }
         } finally {
             runCatching { extractor.release() }
         }
@@ -112,7 +142,12 @@ object AudioInspector {
     // ------------------------------------------------------------ 名称映射
 
     fun codecName(mime: String?, ext: String): String = when {
-        mime == null -> ext.uppercase().ifBlank { "未知" }
+        mime == null -> when (ext) {
+            "flac" -> "FLAC（无损）"
+            "alac" -> "ALAC（无损）"
+            "wav", "wave" -> "PCM"
+            else -> ext.uppercase().ifBlank { "未知" }
+        }
         mime.contains("mpeg", true) && mime.contains("layer", true) -> "MPEG Layer III"
         mime == "audio/mpeg" || mime == "audio/mp3" -> "MPEG Layer III"
         mime.contains("aac", true) || mime.contains("mp4a", true) -> "AAC"

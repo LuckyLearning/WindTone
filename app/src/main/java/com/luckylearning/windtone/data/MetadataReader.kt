@@ -23,7 +23,38 @@ object MetadataReader {
         val trackNumber: Int? = null,
     )
 
+    /**
+     * 读标签：先走系统 MMR，缺关键字段时用字节级解析兜底。
+     *
+     * MMR 对 SAF `content://` 文档 uri 支持很弱（FLAC 尤其），真机表现就是「边播边存
+     * 下来的歌标签写进去了，扫描后还是未知歌手」。这里在标题/歌手/专辑任一为空时，
+     * 再读文件头用项目自己的 [EmbeddedAudioInfo] 解析同一套容器格式，形成读写闭环。
+     */
     fun read(context: Context, uri: Uri): Info? {
+        val fromMmr = readMmr(context, uri)
+        val needFallback = fromMmr == null ||
+            fromMmr.title.isNullOrBlank() ||
+            fromMmr.artist.isNullOrBlank() ||
+            fromMmr.album.isNullOrBlank()
+        if (!needFallback) return fromMmr
+        val name = uri.lastPathSegment.orEmpty()
+        val bytes = runCatching {
+            EmbeddedAudioInfo.read(context, uri, AudioFormats.extensionOf(name), null, false)
+        }.getOrNull() ?: return fromMmr
+        return Info(
+            title = fromMmr?.title?.takeIf { it.isNotBlank() } ?: bytes.title,
+            artist = fromMmr?.artist?.takeIf { it.isNotBlank() } ?: bytes.artist,
+            album = fromMmr?.album?.takeIf { it.isNotBlank() } ?: bytes.album,
+            durationMs = fromMmr?.durationMs?.takeIf { it > 0 } ?: 0L,
+            genre = fromMmr?.genre,
+            year = fromMmr?.year,
+            albumArtist = fromMmr?.albumArtist,
+            discNumber = fromMmr?.discNumber,
+            trackNumber = fromMmr?.trackNumber,
+        )
+    }
+
+    private fun readMmr(context: Context, uri: Uri): Info? {
         val mmr = MediaMetadataRetriever()
         return try {
             mmr.setDataSource(context, uri)

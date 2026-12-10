@@ -28,6 +28,8 @@ object EmbeddedAudioInfo {
         val artist: String? = null,
         val album: String? = null,
         val picture: ByteArray? = null,
+        /** 内嵌歌词文本（判断「这首歌是否已带歌词」用，不做展示）。 */
+        val lyricsText: String? = null,
     )
 
     /**
@@ -62,10 +64,18 @@ object EmbeddedAudioInfo {
             artist = result.artist?.takeIf { it.isNotBlank() },
             album = result.album?.takeIf { it.isNotBlank() },
             picture = if (wantPicture) result.picture?.takeIf { it.isNotEmpty() } else null,
+            lyricsText = result.lyricsText?.takeIf { it.isNotBlank() },
         )
     }
 
-    /** 从 SAF / 本地 content uri 读字节解析；读不到、超上限、解析失败一律返回 null。 */
+    /**
+     * 从 SAF / 本地 content uri 读字节解析；读不到、解析失败一律返回 null。
+     *
+     * 预算内**读满即停**而不是「超预算就放弃」：ID3 / Vorbis 注释 / FLAC 元数据块都在
+     * 文件前部，读前几 MB 就足够解析；按旧实现，29~45MB 的无损文件在低堆设备上会被整首
+     * 判失败，详情页与下载列表因此显示「未知歌手」。M4A 的 moov 若在尾部则仍会解析不到，
+     * 与旧行为一致。
+     */
     fun read(
         context: Context,
         uri: Uri,
@@ -80,13 +90,13 @@ object EmbeddedAudioInfo {
                 val out = ByteArrayOutputStream()
                 val buf = ByteArray(64 * 1024)
                 var total = 0
-                while (true) {
+                while (total < limit) {
                     val n = input.read(buf)
                     if (n < 0) break
-                    // 超过预算立刻放弃：半截字节解析出来的标签不可信，且可能误伤解码
-                    if (total + n > limit) return null
-                    out.write(buf, 0, n)
-                    total += n
+                    val take = minOf(n, limit - total)
+                    if (take <= 0) break
+                    out.write(buf, 0, take)
+                    total += take
                 }
                 out.toByteArray()
             }

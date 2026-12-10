@@ -74,7 +74,9 @@ class AudioInfoCacheTest {
 
     @Test
     fun `默认容量按条数算 —— 与图片缓存不同`() {
-        assertEquals(8, AudioInfoCache.DEFAULT_CAPACITY)
+        // v1.3.38：8 → 32。在线曲目来回翻页会连续带出十几首，8 条太容易出现
+        // 「刚解析完就被淘汰」，退化成每次都重解析。
+        assertEquals(32, AudioInfoCache.DEFAULT_CAPACITY)
     }
 
     @Test

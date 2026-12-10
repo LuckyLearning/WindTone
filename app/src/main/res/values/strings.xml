@@ -581,10 +581,6 @@
     <string name="device_scheme_hint">为每台设备挑一条音效方案：接入时自动套用，断开时恢复挂档前的设置。车载模式不参与（它有自己的车载音效档案）。</string>
     <string name="device_scheme_unbound">不绑定</string>
     <string name="device_scheme_choose">选择音效方案</string>
-    <string name="ss_info_lossless">无损成色</string>
-    <string name="ss_lossless_ok">看起来是真无损（能量铺到 %1$d Hz）</string>
-    <string name="ss_lossless_suspect">疑似有损转码（能量在 %1$d Hz 就断了）</string>
-    <string name="ss_lossless_unknown">无法分析</string>
     <string name="qs_title">队列快照</string>
     <string name="qs_save_current">保存当前队列</string>
     <string name="qs_empty">还没有保存的队列 —— 存一份就能在不同听法之间秒切</string>

@@ -4,9 +4,11 @@ import com.luckylearning.windtone.lyrics.BinaryReader
 import com.luckylearning.windtone.lyrics.EmbeddedTags
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.nio.charset.StandardCharsets
 
 /**
@@ -128,6 +130,47 @@ class AudioTagsTest {
         val out = AudioTags.write(mpegFrameBytes(), meta, png)
         val r = EmbeddedTags.parse(BinaryReader.open(out), "mp3", null, true)
         assertArrayEquals(png, r!!.picture)
+    }
+
+    // ------------------------------------------------------------ 文件级流式写入（真实容器）
+
+    @Test
+    fun `文件级写入真实 FLAC 后标签与封面仍可读回`() {
+        val src = File("src/test/resources/fixtures/audio/sample.flac")
+        val dst = File.createTempFile("wt-flac", ".flac").apply { deleteOnExit() }
+        assertTrue(AudioTags.writeFile(src, dst, meta, cover))
+        // ffmpeg 默认写 8KB PADDING，我们重写时会丢掉它，所以文件不一定变大；
+        // 只要求「内容确实被改写过」，能读回标签才是判据。
+        assertFalse(dst.readBytes().contentEquals(src.readBytes()))
+        val r = EmbeddedTags.parse(BinaryReader.open(dst.readBytes()), "flac", "audio/flac", true)
+        assertNotNull(r)
+        assertEquals("晴天", r!!.title)
+        assertEquals("周杰伦", r.artist)
+        assertEquals("叶惠美", r.album)
+        assertTrue("歌词应内嵌", r.lyricsText!!.contains("故事的小黄花"))
+        assertArrayEquals(cover, r.picture)
+    }
+
+    @Test
+    fun `文件级写入真实 MP3 后标签可读回`() {
+        val src = File("src/test/resources/fixtures/audio/sample.mp3")
+        val dst = File.createTempFile("wt-mp3", ".mp3").apply { deleteOnExit() }
+        assertTrue(AudioTags.writeFile(src, dst, meta, cover))
+        val r = EmbeddedTags.parse(BinaryReader.open(dst.readBytes()), "mp3", "audio/mpeg", true)
+        assertNotNull(r)
+        assertEquals("晴天", r!!.title)
+        assertEquals("周杰伦", r.artist)
+        assertTrue("歌词应内嵌", r.lyricsText!!.contains("故事的小黄花"))
+    }
+
+    @Test
+    fun `带 ID3 壳的 FLAC 会去掉壳并按 FLAC 写标签`() {
+        val id3 = "ID3".toByteArray(StandardCharsets.ISO_8859_1) + byteArrayOf(3, 0, 0, 0, 0, 0, 0)
+        val withShell = id3 + flacBytes()
+        val out = AudioTags.write(withShell, meta, cover)
+        assertEquals("fLaC", String(out, 0, 4, StandardCharsets.ISO_8859_1))
+        val r = EmbeddedTags.parse(BinaryReader.open(out), "flac", "audio/flac", false)
+        assertEquals("周杰伦", r!!.artist)
     }
 
     // ------------------------------------------------------------ 最小容器构造
