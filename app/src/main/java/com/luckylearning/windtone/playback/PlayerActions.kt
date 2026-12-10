@@ -37,6 +37,13 @@ interface PlayerActions : OverlayActions {
     fun seekBy(deltaMs: Long)
     fun cyclePlayMode()
     fun playNext(song: Song)
+
+    /**
+     * 把一整组歌插到当前曲之后，保持传入顺序（歌单详情「下一首播放」）。
+     *
+     * 与循环调 [playNext] 不等价：那样每首都插到当前之后，后插的会把先插的顶远，顺序反转。
+     */
+    fun playNextAll(songs: List<Song>)
     fun enqueue(songs: List<Song>)
     fun refreshQueue()
     fun jumpToQueue(index: Int)

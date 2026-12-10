@@ -135,6 +135,41 @@ class QueueManager(
     }
 
     /**
+     * 把一整组歌插到当前曲之后（歌单详情「下一首播放」）。
+     *
+     * 与逐首 [playNext] 的区别：
+     *  · 保持传入顺序（逐首调用会每首都插到当前之后，第二次就把第一次顶到更后面，顺序被反转）；
+     *  · 已在队列里的先摘掉再插，避免「整份歌单」里有几首本来就在队列时出现重复条目；
+     *  · **当前正在播的那首不参与**（摘掉它会把播放打断）。
+     */
+    fun playNextAll(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        act { c ->
+            val currentId = if (c.mediaItemCount > 0 && c.currentMediaItemIndex in 0 until c.mediaItemCount) {
+                c.getMediaItemAt(c.currentMediaItemIndex).mediaId
+            } else {
+                null
+            }
+            val incoming = songs.distinctBy { it.stableKey }.filter { it.stableKey != currentId }
+            if (incoming.isEmpty()) return@act
+            val ids = incoming.mapTo(mutableSetOf()) { it.stableKey }
+            // 从后往前删：removeMediaItem 会让后面的下标整体前移，正序删会漏。
+            for (i in (0 until c.mediaItemCount).reversed()) {
+                if (c.getMediaItemAt(i).mediaId in ids) c.removeMediaItem(i)
+            }
+            // 逐首插在 at + i：正序插保持歌单顺序（倒序会整体反转）
+            val at = (c.currentMediaItemIndex + 1).coerceIn(0, c.mediaItemCount)
+            incoming.forEachIndexed { offset, song -> c.addMediaItem(at + offset, toMediaItem(song)) }
+            host.notifyQueueSize(c.mediaItemCount)
+            host.persistQueue()
+            refreshQueue()
+            host.postMessage(
+                AppStrings.s(R.string.qm_added_play_next_all, incoming.size).ifEmpty { "已把 ${incoming.size} 首插到下一首" }
+            )
+        }
+    }
+
+    /**
      * 批量追加到播放队列：已在队列里的歌跳过（避免连点出现重复条目）。
      * 纯去重决策见 [QueuePolicies.enqueueNewSongs]。
      */

@@ -9,6 +9,9 @@ import org.junit.Test
  *
  * 纯枚举判断，不需要 Robolectric：把「谁优先」钉死，避免后续加页面时
  * 把扫描引导 / 详情页的顺序改乱。
+ *
+ * v1.3.39 起歌单详情**不在**这张路由里（改全屏覆盖层，因为「我的」页也要能打开它），
+ * 因此这里不再有「歌单优先于分组」那条断言。
  */
 class MainNavigationTest {
 
@@ -20,7 +23,6 @@ class MainNavigationTest {
                 scanScope = ScanScope.UNSET,
                 songsEmpty = true,
                 scanning = false,
-                hasSelectedPlaylist = true,
                 hasSelectedGroup = true,
             ),
         )
@@ -34,49 +36,45 @@ class MainNavigationTest {
                 scanScope = ScanScope.FOLDERS,
                 songsEmpty = true,
                 scanning = true,
-                hasSelectedPlaylist = false,
                 hasSelectedGroup = false,
             ),
         )
     }
 
     @Test
-    fun playlistDetailWinsOverGroupDetail() {
+    fun scanSetupWinsOverScanning() {
         assertEquals(
-            MainRoute.PLAYLIST_DETAIL,
+            MainRoute.SCAN_SETUP,
             mainRouteOf(
-                scanScope = ScanScope.FULL,
-                songsEmpty = false,
-                scanning = false,
-                hasSelectedPlaylist = true,
-                hasSelectedGroup = true,
+                scanScope = ScanScope.UNSET,
+                songsEmpty = true,
+                scanning = true,
+                hasSelectedGroup = false,
             ),
         )
     }
 
     @Test
-    fun groupDetailWhenNoPlaylistSelected() {
+    fun groupDetailWinsOverLibrary() {
         assertEquals(
             MainRoute.GROUP_DETAIL,
             mainRouteOf(
                 scanScope = ScanScope.FULL,
                 songsEmpty = false,
                 scanning = false,
-                hasSelectedPlaylist = false,
                 hasSelectedGroup = true,
             ),
         )
     }
 
     @Test
-    fun otherwiseShowsLibrary() {
+    fun scanningWithLoadedLibraryStillShowsLibrary() {
         assertEquals(
             MainRoute.LIBRARY,
             mainRouteOf(
                 scanScope = ScanScope.FULL,
                 songsEmpty = false,
                 scanning = true,
-                hasSelectedPlaylist = false,
                 hasSelectedGroup = false,
             ),
         )

@@ -19,9 +19,6 @@ internal enum class MainRoute {
     /** 正在扫描且曲库为空 */
     SCANNING,
 
-    /** 歌单详情 */
-    PLAYLIST_DETAIL,
-
     /** 专辑 / 歌手 / 文件夹详情 */
     GROUP_DETAIL,
 
@@ -32,18 +29,19 @@ internal enum class MainRoute {
 /**
  * 按优先级决定主内容区显示什么。
  *
- * 顺序即优先级：未选扫描范围且曲库为空 > 首次扫描中 > 歌单详情 > 分组详情 > 一级列表。
+ * 顺序即优先级：未选扫描范围且曲库为空 > 首次扫描中 > 分组详情 > 一级列表。
+ *
+ * **歌单详情不在这里**：v1.3.39 起它是全屏覆盖层（`MainScreen` 里直接渲染），
+ * 因为「我的」页（在 `OnlinePage` 内）也要能打开它，而主内容区路由只管曲库页。
  */
 internal fun mainRouteOf(
     scanScope: ScanScope,
     songsEmpty: Boolean,
     scanning: Boolean,
-    hasSelectedPlaylist: Boolean,
     hasSelectedGroup: Boolean,
 ): MainRoute = when {
     scanScope == ScanScope.UNSET && songsEmpty -> MainRoute.SCAN_SETUP
     scanning && songsEmpty -> MainRoute.SCANNING
-    hasSelectedPlaylist -> MainRoute.PLAYLIST_DETAIL
     hasSelectedGroup -> MainRoute.GROUP_DETAIL
     else -> MainRoute.LIBRARY
 }

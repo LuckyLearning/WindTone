@@ -345,6 +345,16 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId AND songId = :songId")
     suspend fun removeSong(playlistId: Long, songId: Long)
 
+    /**
+     * 这首歌是否已在该歌单里。
+     *
+     * 「加入列表」以前直接 `insertSong`（REPLACE）：同一首重复加入会把它的
+     * `position` 覆盖成末尾，歌单顺序被悄悄打乱，而提示仍然说「已加入」。
+     * 先查一次再决定是插入还是只提示，代价是一条主键索引查询。
+     */
+    @Query("SELECT COUNT(*) FROM playlist_songs WHERE playlistId = :playlistId AND songId = :songId")
+    suspend fun countSong(playlistId: Long, songId: Long): Int
+
     /** 一次移除多首（歌单去重 / 批量移除用） */
     @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId AND songId IN (:songIds)")
     suspend fun removeSongs(playlistId: Long, songIds: List<Long>)

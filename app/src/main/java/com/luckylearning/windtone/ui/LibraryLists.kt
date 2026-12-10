@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,8 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -529,6 +533,19 @@ private fun DiscSectionHeader(disc: Int, carMode: Boolean) {
 }
 
 
+/** 歌单内排序视图：只有「手动顺序」允许拖动，另外两种是只读投影（不改库）。 */
+private enum class PlaylistSort { MANUAL, ADDED, ARTIST }
+
+/** 歌单内搜索的显示阈值：低于这个数量时肉眼扫比调键盘快。 */
+private const val PLAYLIST_SEARCH_THRESHOLD = 30
+
+@Composable
+private fun sortLabel(mode: PlaylistSort): String = when (mode) {
+    PlaylistSort.MANUAL -> stringResource(R.string.pl_sort_manual)
+    PlaylistSort.ADDED -> stringResource(R.string.pl_sort_added_desc)
+    PlaylistSort.ARTIST -> stringResource(R.string.pl_sort_artist)
+}
+
 @Composable
 internal fun PlaylistDetail(
     lib: LibraryViewModel,
@@ -537,90 +554,248 @@ internal fun PlaylistDetail(
     player: PlayerUiState,
     onBack: () -> Unit,
 ) {
-    // 队列来源 = 歌单名（含「我的收藏 / 边播边存」这类虚拟列表）
-    val playlistOrigin = library.selectedPlaylist?.name.orEmpty()
     val info = library.selectedPlaylist ?: return
+    // 队列来源 = 歌单名（含「我的收藏 / 边播边存」这类虚拟列表）
+    val playlistOrigin = info.name
+    val songs = library.playlistSongs
+
     var menuOpen by remember { mutableStateOf(false) }
     var renameDialog by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf(info.name) }
+    // 以下状态按歌单重置：换一个歌单不该继承上一个的搜索词 / 排序 / 勾选
+    var query by remember(info.id) { mutableStateOf("") }
+    var sort by remember(info.id) { mutableStateOf(PlaylistSort.MANUAL) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var selecting by remember(info.id) { mutableStateOf(false) }
+    val selectedKeys = remember(info.id) { mutableStateListOf<String>() }
+    var moveDialog by remember { mutableStateOf(false) }
 
-    val menuSlot: @Composable () -> Unit = {
-        Box {
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(
-                    Icons.Filled.MoreVert,
-                    contentDescription = stringResource(R.string.pl_cd_playlist_actions),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
+    val canEdit = !info.virtual
+    // 长列表才给搜索框：三四十首以下，滚动比调键盘更快
+    val searchable = songs.size > PLAYLIST_SEARCH_THRESHOLD
+
+    // 过滤 + 排序都是**只读投影**：不改 `playlist_songs`，切回「手动顺序」还是用户拖出来的那一个。
+    val visible = remember(songs, query, sort, library.playlistAddedAt) {
+        val q = query.trim()
+        val filtered = if (q.isEmpty()) {
+            songs
+        } else {
+            songs.filter { s ->
+                s.title.contains(q, ignoreCase = true) ||
+                    s.artist?.contains(q, ignoreCase = true) == true ||
+                    s.album?.contains(q, ignoreCase = true) == true
             }
-            PlaylistActionsMenu(
-                expanded = menuOpen,
-                onDismiss = { menuOpen = false },
-                onRename = { renameDialog = true },
-                onDelete = { lib.deletePlaylist(info.id) },
-                onDedupe = { lib.dedupePlaylist(info.id) },
+        }
+        when (sort) {
+            PlaylistSort.MANUAL -> filtered
+            // 新加入的排前面；极端情况下没有 addedAt（理论上不该有）按 0 落底
+            PlaylistSort.ADDED -> filtered.sortedByDescending { s ->
+                s.dbId?.let { library.playlistAddedAt[it] } ?: 0L
+            }
+            PlaylistSort.ARTIST -> filtered.sortedWith(
+                compareBy<Song> { it.artist.orEmpty().lowercase() }.thenBy { it.title.lowercase() }
             )
         }
+    }
+
+    fun chosen(): List<Song> = songs.filter { it.stableKey in selectedKeys }
+    fun stopSelecting() {
+        selecting = false
+        selectedKeys.clear()
+    }
+
+    // 拖动排序只在「手动顺序 + 无搜索 + 非多选」时成立：其它两种视图是排序后的投影，
+    // 拖了也无法回写成用户顺序，索性不给拖。
+    val draggable = canEdit && sort == PlaylistSort.MANUAL && query.isBlank() && !selecting
+
+    val trailing: (@Composable () -> Unit)? = if (canEdit) {
+        if (selecting) {
+            { TextButton(onClick = { stopSelecting() }) { Text(stringResource(R.string.pl_select_exit)) } }
+        } else {
+            {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        IconButton(onClick = { sortMenu = true }) {
+                            Icon(
+                                AppIcons.Sort,
+                                contentDescription = stringResource(R.string.pl_sort_label),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            PlaylistSort.values().forEach { mode ->
+                                DropdownMenuItem(
+                                    text = { Text(sortLabel(mode)) },
+                                    trailingIcon = if (sort == mode) {
+                                        {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        sort = mode
+                                        sortMenu = false
+                                        stopSelecting()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = stringResource(R.string.pl_cd_playlist_actions),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        PlaylistActionsMenu(
+                            expanded = menuOpen,
+                            onDismiss = { menuOpen = false },
+                            onRename = { renameDialog = true },
+                            onDelete = { lib.deletePlaylist(info.id) },
+                            onDedupe = { lib.dedupePlaylist(info.id) },
+                            onSelect = { selecting = true },
+                            onPlayNextAll = { playerVm.playNextAll(songs) },
+                            onEnqueueAll = { playerVm.enqueue(songs) },
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        null
     }
 
     Column(Modifier.fillMaxSize()) {
         DetailHeader(
             title = info.name,
-            subtitle = if (info.virtual) {
-                pluralStringResource(R.plurals.lib_song_count, library.playlistSongs.size, library.playlistSongs.size)
-            } else {
-                stringResource(R.string.pl_detail_reorder_hint, library.playlistSongs.size)
+            subtitle = when {
+                info.virtual -> pluralStringResource(
+                    R.plurals.lib_song_count, songs.size, songs.size,
+                )
+                sort != PlaylistSort.MANUAL ->
+                    stringResource(R.string.pl_detail_count_sort, songs.size, sortLabel(sort))
+                else -> stringResource(R.string.pl_detail_reorder_hint, songs.size)
             },
             onBack = onBack,
             onPlayAll = {
                 playerVm.setQueueOrigin(playlistOrigin)
-                playerVm.playQueue(library.playlistSongs, 0)
+                playerVm.playQueue(visible, 0)
             },
-            playAllEnabled = library.playlistSongs.isEmpty().not(),
-            trailing = if (info.virtual) null else menuSlot,
+            playAllEnabled = visible.isNotEmpty(),
+            trailing = trailing,
         )
 
-        if (library.playlistSongs.isEmpty()) {
-            EmptyHint(
+        if (searchable) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(stringResource(R.string.pl_search_hint)) },
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = null)
+                        }
+                    }
+                } else {
+                    null
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+            )
+        }
+
+        // 多选操作条：勾中才可用，动作一次事务落到库里（见 PlaylistStore）
+        if (selecting) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp),
+            ) {
+                Text(
+                    stringResource(R.string.pl_selected_count, selectedKeys.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = {
+                        lib.removeSongsFromPlaylist(info.id, chosen())
+                        stopSelecting()
+                    },
+                    enabled = selectedKeys.isNotEmpty(),
+                ) { Text(stringResource(R.string.pl_remove_selected)) }
+                TextButton(
+                    onClick = { moveDialog = true },
+                    enabled = selectedKeys.isNotEmpty(),
+                ) { Text(stringResource(R.string.pl_move_to)) }
+            }
+        }
+
+        when {
+            songs.isEmpty() -> EmptyHint(
                 if (info.virtual) stringResource(R.string.pl_empty_virtual_title) else stringResource(R.string.pl_empty_user_title),
                 if (info.virtual) stringResource(R.string.pl_empty_virtual_body)
                 else stringResource(R.string.pl_empty_user_body),
                 modifier = Modifier.fillMaxSize(),
             )
-        } else if (info.virtual) {
-            // 虚拟歌单（最近/最常/收藏）由统计与收藏实时生成，顺序不属于用户数据，不提供拖动
-            LazyColumn(
+            // 搜不到 / 排序后为空：与曲库搜索同一套空态文案
+            visible.isEmpty() -> EmptyHint(
+                stringResource(R.string.lib_lists_empty_search_title),
+                stringResource(R.string.lib_lists_empty_search_body),
+                modifier = Modifier.fillMaxSize(),
+            )
+            draggable -> ReorderablePlaylist(
+                songs = visible,
+                currentKey = player.current?.stableKey,
+                isPlaying = player.isPlaying,
+                onPlay = { index ->
+                    playerVm.setQueueOrigin(playlistOrigin)
+                    playerVm.playQueue(visible, index)
+                },
+                onRemove = { song -> lib.removeFromPlaylist(info.id, song) },
+                onCommit = { ordered -> lib.reorderPlaylist(info.id, ordered) },
+            )
+            else -> LazyColumn(
                 contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 itemsIndexed(
-                    library.playlistSongs,
+                    visible,
                     key = { _, s -> s.stableKey },
                     contentType = { _, _ -> "song" },
                 ) { index, song ->
+                    val checked = song.stableKey in selectedKeys
                     SongRow(
                         song = song,
                         isCurrent = player.current?.stableKey == song.stableKey,
                         isPlaying = player.isPlaying,
                         onClick = {
-                            playerVm.setQueueOrigin(playlistOrigin)
-                            playerVm.playQueue(library.playlistSongs, index)
+                            if (selecting) {
+                                if (checked) selectedKeys.remove(song.stableKey) else selectedKeys.add(song.stableKey)
+                            } else {
+                                playerVm.setQueueOrigin(playlistOrigin)
+                                playerVm.playQueue(visible, index)
+                            }
                         },
+                        onLongClick = null,
+                        selected = if (selecting) checked else null,
+                        // 多选态不给行尾移除（会绕开批量条）；虚拟列表也不能移除
+                        // —— 它不是 playlist_songs 的行，删除只会静默无效。
+                        onRemove = if (selecting || !canEdit) null else ({ lib.removeFromPlaylist(info.id, song) }),
                     )
                 }
             }
-        } else {
-            ReorderablePlaylist(
-                songs = library.playlistSongs,
-                currentKey = player.current?.stableKey,
-                isPlaying = player.isPlaying,
-                onPlay = { index ->
-                    playerVm.setQueueOrigin(playlistOrigin)
-                    playerVm.playQueue(library.playlistSongs, index)
-                },
-                onRemove = { song -> lib.removeFromPlaylist(info.id, song) },
-                onCommit = { ordered -> lib.reorderPlaylist(info.id, ordered) },
-            )
         }
     }
 
@@ -646,6 +821,36 @@ internal fun PlaylistDetail(
                 ) { Text(stringResource(R.string.pl_confirm)) }
             },
             dismissButton = { TextButton(onClick = { renameDialog = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    if (moveDialog) {
+        val targets = library.playlists.filter { it.id != info.id }
+        val moving = chosen()
+        AlertDialog(
+            onDismissRequest = { moveDialog = false },
+            title = { Text(stringResource(R.string.pl_move_title)) },
+            text = {
+                if (targets.isEmpty()) {
+                    Text(stringResource(R.string.pl_move_no_target))
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                        items(targets, key = { it.id }) { target ->
+                            TextButton(
+                                onClick = {
+                                    lib.moveSongsToPlaylist(info.id, target.id, moving)
+                                    moveDialog = false
+                                    stopSelecting()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(target.name) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { moveDialog = false }) { Text(stringResource(R.string.cancel)) }
+            },
         )
     }
 }

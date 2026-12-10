@@ -62,7 +62,6 @@ import com.luckylearning.windtone.data.online.OnlineLibrary
 import com.luckylearning.windtone.data.online.OnlineLists
 import com.luckylearning.windtone.data.online.OnlineRecent
 import com.luckylearning.windtone.data.online.OnlineSonglists
-import com.luckylearning.windtone.data.online.SavedSheetStore
 import com.luckylearning.windtone.data.online.source.OnlineSourceRegistry
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.script.LxScript
@@ -112,6 +111,19 @@ internal fun OnlinePage(
     onDeepLink: (LxSection, LxDetail) -> Unit = { _, _ -> },
     /** 「我的」里的智能列表（最近添加 / 最常播放 / 从未播放 / 很久没听），由主界面现拼 */
     localVirtuals: List<PlaylistInfo> = emptyList(),
+    /**
+     * 「我的」里的**真实歌单**（自建 + 从平台收进），来自 `library.playlists`。
+     *
+     * 刻意与 [localVirtuals] 分开：虚拟列表不能改名 / 删除 / 拖动，真实歌单可以，
+     * 两者混在一个 `List<PlaylistInfo>` 里只会让点击分支再判一次 `virtual`。
+     */
+    localPlaylists: List<PlaylistInfo> = emptyList(),
+    /** 打开真实歌单：主界面用 `PlaylistDetail` 全屏覆盖层承接 */
+    onOpenPlaylist: (PlaylistInfo) -> Unit = {},
+    /** 歌单是否已装载：决定「我的」页是否先画骨架 */
+    playlistsLoaded: Boolean = true,
+    /** 让主界面重算歌单（合并历史重复 / 从平台收进之后要立刻反映） */
+    onReloadPlaylists: () -> Unit = {},
     /** 取某个智能列表的曲目（本地曲库按规则现算，不落后台） */
     songsOfVirtual: (Long) -> List<Song> = { emptyList() },
     /**
@@ -188,14 +200,10 @@ internal fun OnlinePage(
     /** 当前歌单是否已经收进我的列表（进详情时查一次，保存成功后置 true） */
     var sheetSaved by remember { mutableStateOf(false) }
 
-    // 我的列表：只放从在线歌单收进来的列表。洛雪模式下「歌单」是平台歌单，
-    // 自己攒下来的那一份在「我的列表」，与本地模式同名入口各看各的。
-    var myLists by remember { mutableStateOf<List<OnlineLists.Summary>>(emptyList()) }
-    var myListsLoading by remember { mutableStateOf(false) }
-    var openMyList by remember { mutableStateOf<OnlineLists.Summary?>(null) }
-    var myListSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
-    var myListLoading by remember { mutableStateOf(false) }
-    var confirmDeleteList by remember { mutableStateOf(false) }
+    // 我的列表：**由主界面传入 `library.playlists`**（自建 + 从平台收进）。
+    // 这里不再自己查 `OnlineLists.summaries`：那套只返回在线列表，纯本地自建列表
+    // 在「我的」页根本不出现，而且它自带一套只读的栈内详情（见 v1.3.39 的接线改动）。
+    // 行点击交给主界面的全屏 `PlaylistDetail`，管理能力（改名 / 删除 / 拖动 / 去重）随之回到手上。
 
     // 洛雪「最近播放」：只取在线曲，和本地「最近播放」按来源隔离
     var recentSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
@@ -301,7 +309,6 @@ internal fun OnlinePage(
         // 离开这个分区再清，避免切回来时用过期的详情盖住列表。
         if (place.section != LxSection.SHEETS) openSheet = null
         if (place.section != LxSection.BOARDS) openBoard = null
-        if (place.section == LxSection.MINE && place.detail != LxDetail.LIST) openMyList = null
         // 智能列表详情离开 MINE 时清掉，避免下次进「我的」被过期的列表盖住
         if (place.section != LxSection.MINE || place.detail != LxDetail.VIRTUAL) openVirtual = null
     }
@@ -329,19 +336,18 @@ internal fun OnlinePage(
 
     // 「我的列表」每次进来重读一遍：保存发生在歌单详情，回到这里要立刻看到新列表。
     // 读之前先做一次同名合并 —— v1.3.2 之前重复点「收进我的列表」留下的两条同名列表，
-    // 靠这一次幂等清理收拢成一条，不用用户自己删。
+    // 靠这一次幂等清理收拢成一条，不用用户自己删；合并完让主界面重算歌单，
+    // 否则本页拿到的是合并前的旧快照。
     LaunchedEffect(place.section) {
         if (place.section != LxSection.MINE) return@LaunchedEffect
-        myListsLoading = true
         withContext(Dispatchers.IO) { OnlineLists.mergeDuplicates(context) }
-        myLists = withContext(Dispatchers.IO) { OnlineLists.summaries(context) }
+        onReloadPlaylists()
         // 最近播放只在 MINE 出现；进来先算一次，用于显示数量和封面
         recentSongs = withContext(Dispatchers.IO) { OnlineRecent.songs(context) }
         // 收藏与最近播放同一次读取：两行都在列表顶部，分开读会出现「一变一没变」
         favoritesLoading = true
         favoriteSongs = withContext(Dispatchers.IO) { loadFavorites(historyDb) }
         favoritesLoading = false
-        myListsLoading = false
     }
 
     // 首次进入：等启动时的后台脚本加载跑完再刷新报告。
@@ -546,19 +552,6 @@ internal fun OnlinePage(
         fetchSheet(sheet, key, cached = false)
     }
 
-    fun loadMyList(list: OnlineLists.Summary) {
-        openVirtual = null
-        openMyList = list
-        onOpenDetail(LxDetail.LIST)
-        myListSongs = emptyList()
-        myListLoading = true
-        scope.launch {
-            myListSongs = withContext(Dispatchers.IO) { OnlineLists.songs(context, list.id) }
-            myListLoading = false
-        }
-    }
-
-
     /** 智能列表的曲目：三种有独立数据源（收藏 / 最近 / 下载），其余由本地曲库现算 */
     fun virtualSongsOf(id: Long): List<Song> = when (id) {
         VirtualPlaylist.FAVORITES -> favoriteSongs
@@ -593,7 +586,6 @@ internal fun OnlinePage(
     /** 「我的」里点开一份智能列表：同分区只改 detail，返回回「我的列表」 */
     fun openVirtualHere(id: Long) {
         prepareVirtual(id)
-        openMyList = null
         openVirtual = id
         onOpenDetail(LxDetail.VIRTUAL)
     }
@@ -607,7 +599,6 @@ internal fun OnlinePage(
      */
     fun openVirtualDeep(id: Long) {
         prepareVirtual(id)
-        openMyList = null
         openVirtual = id
         onDeepLink(LxSection.MINE, LxDetail.VIRTUAL)
     }
@@ -616,7 +607,6 @@ internal fun OnlinePage(
     LaunchedEffect(requestedVirtual) {
         val id = requestedVirtual ?: return@LaunchedEffect
         prepareVirtual(id)
-        openMyList = null
         openVirtual = id
         onConsumeVirtual()
     }
@@ -664,10 +654,14 @@ internal fun OnlinePage(
                     postNotice(AppStrings.s(R.string.online_save_failed))
                 is OnlineLists.SaveResult.Created -> {
                     sheetSaved = true
+                    // 「我的」页现在读的是主界面的 `library.playlists`，
+                    // 保存成功必须让它重算一次，否则切回去还看不到新列表。
+                    onReloadPlaylists()
                     postNotice(AppStrings.s(R.string.online_saved_to_list, sheet.name))
                 }
                 is OnlineLists.SaveResult.Updated -> {
                     sheetSaved = true
+                    onReloadPlaylists()
                     postNotice(AppStrings.s(R.string.online_list_updated, sheet.name))
                 }
             }
@@ -711,24 +705,6 @@ internal fun OnlinePage(
         }
     }
 
-    /**
-     * 删除一份在线列表。
-     *
-     * 在线列表不在本地模式出现，这里若没有删除入口，用户就只剩「新建」一种操作 ——
-     * 收错了的歌单永远清不掉。
-     */
-    fun deleteMyList(list: OnlineLists.Summary) {
-        scope.launch {
-            withContext(Dispatchers.IO) {
-                MusicDb.get(context).playlistDao().deletePlaylist(list.id)
-                SavedSheetStore(context).repoint(list.id, null)
-            }
-            openMyList = null
-            onBack()
-            myLists = withContext(Dispatchers.IO) { OnlineLists.summaries(context) }
-        }
-    }
-
     // 顶栏用的深浅判定：与主题同源，不在别处单分开来
     val topBarDark = isDarkScheme()
     val sideNav = LocalUiFormFactor.current.hasSideNav
@@ -741,8 +717,6 @@ internal fun OnlinePage(
             openSheet?.name.orEmpty()
         place.section == LxSection.BOARDS && place.detail == LxDetail.BOARD && openBoard != null ->
             openBoard?.name.orEmpty()
-        place.section == LxSection.MINE && place.detail == LxDetail.LIST && openMyList != null ->
-            openMyList?.name.orEmpty()
         // 智能列表详情：标题跟着列表走（我的收藏 / 最近播放 / 边播边存 …），
         // 否则顶栏还写着「歌单」，看起来就像没进到别的页面
         place.section == LxSection.MINE && place.detail == LxDetail.VIRTUAL && mineVirtualId != null ->
@@ -765,24 +739,6 @@ internal fun OnlinePage(
                 opener = drawerOpener,
             ),
     ) {
-        if (confirmDeleteList) {
-            AlertDialog(
-                onDismissRequest = { confirmDeleteList = false },
-                title = { Text(stringResource(R.string.pl_delete_playlist)) },
-                text = { Text(stringResource(R.string.online_list_delete_confirm)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        confirmDeleteList = false
-                        openMyList?.let { deleteMyList(it) }
-                    }) { Text(stringResource(R.string.delete)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmDeleteList = false }) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                },
-            )
-        }
         TopAppBar(
             // 顶栏用 topBarGlassBg（低不透明度）：94% 的 glassContainerColor 会把页面顶部的
             // 风之渐变光晕整块盖掉，顶栏成了一块白板、与下方带光晕的页面之间出现生硬边界。
@@ -823,16 +779,8 @@ internal fun OnlinePage(
                 }
             },
             actions = {
-                // 我的列表详情：删除这份列表（在线列表不在本地模式出现，这里是唯一入口）
-                val mine = openMyList
-                if (place.section == LxSection.MINE && place.detail == LxDetail.LIST && mine != null) {
-                    IconButton(onClick = { confirmDeleteList = true }) {
-                        Icon(
-                            Icons.Filled.Delete,
-                            contentDescription = stringResource(R.string.pl_delete_playlist),
-                        )
-                    }
-                }
+                // 删除列表已随详情页统一到 `PlaylistDetail` 的 ⋮ 菜单（那里还有改名 / 去重），
+                // 顶栏不再单独留一个「只能删、不能改」的入口。
                 if (canPop && !sideNav) {
                     IconButton(onClick = onOpenDrawer) {
                         Icon(AppIcons.Menu, contentDescription = stringResource(R.string.online_open_menu))
@@ -998,7 +946,6 @@ internal fun OnlinePage(
                     )
                 }
                 LxSection.MINE -> {
-                    val list = openMyList
                     val virtualId = openVirtual
                     // 智能列表的行：收藏 / 最近播放 / 下载在前（有独立数据源），
                     // 后面接本地曲库现算的四个（最近添加 / 最常播放 / 从未播放 / 很久没听）。
@@ -1014,28 +961,20 @@ internal fun OnlinePage(
                         localVirtuals.forEach { info -> addRow(info.id, info.coverSongs, info.songCount) }
                     }
                     LxStackedDetail(
-                        showDetail = (target.detail == LxDetail.LIST && list != null) ||
-                            (target.detail == LxDetail.VIRTUAL && virtualId != null),
+                        showDetail = target.detail == LxDetail.VIRTUAL && virtualId != null,
                         list = {
                             MyListsPane(
-                                lists = myLists,
-                                loading = myListsLoading,
+                                playlists = localPlaylists,
+                                loading = !playlistsLoaded && localPlaylists.isEmpty(),
                                 virtuals = virtualRows,
                                 onOpenVirtual = { openVirtualHere(it) },
-                                onOpen = { loadMyList(it) },
+                                onOpenPlaylist = { onOpenPlaylist(it) },
                                 onOpenLocal = onOpenLocal,
                                 onNewList = onNewPlaylist,
                             )
                         },
                         detail = {
                             when {
-                                target.detail == LxDetail.LIST && list != null -> MyListDetailPane(
-                                    songs = myListSongs,
-                                    loading = myListLoading,
-                                    favoriteKeys = favoriteKeys,
-                                    onPlay = { index -> onPlay(myListSongs, index, list.name) },
-                                    onFavorite = { song -> toggleFavoriteSong(song) },
-                                )
                                 virtualId != null -> {
                                     val songs = virtualSongsOf(virtualId)
                                     MyListDetailPane(

@@ -1881,6 +1881,7 @@
     <string name="vp_song_count">%1$d 首</string>
 
     <string name="qm_added_play_next">已加入播放队列：%1$s</string>
+    <string name="qm_added_play_next_all">已把 %1$d 首插到下一首</string>
     <string name="qm_all_already_in_queue">所选歌曲都在播放队列里了</string>
     <string name="qm_queue_empty">播放队列是空的</string>
     <string name="qm_queue_cleared">已清空播放队列</string>
@@ -1890,6 +1891,29 @@
     <string name="pls_created">已创建列表「%1$s」</string>
     <string name="pls_deleted">已删除列表</string>
     <string name="pls_added">已加入列表</string>
+    <string name="pls_already_in">这首歌已经在列表里了</string>
+    <string name="pls_removed_many">已从列表移除 %1$d 首</string>
+    <string name="pls_moved_many">已把 %1$d 首移到「%2$s」</string>
+    <!-- 歌单详情页 v1.3.39：搜索 / 排序 / 多选 / 队列动作 -->
+    <string name="pl_search_hint">在列表中搜索</string>
+    <string name="pl_sort_label">排序</string>
+    <string name="pl_sort_manual">手动顺序</string>
+    <string name="pl_sort_added_desc">按加入时间（新→旧）</string>
+    <string name="pl_sort_artist">按歌手</string>
+    <string name="pl_select">选择</string>
+    <string name="pl_select_exit">取消选择</string>
+    <string name="pl_selected_count">已选 %1$d 首</string>
+    <string name="pl_remove_selected">移除</string>
+    <string name="pl_move_to">移到…</string>
+    <string name="pl_move_title">移到哪个列表</string>
+    <string name="pl_move_no_target">还没有其它列表，先新建一个</string>
+    <string name="pl_detail_count_sort">%1$d 首 · %2$s</string>
+    <string name="pl_enqueue_all">加入播放队列</string>
+    <string name="pl_play_next_all">下一首播放（整份）</string>
+    <string name="pl_manual_only_hint">切回「手动顺序」后可长按拖动排序</string>
+    <string name="mine_section_created">我创建的</string>
+    <string name="mine_section_saved">从平台收进</string>
+    <string name="mine_new_list">新建列表</string>
     <string name="pls_no_dupes">列表里没有重复歌曲</string>
     <string name="pls_removed_dupes">已从列表移除 %1$d 首重复歌曲</string>
     <string name="pls_queue_empty">播放队列是空的</string>

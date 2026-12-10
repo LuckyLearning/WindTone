@@ -268,6 +268,37 @@ class QueueManagerTest {
     }
 
     @Test
+    fun `playNextAll 整份插到当前曲之后且保持传入顺序`() {
+        val a = song("A"); val b = song("B"); val z = song("Z")
+        val (m, p) = fixture(listOf(a, b, z))
+        p.currentMediaItemIndex = 1
+        m.playNextAll(listOf(song("X"), song("Y")))
+        // 逐首插在 current+1+offset：顺序必须与传入一致（倒序插入会整体反转）
+        assertEquals(listOf("A", "B", "X", "Y", "Z"), p.items.map { it.mediaId.substringAfterLast('/') })
+        assertEquals(5, p.host.queueSize)
+        assertEquals(1, p.host.persistCount)
+        assertEquals("已把 2 首插到下一首", p.host.messages.last())
+    }
+
+    @Test
+    fun `playNextAll 跳过当前曲并先摘掉队列里已有的同曲`() {
+        val a = song("A"); val b = song("B"); val z = song("Z")
+        val (m, p) = fixture(listOf(a, b, z))
+        p.currentMediaItemIndex = 1
+        // B 是当前曲 → 不参与；Z 已在队列 → 先摘再插到 B 之后
+        m.playNextAll(listOf(song("B"), song("Z"), song("X")))
+        assertEquals(listOf("A", "B", "Z", "X"), p.items.map { it.mediaId.substringAfterLast('/') })
+        assertTrue("重复曲目不应留在原位置", p.events.contains("remove(2)"))
+    }
+
+    @Test
+    fun `playNextAll 空列表不触碰播放器`() {
+        val (m, p) = fixture(listOf(song("A")))
+        m.playNextAll(emptyList())
+        assertTrue(p.events.isEmpty())
+    }
+
+    @Test
     fun `enqueue 跳过已在队列的歌`() {
         val a = song("A"); val b = song("B")
         val (m, p) = fixture(listOf(a))

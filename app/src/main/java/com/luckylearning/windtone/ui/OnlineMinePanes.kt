@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.model.Song
-import com.luckylearning.windtone.data.online.OnlineLists
+import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.ui.theme.Spacing
 
 /**
@@ -57,19 +57,25 @@ internal data class MineVirtualRow(
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun MyListsPane(
-    lists: List<OnlineLists.Summary>,
+    playlists: List<PlaylistInfo>,
     loading: Boolean,
     /** 智能列表（收藏 / 最近 / 下载 / 最近添加 / 最常播放） */
     virtuals: List<MineVirtualRow>,
     onOpenVirtual: (Long) -> Unit,
-    onOpen: (OnlineLists.Summary) -> Unit,
+    /** 打开真实歌单：走 `lib.openPlaylist`，由主界面以全屏覆盖层呈现 */
+    onOpenPlaylist: (PlaylistInfo) -> Unit,
     onOpenLocal: () -> Unit = {},
     /** 新建自建列表：融合后的唯一新建入口，复用主界面的 NewPlaylistDialog */
     onNewList: () -> Unit = {},
 ) {
+    // 两节分开：自己建的在前、从平台收进的在后。
+    // 旧实现的数据源是 `OnlineLists.summaries`（只含在线列表），**纯本地自建列表
+    // 根本不会出现在这一页** —— 新建完就「消失」，只能在「加入列表」对话框里再看到。
+    val createdLists = playlists.filter { it.origin == null }
+    val savedLists = playlists.filter { it.origin != null }
     when {
         // 骨架保持列表形状：加载完成时行原地出现，不再「空白 → 一堆」跳一下
-        loading && lists.isEmpty() && virtuals.all { it.count == 0 } -> LxListSkeleton(rows = 8)
+        loading && playlists.isEmpty() && virtuals.all { it.count == 0 } -> LxListSkeleton(rows = 8)
         // 「本地音乐」入口恒在，所以这里不再有真正的空态。
         else -> LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 12.dp),
@@ -113,9 +119,20 @@ internal fun MyListsPane(
                     }
                 }
             }
-            items(lists, key = { it.id }) { list ->
-                Box(Modifier.animateItem()) {
-                    MyListRow(list = list, onClick = { onOpen(list) })
+            if (createdLists.isNotEmpty()) {
+                item(key = "h:created") { MineSectionHeader(stringResource(R.string.mine_section_created)) }
+                items(createdLists, key = { "p:${it.id}" }) { list ->
+                    Box(Modifier.animateItem()) {
+                        MyListRow(list = list, onClick = { onOpenPlaylist(list) })
+                    }
+                }
+            }
+            if (savedLists.isNotEmpty()) {
+                item(key = "h:saved") { MineSectionHeader(stringResource(R.string.mine_section_saved)) }
+                items(savedLists, key = { "p:${it.id}" }) { list ->
+                    Box(Modifier.animateItem()) {
+                        MyListRow(list = list, onClick = { onOpenPlaylist(list) })
+                    }
                 }
             }
             // 新建列表：放在自建列表末尾，和下面虚拟列表区分开（虚拟列表不能自建）
@@ -176,14 +193,25 @@ private fun VirtualRow(title: String, cover: List<Song>, count: Int, onClick: ()
     }
 }
 
+/** 分节标题：把「我创建的」与「从平台收进」在视觉上分开 */
 @Composable
-private fun MyListRow(list: OnlineLists.Summary, onClick: () -> Unit) {
+private fun MineSectionHeader(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+    )
+}
+
+@Composable
+private fun MyListRow(list: PlaylistInfo, onClick: () -> Unit) {
     LxCard(
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PlaylistCoverArt(songs = list.cover, size = 56.dp, cornerRadius = 12.dp)
+            PlaylistCoverArt(songs = list.coverSongs, size = 56.dp, cornerRadius = 12.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -195,13 +223,13 @@ private fun MyListRow(list: OnlineLists.Summary, onClick: () -> Unit) {
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    pluralStringResource(R.plurals.lib_song_count, list.count, list.count),
+                    pluralStringResource(R.plurals.lib_song_count, list.songCount, list.songCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.width(8.dp))
-            LxCountPill(list.count)
+            LxCountPill(list.songCount)
         }
     }
 }

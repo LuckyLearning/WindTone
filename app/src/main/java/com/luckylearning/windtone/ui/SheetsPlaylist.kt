@@ -165,8 +165,32 @@ fun PlaylistActionsMenu(
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onDedupe: () -> Unit = {},
+    /** 进入多选（批量移除 / 移到另一个列表） */
+    onSelect: (() -> Unit)? = null,
+    /** 整份歌单插到当前曲之后；null = 不显示（虚拟列表没有固定顺序，不宜"整份插队"） */
+    onPlayNextAll: (() -> Unit)? = null,
+    /** 整份歌单追加到播放队列尾部 */
+    onEnqueueAll: (() -> Unit)? = null,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (onSelect != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.pl_select)) },
+                onClick = { onDismiss(); onSelect() },
+            )
+        }
+        if (onPlayNextAll != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.pl_play_next_all)) },
+                onClick = { onDismiss(); onPlayNextAll() },
+            )
+        }
+        if (onEnqueueAll != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.pl_enqueue_all)) },
+                onClick = { onDismiss(); onEnqueueAll() },
+            )
+        }
         DropdownMenuItem(text = { Text(stringResource(R.string.pl_rename_ellipsis)) }, onClick = { onDismiss(); onRename() })
         DropdownMenuItem(
             text = { Text(stringResource(R.string.pl_remove_duplicates)) },

@@ -46,6 +46,33 @@ class LibraryDbTest {
             SongEntity(uri = uri, source = "FOLDER", title = uri.substringAfterLast('/'), folderId = folderId, folderPath = folderPath),
         )
 
+    // ------------------------------------------------- 歌单成员判定
+
+    /**
+     * `countSong` 是「加入列表」去重的唯一判据。
+     *
+     * 后两条断言刻意把**为什么必须查**钉下来：`insertSong` 是 REPLACE，重复插入不会
+     * 变成「两条」，而是把原行的 `position` 覆盖成新值 —— 歌单顺序被悄悄改掉。
+     */
+    @Test
+    fun countSongSeesMemberAndReplaceWouldMovePosition() = runBlocking {
+        val folder = newFolder()
+        val a = newSong("u-a", folder)
+        val b = newSong("u-b", folder)
+        val pid = db.playlistDao().insert(PlaylistEntity(name = "L", createdAt = 1L))
+        db.playlistDao().insertSong(PlaylistSongEntity(pid, a, position = 0, addedAt = 1L))
+        db.playlistDao().insertSong(PlaylistSongEntity(pid, b, position = 1, addedAt = 2L))
+
+        assertEquals(1, db.playlistDao().countSong(pid, a))
+        assertEquals(0, db.playlistDao().countSong(pid, a + b + 100))
+
+        // REPLACE 语义：再插一次 A 不会新增行，而是把 position 改成 9
+        db.playlistDao().insertSong(PlaylistSongEntity(pid, a, position = 9, addedAt = 3L))
+        val rows = db.playlistDao().songsOf(pid)
+        assertEquals(2, rows.size)
+        assertEquals(9, rows.first { it.songId == a }.position)
+    }
+
     // ------------------------------------------------- 批量落库（扫描提速）
 
     @Test

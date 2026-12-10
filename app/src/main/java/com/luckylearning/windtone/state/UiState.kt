@@ -277,6 +277,14 @@ data class LibraryUiState(
     val playlists: List<PlaylistInfo> = emptyList(),
     val selectedPlaylist: PlaylistInfo? = null,
     val playlistSongs: List<Song> = emptyList(),
+    /**
+     * 歌单内每首歌的**加入时间**（`playlist_songs.addedAt`，键为曲库主键）。
+     *
+     * 只服务于详情页「按加入时间排序」这一种视图：`Song` 本身不带这个字段，
+     * 而按加入时间排序又不能靠 `dateAdded`（那是曲库入库时间，与加入歌单无关）。
+     * 纯内存映射，不落库、不参与 schema。
+     */
+    val playlistAddedAt: Map<Long, Long> = emptyMap(),
     val favoriteUris: Set<String> = emptySet(),
     val extraRecent: List<Song> = emptyList(),
     val extraMostPlayed: List<Song> = emptyList(),

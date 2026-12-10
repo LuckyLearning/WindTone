@@ -564,7 +564,6 @@ fun MainScreen(
                     scanScope = library.scanScope,
                     songsEmpty = library.songs.isEmpty(),
                     scanning = library.scanning,
-                    hasSelectedPlaylist = library.selectedPlaylist != null,
                     hasSelectedGroup = library.selectedGroup != null,
                 )
             ) {
@@ -580,13 +579,8 @@ fun MainScreen(
 
                 MainRoute.SCANNING -> ScanningState(library.statusText)
 
-                MainRoute.PLAYLIST_DETAIL -> PlaylistDetail(
-                    lib = lib,
-                    playerVm = playerVm,
-                    library = library,
-                    player = player,
-                    onBack = lib::closePlaylist,
-                )
+                // 歌单详情不在主内容区里：它是覆盖层（见文件下方），
+                // 这样「我的」页与曲库页两个入口都能打开同一份实现。
 
                 MainRoute.GROUP_DETAIL -> GroupDetail(
                     playerVm = playerVm,
@@ -726,6 +720,13 @@ fun MainScreen(
                         // 曲目直接从内存里的曲库取，不落库、不请求。
                         localVirtuals = recallVirtuals,
                         songsOfVirtual = songsOfVirtual,
+                        // 「我的」页的真实歌单（自建 + 从平台收进）：以前这一页只读
+                        // `OnlineLists.summaries`，纯本地自建列表根本不出现。
+                        localPlaylists = library.playlists,
+                        playlistsLoaded = library.playlistsLoaded,
+                        onReloadPlaylists = lib::reloadPlaylists,
+                        // 点开走全屏 PlaylistDetail：改名 / 删除 / 拖动 / 去重因此重新可达
+                        onOpenPlaylist = { lib.openPlaylist(it) },
                         navForward = navForward,
                         // 队列标题记下来源：歌单名 / 榜单名 / 我的列表名由在线页给出
                         onPlay = { songs, index, origin ->
@@ -846,6 +847,29 @@ fun MainScreen(
                 lxSection = lxStack.lastOrNull()?.section ?: LxSection.SEARCH,
                 modifier = Modifier.statusBarsPadding(),
             )
+
+            // ---------------------------------------------------------------- 歌单详情
+            // **全屏覆盖层，而不是内容区里的一条路由**（v1.3.39）：
+            // 曲库页与「我的」页两种入口都要能打开同一份详情，而「我的」页在
+            // OnlinePage 里、不经过主内容区的 `listArea`。放在这里还带来两个好处：
+            //  · 打开歌单不会把底层列表移出组合，返回时滚动位置还在；
+            //  · 改名 / 删除 / 去重 / 拖动全部回到同一份实现（此前 `openPlaylist`
+            //    没有任何调用方，`PlaylistDetail` 实际是死代码）。
+            // 层级：在抽屉之上、播放页之下 —— 播放页展开时仍然盖住它。
+            if (library.selectedPlaylist != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    PlaylistDetail(
+                        lib = lib,
+                        playerVm = playerVm,
+                        library = library,
+                        player = player,
+                        onBack = lib::closePlaylist,
+                    )
+                }
+            }
 
             // 播放页 / 设置页 / 报告 / 重复清理覆盖在最上层（v1.1.14 起没有双栏，播放页一律全屏覆盖）
             AnimatedVisibility(

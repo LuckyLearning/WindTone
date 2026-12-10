@@ -1462,6 +1462,11 @@ class PlaybackEngine(
         rememberForStats(listOf(song))
         queueManager.playNext(song)
     }
+    override fun playNextAll(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        rememberForStats(songs)
+        queueManager.playNextAll(songs)
+    }
     override fun enqueue(songs: List<Song>) {
         rememberForStats(songs)
         queueManager.enqueue(songs)

@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.ui.library
 
+import androidx.room.withTransaction
 import com.luckylearning.windtone.data.DownloadedSongs
 import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.db.PlaylistEntity
@@ -214,8 +215,17 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
         }
     }
 
+    override fun reloadPlaylists() = refreshPlaylists()
+
     override fun openPlaylist(playlist: PlaylistInfo) {
         scope.launch {
+            // 真实歌单先取一次关联行：**曲目顺序与加入时间都从这里来**。
+            // 虚拟歌单没有 playlist_songs 行，曲目由内存派生（见下面的 when）。
+            val rows = if (playlist.virtual) {
+                emptyList()
+            } else {
+                withContext(Dispatchers.IO) { db.playlistDao().songsOf(playlist.id) }
+            }
             val songs: List<Song> = when {
                 playlist.virtual && playlist.id == VirtualPlaylist.RECENT -> _library.value.extraRecent
                 playlist.virtual && playlist.id == VirtualPlaylist.RECENTLY_ADDED -> _library.value.extraRecentlyAdded
@@ -237,16 +247,22 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
                     }
                 }
                 else -> {
-                    val rows = withContext(Dispatchers.IO) { db.playlistDao().songsOf(playlist.id) }
                     val byId = _library.value.songs.associateBy { it.dbId }
                     rows.mapNotNull { byId[it.songId] }
                 }
             }
-            _library.update { it.copy(selectedPlaylist = playlist, playlistSongs = songs) }
+            // 加入时间随曲目一起带进内存：详情页「按加入时间排序」要用，
+            // 而 Song 自身没有这个字段（`dateAdded` 是曲库入库时间，语义不同）。
+            val addedAt = rows.associate { it.songId to it.addedAt }
+            _library.update {
+                it.copy(selectedPlaylist = playlist, playlistSongs = songs, playlistAddedAt = addedAt)
+            }
         }
     }
 
-    override fun closePlaylist() = _library.update { it.copy(selectedPlaylist = null, playlistSongs = emptyList()) }
+    override fun closePlaylist() = _library.update {
+        it.copy(selectedPlaylist = null, playlistSongs = emptyList(), playlistAddedAt = emptyMap())
+    }
 
     override fun createPlaylist(name: String, initialSongs: List<Song>, onCreated: (Long) -> Unit) {
         scope.launch {
@@ -290,10 +306,22 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
 
     override fun addToPlaylist(playlistId: Long, song: Song) {
         scope.launch {
-            withContext(Dispatchers.IO) {
-                val songId = idOf(song) ?: return@withContext
-                val pos = db.playlistDao().maxPosition(playlistId) + 1
-                db.playlistDao().insertSong(PlaylistSongEntity(playlistId, songId, pos, System.currentTimeMillis()))
+            val songId = idOf(song) ?: return@launch
+            // 已在列表就只提示、**不写库**：`insertSong` 是 REPLACE，重复插入会把
+            // 这首歌的 position 覆盖成末尾 —— 用户看到的是「已加入」，实际顺序被挪了。
+            val added = withContext(Dispatchers.IO) {
+                val dao = db.playlistDao()
+                if (dao.countSong(playlistId, songId) > 0) {
+                    false
+                } else {
+                    val pos = dao.maxPosition(playlistId) + 1
+                    dao.insertSong(PlaylistSongEntity(playlistId, songId, pos, System.currentTimeMillis()))
+                    true
+                }
+            }
+            if (!added) {
+                pushMessage(AppStrings.s(R.string.pls_already_in).ifEmpty { "这首歌已经在列表里了" })
+                return@launch
             }
             refreshPlaylists()
             _library.value.selectedPlaylist?.takeIf { it.id == playlistId }?.let { openPlaylist(it) }
@@ -308,6 +336,76 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
             }
             refreshPlaylists()
             _library.value.selectedPlaylist?.takeIf { it.id == playlistId }?.let { openPlaylist(it) }
+        }
+    }
+
+    /**
+     * 批量移除（详情页多选态）。
+     *
+     * 一次 `removeSongs` + 一次刷新，而不是循环调 [removeFromPlaylist]：
+     * 后者每首都要重算一遍全部歌单（含四个智能列表），勾 100 首要跑 100 遍。
+     */
+    override fun removeSongsFromPlaylist(playlistId: Long, songs: List<Song>) {
+        if (songs.isEmpty()) return
+        scope.launch {
+            val ids = songs.mapNotNull { idOf(it) }
+            if (ids.isEmpty()) return@launch
+            withContext(Dispatchers.IO) { db.playlistDao().removeSongs(playlistId, ids) }
+            // 内存先摘掉，界面立刻跟上（不必等一次完整 re-query）。
+            // 只在**当前打开的正是这个歌单**时改内存：否则会把用户正在看的另一份列表也删掉。
+            if (_library.value.selectedPlaylist?.id == playlistId) {
+                val removedKeys = songs.map { it.stableKey }.toSet()
+                _library.update {
+                    it.copy(
+                        playlistSongs = it.playlistSongs.filterNot { s -> s.stableKey in removedKeys },
+                        playlistAddedAt = it.playlistAddedAt - ids.toSet(),
+                    )
+                }
+            }
+            refreshPlaylists()
+            pushMessage(AppStrings.s(R.string.pls_removed_many, ids.size).ifEmpty { "已从列表移除 ${ids.size} 首" })
+        }
+    }
+
+    /**
+     * 把一批歌**移动**到另一个列表：源列表删掉、目标列表尾部追加。
+     *
+     * 目标里已有的跳过：移动的语义是「换个地方放」，不该在目标里制造重复。
+     * 两个写操作包在一个事务里，中途失败不会出现「源里没了、目标里也没进」。
+     */
+    override fun moveSongsToPlaylist(fromPlaylistId: Long, toPlaylistId: Long, songs: List<Song>) {
+        if (songs.isEmpty() || fromPlaylistId == toPlaylistId) return
+        scope.launch {
+            val ids = songs.mapNotNull { idOf(it) }
+            if (ids.isEmpty()) return@launch
+            withContext(Dispatchers.IO) {
+                val dao = db.playlistDao()
+                db.withTransaction {
+                    dao.removeSongs(fromPlaylistId, ids)
+                    val existing = dao.songsOf(toPlaylistId).mapTo(mutableSetOf()) { it.songId }
+                    var pos = dao.maxPosition(toPlaylistId) + 1
+                    val now = System.currentTimeMillis()
+                    ids.forEach { id ->
+                        if (existing.add(id)) dao.insertSong(PlaylistSongEntity(toPlaylistId, id, pos++, now))
+                    }
+                }
+            }
+            // 同上：只改「当前正打开的源列表」
+            if (_library.value.selectedPlaylist?.id == fromPlaylistId) {
+                val removedKeys = songs.map { it.stableKey }.toSet()
+                _library.update {
+                    it.copy(
+                        playlistSongs = it.playlistSongs.filterNot { s -> s.stableKey in removedKeys },
+                        playlistAddedAt = it.playlistAddedAt - ids.toSet(),
+                    )
+                }
+            }
+            refreshPlaylists()
+            val target = _library.value.playlists.firstOrNull { it.id == toPlaylistId }?.name.orEmpty()
+            pushMessage(
+                AppStrings.s(R.string.pls_moved_many, ids.size, target)
+                    .ifEmpty { "已把 ${ids.size} 首移到「$target」" }
+            )
         }
     }
 
