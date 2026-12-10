@@ -569,6 +569,9 @@ internal fun PlaylistDetail(
     var selecting by remember(info.id) { mutableStateOf(false) }
     val selectedKeys = remember(info.id) { mutableStateListOf<String>() }
     var moveDialog by remember { mutableStateOf(false) }
+    // 删除列表仍要过一次确认：菜单里点错一下就把整份列表（含几百首关联）删掉，
+    // 而本工程不提供撤销。
+    var deleteConfirm by remember { mutableStateOf(false) }
 
     val canEdit = !info.virtual
     // 长列表才给搜索框：三四十首以下，滚动比调键盘更快
@@ -658,7 +661,7 @@ internal fun PlaylistDetail(
                             expanded = menuOpen,
                             onDismiss = { menuOpen = false },
                             onRename = { renameDialog = true },
-                            onDelete = { lib.deletePlaylist(info.id) },
+                            onDelete = { deleteConfirm = true },
                             onDedupe = { lib.dedupePlaylist(info.id) },
                             onSelect = { selecting = true },
                             onPlayNextAll = { playerVm.playNextAll(songs) },
@@ -711,6 +714,16 @@ internal fun PlaylistDetail(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 4.dp),
+            )
+        }
+
+        // 排序视图是只读投影：提示用户「拖不动」是预期行为，不是坏了
+        if (canEdit && sort != PlaylistSort.MANUAL && query.isBlank()) {
+            Text(
+                stringResource(R.string.pl_manual_only_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 4.dp),
             )
         }
 
@@ -821,6 +834,25 @@ internal fun PlaylistDetail(
                 ) { Text(stringResource(R.string.pl_confirm)) }
             },
             dismissButton = { TextButton(onClick = { renameDialog = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    if (deleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { deleteConfirm = false },
+            title = { Text(stringResource(R.string.pl_delete_playlist)) },
+            text = { Text(stringResource(R.string.online_list_delete_confirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteConfirm = false
+                        lib.deletePlaylist(info.id)
+                    },
+                ) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirm = false }) { Text(stringResource(R.string.cancel)) }
+            },
         )
     }
 

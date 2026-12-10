@@ -1913,7 +1913,6 @@
     <string name="pl_manual_only_hint">切回「手动顺序」后可长按拖动排序</string>
     <string name="mine_section_created">我创建的</string>
     <string name="mine_section_saved">从平台收进</string>
-    <string name="mine_new_list">新建列表</string>
     <string name="pls_no_dupes">列表里没有重复歌曲</string>
     <string name="pls_removed_dupes">已从列表移除 %1$d 首重复歌曲</string>
     <string name="pls_queue_empty">播放队列是空的</string>
