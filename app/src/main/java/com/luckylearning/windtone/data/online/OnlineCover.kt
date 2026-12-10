@@ -271,6 +271,21 @@ object OnlineCover {
         return null
     }
 
+    /**
+     * 查已缓存的图片字节（不联网、不解码）。
+     *
+     * 供 [fetchBytesShared] 入口复用：播放页 / 搜索列表已经下载过的封面，
+     * 「边播边存」落盘时直接取这份字节内嵌，不再走网络地址重新下载。
+     * 键与 [rememberBytes] 一致（都过 [byteKey]），因此同一张图的不同写法
+     * （`{size}` 模板、http/https 变体）也能命中。
+     */
+    internal fun cachedBytes(url: String): ByteArray? {
+        val normalized = OnlineCoverUrls.normalizeImage(url) ?: return null
+        val bytes = synchronized(byteCache) { byteCache.get(byteKey(normalized)) } ?: return null
+        // 缓存里若混进文本 URL / HTML 错误页，绝不能当封面写进音频文件。
+        return bytes.takeIf { OnlineCoverUrls.looksLikeImage(it) }
+    }
+
     private fun rememberBytes(realUrl: String, bytes: ByteArray) {
         if (bytes.isEmpty()) return
         synchronized(byteCache) { byteCache.put(byteKey(realUrl), bytes) }
@@ -278,6 +293,11 @@ object OnlineCover {
 
     private fun byteKey(realUrl: String): String =
         OnlineCoverUrls.normalizeImage(realUrl) ?: realUrl
+
+    /** 测试：把图片字节放进 byteCache，模拟「播放/列表已经下载过这张图」。 */
+    internal fun rememberBytesForTest(url: String, bytes: ByteArray) {
+        rememberBytes(url, bytes)
+    }
 
     /** 测试：只丢掉解码后的位图，字节还在。用来模拟滑出屏幕后 LRU 把位图挤掉。 */
     internal fun dropDecodedThumbsForTest() {
@@ -302,6 +322,9 @@ object OnlineCover {
      */
     private suspend fun fetchBytesShared(url: String, missed: Int = 0): ByteArray? {
         val normalized = OnlineCoverUrls.normalizeImage(url) ?: return null
+        // 字节缓存命中：播放页 / 列表已经下过这张图，边播边存直接复用、零联网。
+        // 位图 LRU 被挤掉后字节仍在（见 byteCache 字段注释），这正是保存链要的那一份。
+        cachedBytes(normalized)?.let { return it }
         val created = CompletableDeferred<ByteArray?>()
         val existing = inFlight.putIfAbsent(normalized, created)
         if (existing != null) {

@@ -124,8 +124,8 @@ object OnlineSongSaver {
             job = scope.launch {
                 val saved = runCatching {
                     if (completeCache && !isCacheComplete(app, key)) ensureFullyCached(app, song, key)
-                    // 封面与标签内嵌进音频本身：下载目录只留「音频 + 歌词」两个文件。
-                    // 封面取不到（网络失败 / 音源无封面）也不影响音频落盘。
+                    // 封面、标签与歌词都内嵌进音频本身：一个文件自带全部信息。
+                    // 封面或歌词取不到（网络失败 / 音源没有）也不影响音频落盘。
                     val cover = runCatching {
                         com.luckylearning.windtone.data.CoverRepository.loadRaw(app, song)
                     }.getOrNull()
@@ -173,14 +173,17 @@ object OnlineSongSaver {
     }
 
     /**
-     * 歌词晚到时的补写入口（真机反馈：先落盘音频、之后才手动搜到歌词，下载目录里没有 `.lrc`）。
+     * 歌词晚到时的补写入口（真机反馈：先落盘音频、之后才手动搜到歌词，下载目录里没有歌词）。
      *
-     * 与 [enqueue] 的分工：这里**只补旁车**，不碰音频、不要求播放缓存完整 —— 歌词可能是
-     * 换歌之后甚至重开应用后才拿到的，那时缓存里早没有这首的字节了。
-     * 目录里没有音频文件就直接放弃，交给正常保存链（它会带着歌词一起落盘）。
+     * 与 [enqueue] 的分工：这里不要求播放缓存完整 —— 歌词可能是换歌之后甚至重开应用后
+     * 才拿到的，那时缓存里早没有这首的字节了。做法是读回已落盘的音频，把 LRC 内嵌进
+     * 标签写回（见 [AudioTags]），封面从文件自身提取后原样保留；旁车 `.lrc` 仍写一份
+     * 作为兼容性兜底，但本项目读 lyrics 时内嵌与旁车都能命中。
+     * 目录里没有音频文件就直接放弃，交给正常保存链。
      */
     fun updateLyricsIfSaved(context: Context, song: Song, treeUri: String, lyrics: Lyrics?) {
-        val lrc = lyrics?.takeIf { !it.isEmpty } ?: return
+        val parsed = lyrics?.takeIf { !it.isEmpty } ?: return
+        val lrc = lyricsToLrc(parsed)
         if (!enabled(context, treeUri)) return
         if (!CachePrefetchPolicy.isRemote(song.uri.scheme)) return
         val name = outputFileName(song)
@@ -202,11 +205,50 @@ object OnlineSongSaver {
                 if (name !in existing) return@runCatching
                 val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentDocId)
                 val parentUri = DocumentsContract.buildDocumentUriUsingTree(tree, parentDocId)
-                if (writeLyricsSidecar(resolver, parentUri, children, existing, name, lrc)) {
-                    synchronized(lock) { savedLyrics += sidecar }
+
+                // 主路径：把歌词内嵌进已落盘的音频。封面从文件自身提取后原样写回，
+                // 避免重写标签时把已有封面抹掉；失败也继续写旁车兜底。
+                val docId = findDocId(resolver, children, name)
+                var embedded = false
+                if (docId != null) {
+                    val audioUri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
+                    val original = readWholeAudio(resolver, audioUri)
+                    if (original != null) {
+                        val mime = mimeTypeOf(name, song.mimeType)
+                        val ext = com.luckylearning.windtone.data.AudioFormats.extensionOf(name)
+                        val info = com.luckylearning.windtone.data.EmbeddedAudioInfo.parse(
+                            original, ext, mime, true,
+                        )
+                        val tagged = AudioTags.write(
+                            original,
+                            AudioTags.Meta(
+                                title = song.title.takeIf { it.isNotBlank() } ?: info?.title,
+                                artist = song.artist ?: info?.artist,
+                                album = song.album ?: info?.album,
+                                albumArtist = song.albumArtist,
+                                year = song.year,
+                                genre = song.genre,
+                                trackNo = song.trackNo,
+                                discNumber = song.discNumber,
+                                durationMs = song.durationMs,
+                                comment = sourceComment(song),
+                                lyrics = lrc,
+                            ),
+                            info?.picture,
+                        )
+                        embedded = runCatching {
+                            resolver.openOutputStream(audioUri, "w")?.use { it.write(tagged) } != null
+                        }.getOrDefault(false)
+                    }
+                }
+
+                // 旁车兜底：其它不读内嵌歌词的播放器也能用；本项目两条路都能解析。
+                val sidecarWritten = writeLyricsSidecar(resolver, parentUri, children, existing, name, parsed)
+                if (sidecarWritten) synchronized(lock) { savedLyrics += sidecar }
+                if (embedded || sidecarWritten) {
                     DownloadedSongs.invalidate()
                     DownloadsBus.notifyChanged()
-                    Log.d(TAG, "已补写歌词旁车：$name")
+                    Log.d(TAG, "已补写歌词（内嵌=$embedded 旁车=$sidecarWritten）：$name")
                 }
             }.onFailure { Log.d(TAG, "补写歌词失败（忽略）: ${song.displayName}", it) }
         }
@@ -308,7 +350,10 @@ object OnlineSongSaver {
             removeLegacySidecars(resolver, tree, children, existing, name)
             // v1.3.13 及之前的文件只有旁车、音频本身没有标签；升级后重新保存时补写一次，
             // 否则老文件播放时封面/歌手依旧空白（内嵌标签齐全的文件不动）。
-            retrofitEmbeddedTags(resolver, tree, children, name, song, cover)
+            retrofitEmbeddedTags(
+                resolver, tree, children, name, song, cover,
+                lyrics = lyrics?.takeIf { !it.isEmpty }?.let { lyricsToLrc(it) },
+            )
             savedNames += marker
             return null
         }
@@ -347,6 +392,9 @@ object OnlineSongSaver {
                         genre = song.genre,
                         trackNo = song.trackNo,
                         discNumber = song.discNumber,
+                        durationMs = song.durationMs,
+                        comment = sourceComment(song),
+                        lyrics = lyrics?.takeIf { !it.isEmpty }?.let { lyricsToLrc(it) },
                     ),
                     cover,
                 )
@@ -407,7 +455,37 @@ object OnlineSongSaver {
         )
     }
 
-    /** 清掉老版本遗留的 `.wtmeta.json` / `.cover` 旁车，让下载目录只剩「音频 + 歌词」。 */
+    /** 清掉老版本遗留的 `.wtmeta.json` / `.cover` 旁车，让下载目录只剩音频（+ 兼容用 `.lrc`）。 */
+    /**
+     * 读回已落盘音频的全部字节，供「补写内嵌标签」用。
+     *
+     * 预算用堆的 1/8 且不低于 8MB（与落盘内嵌时的写入预算同口径）；超限返回 null，
+     * 宁可放弃补写也不把半截字节写回去 —— 那会直接毁掉一个能播的文件。
+     */
+    private fun readWholeAudio(
+        resolver: android.content.ContentResolver,
+        uri: Uri,
+    ): ByteArray? {
+        val budget = (Runtime.getRuntime().maxMemory() / 8).coerceAtLeast(8L * 1024 * 1024)
+        return try {
+            resolver.openInputStream(uri)?.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(64 * 1024)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    if (total + n > budget) return null
+                    out.write(buf, 0, n)
+                    total += n
+                }
+                out.toByteArray()
+            }
+        } catch (_: Throwable) {
+            null
+        }?.takeIf { it.isNotEmpty() }
+    }
+
     /**
      * 给老版本保存的文件补写内嵌标签/封面（下载入口侧）。
      *
@@ -424,35 +502,26 @@ object OnlineSongSaver {
         name: String,
         song: Song,
         cover: ByteArray?,
+        lyrics: String? = null,
     ) {
         val docId = findDocId(resolver, children, name) ?: return
         val uri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
-        val budget = (Runtime.getRuntime().maxMemory() / 8).coerceAtLeast(8L * 1024 * 1024)
-        val original = try {
-            resolver.openInputStream(uri)?.use { input ->
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(64 * 1024)
-                var total = 0
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    if (total + n > budget) return
-                    out.write(buf, 0, n)
-                    total += n
-                }
-                out.toByteArray()
-            }
-        } catch (_: Throwable) {
-            null
-        } ?: return
-        if (original.isEmpty()) return
+        val original = readWholeAudio(resolver, uri) ?: return
 
         val mime = mimeTypeOf(name, song.mimeType)
         val info = com.luckylearning.windtone.data.EmbeddedAudioInfo.parse(
             original, com.luckylearning.windtone.data.AudioFormats.extensionOf(name), mime, true,
         )
+        // 歌词是否已在文件里：用同一个 EmbeddedTags 解析器判断，避免每次循环重写。
+        val alreadyHasLyrics = lyrics.isNullOrBlank() || runCatching {
+            !com.luckylearning.windtone.lyrics.EmbeddedTags.parse(
+                com.luckylearning.windtone.lyrics.BinaryReader.open(original),
+                com.luckylearning.windtone.data.AudioFormats.extensionOf(name), mime, false,
+            )?.lyricsText.isNullOrBlank()
+        }.getOrDefault(false)
         val need = info?.title.isNullOrBlank() ||
-            (cover?.isNotEmpty() == true && info?.picture == null)
+            (cover?.isNotEmpty() == true && info?.picture == null) ||
+            !alreadyHasLyrics
         if (!need) return
 
         val tagged = AudioTags.write(
@@ -466,6 +535,9 @@ object OnlineSongSaver {
                 genre = song.genre,
                 trackNo = song.trackNo,
                 discNumber = song.discNumber,
+                durationMs = song.durationMs,
+                comment = sourceComment(song),
+                lyrics = lyrics,
             ),
             cover,
         )
@@ -614,6 +686,26 @@ object OnlineSongSaver {
     }
 
     // ------------------------------------------------------------ 纯函数（单测覆盖）
+
+    /**
+     * 写入音频 `comment` 标签的来源备注：`来源：酷狗音乐`。
+     *
+     * 只针对在线音源曲（`lx:<源>:<id>`）；本地 / 云盘文件不写，避免污染用户自有标签。
+     * 平台名映射与 [com.luckylearning.windtone.data.online.OnlineCatalog] 一致，取不到
+     * 就退回源 id 本身 —— 关键是让拿到文件的人知道这首是从哪来的。
+     */
+    internal fun sourceComment(song: Song): String? {
+        val key = com.luckylearning.windtone.data.online.OnlineKeys.parse(song.stableKey) ?: return null
+        val label = when (key.sourceId) {
+            "kw" -> "酷我音乐"
+            "kg" -> "酷狗音乐"
+            "tx" -> "QQ音乐"
+            "mg" -> "咪咕音乐"
+            "wy" -> "网易云音乐"
+            else -> key.sourceId
+        }
+        return "来源：$label"
+    }
 
     /** 旁车元数据：只放播放页信息能直接用的字段，版本号留作以后扩展。 */
     internal fun metadataJson(song: Song): String = org.json.JSONObject().apply {

@@ -28,7 +28,14 @@ class AudioTagsTest {
         genre = "流行",
         trackNo = 3,
         discNumber = 1,
+        durationMs = 243000,
+        comment = "来源：QQ音乐",
+        lyrics = LRC,
     )
+
+    private companion object {
+        const val LRC = "[ti:晴天]\n[ar:周杰伦]\n[00:00.00]故事的小黄花\n[00:03.50]从出生那年就飘着"
+    }
 
     // ------------------------------------------------------------ MP3 / ID3v2
 
@@ -43,6 +50,7 @@ class AudioTagsTest {
         assertEquals("周杰伦", r.artist)
         assertEquals("叶惠美", r.album)
         assertArrayEquals(cover, r.picture)
+        assertTrue("USLT 歌词应能读回", r!!.lyricsText!!.contains("故事的小黄花"))
     }
 
     @Test
@@ -67,6 +75,7 @@ class AudioTagsTest {
         assertEquals("周杰伦", r.artist)
         assertEquals("叶惠美", r.album)
         assertArrayEquals(cover, r.picture)
+        assertTrue("Vorbis LYRICS 应能读回", r!!.lyricsText!!.contains("故事的小黄花"))
     }
 
     @Test
@@ -90,6 +99,17 @@ class AudioTagsTest {
         assertEquals("晴天", r!!.title)
         assertEquals("周杰伦", r.artist)
         assertEquals("叶惠美", r.album)
+        assertTrue("©lyr 歌词应能读回", r.lyricsText!!.contains("故事的小黄花"))
+    }
+
+    @Test
+    fun `英文标题与中文歌词混合写入不乱码`() {
+        val mixed = meta.copy(title = "YesterdayOnceMore", lyrics = "[00:00.00]Yesterday once more\n[00:02.00]昨日重现")
+        val out = AudioTags.write(m4aBytes(), mixed, null)
+        val r = EmbeddedTags.parse(BinaryReader.open(out), "m4a", "audio/mp4", false)
+        assertNotNull(r)
+        assertEquals("YesterdayOnceMore", r!!.title)
+        assertTrue(r.lyricsText!!.contains("昨日重现"))
     }
 
     // ------------------------------------------------------------ 兜底

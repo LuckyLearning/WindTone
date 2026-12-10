@@ -148,6 +148,20 @@ class OnlineSongSaverTest {
     }
 
     @Test
+    fun `来源备注取自在线身份并映射为中文平台名`() {
+        val kg = song("https://cdn.example.com/track#lx:kg:123").copy(
+            uri = Uri.parse("lx:kg:123"),
+        )
+        assertEquals("来源：酷狗音乐", OnlineSongSaver.sourceComment(kg))
+
+        val custom = song("lx:myprovider:abc").copy(uri = Uri.parse("lx:myprovider:abc"))
+        assertEquals("来源：myprovider", OnlineSongSaver.sourceComment(custom))
+
+        val local = song("content://media/external/audio/media/12")
+        assertEquals(null, OnlineSongSaver.sourceComment(local))
+    }
+
+    @Test
     fun `本地歌不会被当成可保存的在线歌`() {
         val local = song("content://media/external/audio/media/12")
         assertTrue(!CachePrefetchPolicy.isRemote(local.uri.scheme))

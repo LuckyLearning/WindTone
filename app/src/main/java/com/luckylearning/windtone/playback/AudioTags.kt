@@ -4,16 +4,16 @@ import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 
 /**
- * 把歌曲元信息与封面**内嵌进音频文件本身**，让「边播边存」的下载目录只需要两个文件：
- * 音频 + 歌词。这样把文件拷到任何播放器，歌手 / 专辑 / 封面都跟着走，不依赖我们的旁车。
+ * 把歌曲元信息、封面与歌词**内嵌进音频文件本身**，让「边播边存」的下载目录只有一个文件：
+ * 音频。这样把文件拷到任何播放器，歌手 / 专辑 / 封面 / 歌词都跟着走，不依赖我们的旁车。
  *
  * 只做**写入**，读取完全交给系统 [android.media.MediaMetadataRetriever] 与项目已有的
  * EmbeddedTags 解析器 —— 所以这里严格按各容器标准格式写，能被两者识别。
  *
- * 支持：
- *  - MP3  → ID3v2.3（TIT2 / TPE1 / TALB / TPE2 / TYER / TCON / TRCK / TPOS + APIC 封面）
- *  - FLAC → VORBIS_COMMENT + PICTURE 两个 metadata block
- *  - M4A  → moov.udta.meta.ilst（©nam / ©ART / ©aART / ©alb / ©day / trkn / covr）
+ * 支持（歌词由 [Meta.lyrics] 提供，LRC 文本）：
+ *  - MP3  → ID3v2.3（TIT2 / TPE1 / TALB / TPE2 / TYER / TCON / TRCK / TPOS / USLT + APIC 封面）
+ *  - FLAC → VORBIS_COMMENT（含 LYRICS）+ PICTURE 两个 metadata block
+ *  - M4A  → moov.udta.meta.ilst（©nam / ©ART / ©aART / ©alb / ©day / ©gen / trkn / ©lyr / covr）
  *
  * 三条硬约束：
  *  1. **绝不损坏音频**：任何解析 / 写入异常一律返回原始字节（catch-all），
@@ -33,6 +33,16 @@ object AudioTags {
         val genre: String? = null,
         val trackNo: Int? = null,
         val discNumber: Int? = null,
+        /** 时长（毫秒）：MP3 写 ID3v2.3 TLEN，FLAC/M4A 容器自身已带、不重复写。 */
+        val durationMs: Long? = null,
+        /** 备注/来源：MP3 COMM、FLAC COMMENT、M4A ©cmt；放「音源 / 平台」等文本。 */
+        val comment: String? = null,
+        /**
+         * LRC 文本歌词，内嵌进音频文件本身。
+         * MP3 → ID3v2.3 USLT；FLAC → Vorbis `LYRICS`；M4A → `©lyr`。
+         * 读取端见 `lyrics/EmbeddedTags`（USLT / LYRICS_KEYS / ©lyr 均已支持）。
+         */
+        val lyrics: String? = null,
     )
 
     /**
@@ -87,6 +97,9 @@ object AudioTags {
         meta.genre?.takeIf { it.isNotBlank() }?.let { frames += textFrame("TCON", it) }
         meta.trackNo?.takeIf { it > 0 }?.let { frames += textFrame("TRCK", it.toString()) }
         meta.discNumber?.takeIf { it > 0 }?.let { frames += textFrame("TPOS", it.toString()) }
+        meta.durationMs?.takeIf { it > 0 }?.let { frames += textFrame("TLEN", it.toString()) }
+        meta.comment?.takeIf { it.isNotBlank() }?.let { frames += commentFrame(it) }
+        meta.lyrics?.takeIf { it.isNotBlank() }?.let { frames += usltFrame(it) }
         cover?.takeIf { it.isNotEmpty() }?.let { frames += apicFrame(it) }
         if (frames.isEmpty()) return a
         val body = concat(*frames.toTypedArray())
@@ -99,6 +112,31 @@ object AudioTags {
     private fun textFrame(id: String, text: String): ByteArray {
         val payload = concat(byteArrayOf(3), text.toByteArray(StandardCharsets.UTF_8))
         return concat(id.toBytes(), be32(payload.size), byteArrayOf(0, 0), payload)
+    }
+
+    /** COMM（ID3v2.3 备注）：encoding=3(UTF-8) + 语言("eng") + 空描述(0 结尾) + 文本。 */
+    private fun commentFrame(text: String): ByteArray {
+        val payload = concat(
+            byteArrayOf(3),
+            "eng".toBytes(),
+            byteArrayOf(0),
+            text.toByteArray(StandardCharsets.UTF_8),
+        )
+        return concat("COMM".toBytes(), be32(payload.size), byteArrayOf(0, 0), payload)
+    }
+
+    /**
+     * USLT（ID3v2.3 非同步歌词）：encoding=3(UTF-8) + 语言("eng") + 空描述(0 结尾) + LRC 文本。
+     * 读取端 extractUslt 从 data[4] 起找描述终止符，解码余下字节 —— 布局与它严格对齐。
+     */
+    private fun usltFrame(lyrics: String): ByteArray {
+        val payload = concat(
+            byteArrayOf(3),
+            "eng".toBytes(),
+            byteArrayOf(0),
+            lyrics.toByteArray(StandardCharsets.UTF_8),
+        )
+        return concat("USLT".toBytes(), be32(payload.size), byteArrayOf(0, 0), payload)
     }
 
     /** APIC：encoding + MIME(0 结尾) + 图片类型(3=正面封面) + 描述(0 结尾) + 图片字节。 */
@@ -170,6 +208,9 @@ object AudioTags {
         meta.genre?.takeIf { it.isNotBlank() }?.let { entries += "GENRE=$it" }
         meta.trackNo?.takeIf { it > 0 }?.let { entries += "TRACKNUMBER=$it" }
         meta.discNumber?.takeIf { it > 0 }?.let { entries += "DISCNUMBER=$it" }
+        meta.comment?.takeIf { it.isNotBlank() }?.let { entries += "COMMENT=$it" }
+        // 读取端 LYRICS_KEYS 含 LYRICS；一行一条 LRC 作为单个值写入（Vorbis 允许值含换行）。
+        meta.lyrics?.takeIf { it.isNotBlank() }?.let { entries += "LYRICS=$it" }
         val out = ByteArrayOutputStream()
         out.write(le32(vendor.size)); out.write(vendor)
         out.write(le32(entries.size))
@@ -311,6 +352,8 @@ object AudioTags {
         meta.year?.takeIf { it > 0 }?.let { m["\u00A9day"] = textItem("\u00A9day", it.toString()) }
         meta.genre?.takeIf { it.isNotBlank() }?.let { m["\u00A9gen"] = textItem("\u00A9gen", it) }
         meta.trackNo?.takeIf { it > 0 }?.let { m["trkn"] = trackItem(it) }
+        meta.comment?.takeIf { it.isNotBlank() }?.let { m["\u00A9cmt"] = textItem("\u00A9cmt", it) }
+        meta.lyrics?.takeIf { it.isNotBlank() }?.let { m["\u00A9lyr"] = textItem("\u00A9lyr", it) }
         cover?.takeIf { it.isNotEmpty() }?.let { m["covr"] = coverItem(it) }
         return m
     }
