@@ -45,3 +45,19 @@ internal fun mainRouteOf(
     hasSelectedGroup -> MainRoute.GROUP_DETAIL
     else -> MainRoute.LIBRARY
 }
+
+/**
+ * 「我的 / 在线」页是否响应返回键。
+ *
+ * 抽成纯函数是为了钉死一条返回栈规则：**歌单详情打开时这里必须为 false**。
+ * 详情是全屏覆盖层、打开时底层在线页仍在 composition 里；`OnlinePage` 内部的
+ * `BackHandler` 比 MainScreen 的 `closePlaylist` 后注册、会优先消费返回。若此处
+ * 不禁用，按返回会先退掉在线页导航栈（页面跳走），详情却还盖着 —— 用户看到的就是
+ * 「返回上一页顺序不对」（v1.3.40 修复）。
+ */
+internal fun onlineBackEnabled(
+    drawerOpen: Boolean,
+    settingsOpen: Boolean,
+    playerExpanded: Boolean,
+    playlistDetailOpen: Boolean,
+): Boolean = !drawerOpen && !settingsOpen && !playerExpanded && !playlistDetailOpen

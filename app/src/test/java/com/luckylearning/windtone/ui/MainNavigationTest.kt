@@ -79,4 +79,50 @@ class MainNavigationTest {
             ),
         )
     }
+
+    // ---- 在线页返回键：歌单详情打开时必须让位（v1.3.40 返回顺序 bug）----
+
+    @Test
+    fun onlineBackDisabledWhenPlaylistDetailOpen() {
+        // 回归：详情是全屏覆盖层，底层在线页仍在 composition；其 BackHandler
+        // 后注册、优先消费返回。不放行会让按返回先退导航栈、详情还盖着。
+        assertEquals(
+            false,
+            onlineBackEnabled(
+                drawerOpen = false,
+                settingsOpen = false,
+                playerExpanded = false,
+                playlistDetailOpen = true,
+            ),
+        )
+    }
+
+    @Test
+    fun onlineBackEnabledOnNormalOnlinePage() {
+        assertEquals(
+            true,
+            onlineBackEnabled(
+                drawerOpen = false,
+                settingsOpen = false,
+                playerExpanded = false,
+                playlistDetailOpen = false,
+            ),
+        )
+    }
+
+    @Test
+    fun onlineBackDisabledByDrawerSettingsOrPlayer() {
+        assertEquals(
+            false,
+            onlineBackEnabled(drawerOpen = true, settingsOpen = false, playerExpanded = false, playlistDetailOpen = false),
+        )
+        assertEquals(
+            false,
+            onlineBackEnabled(drawerOpen = false, settingsOpen = true, playerExpanded = false, playlistDetailOpen = false),
+        )
+        assertEquals(
+            false,
+            onlineBackEnabled(drawerOpen = false, settingsOpen = false, playerExpanded = true, playlistDetailOpen = false),
+        )
+    }
 }

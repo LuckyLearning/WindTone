@@ -735,7 +735,13 @@ fun MainScreen(
                         },
                         onOpenDrawer = { drawerOpen = true },
                         playerExpanded = player.playerExpanded,
-                        backEnabled = !drawerOpen && !showSettings && !player.playerExpanded,
+                        // 详情打开时必须让位给 closePlaylist（见 onlineBackEnabled 注释）
+                        backEnabled = onlineBackEnabled(
+                            drawerOpen = drawerOpen,
+                            settingsOpen = showSettings,
+                            playerExpanded = player.playerExpanded,
+                            playlistDetailOpen = library.selectedPlaylist != null,
+                        ),
                         favoriteKeys = library.favoriteUris,
                         onOpenLocal = { navigate(LxBackStack.open(lxStack, LxSection.LOCAL)) },
                         onNewPlaylist = { newPlaylistDialog = true },
@@ -859,7 +865,10 @@ fun MainScreen(
             if (library.selectedPlaylist != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.background,
-                    modifier = Modifier.fillMaxSize(),
+                    // v1.3.39 把详情改成全屏覆盖层后漏了顶部留白：主内容区外层 Row 有
+                    // statusBarsPadding，但这条覆盖层不在那条 Row 里，标题栏因此顶进
+                    // 状态栏、与时间/信号重叠且点不到。这里补上与主内容区一致的留白。
+                    modifier = Modifier.fillMaxSize().statusBarsPadding(),
                 ) {
                     PlaylistDetail(
                         lib = lib,
