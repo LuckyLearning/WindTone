@@ -121,12 +121,22 @@ if ! git -c credential.helper= push -f origin snapshot:main >"$PUSH_LOG" 2>&1; t
 fi
 rm -f "$PUSH_LOG" 2>/dev/null || true
 
-# 推后实查：公共仓库的 latest.json 必须已经指向本次版本（CDN 有缓存，带随机参数）
-RAW="https://raw.githubusercontent.com/$PUBLIC_SLUG/main/$APP_DIR/latest.json"
+# 推后实查：公共仓库的 latest.json 必须已经指向本次版本。
+#
+# 这里**必须走 Contents API**，不能读 raw.githubusercontent.com：
+# raw 前面挂了 CDN，缓存时间以分钟计，且带 `?nocache=` 也绕不过（CDN 按路径取缓存，
+# query 不参与 key）。v1.3.38 实测：推送其实成功，但 raw 连续 15s 读到旧值，
+# 脚本因此退出码 1，CI 把整次发版标成 failure —— 一次纯粹的误报。
+# Contents API 走实时后端，加 `Accept: application/vnd.github.raw` 直接拿原文。
+API_URL="https://api.github.com/repos/$PUBLIC_SLUG/contents/$APP_DIR/latest.json?ref=main"
 for attempt in 1 2 3 4 5; do
-  GOT="$(curl -fsSL "$RAW?nocache=$(date +%s)-$attempt" 2>/dev/null | grep -o "\"version\": \"[0-9.]*\"" | head -1 | grep -o '[0-9][0-9.]*' || true)"
+  GOT="$(curl -fsSL -H "Authorization: Bearer $TOKEN" \
+          -H "Accept: application/vnd.github.raw" \
+          -H "X-GitHub-Api-Version: 2022-11-28" \
+          "$API_URL" 2>/dev/null \
+        | grep -o "\"version\": *\"[0-9.]*\"" | head -1 | grep -o '[0-9][0-9.]*' || true)"
   if [[ "$GOT" == "$VERSION" ]]; then
-    echo "✓ 公共仓库已更新：$APP_DIR v$VERSION（$RAW）"
+    echo "✓ 公共仓库已更新：$APP_DIR v$VERSION（Contents API 实查）"
     exit 0
   fi
   echo "  远端 latest.json 仍是 ${GOT:-未知}，$((attempt * 3))s 后重查 ..."
