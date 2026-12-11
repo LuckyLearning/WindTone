@@ -96,6 +96,43 @@ class LibraryDbTest {
         assertEquals(ids.sorted(), stored.map { it.id })
     }
 
+    /**
+     * 真机事故回归：从平台收进的歌单在「我的列表」显示 N 首，点进去却是空的。
+     *
+     * 在线曲已 upsert 进 song 表、并用 dbId 写进 playlist_songs，但没装载进内存曲库
+     * （那份只来自本地扫描）。这里用真实 Room 库还原该场景：songsOf 取回关联行 →
+     * byIds 补查数据库 → resolveSongsByIds 合并，必须按 position 顺序还原全部曲目。
+     */
+    @Test
+    fun savedOnlinePlaylistRestoresFromDbWhenNotInMemory() = runBlocking {
+        // 100 首在线曲入库（模拟 OnlineLibrary.upsertAll：uri 是平台 stableKey、来源 ONLINE）
+        val ids = (1..100).map { i ->
+            db.songDao().insert(
+                SongEntity(
+                    uri = "lx:kw:$i",
+                    source = "ONLINE",
+                    title = "在线曲 $i",
+                    lastSeenAt = 0L,
+                    missingSince = 0L,
+                ),
+            )
+        }
+        val pid = db.playlistDao().insert(PlaylistEntity(name = "收进的歌单", createdAt = 1L, origin = "KW"))
+        ids.forEachIndexed { i, id ->
+            db.playlistDao().insertSong(PlaylistSongEntity(pid, id, position = i, addedAt = 1L))
+        }
+
+        // 详情页取数路径：关联行 → 内存为空 → 全部按 id 补查 → 合并
+        val rows = db.playlistDao().songsOf(pid)
+        val memory = emptyMap<Long, com.luckylearning.windtone.data.model.Song>()
+        val missing = rows.map { it.songId }.filter { memory[it] == null }
+        val fromDb = db.songDao().byIds(missing).associateBy { it.id }
+        val restored = resolveSongsByIds(rows.map { it.songId }, memory, fromDb)
+
+        assertEquals("100 首要全部还原，不能是空列表", 100, restored.size)
+        assertEquals("顺序按 playlist_songs.position", ids, restored.map { it.dbId })
+    }
+
     // ------------------------------------------------------------------ 级联
 
     @Test

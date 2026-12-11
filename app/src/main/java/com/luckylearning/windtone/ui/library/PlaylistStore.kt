@@ -6,6 +6,7 @@ import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.db.PlaylistEntity
 import com.luckylearning.windtone.data.db.PlaylistSongEntity
 import com.luckylearning.windtone.data.db.resolveSongsByIds
+import com.luckylearning.windtone.data.db.toSong
 import com.luckylearning.windtone.data.findDuplicateGroups
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.online.SavedSheetStore
@@ -471,15 +472,25 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
             pushMessage(AppStrings.s(R.string.pls_queue_empty).ifEmpty { "播放队列是空的" })
             return
         }
-        val byKey = _library.value.songs.associateBy { it.stableKey }
-        val songs = queueKeys.mapNotNull { byKey[it] }
-        if (songs.isEmpty()) {
-            pushMessage(AppStrings.s(R.string.pls_queue_gone).ifEmpty { "队列里的歌曲已不在曲库中" })
-            return
+        scope.launch {
+            // 队列里可能有在线曲：它们入库了但未必装载进内存曲库，只按 stableKey 查内存会漏掉，
+            // 存出来的歌单就少了在线曲。内存 miss 的按 uri 回 song 表补查（在线曲 uri = stableKey）。
+            val byKey = _library.value.songs.associateBy { it.stableKey }
+            val songs = withContext(Dispatchers.IO) {
+                queueKeys.mapNotNull { key ->
+                    byKey[key] ?: db.songDao().byUri(key)
+                        ?.takeIf { !it.excluded && it.missingSince == 0L }
+                        ?.let { row -> row.toSong(index.stateOf(row.id)) }
+                }
+            }
+            if (songs.isEmpty()) {
+                pushMessage(AppStrings.s(R.string.pls_queue_gone).ifEmpty { "队列里的歌曲已不在曲库中" })
+                return@launch
+            }
+            createPlaylist(name, songs, {})
+            val skipped = queueKeys.size - songs.size
+            if (skipped > 0) pushMessage(AppStrings.s(R.string.pls_queue_skipped, skipped).ifEmpty { "（已跳过 $skipped 首不在曲库中的条目）" })
         }
-        createPlaylist(name, songs, {})
-        val skipped = queueKeys.size - songs.size
-        if (skipped > 0) pushMessage(AppStrings.s(R.string.pls_queue_skipped, skipped).ifEmpty { "（已跳过 $skipped 首不在曲库中的条目）" })
     }
 
     private fun pushMessage(text: String) = session.pushMessage(text)

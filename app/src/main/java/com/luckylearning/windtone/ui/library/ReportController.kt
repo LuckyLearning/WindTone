@@ -10,6 +10,7 @@ import com.luckylearning.windtone.data.aliyun.AliyunTrackRecord
 import com.luckylearning.windtone.data.aliyun.AliyunTrackStore
 import com.luckylearning.windtone.data.buildListenCalendarMonth
 import com.luckylearning.windtone.data.buildListeningReport
+import com.luckylearning.windtone.data.db.resolveSongsByIds
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.model.SongSource
 import com.luckylearning.windtone.state.CalendarUiState
@@ -130,7 +131,6 @@ internal class ReportController(private val session: LibrarySession) : ReportAct
             // 云盘统计在独立 SP 里（榜单字段），小时桶已随 v6 并入 listen_log。
             val (localTopPlayed, localTopListened, cloudTopPlayed, cloudTopListened) =
                 withContext(Dispatchers.IO) {
-                    val byId = _library.value.songs.associateBy { it.dbId }
                     val states = index.allStates()
                     // 归桶必须走 index.sourceOf：它按 songId 查来源且有 MEDIA_STORE 兜底。
                     // 旧写法 byId[it.songId]?.source 在在线曲刚入库、还没并进界面曲库列表时
@@ -145,17 +145,31 @@ internal class ReportController(private val session: LibrarySession) : ReportAct
                         }
                         ReportFilter.CLOUD -> emptyList()
                     }
+                    // 榜单按 id 还原曲目时不能只查内存曲库：在线曲有播放状态但未必装载进
+                    // _library.songs，旧写法 byId[...] 会把它们整条滤掉 → 「最常播放 / 最常收听」
+                    // 里看不到洛雪曲。复用与歌单详情同一份口径，内存缺失就按 id 补查 song 表。
+                    val rankIds = inScope.asSequence()
+                        .filter { it.playCount > 0 || it.playedMs > 0 }
+                        .map { it.songId }
+                        .distinct()
+                        .toList()
+                    val memory = _library.value.songs.associateBy { it.dbId }
+                    val missing = rankIds.filter { memory[it] == null }
+                    val fromDb = if (missing.isEmpty()) emptyMap() else db.songDao().byIds(missing)
+                        .associateBy { it.id }
+                    val songById = resolveSongsByIds(rankIds, memory, fromDb) { index.stateOf(it) }
+                        .associateBy { it.dbId }
                     val played = inScope.asSequence()
                         .filter { it.playCount > 0 }
                         .sortedByDescending { it.playCount }
                         .take(TOP_LIMIT)
-                        .mapNotNull { st -> byId[st.songId]?.let { topSong(st.songId, it, st.playCount, st.playedMs) } }
+                        .mapNotNull { st -> songById[st.songId]?.let { topSong(st.songId, it, st.playCount, st.playedMs) } }
                         .toList()
                     val listened = inScope.asSequence()
                         .filter { it.playedMs > 0 }
                         .sortedByDescending { it.playedMs }
                         .take(TOP_LIMIT)
-                        .mapNotNull { st -> byId[st.songId]?.let { topSong(st.songId, it, st.playCount, st.playedMs) } }
+                        .mapNotNull { st -> songById[st.songId]?.let { topSong(st.songId, it, st.playCount, st.playedMs) } }
                         .toList()
                     val cloud = if (filter == ReportFilter.CLOUD || filter == ReportFilter.ALL) {
                         val records = AliyunTrackStore(session.app).records()
