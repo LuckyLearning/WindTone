@@ -37,9 +37,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -144,15 +146,16 @@ internal fun SearchBody(
 ) {
     // 本地命中与在线结果同屏；「本地」chip 时只有这一段。
     // 全库过滤在 Default 线程做（万首库是几十毫秒的活），放 remember 里会卡主线程组合；
-    // 用 produceState + 短防抖，输入时即时回显、列表晚一帧跟上，且自动丢弃过期结果。
-    val localHits by produceState<List<Song>>(initialValue = emptyList(), keyword, searched, localSongs) {
-        if (!searched || keyword.isBlank() || localSongs.isEmpty()) {
-            value = emptyList()
-            return@produceState
-        }
-        delay(120L)
-        value = withContext(Dispatchers.Default) {
-            LibrarySearch.search(localSongs, keyword).take(50)
+    // 用 LaunchedEffect + 短防抖，输入时即时回显、列表晚一帧跟上，且自动丢弃过期结果。
+    var localHits by remember { mutableStateOf(emptyList<Song>()) }
+    LaunchedEffect(keyword, searched, localSongs) {
+        localHits = if (!searched || keyword.isBlank() || localSongs.isEmpty()) {
+            emptyList()
+        } else {
+            delay(120L)
+            withContext(Dispatchers.Default) {
+                LibrarySearch.search(localSongs, keyword).take(50)
+            }
         }
     }
     Column(Modifier.fillMaxSize()) {
