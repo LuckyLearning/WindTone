@@ -130,3 +130,6 @@ _scan_*.sh
 _edit*.py
 _rd*.txt
 _rd*.sh
+
+# WorkBuddy 会话记忆/临时文件，不进源码仓
+.workbuddy/
