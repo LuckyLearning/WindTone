@@ -442,7 +442,10 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
                 pushMessage(AppStrings.s(R.string.pls_no_dupes).ifEmpty { "歌单里没有重复歌曲" })
                 return@launch
             }
-            val remove = findDuplicateGroups(current).flatMap { it.duplicates }
+            // 查重是 O(n) 的成对比较（同标题+歌手+时长分组），几百首的歌单也别放在主线程。
+            val remove = withContext(Dispatchers.Default) {
+                findDuplicateGroups(current).flatMap { it.duplicates }
+            }
             if (remove.isEmpty()) {
                 pushMessage(AppStrings.s(R.string.pls_no_dupes).ifEmpty { "歌单里没有重复歌曲" })
                 return@launch

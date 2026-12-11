@@ -2301,10 +2301,15 @@ class PlaybackEngine(
             // 序号是第二道防线 —— 挡住「取消还没生效、协程已经拿到结果」的那一帧，
             // 否则切歌瞬间会把旧歌（或空）的歌词写回去。
             var raw = runCatchingCancellable { lyricsLoader.load(song) }.getOrDefault(Lyrics.EMPTY)
-            // 网盘/在线曲：云侧车与远程内嵌都空时，尝试本机曲库同名曲（不联网搜词）
+            // 网盘/在线曲：云侧车与远程内嵌都空时，尝试本机曲库同名曲（不联网搜词）。
+            // 全库 filter 是 O(n) 的活，切到 Default 跑 —— 否则每切到一首无歌词的曲，
+            // 主线程就要在万首库里扫一遍找同名歌，切歌会有可感卡顿。
             if (raw.isEmpty) {
-                val match = LocalLyricsMatch.find(librarySongs, song)
-                if (match != null && match.stableKey != song.stableKey) {
+                val match = withContext(Dispatchers.Default) {
+                    val found = LocalLyricsMatch.find(librarySongs, song)
+                    if (found != null && found.stableKey != song.stableKey) found else null
+                }
+                if (match != null) {
                     raw = runCatchingCancellable { lyricsLoader.load(match) }.getOrDefault(Lyrics.EMPTY)
                 }
             }

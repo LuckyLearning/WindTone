@@ -275,22 +275,29 @@ internal class FolderController(private val session: LibrarySession) : FolderAct
     override fun refreshLyrics() {
         scope.launch {
             _library.update { it.copy(statusText = AppStrings.s(R.string.fc_rematching_lyrics).ifEmpty { "正在重新匹配歌词…" }) }
-            val updated = repository.refreshSidecarLyrics(_library.value.songs)
-            playback.setLibrarySongs(updated)
+            // 全库逐首匹配同名 .lrc 是重活（几百上千次目录/文件查询），别压在主线程；
+            // 过滤与字母索引同理，一起在 Default 算好再落地。
             val query = _library.value.query
-            val visible = session.core.searchSongs(updated, query)
+            val (updated, visible, letters, lyricsCount) = withContext(Dispatchers.Default) {
+                val songs = repository.refreshSidecarLyrics(_library.value.songs)
+                val vis = session.core.searchSongs(songs, query)
+                Quad4(songs, vis, session.core.buildLetterIndex(vis), songs.count { s -> s.lrcUri != null })
+            }
+            playback.setLibrarySongs(updated)
             _library.update {
                 it.copy(
                     songs = updated,
                     visible = visible,
-                    letterIndex = session.core.buildLetterIndex(visible),
-                    lyricsCount = updated.count { s -> s.lrcUri != null },
+                    letterIndex = letters,
+                    lyricsCount = lyricsCount,
                     statusText = "",
                 )
             }
-            pushMessage(AppStrings.s(R.string.fc_rematched_lyrics, updated.count { it.lrcUri != null }).ifEmpty { "已重新匹配歌词文件：${updated.count { it.lrcUri != null }} 首" })
+            pushMessage(AppStrings.s(R.string.fc_rematched_lyrics, lyricsCount).ifEmpty { "已重新匹配歌词文件：$lyricsCount 首" })
         }
     }
+
+    private data class Quad4<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
     override fun deepScanSettingsIntent(): Intent? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

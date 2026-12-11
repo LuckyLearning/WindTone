@@ -90,6 +90,17 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
     private var searchJob: Job? = null
 
     /**
+     * 浏览视图重算（排序 / 切视图 / 改格式筛选）的代际号。
+     *
+     * 这三项都要对全库做 sort + filter + 字母索引，万首级是几十到上百毫秒。以前在
+     * Compose 点击回调里同步跑 → 主线程卡顿；现在移到 Dispatchers.Default，并用
+     * 代际号丢弃「先发后到」的旧结果。轻量状态（选中的排序 / 视图 / 筛选）仍同步写入，
+     * 保证点击即时有反馈，只有列表内容晚一帧落地。
+     */
+    private var browseGeneration = 0
+    private var browseJob: Job? = null
+
+    /**
      * 订阅存储热插拔重扫（必须在 [LibrarySession.scope] 已被覆盖成 viewModelScope 之后调用，
      * 见 LibraryViewModel.init —— 构造期 init{} 会挂到随后被丢弃的临时 scope 上）。
      *
@@ -509,24 +520,29 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         // 每曲状态（收藏 / 标签覆盖 / 歌词偏移）一次读全，之后同步可用
         val states = withContext(Dispatchers.IO) { db.songStateDao().all() }
         index.replaceStates(states)
-        // 流派 / 年代 / 合辑艺人 / 碟号自 v8 起是 songs 表的列，装载时随行读出，
-        // 不必再向 Prefs 侧 JSON 缓存 overlay 三次（旧实现每首歌要 copy 三遍）
-        val songs = raw.map { song ->
-            val st = index.stateOf(song.dbId) ?: return@map song
-            song.copy(
-                title = st.overrideTitle?.takeIf { it.isNotBlank() } ?: song.title,
-                artist = if (st.overrideArtist != null) st.overrideArtist else song.artist,
-                album = if (st.overrideAlbum != null) st.overrideAlbum else song.album,
-            )
-        }
-        // 排序方式按**当前视图**取（v1.1.4 排序下沉）；老用户新键缺失时会继承旧的全局值
+        // 信息覆盖 + 排序 + 拼音索引都是纯 CPU 活（万首库上百毫秒），必须在 Default 跑：
+        // 旧实现调用方是 scope.launch（Main.immediate），这几步会直接卡冷启动首帧。
+        // 排序方式按**当前视图**取（v1.1.4 排序下沉）；老用户新键缺失时会继承旧的全局值。
         val view = _library.value.view
         val currentSort = prefs.sortOrder(view.name, view.defaultSort)
-        val sorted = repository.sort(songs, currentSort)
+        val sorted = withContext(Dispatchers.Default) {
+            // 流派 / 年代 / 合辑艺人 / 碟号自 v8 起是 songs 表的列，装载时随行读出，
+            // 不必再向 Prefs 侧 JSON 缓存 overlay 三次（旧实现每首歌要 copy 三遍）
+            val decorated = raw.map { song ->
+                val st = index.stateOf(song.dbId) ?: return@map song
+                song.copy(
+                    title = st.overrideTitle?.takeIf { it.isNotBlank() } ?: song.title,
+                    artist = if (st.overrideArtist != null) st.overrideArtist else song.artist,
+                    album = if (st.overrideAlbum != null) st.overrideAlbum else song.album,
+                )
+            }
+            val ordered = repository.sort(decorated, currentSort)
+            PinyinIndex.build(ordered)
+            ordered
+        }
 
-        withContext(Dispatchers.Default) { PinyinIndex.build(sorted) }
-
-        // uri → 曲库主键索引：持久化边界全靠它把界面上的 uri 换算成 songId
+        // uri → 曲库主键索引：持久化边界全靠它把界面上的 uri 换算成 songId。
+        // 留在当前线程写（index 内部是普通 Map，别和主线程的读并发）。
         index.rebuild(sorted)
 
         val favs = sorted.filter { index.stateOf(it.dbId)?.favorite == true }.map { it.stableKey }.toSet() +
@@ -606,17 +622,25 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
 
     override fun setFormatFilter(filter: LibraryFormatFilter) {
         prefs.libraryFormatFilter = filter
-        val songs = _library.value.songs
-        // 尚未写入 StateFlow，不能走 browseSongs（它读的是旧 filter）
-        val visible = searchSongs(applyLibraryFormatFilter(songs, filter), _library.value.query)
-        _library.update {
-            it.copy(
-                formatFilter = filter,
-                visible = visible,
-                letterIndex = buildLetterIndex(visible),
-                selectedGroup = null,
-                detailSongs = emptyList(),
-            )
+        // 重计算（全库过滤 + 字母索引）移到 Default，主线程只立即写入轻量状态。
+        val generation = ++browseGeneration
+        browseJob?.cancel()
+        browseJob = scope.launch(Dispatchers.Default) {
+            val songs = _library.value.songs
+            val query = _library.value.query
+            // 尚未写入 StateFlow，不能走 browseSongs（它读的是旧 filter）
+            val visible = searchSongs(applyLibraryFormatFilter(songs, filter), query)
+            val letters = buildLetterIndex(visible)
+            if (generation != browseGeneration) return@launch
+            _library.update {
+                it.copy(
+                    formatFilter = filter,
+                    visible = visible,
+                    letterIndex = letters,
+                    selectedGroup = null,
+                    detailSongs = emptyList(),
+                )
+            }
         }
         refreshGroups()
     }
@@ -625,17 +649,24 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         // 只改**当前视图**的排序（v1.1.4 排序下沉）：在专辑里选「按歌手」，
         // 歌曲列表的「按标题」不受影响。
         prefs.setSortOrder(_library.value.view.name, order)
-        val sorted = repository.sort(_library.value.songs, order)
-        val visible = visibleOf(sorted, _library.value.query)
-        _library.update {
-            it.copy(
-                sortOrder = order,
-                songs = sorted,
-                visible = visible,
-                letterIndex = buildLetterIndex(visible),
-            )
+        // 全库排序 + 过滤 + 字母索引移到 Default，避免主线程卡顿（万首库几十毫秒）。
+        val generation = ++browseGeneration
+        browseJob?.cancel()
+        browseJob = scope.launch(Dispatchers.Default) {
+            val sorted = repository.sort(_library.value.songs, order)
+            val visible = visibleOf(sorted, _library.value.query)
+            val letters = buildLetterIndex(visible)
+            if (generation != browseGeneration) return@launch
+            _library.update {
+                it.copy(
+                    sortOrder = order,
+                    songs = sorted,
+                    visible = visible,
+                    letterIndex = letters,
+                )
+            }
+            playback.setLibrarySongs(sorted)
         }
-        playback.setLibrarySongs(sorted)
         refreshGroups()
     }
 
@@ -646,15 +677,11 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         // 每个视图带着自己那份排序进来（v1.1.4 排序下沉）：从「专辑」切回「歌曲」时，
         // 歌曲列表要按歌曲自己的排序重排，而不是留着专辑刚选的那个。
         val order = prefs.sortOrder(view.name, view.defaultSort)
-        val sorted = repository.sort(_library.value.songs, order)
-        val visible = visibleOf(sorted, _library.value.query)
+        // 视图与清理状态同步落地，保证点击即时响应；全库排序 + 索引移到 Default。
         _library.update {
             it.copy(
                 view = view,
                 sortOrder = order,
-                songs = sorted,
-                visible = visible,
-                letterIndex = buildLetterIndex(visible),
                 selectedGroup = null,
                 selectedPlaylist = null,
                 detailSongs = emptyList(),
@@ -662,7 +689,16 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         }
         // 手动切视图就不再记「从哪来」：返回时按当前视图的层级走
         groupReturnView = null
-        playback.setLibrarySongs(sorted)
+        val generation = ++browseGeneration
+        browseJob?.cancel()
+        browseJob = scope.launch(Dispatchers.Default) {
+            val sorted = repository.sort(_library.value.songs, order)
+            val visible = visibleOf(sorted, _library.value.query)
+            val letters = buildLetterIndex(visible)
+            if (generation != browseGeneration) return@launch
+            _library.update { it.copy(songs = sorted, visible = visible, letterIndex = letters) }
+            playback.setLibrarySongs(sorted)
+        }
         if (view == LibraryView.ALBUM || view == LibraryView.ARTIST || view == LibraryView.ALBUM_ARTIST || view == LibraryView.GENRE || view == LibraryView.YEAR || view == LibraryView.FOLDER) {
             refreshGroups()
         }
@@ -1025,11 +1061,13 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         val songs = _library.value.songs.filterNot { it.stableKey in keys }
         val query = _library.value.query
         val visible = visibleOf(songs, query)
+        // 字母索引在外层算好：放进 update 的 lambda 会随 CAS 重试反复执行。
+        val letters = buildLetterIndex(visible)
         _library.update {
             it.copy(
                 songs = songs,
                 visible = visible,
-                letterIndex = buildLetterIndex(visible),
+                letterIndex = letters,
                 lyricsCount = songs.count { s -> s.lrcUri != null },
                 detailSongs = it.detailSongs.filterNot { s -> s.stableKey in keys },
                 playlistSongs = it.playlistSongs.filterNot { s -> s.stableKey in keys },

@@ -37,6 +37,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,9 @@ import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.LibrarySearch
 import com.luckylearning.windtone.data.online.BuiltInSearch
 import com.luckylearning.windtone.data.online.source.OnlineTrack
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 
 /**
@@ -138,10 +143,17 @@ internal fun SearchBody(
     onFavorite: (OnlineTrack) -> Unit,
 ) {
     // 本地命中与在线结果同屏；「本地」chip 时只有这一段。
-    val localHits = remember(keyword, searched, localSongs, selectedSource) {
-        if (searched && keyword.isNotBlank() && localSongs.isNotEmpty()) {
+    // 全库过滤在 Default 线程做（万首库是几十毫秒的活），放 remember 里会卡主线程组合；
+    // 用 produceState + 短防抖，输入时即时回显、列表晚一帧跟上，且自动丢弃过期结果。
+    val localHits by produceState<List<Song>>(initialValue = emptyList(), keyword, searched, localSongs) {
+        if (!searched || keyword.isBlank() || localSongs.isEmpty()) {
+            value = emptyList()
+            return@produceState
+        }
+        delay(120L)
+        value = withContext(Dispatchers.Default) {
             LibrarySearch.search(localSongs, keyword).take(50)
-        } else emptyList()
+        }
     }
     Column(Modifier.fillMaxSize()) {
         // 搜索区做成一张卡：输入框与按钮同属一个容器，避免两个控件各自为政

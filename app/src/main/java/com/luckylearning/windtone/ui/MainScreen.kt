@@ -57,7 +57,9 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -471,7 +473,10 @@ fun MainScreen(
                 // 曲库还没装载完就等（结论没出来之前搜索必然为空）
                 if (!library.libraryLoaded) return@LaunchedEffect
                 ExternalMedia.consumePending()
-                val hits = LibrarySearch.search(library.songs, request.query)
+                // 全库搜索是几十毫秒级的过滤，别堵在 LaunchedEffect 的主线程上
+                val hits = withContext(Dispatchers.Default) {
+                    LibrarySearch.search(library.songs, request.query)
+                }
                 if (hits.isEmpty()) {
                     snackbarHostState.showSnackbar(context.getString(R.string.ms_search_not_found, request.query))
                 } else {

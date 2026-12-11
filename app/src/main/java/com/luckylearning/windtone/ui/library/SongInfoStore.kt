@@ -62,18 +62,24 @@ internal class SongInfoStore(private val session: LibrarySession) : SongInfoActi
                     overrideAlbum = overrideAlbum,
                 )
             }
-            // 应用到当前列表
-            val mapped = _library.value.songs.map {
-                if (it.stableKey == uri) it.copy(
-                    title = t.ifBlank { it.title },
-                    artist = a.ifBlank { null },
-                    album = al.ifBlank { null },
-                ) else it
+            // 应用到当前列表：全库 map + 重排 + 过滤 + 字母索引都在 Default 算（万首库是重活，
+            // 旧实现跑在 scope.launch 的主线程上，编辑一次标签就卡一下）。
+            val sortOrder = _library.value.sortOrder
+            val query = _library.value.query
+            val (sorted, visible, letters) = withContext(Dispatchers.Default) {
+                val mapped = _library.value.songs.map {
+                    if (it.stableKey == uri) it.copy(
+                        title = t.ifBlank { it.title },
+                        artist = a.ifBlank { null },
+                        album = al.ifBlank { null },
+                    ) else it
+                }
+                val s = repository.sort(mapped, sortOrder)
+                val v = session.core.searchSongs(s, query)
+                Triple(s, v, session.core.buildLetterIndex(v))
             }
-            val sorted = repository.sort(mapped, _library.value.sortOrder)
-            val visible = session.core.searchSongs(sorted, _library.value.query)
             _library.update {
-                it.copy(songs = sorted, visible = visible, letterIndex = session.core.buildLetterIndex(visible))
+                it.copy(songs = sorted, visible = visible, letterIndex = letters)
             }
             playback.setLibrarySongs(sorted)
             session.core.refreshGroups()
