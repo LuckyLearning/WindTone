@@ -5,7 +5,7 @@ import com.luckylearning.windtone.data.DownloadedSongs
 import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.db.PlaylistEntity
 import com.luckylearning.windtone.data.db.PlaylistSongEntity
-import com.luckylearning.windtone.data.db.toSong
+import com.luckylearning.windtone.data.db.resolveSongsByIds
 import com.luckylearning.windtone.data.findDuplicateGroups
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.online.SavedSheetStore
@@ -208,11 +208,7 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
         val rows = if (missing.isEmpty()) emptyMap() else withContext(Dispatchers.IO) {
             db.songDao().byIds(missing).associateBy { it.id }
         }
-        return ids.mapNotNull { id ->
-            memory[id] ?: rows[id]?.takeIf { !it.excluded && it.missingSince == 0L }?.let { row ->
-                row.toSong(index.stateOf(id))
-            }
-        }
+        return resolveSongsByIds(ids, memory, rows) { index.stateOf(it) }
     }
 
     override fun reloadPlaylists() = refreshPlaylists()
@@ -247,8 +243,11 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
                     }
                 }
                 else -> {
-                    val byId = _library.value.songs.associateBy { it.dbId }
-                    rows.mapNotNull { byId[it.songId] }
+                    // 必须走 songsOfIds 而不是只查内存曲库：从平台收进的在线曲已经入库
+                    // （OnlineLibrary.upsert），但未必装载进 _library.songs（那份是本地扫描结果），
+                    // 只按 byId 取会把它们全滤掉 —— 列表页明明显示 N 首，点进去却是空的。
+                    // songsOfIds 对内存缺失的 id 会补查 song 表，与列表页计数同口径。
+                    songsOfIds(rows.map { it.songId })
                 }
             }
             // 加入时间随曲目一起带进内存：详情页「按加入时间排序」要用，

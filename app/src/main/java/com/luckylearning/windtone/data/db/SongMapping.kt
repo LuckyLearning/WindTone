@@ -44,6 +44,30 @@ internal fun SongEntity.toSong(state: SongStateEntity? = null): Song? {
 }
 
 /**
+ * 按 id 顺序把曲目还原成 [Song]，**内存优先、不足则用数据库行补查**。
+ *
+ * 抽成纯函数是因为这条合并口径最容易写错：从平台收进的在线曲已经 upsert 进 song 表，
+ * 但未必装载进内存曲库（那份是本地扫描结果）。只按内存 Map 取会把它们全丢掉 ——
+ * 歌单计数明明是 N 首，点进去却是空列表。这里对内存缺失的 id 用 [fromDb] 补上，
+ * 并沿用曲库可见口径：软删 / 已移出曲库的行不展示。
+ *
+ * @param ids 关联行给出的曲目顺序（决定返回顺序）
+ * @param memory 内存曲库，按 dbId 索引；带用户改过的标题 / 歌手
+ * @param fromDb 内存缺失时按 id 补查到的数据库行
+ * @param stateOf 读取每曲用户数据的回调（标签覆盖等）
+ */
+internal fun resolveSongsByIds(
+    ids: List<Long>,
+    memory: Map<Long, Song>,
+    fromDb: Map<Long, SongEntity>,
+    stateOf: (Long) -> SongStateEntity? = { null },
+): List<Song> = ids.mapNotNull { id ->
+    memory[id] ?: fromDb[id]
+        ?.takeIf { !it.excluded && it.missingSince == 0L }
+        ?.let { it.toSong(stateOf(id)) }
+}
+
+/**
  * 领域模型 → 曲库行。
  *
  * @param existingId 已存在的行主键（0 = 新行）。传入它才能**保住 ID 不变**，
