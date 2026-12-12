@@ -1,8 +1,14 @@
 package com.luckylearning.windtone.data.online
 
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,6 +86,42 @@ class OnlineCoverCacheTest {
         OnlineCover.rememberBytesForTest(templated, png)
 
         assertArrayEquals(png, OnlineCover.cachedBytes(resolved))
+    }
+
+    @Test
+    fun sheetCoversUseASeparateDiskDirectoryAndCanBeCleared() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        OnlineCover.attach(context)
+        OnlineCover.clearSheetDisk()
+        val file = OnlineCover.sheetCoverFile("url:https://img.example/sheet.jpg@320")
+        assertNotNull(file)
+        assertEquals(OnlineCover.SHEET_DISK_DIR, file!!.parentFile?.name)
+        val bmp = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        file.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        assertTrue(file.length() > 0)
+        // 和歌曲封面目录不是同一个
+        assertTrue(file.parentFile?.name != "covers")
+        OnlineCover.clearSheetDisk()
+        assertTrue(!file.exists())
+    }
+
+    @Test
+    fun sheetDiskTrimDropsOldestFiles() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        OnlineCover.attach(context)
+        OnlineCover.clearSheetDisk()
+        val bmp = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val files = (1..4).map { index ->
+            val file = OnlineCover.sheetCoverFile("sheet-$index")!!
+            file.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            file.setLastModified(index.toLong() * 1_000)
+            file
+        }
+        val total = files.sumOf { it.length() }
+        OnlineCover.trimSheetDisk(limitBytes = total / 2)
+        val left = files.count { it.exists() }
+        assertTrue("超限后应删掉最老的文件，还剩 $left", left in 1..3)
+        OnlineCover.clearSheetDisk()
     }
 
     @Test

@@ -53,7 +53,10 @@ class MusicApp : Application() {
                 "签名：${com.luckylearning.windtone.data.AppIntegrity.describe()}",
             )
         }
-        step("cover") { CoverRepository.attach(this) }
+        step("cover") {
+            CoverRepository.attach(this)
+            com.luckylearning.windtone.data.online.OnlineCover.attach(this)
+        }
         step("channel") { ensureNotificationChannel() }
         step("lyric-overlay") { restoreLyricOverlay() }
         step("update-log") {

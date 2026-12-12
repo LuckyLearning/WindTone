@@ -738,6 +738,7 @@ fun MainScreen(
                             playerVm.setQueueOrigin(origin)
                             playerVm.playQueue(songs, index)
                         },
+                        onPlayNext = { playerVm.playNext(it) },
                         onOpenDrawer = { drawerOpen = true },
                         playerExpanded = player.playerExpanded,
                         // 详情打开时必须让位给 closePlaylist（见 onlineBackEnabled 注释）

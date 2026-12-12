@@ -593,6 +593,8 @@ object CoverRepository {
     /** 连磁盘一起清（设置页「清空封面缓存」） */
     fun clearAll() {
         clear()
+        // 歌单封面在另一目录，和歌曲封面一起清，避免「清了缓存歌单图还在」
+        OnlineCover.clearSheetDisk()
         val dir = cacheDir ?: return
         runCatching { dir.listFiles()?.forEach { it.delete() } }
             .onFailure { Log.w(TAG, "清理封面磁盘缓存失败", it) }

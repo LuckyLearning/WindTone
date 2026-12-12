@@ -62,6 +62,7 @@ import com.luckylearning.windtone.data.online.OnlineLibrary
 import com.luckylearning.windtone.data.online.OnlineLists
 import com.luckylearning.windtone.data.online.OnlineRecent
 import com.luckylearning.windtone.data.online.OnlineSonglists
+import com.luckylearning.windtone.data.online.RecentSheets
 import com.luckylearning.windtone.data.online.source.OnlineSourceRegistry
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.script.LxScript
@@ -72,6 +73,7 @@ import com.luckylearning.windtone.state.VirtualPlaylist
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -141,6 +143,8 @@ internal fun OnlinePage(
      * 点进来后能在队列里看清这串歌是哪来的。搜索、收藏等没有具体名字时给空串。
      */
     onPlay: (List<Song>, Int, String) -> Unit,
+    /** 在线详情长按「下一首播放」。曲目由本页先入库再交出去。 */
+    onPlayNext: (Song) -> Unit = {},
     onOpenDrawer: () -> Unit,
     /** 播放页是否展开：展开时本页的返回键必须让位（播放页在最上层） */
     playerExpanded: Boolean = false,
@@ -199,6 +203,19 @@ internal fun OnlinePage(
     var sheetSaving by remember { mutableStateOf(false) }
     /** 当前歌单是否已经收进我的列表（进详情时查一次，保存成功后置 true） */
     var sheetSaved by remember { mutableStateOf(false) }
+    var sheetPage by remember { mutableIntStateOf(1) }
+    var sheetHasMore by remember { mutableStateOf(false) }
+    var sheetLoadingMore by remember { mutableStateOf(false) }
+    var sheetMorePaused by remember { mutableStateOf(false) }
+    var sheetTotal by remember { mutableIntStateOf(0) }
+    var recentSheets by remember { mutableStateOf<List<OnlineSonglists.Sheet>>(emptyList()) }
+    var addTargets by remember { mutableStateOf<List<Song>?>(null) }
+    var unsaveConfirm by remember { mutableStateOf(false) }
+    var boardPage by remember { mutableIntStateOf(1) }
+    var boardHasMore by remember { mutableStateOf(false) }
+    var boardLoadingMore by remember { mutableStateOf(false) }
+    var boardMorePaused by remember { mutableStateOf(false) }
+    var boardTotal by remember { mutableIntStateOf(0) }
 
     // 我的列表：**由主界面传入 `library.playlists`**（自建 + 从平台收进）。
     // 这里不再自己查 `OnlineLists.summaries`：那套只返回在线列表，纯本地自建列表
@@ -256,6 +273,9 @@ internal fun OnlinePage(
     // SonglistPane 移出组合，状态若留在它内部，返回时整页重建 —— 重新拉第一页、回到顶部。
     val songlistState = remember { SonglistUiState() }
     val sheetGridState = rememberLazyGridState()
+    LaunchedEffect(Unit) {
+        recentSheets = withContext(Dispatchers.IO) { RecentSheets.list(context) }
+    }
 
     // 榜单列表 / 榜单详情 / 歌单详情的滚动位置同理：AnimatedContent 切子页会把内容移出组合，
     // 状态留在里面就等于每次都从第一行开始。三个都提到这一层。
@@ -479,15 +499,64 @@ internal fun OnlinePage(
         boardTracks = emptyList()
         boardError = null
         boardLoading = true
+        boardPage = 1
+        boardHasMore = false
+        boardLoadingMore = false
+        boardMorePaused = false
+        boardTotal = 0
         scope.launch {
             try {
-                val r = runCatchingCancellable { OnlineBoards.fetch(board) }.getOrNull()
+                val r = withTimeoutOrNull(DETAIL_TIMEOUT_MS) {
+                    runCatchingCancellable { OnlineBoards.fetch(board) }.getOrNull()
+                }
                 // 用户已经点开别的榜单：这份结果作废，不能盖到新榜单的标题下
                 if (boardKey != key) return@launch
-                boardTracks = r?.tracks.orEmpty()
-                boardError = r?.error ?: AppStrings.s(R.string.online_board_empty)
+                if (r == null) {
+                    boardTracks = emptyList()
+                    boardError = AppStrings.s(R.string.online_sheet_load_failed)
+                } else {
+                    boardTracks = r.tracks
+                    boardHasMore = r.hasMore
+                    boardTotal = r.total
+                    boardError = when {
+                        r.tracks.isNotEmpty() -> null
+                        r.error == "榜单暂无数据" -> AppStrings.s(R.string.online_board_empty)
+                        else -> AppStrings.s(R.string.online_sheet_load_failed)
+                    }
+                }
             } finally {
                 if (boardKey == key) boardLoading = false
+            }
+        }
+    }
+
+    fun loadMoreBoard() {
+        val board = openBoard ?: return
+        if (boardLoading || boardLoadingMore || boardMorePaused || !boardHasMore) return
+        val key = boardKey ?: return
+        boardLoadingMore = true
+        scope.launch {
+            try {
+                val next = boardPage + 1
+                val r = withTimeoutOrNull(DETAIL_TIMEOUT_MS) {
+                    runCatchingCancellable { OnlineBoards.fetch(board, page = next) }.getOrNull()
+                }
+                if (boardKey != key) return@launch
+                if (r == null || r.error != null) {
+                    boardMorePaused = true
+                    postNotice(AppStrings.s(R.string.online_more_failed))
+                } else if (r.tracks.isEmpty()) {
+                    boardHasMore = false
+                } else {
+                    val before = boardTracks.size
+                    val merged = (boardTracks + r.tracks).distinctBy { it.stableKey }
+                    boardTracks = merged
+                    boardPage = next
+                    boardHasMore = r.hasMore && merged.size > before
+                    boardTotal = maxOf(boardTotal, r.total, merged.size)
+                }
+            } finally {
+                if (boardKey == key) boardLoadingMore = false
             }
         }
     }
@@ -499,6 +568,18 @@ internal fun OnlinePage(
         loadBoard(board)
     }
 
+    fun applyDetail(base: OnlineSonglists.Sheet, detail: OnlineSonglists.Detail): OnlineSonglists.Sheet {
+        val extra = detail.sheet ?: return base
+        return base.copy(
+            name = base.name.ifBlank { extra.name },
+            cover = base.cover.ifBlank { extra.cover },
+            author = base.author.ifBlank { extra.author },
+            playCount = base.playCount.ifBlank { extra.playCount },
+            total = maxOf(base.total, extra.total),
+            desc = base.desc.ifBlank { extra.desc },
+        )
+    }
+
     fun fetchSheet(sheet: OnlineSonglists.Sheet, key: String, cached: Boolean) {
         scope.launch {
             // 收藏状态每次都重查：用户可能刚在「我的列表」里删掉了它
@@ -508,13 +589,26 @@ internal fun OnlinePage(
             sheetSaved = saved
             if (cached) return@launch
             try {
-                val r = OnlineSonglists.detail(sheet.source, sheet.id)
+                val r = withTimeoutOrNull(DETAIL_TIMEOUT_MS) {
+                    OnlineSonglists.detail(sheet.source, sheet.id)
+                }
                 if (sheetKey != key) return@launch
-                sheetTracks = r.tracks
-                sheetError = when {
-                    r.error != null -> AppStrings.s(R.string.online_sheet_load_failed)
-                    r.tracks.isEmpty() -> AppStrings.s(R.string.online_sheet_empty)
-                    else -> null
+                if (r == null) {
+                    sheetTracks = emptyList()
+                    sheetHasMore = false
+                    sheetError = AppStrings.s(R.string.online_sheet_load_failed)
+                } else {
+                    val merged = applyDetail(sheet, r)
+                    openSheet = merged
+                    sheetTracks = r.tracks
+                    sheetPage = r.page
+                    sheetHasMore = r.hasMore
+                    sheetTotal = maxOf(merged.total, r.tracks.size)
+                    sheetError = when {
+                        r.error != null -> AppStrings.s(R.string.online_sheet_load_failed)
+                        r.tracks.isEmpty() -> AppStrings.s(R.string.online_sheet_empty)
+                        else -> null
+                    }
                 }
             } finally {
                 if (sheetKey == key) sheetLoading = false
@@ -522,9 +616,49 @@ internal fun OnlinePage(
         }
     }
 
+    fun loadMoreSheet() {
+        val sheet = openSheet ?: return
+        if (sheetLoading || sheetLoadingMore || sheetMorePaused || !sheetHasMore) return
+        val key = sheetKey ?: return
+        sheetLoadingMore = true
+        scope.launch {
+            try {
+                val next = sheetPage + 1
+                val r = withTimeoutOrNull(DETAIL_TIMEOUT_MS) {
+                    OnlineSonglists.detail(sheet.source, sheet.id, next)
+                }
+                if (sheetKey != key) return@launch
+                if (r == null || r.error != null) {
+                    sheetMorePaused = true
+                    postNotice(AppStrings.s(R.string.online_more_failed))
+                } else if (r.tracks.isEmpty()) {
+                    sheetHasMore = false
+                } else {
+                    val before = sheetTracks.size
+                    val mergedTracks = (sheetTracks + r.tracks).distinctBy { it.stableKey }
+                    sheetTracks = mergedTracks
+                    sheetPage = next
+                    sheetHasMore = r.hasMore && mergedTracks.size > before
+                    val mergedSheet = applyDetail(openSheet ?: sheet, r)
+                    openSheet = mergedSheet
+                    sheetTotal = maxOf(sheetTotal, mergedSheet.total, mergedTracks.size)
+                }
+            } finally {
+                if (sheetKey == key) sheetLoadingMore = false
+            }
+        }
+    }
+
     fun loadSheet(sheet: OnlineSonglists.Sheet) {
         openSheet = sheet
         onOpenDetail(LxDetail.SHEET)
+        scope.launch {
+            val listed = withContext(Dispatchers.IO) {
+                RecentSheets.remember(context, sheet)
+                RecentSheets.list(context)
+            }
+            if (openSheet?.key == sheet.key) recentSheets = listed
+        }
         val key = "${sheet.source}:${sheet.id}"
         val cached = sheetKey == key && sheetTracks.isNotEmpty()
         if (!cached) {
@@ -533,6 +667,11 @@ internal fun OnlinePage(
             sheetTracks = emptyList()
             sheetError = null
             sheetLoading = true
+            sheetPage = 1
+            sheetHasMore = false
+            sheetLoadingMore = false
+            sheetMorePaused = false
+            sheetTotal = sheet.total
         }
         fetchSheet(sheet, key, cached)
     }
@@ -549,6 +688,10 @@ internal fun OnlinePage(
         sheetTracks = emptyList()
         sheetError = null
         sheetLoading = true
+        sheetPage = 1
+        sheetHasMore = false
+        sheetMorePaused = false
+        scope.launch(Dispatchers.IO) { OnlineSonglists.invalidateDetail(sheet.source, sheet.id) }
         fetchSheet(sheet, key, cached = false)
     }
 
@@ -643,8 +786,29 @@ internal fun OnlinePage(
         val key = "${sheet.source}:${sheet.id}"
         sheetSaving = true
         scope.launch {
+            val tracks = if (sheetHasMore) {
+                val all = withContext(Dispatchers.IO) { OnlineSonglists.collect(sheet.source, sheet.id) }
+                if (sheetKey != key) {
+                    sheetSaving = false
+                    return@launch
+                }
+                if (all.error != null || all.tracks.isEmpty()) {
+                    sheetSaving = false
+                    postNotice(AppStrings.s(R.string.online_save_failed))
+                    return@launch
+                }
+                sheetTracks = all.tracks
+                sheetHasMore = false
+                sheetPage = 1
+                val merged = applyDetail(sheet, all)
+                openSheet = merged
+                sheetTotal = maxOf(merged.total, all.tracks.size)
+                all.tracks
+            } else {
+                sheetTracks
+            }
             val result = withContext(Dispatchers.IO) {
-                OnlineLists.saveSheet(context, sheet, sheetTracks)
+                OnlineLists.saveSheet(context, openSheet ?: sheet, tracks)
             }
             sheetSaving = false
             // 保存期间切到了别的歌单：这一份的收藏标记不能写到当前页上
@@ -665,6 +829,38 @@ internal fun OnlinePage(
                     postNotice(AppStrings.s(R.string.online_list_updated, sheet.name))
                 }
             }
+        }
+    }
+
+    fun unsaveSheet(sheet: OnlineSonglists.Sheet) {
+        if (sheetSaving) return
+        val key = "${sheet.source}:${sheet.id}"
+        sheetSaving = true
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { OnlineLists.unsave(context, sheet) }
+            sheetSaving = false
+            if (sheetKey != key) return@launch
+            if (ok) {
+                sheetSaved = false
+                onReloadPlaylists()
+                postNotice(AppStrings.s(R.string.online_sheet_unsaved, sheet.name))
+            } else {
+                postNotice(AppStrings.s(R.string.online_save_failed))
+            }
+        }
+    }
+
+    fun rememberSongs(tracks: List<OnlineTrack>, then: (List<Song>) -> Unit) {
+        if (tracks.isEmpty()) return
+        scope.launch {
+            val songs = withContext(Dispatchers.IO) {
+                runCatching { OnlineLibrary(context).upsertAll(tracks) }.getOrDefault(emptyList())
+            }
+            if (songs.isEmpty()) {
+                postNotice(AppStrings.s(R.string.online_error_title))
+                return@launch
+            }
+            then(songs)
         }
     }
 
@@ -920,27 +1116,60 @@ internal fun OnlinePage(
                                     sourceNames = catalog?.sources?.associate { it.id to it.name }
                                         ?: BuiltInSearch.SOURCE_NAMES,
                                     onOpen = { loadSheet(it) },
+                                    recent = recentSheets,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                         },
                         detail = {
                             if (sheet != null) SheetDetailPane(
-                                sheet = sheet,
+                                sheet = sheet.copy(
+                                    total = maxOf(sheet.total, sheetTotal),
+                                    desc = sheet.desc,
+                                ),
                                 tracks = sheetTracks,
                                 loading = sheetLoading,
                                 error = sheetError,
                                 saving = sheetSaving,
                                 saved = sheetSaved,
+                                songTotal = maxOf(sheet.total, sheetTotal, sheetTracks.size),
+                                loadingMore = sheetLoadingMore,
+                                hasMore = sheetHasMore,
+                                morePaused = sheetMorePaused,
                                 favoriteKeys = favoriteKeys,
                                 listState = sheetDetailState,
                                 scrollGen = sheetScrollGen,
                                 scrolledGen = sheetScrolledGen,
                                 onScrolled = { sheetScrolledGen = it },
-                                onPlay = { playTracks(sheetTracks, it, sheet?.name.orEmpty()) },
+                                onPlay = { visible, index -> playTracks(visible, index, sheet.name) },
                                 onFavorite = { toggleFavorite(it) },
+                                onPlayNext = { track ->
+                                    rememberSongs(listOf(track)) { songs -> onPlayNext(songs.first()) }
+                                },
+                                onAddToPlaylist = { track ->
+                                    rememberSongs(listOf(track)) { addTargets = it }
+                                },
+                                onBatchFavorite = { chosen ->
+                                    rememberSongs(chosen) { songs ->
+                                        scope.launch {
+                                            val keys = favoriteKeys
+                                            songs.forEach { song ->
+                                                if (song.stableKey !in keys) {
+                                                    app?.container?.favorites?.toggleSong(song)
+                                                }
+                                            }
+                                            postNotice(AppStrings.s(R.string.online_fav_added))
+                                        }
+                                    }
+                                },
+                                onBatchAdd = { chosen ->
+                                    rememberSongs(chosen) { addTargets = it }
+                                },
+                                onNearEnd = { loadMoreSheet() },
+                                onResumeAuto = { sheetMorePaused = false },
                                 onRetry = { retrySheet() },
                                 onSaveToList = { saveSheetToList(sheet) },
+                                onUnsave = { unsaveConfirm = true },
                             )
                         },
                     )
@@ -1023,13 +1252,43 @@ internal fun OnlinePage(
                                 tracks = boardTracks,
                                 loading = boardLoading,
                                 error = boardError,
+                                loadingMore = boardLoadingMore,
+                                hasMore = boardHasMore,
+                                morePaused = boardMorePaused,
+                                songTotal = boardTotal,
                                 favoriteKeys = favoriteKeys,
                                 listState = boardDetailState,
                                 scrollGen = boardScrollGen,
                                 scrolledGen = boardScrolledGen,
                                 onScrolled = { boardScrolledGen = it },
-                                onPlay = { playTracks(boardTracks, it, board?.name.orEmpty()) },
+                                onPlay = { visible, index ->
+                                    playTracks(visible, index, board?.name.orEmpty())
+                                },
                                 onFavorite = { toggleFavorite(it) },
+                                onPlayNext = { track ->
+                                    rememberSongs(listOf(track)) { songs -> onPlayNext(songs.first()) }
+                                },
+                                onAddToPlaylist = { track ->
+                                    rememberSongs(listOf(track)) { addTargets = it }
+                                },
+                                onBatchFavorite = { chosen ->
+                                    rememberSongs(chosen) { songs ->
+                                        scope.launch {
+                                            val keys = favoriteKeys
+                                            songs.forEach { song ->
+                                                if (song.stableKey !in keys) {
+                                                    app?.container?.favorites?.toggleSong(song)
+                                                }
+                                            }
+                                            postNotice(AppStrings.s(R.string.online_fav_added))
+                                        }
+                                    }
+                                },
+                                onBatchAdd = { chosen ->
+                                    rememberSongs(chosen) { addTargets = it }
+                                },
+                                onNearEnd = { loadMoreBoard() },
+                                onResumeAuto = { boardMorePaused = false },
                                 onRetry = { retryBoard() },
                             )
                         },
@@ -1103,4 +1362,58 @@ internal fun OnlinePage(
         }
     }
 
+    val sheetForUnsave = openSheet
+    if (unsaveConfirm && sheetForUnsave != null) {
+        AlertDialog(
+            onDismissRequest = { unsaveConfirm = false },
+            title = { Text(stringResource(R.string.online_sheet_unsave_title)) },
+            text = { Text(stringResource(R.string.online_sheet_unsave_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    unsaveConfirm = false
+                    unsaveSheet(sheetForUnsave)
+                }) { Text(stringResource(R.string.online_sheet_unsave)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { unsaveConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+    addTargets?.let { songs ->
+        AddToPlaylistSheet(
+            playlists = localPlaylists,
+            song = songs.singleOrNull(),
+            count = songs.size,
+            onDismiss = { addTargets = null },
+            onPick = { playlist ->
+                val adding = songs
+                addTargets = null
+                scope.launch {
+                    val added = withContext(Dispatchers.IO) {
+                        OnlineLists.addToPlaylist(context, playlist.id, adding)
+                    }
+                    onReloadPlaylists()
+                    postNotice(
+                        AppStrings.s(R.string.online_sheet_added_n, added, playlist.name),
+                    )
+                }
+            },
+            onCreateNew = { name ->
+                val adding = songs
+                addTargets = null
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        OnlineLists.createUserPlaylist(context, name, adding)
+                    }
+                    onReloadPlaylists()
+                    postNotice(AppStrings.s(R.string.pls_created, name))
+                }
+            },
+        )
+    }
 }
+
+/** 歌单 / 榜单详情的界面超时，和列表页的 12 秒同一档。 */
+private const val DETAIL_TIMEOUT_MS = 12_000L

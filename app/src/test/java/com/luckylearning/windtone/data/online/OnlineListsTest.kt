@@ -121,8 +121,8 @@ class OnlineListsTest {
         assertEquals(1, lists.size)
         assertEquals("两首重合去重后仍是 2 首", 2, lists[0].count)
         assertEquals("保留最早创建的那条", a, lists[0].id)
-        // 映射也指向保留的那条，详情页的「已在我的列表」才认得出来
-        assertTrue(OnlineLists.isSaved(context, s))
+        // 这两条没有映射、origin 也是空的，不能再凭「同名 + 含在线曲」认成已收进
+        assertTrue(!OnlineLists.isSaved(context, s))
     }
 
     @Test
@@ -175,13 +175,13 @@ class OnlineListsTest {
     // ---------------------------------------------------------------- 认领
 
     @Test
-    fun `映射丢失时按同名认领而不是再建一条`() = runBlocking {
+    fun `映射丢失时只按这张歌单的来源认领`() = runBlocking {
         val s = sheet()
         val songs = OnlineLibrary(context).upsertAll(listOf(track("1")))
         val dao = db.playlistDao()
-        val existing = dao.insert(PlaylistEntity(name = "准点下班", createdAt = 1L))
+        // 旧版 origin 写成了歌单数字 id
+        val existing = dao.insert(PlaylistEntity(name = "准点下班", createdAt = 1L, origin = "s1"))
         dao.insertSong(PlaylistSongEntity(existing, songs[0].dbId!!, 0, 1L))
-        // 此时 SavedSheetStore 是空的（模拟升级后老列表没有映射）
 
         val result = OnlineLists.saveSheet(context, s, listOf(track("1"), track("2")))
 
@@ -189,5 +189,80 @@ class OnlineListsTest {
         assertEquals(existing, (result as OnlineLists.SaveResult.Updated).playlistId)
         assertEquals(1, dao.all().size)
         assertEquals(2, OnlineLists.songs(context, existing).size)
+    }
+
+    @Test
+    fun `同名但来源对不上不算已收进也不并进去`() = runBlocking {
+        val kw = sheet(name = "流行", id = "kw-1")
+        val wy = kw.copy(source = "wy", id = "wy-9")
+        val songs = OnlineLibrary(context).upsertAll(listOf(track("1")))
+        val dao = db.playlistDao()
+        val existing = dao.insert(
+            PlaylistEntity(name = "流行", createdAt = 1L, origin = OnlineLists.playlistOrigin(wy)),
+        )
+        dao.insertSong(PlaylistSongEntity(existing, songs[0].dbId!!, 0, 1L))
+
+        assertTrue("另一家的同名歌单不能算已收进", !OnlineLists.isSaved(context, kw))
+        val result = OnlineLists.saveSheet(context, kw, listOf(track("1"), track("2")))
+        assertTrue(result is OnlineLists.SaveResult.Created)
+        assertEquals(2, dao.all().size)
+    }
+
+    @Test
+    fun `更新只删上次同步里平台已移除的歌，用户后加的留下`() = runBlocking {
+        val s = sheet()
+        val created = OnlineLists.saveSheet(context, s, listOf(track("1"), track("2"), track("3")))
+        val pid = (created as OnlineLists.SaveResult.Created).playlistId
+        val localId = db.songDao().insert(
+            SongEntity(uri = "content://media/external/audio/media/3", source = "MEDIA_STORE", title = "我加的"),
+        )
+        db.playlistDao().insertSong(PlaylistSongEntity(pid, localId, 9, 1L))
+
+        val updated = OnlineLists.saveSheet(context, s, listOf(track("1"), track("3")))
+        assertTrue(updated is OnlineLists.SaveResult.Updated)
+        val titles = OnlineLists.songs(context, pid).map { it.title }
+        assertEquals(listOf("歌 1", "歌 3", "我加的"), titles)
+    }
+
+    @Test
+    fun `没有同步快照的旧列表更新时不删歌`() = runBlocking {
+        val s = sheet()
+        val songs = OnlineLibrary(context).upsertAll(listOf(track("1"), track("2")))
+        val dao = db.playlistDao()
+        val pid = dao.insert(PlaylistEntity(name = "准点下班", createdAt = 1L, origin = "s1"))
+        dao.insertSong(PlaylistSongEntity(pid, songs[0].dbId!!, 0, 1L))
+        dao.insertSong(PlaylistSongEntity(pid, songs[1].dbId!!, 1, 1L))
+
+        OnlineLists.saveSheet(context, s, listOf(track("1")))
+
+        assertEquals("分不清哪些是用户加的，第一次只补不删", 2, OnlineLists.songs(context, pid).size)
+    }
+
+    @Test
+    fun `取消收进删掉映射指向的列表`() = runBlocking {
+        val s = sheet()
+        val created = OnlineLists.saveSheet(context, s, listOf(track("1")))
+        val pid = (created as OnlineLists.SaveResult.Created).playlistId
+        assertTrue(OnlineLists.isSaved(context, s))
+
+        assertTrue(OnlineLists.unsave(context, s))
+        assertTrue(!OnlineLists.isSaved(context, s))
+        assertEquals(0, db.playlistDao().all().size)
+        assertEquals(0, OnlineLists.songs(context, pid).size)
+    }
+
+    @Test
+    fun `不同来源的同名在线列表不会被合并`() = runBlocking {
+        val songs = OnlineLibrary(context).upsertAll(listOf(track("1"), track("2")))
+        val dao = db.playlistDao()
+        val now = System.currentTimeMillis()
+        dao.insert(PlaylistEntity(name = "流行", createdAt = now - 1, origin = "KW:1"))
+        val b = dao.insert(PlaylistEntity(name = "流行", createdAt = now, origin = "WY:2"))
+        dao.insertSong(PlaylistSongEntity(b, songs[0].dbId!!, 0, now))
+        val a = dao.all().first { it.origin == "KW:1" }.id
+        dao.insertSong(PlaylistSongEntity(a, songs[1].dbId!!, 0, now))
+
+        assertEquals(0, OnlineLists.mergeDuplicates(context))
+        assertEquals(2, dao.all().size)
     }
 }

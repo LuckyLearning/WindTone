@@ -263,7 +263,82 @@ class OnlineSonglistsTest {
 
     @Test
     fun kwDetailStillFailsWhenNoResultAndNoMusiclist() {
-        assertEquals(0, OnlineSonglists.parseKwDetail("""{"code":-1}""").tracks.size)
+        val detail = OnlineSonglists.parseKwDetail("""{"code":-1}""")
+        assertEquals(0, detail.tracks.size)
+        assertTrue(detail.error != null)
+    }
+
+    @Test
+    fun errorStatusIsFailureWhileEmptySuccessIsEmpty() {
+        val kwBad = OnlineSonglists.parseKwSheets("""{"code":500,"data":{}}""", 1)
+        assertTrue(kwBad.items.isEmpty())
+        assertTrue(kwBad.error != null)
+        val kwEmpty = OnlineSonglists.parseKwSheets(
+            """{"code":200,"data":{"total":0,"data":[]}}""",
+            1,
+        )
+        assertTrue(kwEmpty.items.isEmpty())
+        assertTrue(kwEmpty.error == null)
+
+        val mgBad = OnlineSonglists.parseMgSheets("""{"code":"299999","info":"tagId不能为空！"}""", 1)
+        assertTrue(mgBad.error != null)
+        val kgBad = OnlineSonglists.parseKgSheets("""{"status":0}""", 1)
+        assertTrue(kgBad.error != null)
+        val txBad = OnlineSonglists.parseTxDetail("""{"code":-1}""")
+        assertTrue(txBad.error != null)
+        assertTrue(txBad.tracks.isEmpty())
+        val wyBad = OnlineSonglists.parseWyDetail("""{"code":-460}""", "1", 1)
+        assertTrue(wyBad.error != null)
+    }
+
+    @Test
+    fun detailHasMoreOnlyWhenPageIsFullAndTotalRemains() {
+        assertTrue(OnlineSonglists.detailHasMore(1, 100, 100, 250))
+        assertTrue(!OnlineSonglists.detailHasMore(2, 100, 50, 250))
+        assertTrue(!OnlineSonglists.detailHasMore(1, 100, 20, 20))
+        assertTrue(OnlineSonglists.detailHasMore(1, 100, 100, 0))
+    }
+
+    @Test
+    fun kwDetailPageReportsHasMoreFromTotal() {
+        val songs = (1..100).joinToString(",") {
+            """{"id":$it,"name":"歌$it","artist":"a","duration":1,"N_MINFO":"bitrate:128,format:mp3,size:1Mb"}"""
+        }
+        val json = """{"result":"ok","id":9,"title":"大歌单","total":250,"musiclist":[$songs]}"""
+        val page1 = OnlineSonglists.parseKwDetail(json, 1)
+        assertEquals(100, page1.tracks.size)
+        assertEquals(250, page1.sheet?.total)
+        assertTrue(page1.hasMore)
+        assertTrue(page1.error == null)
+    }
+
+    @Test
+    fun searchParsersReadPlaylistFields() {
+        val kw = OnlineSonglists.parseKwSearch(
+            """{"TOTAL":"40","abslist":[{"playlistid":"9","name":"夜","nickname":"a","pic":"http://img1.kuwo.cn/a.jpg","playcnt":"12000","songnum":"8","intro":"安静"}]}""",
+            1,
+        )
+        assertEquals("9", kw.items[0].id)
+        assertEquals(8, kw.items[0].total)
+        assertEquals("1.2万", kw.items[0].playCount)
+        assertTrue(kw.hasMore)
+
+        val wy = OnlineSonglists.parseWySearch(
+            """{"code":200,"result":{"playlistCount":2,"playlists":[{"id":3,"name":"云","coverImgUrl":"http://p1.music.126.net/a.jpg","playCount":10,"trackCount":4,"creator":{"nickname":"我"},"description":"简介"}]}}""",
+            1,
+        )
+        assertEquals("3", wy.items[0].id)
+        assertEquals("简介", wy.items[0].desc)
+        assertTrue(!wy.hasMore)
+
+        val mg = OnlineSonglists.parseMgSearch(
+            """{"code":"000000","end":false,"songListResultData":{"result":[{"id":"7","name":"榜","userName":"山","musicNum":"6","playNum":"100","intro":"文","musicListPicUrl":"https://d.musicapp.migu.cn/a.png"}]}}""",
+            1,
+        )
+        assertEquals("7", mg.items[0].id)
+        assertEquals(6, mg.items[0].total)
+        assertTrue(mg.hasMore)
+        assertTrue(mg.error == null)
     }
 
     @Test

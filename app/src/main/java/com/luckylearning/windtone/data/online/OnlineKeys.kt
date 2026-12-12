@@ -69,8 +69,18 @@ object OnlineKeys {
      * 来源角标靠这份簿记推导，不给 `playlists` 表加列 —— 本项目只有破坏性迁移，
      * 加一列会清空用户的收藏与自建列表。
      */
-    fun sheetSource(key: String): String? =
-        key.split(':').getOrNull(2)?.takeIf { it.isNotBlank() }?.uppercase()
+    fun sheetSource(key: String): String? {
+        val parts = key.split(':')
+        // 现在的歌单键是 sheet:kw:123，平台在第二段。
+        // 注释里的旧格式 lx:songlist:kw:123 平台在第三段。
+        if (parts.size >= 3 && parts[0] == "sheet" && parts[1].any { it.isLetter() }) {
+            return parts[1].uppercase()
+        }
+        if (parts.size >= 4 && parts[0] == "lx") {
+            return parts.getOrNull(2)?.takeIf { it.isNotBlank() }?.uppercase()
+        }
+        return null
+    }
 
     /**
      * 占位地址：`lx-pending://track#lx:kw:228908`。

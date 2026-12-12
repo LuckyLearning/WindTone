@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -193,10 +194,14 @@ internal fun TrackRow(
     onFavorite: () -> Unit,
     /** 已收藏：心形实心 + 主色。以前只有在长按菜单里能收藏、行内没有任何标记，看起来「点了没变」 */
     favorite: Boolean = false,
+    /** 非 null 表示正在多选：点按改勾选，不再弹出菜单 */
+    selected: Boolean? = null,
     /** 首屏错峰（毫秒）：避免同一帧为整屏行同时发起封面请求 */
     staggerMs: Long = 0L,
     /** 混排列表里的来源角标；单来源页面不传 */
     sourceLabel: String? = null,
+    onPlayNext: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     // 列表标签以「这份音源真能给的最高档」为准；播过之后换成实际档位（补链完成会 +1 计数）
@@ -210,7 +215,10 @@ internal fun TrackRow(
                 .fillMaxWidth()
                 .pressScale()
                 .clip(RoundedCornerShape(Radius.m))
-                .combinedClickable(onClick = onPlay, onLongClick = { menu = true }),
+                .combinedClickable(
+                    onClick = onPlay,
+                    onLongClick = if (selected == null) ({ menu = true }) else null,
+                ),
         ) {
         Row(
             Modifier
@@ -218,6 +226,10 @@ internal fun TrackRow(
                 .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (selected != null) {
+                Checkbox(checked = selected, onCheckedChange = null)
+                Spacer(Modifier.width(2.dp))
+            }
             LxTrackCover(
                 track = track,
                 targetPx = COVER_PX,
@@ -283,6 +295,18 @@ internal fun TrackRow(
                 text = { Text(stringResource(R.string.online_favorite)) },
                 onClick = { menu = false; onFavorite() },
             )
+            if (onPlayNext != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.ss_play_next)) },
+                    onClick = { menu = false; onPlayNext() },
+                )
+            }
+            if (onAddToPlaylist != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.ss_add_to_playlist)) },
+                    onClick = { menu = false; onAddToPlaylist() },
+                )
+            }
         }
     }
 }

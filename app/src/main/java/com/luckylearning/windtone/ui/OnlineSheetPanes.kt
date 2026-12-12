@@ -31,16 +31,21 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed as listItemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -64,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -129,6 +135,20 @@ internal class SonglistUiState {
     var scrolledKey by mutableStateOf<String?>(null)
     /** 点「重试」时 +1，让两个 effect 重跑一遍 */
     var retryTick by mutableIntStateOf(0)
+    /** 下拉刷新进行中。有旧数据时不切骨架，避免把滚动状态一起拆掉 */
+    var refreshing by mutableStateOf(false)
+    /** 歌单关键词。提交后才搜，避免每敲一个字打一次接口 */
+    var query by mutableStateOf("")
+    var searchActive by mutableStateOf(false)
+    var searchSheets by mutableStateOf<List<OnlineSonglists.Sheet>>(emptyList())
+    var searchPage by mutableIntStateOf(1)
+    var searchHasMore by mutableStateOf(false)
+    var searchLoading by mutableStateOf(false)
+    var searchLoadingMore by mutableStateOf(false)
+    var searchFailed by mutableStateOf(false)
+    var searchMorePaused by mutableStateOf(false)
+    var searchTick by mutableIntStateOf(0)
+    var searchRefreshing by mutableStateOf(false)
 
     /**
      * 缓存键：默认排序沿用旧格式 `平台|分类`，非默认排序追一段 `|SORT`。
@@ -138,17 +158,51 @@ internal class SonglistUiState {
         if (sort == OnlineSonglists.defaultSort(source)) "$source|$tagId"
         else "$source|$tagId|${sort.name}"
 
-    /** 清掉「已加载」标记并重来一次；分类缓存命中时不会再打网络 */
+    /**
+     * 清掉「这一档已经加载成功」的标记并重拉。
+     * 分类和排序留着：失败往往发生在用户已经选好的那一档上，重试不该把它们打回默认。
+     */
     fun retry() {
-        tagId = ""
-        sort = OnlineSonglists.defaultSort(source)
-        groups = emptyList()
-        tagsLoadedFor = null
         loadedKey = null
         scrolledKey = null
         failed = false
         error = null
+        morePaused = false
+        loadingMore = false
         retryTick++
+    }
+
+    /** 下拉刷新当前平台、分类、排序。成功后滚回顶部一次，之后仍靠 [scrolledKey] 保住返回位置。 */
+    fun refresh() {
+        if (refreshing || loading) return
+        refreshing = true
+        loadedKey = null
+        scrolledKey = null
+        failed = false
+        error = null
+        morePaused = false
+        loadingMore = false
+        retryTick++
+    }
+
+    fun submitSearch() {
+        if (query.trim().isEmpty()) {
+            clearSearch()
+            return
+        }
+        searchActive = true
+        searchTick++
+    }
+
+    fun clearSearch() {
+        query = ""
+        searchActive = false
+        searchSheets = emptyList()
+        searchFailed = false
+        searchLoading = false
+        searchLoadingMore = false
+        searchMorePaused = false
+        searchRefreshing = false
     }
 }
 
@@ -158,6 +212,8 @@ internal class SonglistUiState {
  */
 /** 歌单网格滚到尾部时的快照。放进 [snapshotFlow]，避免在里面改状态。 */
 private data class ScrollTail(
+    /** 第一项下标和偏移，用来判断「用户又滑了一下」。尾部提示出现会改 last，不能拿 last 当手势。 */
+    val anchor: Int,
     val last: Int,
     val total: Int,
     val loading: Boolean,
@@ -169,6 +225,8 @@ private data class ScrollTail(
 internal class SonglistGateway(
     val tags: suspend (String) -> List<OnlineSonglists.TagGroup>,
     val list: suspend (String, String, Int, OnlineSonglists.Sort) -> OnlineSonglists.SheetPage,
+    val search: suspend (String, String, Int) -> OnlineSonglists.SheetPage =
+        { source, keyword, page -> OnlineSonglists.search(source, keyword, page) },
 ) {
     companion object {
         val Default = SonglistGateway(
@@ -199,9 +257,11 @@ internal fun SonglistPane(
     sourceNames: Map<String, String> = BuiltInSearch.SOURCE_NAMES,
     onOpen: (OnlineSonglists.Sheet) -> Unit,
     gateway: SonglistGateway = SonglistGateway.Default,
+    recent: List<OnlineSonglists.Sheet> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val searchGrid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     // 分类选择改成底部弹层：就地展开会把整块标签铺满屏幕，歌单被挤出屏外
     var categorySheet by remember { mutableStateOf(false) }
     // 清单刷新后若当前平台已不可用，回退到第一家，避免停在一个空平台的空白页
@@ -288,16 +348,19 @@ internal fun SonglistPane(
         // 「已加载」必须同时满足内容还在。只比 key 的话，从某一档切走（sheets 被清空）
         // 再切回来时会被旧的 loadedKey 短路 —— 既不发请求也不恢复，页面永远空白。
         if (state.loadedKey == key && state.sheets.isNotEmpty()) return@LaunchedEffect
-        state.loading = true
+        val keepVisible = state.refreshing && state.sheets.isNotEmpty()
+        if (!keepVisible) {
+            state.loading = true
+            // 换档就把上一档的结果丢掉：否则新请求失败时会留着旧卡片，
+            // 看起来像「切了排序内容变了」（2026-12-09 真机反馈）。
+            state.sheets = emptyList()
+            state.page = 1
+            state.hasMore = false
+        }
         state.error = null
         state.failed = false
         state.morePaused = false
         state.loadingMore = false
-        // 换档就把上一档的结果丢掉：否则新请求失败时会留着旧卡片，
-        // 看起来像「切了排序内容变了」（2026-12-09 真机反馈）。
-        state.sheets = emptyList()
-        state.page = 1
-        state.hasMore = false
         // 这里不能 scrollToItem。loading=true 时网格被骨架替换，不在组合里；
         // LazyGridState.scroll 会先等那次布局（AwaitFirstLayoutModifier），
         // 布局又要等 loading 变 false 才会发生 —— 协程停在 scrollToItem，
@@ -307,8 +370,15 @@ internal fun SonglistPane(
                 gateway.list(state.source, state.tagId, 1, state.sort)
             }
             if (r == null || r.error != null) {
-                state.failed = true
-                state.error = AppStrings.s(R.string.online_sheet_load_failed)
+                if (keepVisible) {
+                    // 刷新失败留着原来的卡片，并恢复已加载标记，返回时不要再拉一次
+                    state.loadedKey = key
+                    postNotice(AppStrings.s(R.string.online_sheet_load_failed))
+                } else {
+                    state.failed = true
+                    state.error = AppStrings.s(R.string.online_sheet_load_failed)
+                    state.sheets = emptyList()
+                }
             } else {
                 state.sheets = r.items
                 state.page = r.page
@@ -320,10 +390,12 @@ internal fun SonglistPane(
             }
         } finally {
             state.loading = false
+            state.refreshing = false
         }
     }
 
     fun loadMore() {
+        if (state.searchActive || state.refreshing) return
         if (state.loadingMore || state.loading || state.morePaused || !state.hasMore || state.sheets.isEmpty()) return
         val key = state.loadedKey ?: return
         val before = state.sheets.size
@@ -338,6 +410,7 @@ internal fun SonglistPane(
                 if (state.loadedKey != key) return@launch
                 if (r == null || r.error != null) {
                     state.morePaused = true
+                    postNotice(AppStrings.s(R.string.online_more_failed))
                 } else if (r.items.isEmpty()) {
                     state.hasMore = false
                 } else {
@@ -359,11 +432,12 @@ internal fun SonglistPane(
         snapshotFlow {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             val total = gridState.layoutInfo.totalItemsCount
-            ScrollTail(last, total, state.loading, state.loadingMore, state.morePaused, state.hasMore)
+            val anchor = gridState.firstVisibleItemIndex * 10_000 + gridState.firstVisibleItemScrollOffset
+            ScrollTail(anchor, last, total, state.loading, state.loadingMore, state.morePaused, state.hasMore)
         }.collect { tail ->
             if (tail.paused) {
-                if (pausedAt == Int.MIN_VALUE) pausedAt = tail.last
-                else if (tail.last != pausedAt && tail.last >= 0) {
+                if (pausedAt == Int.MIN_VALUE) pausedAt = tail.anchor
+                else if (tail.anchor != pausedAt) {
                     state.morePaused = false
                     pausedAt = Int.MIN_VALUE
                 }
@@ -376,7 +450,108 @@ internal fun SonglistPane(
         }
     }
 
+    // 关键词搜索：和分类列表分开存，清掉搜索词后分类的滚动位置还在。
+    LaunchedEffect(state.searchTick) {
+        if (!state.searchActive) return@LaunchedEffect
+        val q = state.query.trim()
+        if (q.isEmpty()) return@LaunchedEffect
+        val source = state.source
+        val tick = state.searchTick
+        val keep = state.searchRefreshing && state.searchSheets.isNotEmpty()
+        if (!keep) {
+            state.searchLoading = true
+            state.searchSheets = emptyList()
+            state.searchPage = 1
+            state.searchHasMore = false
+        }
+        state.searchFailed = false
+        state.searchMorePaused = false
+        state.searchLoadingMore = false
+        try {
+            val r = withTimeoutOrNull(LIST_TIMEOUT_MS) { gateway.search(source, q, 1) }
+            if (state.searchTick != tick || state.source != source) return@LaunchedEffect
+            if (r == null || r.error != null) {
+                if (keep) {
+                    postNotice(AppStrings.s(R.string.online_sheet_load_failed))
+                } else {
+                    state.searchFailed = true
+                    state.searchSheets = emptyList()
+                }
+            } else {
+                state.searchSheets = r.items
+                state.searchPage = r.page
+                state.searchHasMore = r.hasMore
+                state.searchFailed = false
+            }
+        } finally {
+            if (state.searchTick == tick) {
+                state.searchLoading = false
+                state.searchRefreshing = false
+            }
+        }
+    }
+
+    fun loadMoreSearch() {
+        if (!state.searchActive || state.searchLoading || state.searchLoadingMore ||
+            state.searchMorePaused || !state.searchHasMore || state.searchSheets.isEmpty()
+        ) return
+        val source = state.source
+        val q = state.query.trim()
+        val tick = state.searchTick
+        val before = state.searchSheets.size
+        state.searchLoadingMore = true
+        scope.launch {
+            try {
+                val next = state.searchPage + 1
+                val r = withTimeoutOrNull(LIST_TIMEOUT_MS) { gateway.search(source, q, next) }
+                if (state.searchTick != tick || state.source != source) return@launch
+                if (r == null || r.error != null) {
+                    state.searchMorePaused = true
+                    postNotice(AppStrings.s(R.string.online_more_failed))
+                } else if (r.items.isEmpty()) {
+                    state.searchHasMore = false
+                } else {
+                    val merged = (state.searchSheets + r.items).distinctBy { it.key }
+                    state.searchSheets = merged
+                    state.searchPage = next
+                    state.searchHasMore = r.hasMore && merged.size > before
+                }
+            } finally {
+                if (state.searchTick == tick) state.searchLoadingMore = false
+            }
+        }
+    }
+
+    LaunchedEffect(state.searchActive, state.searchTick) {
+        if (!state.searchActive) return@LaunchedEffect
+        var pausedAt = Int.MIN_VALUE
+        snapshotFlow {
+            val last = searchGrid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            val total = searchGrid.layoutInfo.totalItemsCount
+            val anchor = searchGrid.firstVisibleItemIndex * 10_000 + searchGrid.firstVisibleItemScrollOffset
+            ScrollTail(
+                anchor, last, total, state.searchLoading, state.searchLoadingMore,
+                state.searchMorePaused, state.searchHasMore,
+            )
+        }.collect { tail ->
+            if (!state.searchActive) return@collect
+            if (tail.paused) {
+                if (pausedAt == Int.MIN_VALUE) pausedAt = tail.anchor
+                else if (tail.anchor != pausedAt) {
+                    state.searchMorePaused = false
+                    pausedAt = Int.MIN_VALUE
+                }
+                return@collect
+            }
+            pausedAt = Int.MIN_VALUE
+            val nearEnd = !tail.loading && !tail.loadingMore && tail.hasMore &&
+                tail.total > 0 && tail.last >= tail.total - 4
+            if (nearEnd) loadMoreSearch()
+        }
+    }
+
     // 网格已经画出来之后才滚回顶部。同一档回来（scrolledKey 还在）不再滚，保留位置。
+    // 下拉刷新会先把 scrolledKey 清掉，所以只在刷新成功后滚一次顶，返回时不再滚。
     LaunchedEffect(state.loadedKey, state.loading) {
         val key = state.loadedKey ?: return@LaunchedEffect
         if (state.loading || key == state.scrolledKey) return@LaunchedEffect
@@ -489,57 +664,187 @@ internal fun SonglistPane(
             )
         }
 
-        when {
-            // 骨架而不是整页转圈：加载完成时卡片原地出现，不出现「空 → 一堆」的跳动
-            state.loading -> LxGridSkeleton(Modifier.weight(1f))
-            state.sheets.isEmpty() -> LxEmptyPane(
-                title = state.error ?: AppStrings.s(R.string.online_sheet_empty_list),
-                // 请求失败/超时才给重试；「这一类真没歌单」不用假装能重试
-                modifier = Modifier.weight(1f),
-                action = if (state.failed) {
-                    {
-                        Button(onClick = { state.retry() }) {
-                            Text(AppStrings.s(R.string.online_retry))
-                        }
+        OutlinedTextField(
+            value = state.query,
+            onValueChange = { state.query = it },
+            placeholder = { Text(stringResource(R.string.online_sheet_search_hint)) },
+            singleLine = true,
+            leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
+            trailingIcon = if (state.query.isNotEmpty()) {
+                {
+                    IconButton(onClick = { state.clearSearch() }) {
+                        Icon(Icons.Filled.Close, contentDescription = null)
+                    }
+                }
+            } else {
+                null
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { state.submitSearch() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+
+        PullToRefreshBox(
+            isRefreshing = if (state.searchActive) state.searchRefreshing else state.refreshing,
+            onRefresh = {
+                if (state.searchActive) {
+                    if (!state.searchRefreshing && !state.searchLoading) {
+                        state.searchRefreshing = true
+                        state.searchTick++
                     }
                 } else {
-                    null
-                },
-            )
-            else -> {
-                // weight 而不是 fillMaxSize：上面还有分类条，网格只占剩余高度。
-                // fillMaxSize 会按整页高度测量，视口比看得见的区域更高，滑起来像没动。
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(150.dp),
-                    state = gridState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .testTag("sheet-grid"),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.m),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-                ) {
-                    itemsIndexed(state.sheets, key = { _, sheet -> sheet.key }) { index, sheet ->
-                        // 增删 / 筛选切换时让卡片平滑归位，不做「整屏瞬切」
-                        Box(Modifier.animateItem()) {
-                            SheetCard(sheet, index, onClick = { onOpen(sheet) })
-                        }
-                    }
-                    if (state.loadingMore) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(
-                                Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                                contentAlignment = Alignment.Center,
+                    state.refresh()
+                }
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                if (!state.searchActive && recent.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.online_sheet_recent),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 14.dp, top = 4.dp),
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        items(recent, key = { it.key }) { sheet ->
+                            Column(
+                                Modifier
+                                    .width(92.dp)
+                                    .clip(RoundedCornerShape(Radius.m))
+                                    .clickable { onOpen(sheet) },
                             ) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                LxCover(
+                                    url = sheet.cover,
+                                    cacheKey = sheet.key,
+                                    name = sheet.name,
+                                    targetPx = SHEET_COVER_PX,
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                    shape = RoundedCornerShape(Radius.s),
+                                    initialSize = 18.sp,
+                                )
+                                Text(
+                                    sheet.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
                             }
                         }
                     }
                 }
+                when {
+                    state.searchActive && state.searchLoading -> LxGridSkeleton(Modifier.weight(1f))
+                    state.searchActive && state.searchSheets.isEmpty() -> LxEmptyPane(
+                        title = if (state.searchFailed) {
+                            AppStrings.s(R.string.online_sheet_load_failed)
+                        } else {
+                            AppStrings.s(R.string.online_sheet_search_empty)
+                        },
+                        modifier = Modifier.weight(1f),
+                        action = if (state.searchFailed) {
+                            { Button(onClick = { state.searchTick++ }) { Text(AppStrings.s(R.string.online_retry)) } }
+                        } else {
+                            null
+                        },
+                    )
+                    state.searchActive -> SheetGrid(
+                        sheets = state.searchSheets,
+                        gridState = searchGrid,
+                        loadingMore = state.searchLoadingMore,
+                        morePaused = state.searchMorePaused,
+                        onOpen = onOpen,
+                        tag = "sheet-search-grid",
+                        modifier = Modifier.weight(1f),
+                    )
+                    // 骨架而不是整页转圈：加载完成时卡片原地出现，不出现「空 → 一堆」的跳动
+                    state.loading -> LxGridSkeleton(Modifier.weight(1f))
+                    state.sheets.isEmpty() -> LxEmptyPane(
+                        title = state.error ?: AppStrings.s(R.string.online_sheet_empty_list),
+                        // 请求失败/超时才给重试；「这一类真没歌单」不用假装能重试
+                        modifier = Modifier.weight(1f),
+                        action = if (state.failed) {
+                            {
+                                Button(onClick = { state.retry() }) {
+                                    Text(AppStrings.s(R.string.online_retry))
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                    else -> SheetGrid(
+                        sheets = state.sheets,
+                        gridState = gridState,
+                        loadingMore = state.loadingMore,
+                        morePaused = state.morePaused,
+                        onOpen = onOpen,
+                        tag = "sheet-grid",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun SheetGrid(
+    sheets: List<OnlineSonglists.Sheet>,
+    gridState: LazyGridState,
+    loadingMore: Boolean,
+    morePaused: Boolean,
+    onOpen: (OnlineSonglists.Sheet) -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(150.dp),
+        state = gridState,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp)
+            .testTag(tag),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+        verticalArrangement = Arrangement.spacedBy(Spacing.m),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+    ) {
+        itemsIndexed(sheets, key = { _, sheet -> sheet.key }) { index, sheet ->
+            Box(Modifier.animateItem()) {
+                SheetCard(sheet, index, onClick = { onOpen(sheet) })
+            }
+        }
+        if (loadingMore) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Box(
+                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                }
+            }
+        }
+    }
+    if (morePaused && !loadingMore) {
+        Text(
+            stringResource(R.string.online_more_failed),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp)
+                .clip(RoundedCornerShape(Radius.m))
+                .background(MaterialTheme.colorScheme.errorContainer)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+    }
     }
 }
 
@@ -571,7 +876,11 @@ private fun SheetCard(sheet: OnlineSonglists.Sheet, index: Int, onClick: () -> U
             modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp),
         )
         Text(
-            listOf(sheet.author, sheet.playCount).filter { it.isNotBlank() }.joinToString(" · "),
+            listOf(
+                sheet.author,
+                if (sheet.total > 0) stringResource(R.string.online_sheet_song_count, sheet.total) else "",
+                sheet.playCount,
+            ).filter { it.isNotBlank() }.joinToString(" · "),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -594,52 +903,63 @@ internal fun SheetDetailPane(
     loading: Boolean,
     error: String?,
     saving: Boolean,
-    /** 已经收进我的列表：按钮换文案并禁用，避免再点一次建出第二条同名列表 */
+    /** 已经收进：可以更新（完整同步）或取消收进，不再把按钮禁用 */
     saved: Boolean = false,
+    /** 平台给的真实首数；还没取到时用已加载数量 */
+    songTotal: Int = 0,
+    loadingMore: Boolean = false,
+    hasMore: Boolean = false,
+    morePaused: Boolean = false,
     favoriteKeys: Set<String> = emptySet(),
     /** 由 `OnlinePage` 顶层持有：返回列表再进来时停在上次看的那一首 */
     listState: LazyListState = rememberLazyListState(),
     scrollGen: Int = 0,
     scrolledGen: Int = 0,
     onScrolled: (Int) -> Unit = {},
-    onPlay: (Int) -> Unit,
+    onPlay: (List<OnlineTrack>, Int) -> Unit,
     onFavorite: (OnlineTrack) -> Unit,
+    onPlayNext: (OnlineTrack) -> Unit = {},
+    onAddToPlaylist: (OnlineTrack) -> Unit = {},
+    onBatchFavorite: (List<OnlineTrack>) -> Unit = {},
+    onBatchAdd: (List<OnlineTrack>) -> Unit = {},
+    onNearEnd: () -> Unit = {},
+    onResumeAuto: () -> Unit = {},
     /** 详情取数失败时的重试：空态从「只显示一行字」变成可重试 */
     onRetry: () -> Unit = {},
     onSaveToList: () -> Unit,
+    onUnsave: () -> Unit = {},
 ) {
-    when {
-        loading -> LxListSkeleton(rows = 8)
-        tracks.isEmpty() -> LxEmptyPane(
-            title = error ?: AppStrings.s(R.string.online_sheet_empty),
-            action = if (error != null) {
-                { Button(onClick = onRetry) { Text(AppStrings.s(R.string.online_retry)) } }
-            } else {
-                null
-            },
-        )
-        else -> {
-            LaunchedEffect(scrollGen) {
-                if (scrollGen == 0 || scrollGen == scrolledGen) return@LaunchedEffect
-                listState.scrollToItem(0)
-                onScrolled(scrollGen)
-            }
-            LazyColumn(
-            Modifier.fillMaxSize().padding(horizontal = 12.dp),
-            state = listState,
-            verticalArrangement = Arrangement.spacedBy(Spacing.s),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-        ) {
-            item(key = "head") {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(Radius.l),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+    var descExpanded by remember(sheet.key) { mutableStateOf(false) }
+    val count = maxOf(songTotal, sheet.total, tracks.size)
+    OnlineTrackDetail(
+        tracks = tracks,
+        loading = loading,
+        error = error,
+        loadingMore = loadingMore,
+        hasMore = hasMore,
+        morePaused = morePaused,
+        listState = listState,
+        scrollGen = scrollGen,
+        scrolledGen = scrolledGen,
+        onScrolled = onScrolled,
+        onRetry = onRetry,
+        onNearEnd = onNearEnd,
+        onResumeAuto = onResumeAuto,
+        favoriteKeys = favoriteKeys,
+        onPlay = onPlay,
+        onFavorite = onFavorite,
+        onPlayNext = onPlayNext,
+        onAddToPlaylist = onAddToPlaylist,
+        onBatchFavorite = onBatchFavorite,
+        onBatchAdd = onBatchAdd,
+        header = { playVisible ->
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(Radius.l),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         SheetCoverLarge(sheet)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
@@ -654,7 +974,7 @@ internal fun SheetDetailPane(
                             Text(
                                 listOf(
                                     sheet.author,
-                                    AppStrings.s(R.string.online_sheet_song_count, tracks.size),
+                                    AppStrings.s(R.string.online_sheet_song_count, count),
                                     sheet.playCount,
                                 ).filter { it.isNotBlank() }.joinToString(" · "),
                                 style = MaterialTheme.typography.labelSmall,
@@ -663,46 +983,66 @@ internal fun SheetDetailPane(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(10.dp))
-                            Button(
-                                onClick = onSaveToList,
-                                enabled = !saving && !saved,
-                                shape = RoundedCornerShape(Radius.m),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            ) {
-                                if (saving) {
-                                    CircularProgressIndicator(
-                                        Modifier.size(14.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                    )
-                                    Spacer(Modifier.width(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(
+                                    onClick = playVisible,
+                                    enabled = tracks.isNotEmpty(),
+                                ) { Text(stringResource(R.string.play_all)) }
+                                if (saved) {
+                                    TextButton(onClick = onSaveToList, enabled = !saving) {
+                                        Text(stringResource(R.string.online_sheet_update))
+                                    }
+                                    TextButton(onClick = onUnsave, enabled = !saving) {
+                                        Text(stringResource(R.string.online_sheet_unsave))
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = onSaveToList,
+                                        enabled = !saving && tracks.isNotEmpty(),
+                                        shape = RoundedCornerShape(Radius.m),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                    ) {
+                                        if (saving) {
+                                            CircularProgressIndicator(
+                                                Modifier.size(14.dp),
+                                                strokeWidth = 2.dp,
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                        }
+                                        Text(
+                                            if (saving) AppStrings.s(R.string.online_saving)
+                                            else AppStrings.s(R.string.online_save_to_list),
+                                            style = MaterialTheme.typography.labelLarge,
+                                        )
+                                    }
                                 }
-                                Text(
-                                    when {
-                                        saving -> AppStrings.s(R.string.online_saving)
-                                        saved -> AppStrings.s(R.string.online_saved_button)
-                                        else -> AppStrings.s(R.string.online_save_to_list)
-                                    },
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
                             }
+                        }
+                    }
+                    if (sheet.desc.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            sheet.desc,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (descExpanded) Int.MAX_VALUE else 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(onClick = { descExpanded = !descExpanded }) {
+                            Text(
+                                stringResource(
+                                    if (descExpanded) R.string.online_desc_collapse else R.string.online_desc_expand,
+                                ),
+                            )
                         }
                     }
                 }
             }
-            listItemsIndexed(tracks, key = { _, track -> track.stableKey }) { index, track ->
-                TrackRow(
-                    track = track,
-                    favorite = track.stableKey in favoriteKeys,
-                    onPlay = { onPlay(index) },
-                    onFavorite = { onFavorite(track) },
-                    staggerMs = (index % 6) * 30L,
-                )
-            }
-        }
-        }
-    }
+        },
+    )
 }
+
 
 @Composable
 private fun SheetCoverLarge(sheet: OnlineSonglists.Sheet) {

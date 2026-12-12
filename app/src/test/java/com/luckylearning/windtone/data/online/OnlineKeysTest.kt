@@ -71,6 +71,13 @@ class OnlineKeysTest {
     }
 
     @Test
+    fun `歌单键能取出平台而不是歌单 id`() {
+        assertEquals("KW", com.luckylearning.windtone.data.online.OnlineKeys.sheetSource("sheet:kw:3741714190"))
+        assertEquals("WY", com.luckylearning.windtone.data.online.OnlineKeys.sheetSource("lx:songlist:wy:1"))
+        assertNull(com.luckylearning.windtone.data.online.OnlineKeys.sheetSource("sheet"))
+    }
+
+    @Test
     fun `真直链不是占位地址`() {
         val uri = Uri.parse("https://cdn.example.com/a.mp3")
         assertFalse(OnlineKeys.isPending(uri.scheme))

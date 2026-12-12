@@ -16,8 +16,10 @@ import kotlinx.coroutines.withContext
  * 在线来源的「我的列表」：从平台歌单**收进我的列表**产生的那些本地列表。
  *
  * ## 来源角标
- * `playlists.origin` 存平台 id（`OnlineKeys.sheetSource` 从歌单键解析），空串为自建。
+ * `playlists.origin` 存「平台:歌单 id」（如 `KW:123`），空串为自建。
+ * 旧版本曾把 origin 写成歌单数字 id（`sheetSource` 取错了段），认领时两种都认。
  * [SavedSheetStore] 仍负责「歌单键 → 列表 id」的幂等映射，但不再用来判来源。
+ * [SheetSyncStore] 记下上次从平台同步进来的曲目，更新时只删这一部分。
  *
  * ## 去重
  * v1.3.2 之前的保存逻辑每次都新建列表，用户看不到「已收藏」反馈就会再点一次，
@@ -92,14 +94,20 @@ object OnlineLists {
         rows.mapNotNull { byId[it.songId]?.toSong() }
     }
 
-    /** 这个歌单是否已经收进我的列表（映射失效但同名在线列表存在时也算） */
+    /**
+     * 这个歌单是否已经收进我的列表。
+     *
+     * 先看映射。映射丢了才按名字认领，而且 origin 必须对得上**这一张**歌单
+     * （`KW:id` 或旧数据里的数字 id）。不再「同名且含任意在线曲」——
+     * 两个平台的同名歌单会互相被认成已收进。
+     */
     suspend fun isSaved(context: Context, sheet: OnlineSonglists.Sheet): Boolean =
         withContext(Dispatchers.IO) {
             val db = MusicDb.get(context)
             val dao = db.playlistDao()
             val mapped = SavedSheetStore(context).get(sheet.key)
             if (mapped != null && dao.byId(mapped) != null) return@withContext true
-            findByNameOnline(dao, db, sheet.name) != null
+            findClaim(dao, db, sheet) != null
         }
 
     // ---------------------------------------------------------------- 写
@@ -125,9 +133,17 @@ object OnlineLists {
             val name = displayName(sheet)
 
             val mapped = store.get(sheet.key)?.takeIf { dao.byId(it) != null }
-            val target = mapped ?: findByNameOnline(dao, db, name)
+            val target = mapped ?: findClaim(dao, db, sheet)
+            val sync = SheetSyncStore(context)
+            val previous = if (target != null) sync.keysOf(sheet.key) else emptySet()
 
             val pid = if (target != null) {
+                // 有快照才删平台已经拿掉的歌。没有快照的旧列表分不清哪些是用户后加的，只补不删。
+                if (previous.isNotEmpty()) {
+                    val incoming = songs.mapTo(HashSet()) { it.stableKey }
+                    val drop = previous - incoming
+                    if (drop.isNotEmpty()) removeSynced(dao, db, target, drop)
+                }
                 appendSongs(dao, target, songs)
                 target
             } else {
@@ -135,18 +151,61 @@ object OnlineLists {
                     PlaylistEntity(
                         name = name,
                         createdAt = System.currentTimeMillis(),
-                        origin = OnlineKeys.sheetSource(sheet.key).orEmpty(),
+                        origin = playlistOrigin(sheet),
                     )
                 )
                 appendSongs(dao, id, songs)
                 id
             }
             store.put(sheet.key, pid)
-            // 顺手把同名的历史重复并进来（用户可能已经点出两条）
-            mergeSameNameInto(dao, db, pid, name, store)
+            sync.put(sheet.key, songs.map { it.stableKey })
+            // 顺手把同一张歌单的历史重复并进来（用户可能已经点出两条）
+            mergeSameNameInto(dao, db, pid, sheet, store)
             if (target != null) SaveResult.Updated(pid) else SaveResult.Created(pid)
         }.getOrDefault(SaveResult.Failed)
     }
+
+    /**
+     * 取消收进：删掉映射指向的那份列表，歌曲仍留在曲库。
+     * 只认映射。对不上映射时不按名字去删，避免拆掉另一张同名列表。
+     */
+    suspend fun unsave(context: Context, sheet: OnlineSonglists.Sheet): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatchingCancellable {
+                val store = SavedSheetStore(context)
+                val pid = store.get(sheet.key) ?: return@withContext false
+                val dao = MusicDb.get(context).playlistDao()
+                if (dao.byId(pid) != null) dao.deletePlaylist(pid)
+                store.repoint(pid, null)
+                SheetSyncStore(context).remove(sheet.key)
+                true
+            }.getOrDefault(false)
+        }
+
+    /** 把已经入库的歌追加到某个用户列表（在线详情「加入列表」） */
+    suspend fun addToPlaylist(context: Context, playlistId: Long, songs: List<Song>): Int =
+        withContext(Dispatchers.IO) {
+            if (songs.isEmpty()) return@withContext 0
+            val dao = MusicDb.get(context).playlistDao()
+            if (dao.byId(playlistId) == null) return@withContext 0
+            val before = dao.songsOf(playlistId).size
+            appendSongs(dao, playlistId, songs)
+            dao.songsOf(playlistId).size - before
+        }
+
+    /** 用一批已入库的歌新建一份自建列表（origin 空，不算「从平台收进」） */
+    suspend fun createUserPlaylist(context: Context, name: String, songs: List<Song>): Long =
+        withContext(Dispatchers.IO) {
+            val dao = MusicDb.get(context).playlistDao()
+            val id = dao.insert(
+                PlaylistEntity(
+                    name = name.trim().ifBlank { "新建列表" }.take(80),
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+            appendSongs(dao, id, songs)
+            id
+        }
 
     /**
      * 全局合并同名在线列表，返回合并掉的条数。
@@ -171,14 +230,16 @@ object OnlineLists {
             var merged = 0
             entities.groupBy { it.name.trim() }.values.forEach { group ->
                 val online = group.filter { isOnline(it.id) }
-                if (online.size < 2) return@forEach
-                // 保留最早创建的那条（用户第一次收进来的），其余并进去
-                val keep = online.minByOrNull { it.createdAt } ?: return@forEach
-                online.filter { it.id != keep.id }.forEach { other ->
-                    mergeInto(dao, keep.id, dao.songsOf(other.id))
-                    dao.delete(other.id)
-                    store.repoint(other.id, keep.id)
-                    merged++
+                // 再按 origin 分组：酷我「流行」和网易云「流行」不能并成一条
+                online.groupBy { it.origin.trim() }.values.forEach { same ->
+                    if (same.size < 2) return@forEach
+                    val keep = same.minByOrNull { it.createdAt } ?: return@forEach
+                    same.filter { it.id != keep.id }.forEach { other ->
+                        mergeInto(dao, keep.id, dao.songsOf(other.id))
+                        dao.delete(other.id)
+                        store.repoint(other.id, keep.id)
+                        merged++
+                    }
                 }
             }
             merged
@@ -192,6 +253,22 @@ object OnlineLists {
     private fun displayName(sheet: OnlineSonglists.Sheet): String {
         val fallback = "在线歌单"
         return sheet.name.trim().ifBlank { fallback }.take(80)
+    }
+
+    /** 新收进的列表用来源角标。带歌单 id，同名的另一张歌单对不上。 */
+    internal fun playlistOrigin(sheet: OnlineSonglists.Sheet): String =
+        "${sheet.source.uppercase()}:${sheet.id}"
+
+    /**
+     * origin 是否就是这一张歌单。
+     * - `KW:123`：现在写入的格式
+     * - `123`：旧版 `sheetSource` 把 `sheet:kw:123` 的第三段（歌单 id）写进了 origin
+     */
+    internal fun originClaims(origin: String, sheet: OnlineSonglists.Sheet): Boolean {
+        val value = origin.trim()
+        if (value.isEmpty() || sheet.id.isBlank()) return false
+        if (value.equals(sheet.id, ignoreCase = true)) return true
+        return value.equals(playlistOrigin(sheet), ignoreCase = true)
     }
 
     /**
@@ -215,35 +292,56 @@ object OnlineLists {
         }
     }
 
-    /** 同名的在线列表（用于映射丢失时认领，而不是再建一条）；[exclude] 用于跳过已选中的那条 */
-    private suspend fun findByNameOnline(
+    /** 映射丢失时，只认领 origin 对得上、且含这个平台在线曲的同名列表 */
+    private suspend fun findClaim(
         dao: com.luckylearning.windtone.data.db.PlaylistDao,
         db: MusicDb,
-        name: String,
+        sheet: OnlineSonglists.Sheet,
         exclude: Long? = null,
     ): Long? {
-        val target = name.trim()
-        if (target.isEmpty()) return null
+        val target = displayName(sheet)
+        if (target.isEmpty() || target == "在线歌单" && sheet.name.isBlank()) return null
         val uriById = db.songDao().allIdUri().associate { it.id to it.uri }
         val links = dao.allSongs().groupBy { it.playlistId }
-        return dao.all().firstOrNull { p ->
-            p.id != exclude && p.name.trim() == target && links[p.id].orEmpty().any { row ->
-                OnlineKeys.isOnlineKey(uriById[row.songId])
-            }
+        return dao.all().firstOrNull { playlist ->
+            playlist.id != exclude &&
+                playlist.name.trim() == target &&
+                originClaims(playlist.origin, sheet) &&
+                links[playlist.id].orEmpty().any { row ->
+                    OnlineKeys.parse(uriById[row.songId])?.sourceId
+                        .equals(sheet.source, ignoreCase = true)
+                }
         }?.id
     }
 
-    /** 把 [playlistId] 之外的同名在线列表并进来并删除 */
+    /** 从列表里拿掉快照中、这次平台已经没有的那些歌。其它行不动。 */
+    private suspend fun removeSynced(
+        dao: com.luckylearning.windtone.data.db.PlaylistDao,
+        db: MusicDb,
+        playlistId: Long,
+        dropKeys: Set<String>,
+    ) {
+        if (dropKeys.isEmpty()) return
+        val rows = dao.songsOf(playlistId)
+        if (rows.isEmpty()) return
+        val uriById = db.songDao().byIds(rows.map { it.songId }).associate { it.id to it.uri }
+        val ids = rows.mapNotNull { row ->
+            val uri = uriById[row.songId] ?: return@mapNotNull null
+            if (uri in dropKeys) row.songId else null
+        }
+        if (ids.isNotEmpty()) dao.removeSongs(playlistId, ids)
+    }
+
+    /** 把 [playlistId] 之外、认领得上的同名列表并进来并删除 */
     private suspend fun mergeSameNameInto(
         dao: com.luckylearning.windtone.data.db.PlaylistDao,
         db: MusicDb,
         playlistId: Long,
-        name: String,
+        sheet: OnlineSonglists.Sheet,
         store: SavedSheetStore,
     ) {
-        // findByNameOnline 一次只返回一条，循环直到没有别的同名在线列表
         while (true) {
-            val other = findByNameOnline(dao, db, name, exclude = playlistId) ?: return
+            val other = findClaim(dao, db, sheet, exclude = playlistId) ?: return
             mergeInto(dao, playlistId, dao.songsOf(other))
             dao.delete(other)
             store.repoint(other, playlistId)

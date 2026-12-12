@@ -17,28 +17,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -177,81 +175,82 @@ internal fun BoardsList(
     }
 }
 
-/** 榜单详情：头部信息 + 与搜索结果同一套行样式，点一首从该首开始连续播放整个榜单 */
+/** 榜单详情：和在线歌单详情同一套列表交互（播放全部、长按、搜索、多选），不另做一套产品 */
 @Composable
 internal fun BoardDetail(
     title: String,
     tracks: List<OnlineTrack>,
     loading: Boolean,
     error: String?,
+    loadingMore: Boolean = false,
+    hasMore: Boolean = false,
+    morePaused: Boolean = false,
+    songTotal: Int = 0,
     favoriteKeys: Set<String> = emptySet(),
     listState: LazyListState = rememberLazyListState(),
     /** 换了一个榜才 +1。和 [scrolledGen] 一起避免返回时再滚回顶部。 */
     scrollGen: Int = 0,
     scrolledGen: Int = 0,
     onScrolled: (Int) -> Unit = {},
-    onPlay: (Int) -> Unit,
+    onPlay: (List<OnlineTrack>, Int) -> Unit,
     onFavorite: (OnlineTrack) -> Unit,
+    onPlayNext: (OnlineTrack) -> Unit = {},
+    onAddToPlaylist: (OnlineTrack) -> Unit = {},
+    onBatchFavorite: (List<OnlineTrack>) -> Unit = {},
+    onBatchAdd: (List<OnlineTrack>) -> Unit = {},
+    onNearEnd: () -> Unit = {},
+    onResumeAuto: () -> Unit = {},
     /** 榜单取数失败时的重试（与歌单详情同一口径） */
     onRetry: () -> Unit = {},
 ) {
-    when {
-        loading -> LxListSkeleton(rows = 8)
-        tracks.isEmpty() -> LxEmptyPane(
-            title = error ?: AppStrings.s(R.string.online_board_empty),
-            action = if (error != null) {
-                { Button(onClick = onRetry) { Text(AppStrings.s(R.string.online_retry)) } }
-            } else {
-                null
-            },
-        )
-        else -> {
-            // 列表已经在组合里再滚。骨架还显示时调用会停在「等第一次布局」，
-            // 而且那次布局要等骨架撤掉才会发生。
-            LaunchedEffect(scrollGen) {
-                if (scrollGen == 0 || scrollGen == scrolledGen) return@LaunchedEffect
-                listState.scrollToItem(0)
-                onScrolled(scrollGen)
-            }
-            LazyColumn(
-                Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                state = listState,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+    val count = maxOf(songTotal, tracks.size)
+    OnlineTrackDetail(
+        tracks = tracks,
+        loading = loading,
+        error = if (tracks.isEmpty() && !loading) error else null,
+        loadingMore = loadingMore,
+        hasMore = hasMore,
+        morePaused = morePaused,
+        listState = listState,
+        scrollGen = scrollGen,
+        scrolledGen = scrolledGen,
+        onScrolled = onScrolled,
+        onRetry = onRetry,
+        onNearEnd = onNearEnd,
+        onResumeAuto = onResumeAuto,
+        favoriteKeys = favoriteKeys,
+        onPlay = onPlay,
+        onFavorite = onFavorite,
+        onPlayNext = onPlayNext,
+        onAddToPlaylist = onAddToPlaylist,
+        onBatchFavorite = onBatchFavorite,
+        onBatchAdd = onBatchAdd,
+        header = { playVisible ->
+            Surface(
+                shape = RoundedCornerShape(Radius.l),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                item(key = "head") {
-                    Surface(
-                        shape = RoundedCornerShape(Radius.l),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(
-                                title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                AppStrings.s(R.string.online_sheet_song_count, tracks.size),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-                itemsIndexed(tracks, key = { _, track -> track.stableKey }) { index, track ->
-                    TrackRow(
-                        track = track,
-                        favorite = track.stableKey in favoriteKeys,
-                        onPlay = { onPlay(index) },
-                        onFavorite = { onFavorite(track) },
-                        staggerMs = (index % 8) * 30L,
+                Column(Modifier.padding(14.dp)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        AppStrings.s(R.string.online_sheet_song_count, count),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(
+                        onClick = playVisible,
+                        enabled = tracks.isNotEmpty(),
+                    ) { Text(stringResource(R.string.play_all)) }
                 }
             }
-        }
-    }
+        },
+    )
 }

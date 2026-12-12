@@ -2,6 +2,7 @@ package com.luckylearning.windtone.data.online
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.Log
 import android.util.LruCache
 import com.luckylearning.windtone.data.CoverRepository
@@ -20,6 +21,7 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.isActive
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -30,8 +32,12 @@ import java.util.concurrent.TimeUnit
  * （`OnlineTrack.coverUrl`），酷我则必须再请求一次 `artistpicserver` 才能拿到真实地址
  * （它返回的是纯文本 URL，不是图片本身 —— 直接当封面地址下载会得到一段文字）。
  *
- * 结果只做**进程内**缓存：封面是派生数据，`CoverRepository` 已经有磁盘二级缓存
- * （`cacheDir/covers/<id>-<边长>.jpg`），这里再落一份盘等于重复占用。
+ * 曲目封面只做**进程内**缓存：`CoverRepository` 已经把歌曲封面落到
+ * `cacheDir/covers/`，这里再落一份等于同一张图占两份盘。
+ *
+ * 歌单封面不走那条链（没有 Song / dbId），冷启动后内存缓存是空的，会把网格上的图全部重下。
+ * 所以歌单封面单独落在 `cacheDir/sheet-covers/`，上限 24MB，按最后修改时间淘汰。
+ * 和歌曲封面分开记账；设置里「清空封面缓存」会两处一起清。
  *
  * ## 2026-11-25 的四条稳定性约定
  * 1. **歌单封面也要认酷我解析端点**：`thumbUrl` 以前只做 `normalizeImage`，
@@ -191,7 +197,11 @@ object OnlineCover {
         val real = resolveImageUrl(url, null) ?: return@withContext null
         val key = "url:$real@$targetPx"
         synchronized(thumbCache) { thumbCache.get(key) }?.let { return@withContext it }
-        loadBitmap(real, targetPx, key)
+        bitmapFromSheetDisk(key)?.let { bmp ->
+            synchronized(thumbCache) { thumbCache.put(key, bmp) }
+            return@withContext bmp
+        }
+        loadBitmap(real, targetPx, key, persistSheet = true)
     }
 
     /**
@@ -216,7 +226,12 @@ object OnlineCover {
      * 从网络到 Bitmap 的最后一公里：缓存 → 冷却 → 单飞下载 → 解码 → 写缓存。
      * 重试放在这一层（而不是每个调用点各写一份），重试时不再叠加 UI 的延迟。
      */
-    private suspend fun loadBitmap(realUrl: String, targetPx: Int, cacheKey: String): Bitmap? {
+    private suspend fun loadBitmap(
+        realUrl: String,
+        targetPx: Int,
+        cacheKey: String,
+        persistSheet: Boolean = false,
+    ): Bitmap? {
         bitmapOrDecode(cacheKey, realUrl, targetPx)?.let { return it }
         val failed = synchronized(failedAt) { failedAt.get(cacheKey) }
         if (failed != null && System.currentTimeMillis() - failed < FAIL_COOLDOWN_MS) return null
@@ -239,6 +254,7 @@ object OnlineCover {
                 if (bmp != null) {
                     synchronized(thumbCache) { thumbCache.put(cacheKey, bmp) }
                     synchronized(failedAt) { failedAt.remove(cacheKey) }
+                    if (persistSheet) saveSheetBitmap(cacheKey, bmp)
                     return bmp
                 }
             }
@@ -302,6 +318,54 @@ object OnlineCover {
     /** 测试：只丢掉解码后的位图，字节还在。用来模拟滑出屏幕后 LRU 把位图挤掉。 */
     internal fun dropDecodedThumbsForTest() {
         synchronized(thumbCache) { thumbCache.evictAll() }
+    }
+
+    /**
+     * 歌单封面磁盘目录。和 [CoverRepository] 的 `covers/` 分开，
+     * 避免歌单图挤占歌曲封面的 50MB，也避免同一张曲目图存两份。
+     */
+    fun attach(context: Context) {
+        sheetDiskDir = File(context.applicationContext.cacheDir, SHEET_DISK_DIR).apply {
+            runCatching { if (!exists()) mkdirs() }
+        }
+        Thread { runCatching { trimSheetDisk() } }.apply { isDaemon = true }.start()
+    }
+
+    fun clearSheetDisk() {
+        val dir = sheetDiskDir ?: return
+        runCatching { dir.listFiles()?.forEach { it.delete() } }
+    }
+
+    internal fun sheetCoverFile(cacheKey: String): File? {
+        val dir = sheetDiskDir ?: return null
+        return File(dir, cacheKey.hashCode().toUInt().toString(16) + ".jpg")
+    }
+
+    internal fun trimSheetDisk(limitBytes: Long = SHEET_DISK_LIMIT_BYTES) {
+        val dir = sheetDiskDir ?: return
+        val files = dir.listFiles()?.toMutableList() ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= limitBytes) return
+        val target = (limitBytes * 0.8).toLong()
+        files.sortBy { it.lastModified() }
+        for (file in files) {
+            if (total <= target) break
+            val len = file.length()
+            if (runCatching { file.delete() }.getOrDefault(false)) total -= len
+        }
+    }
+
+    private fun bitmapFromSheetDisk(cacheKey: String): Bitmap? {
+        val file = sheetCoverFile(cacheKey)?.takeIf { it.isFile && it.length() > 0L } ?: return null
+        return runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+    }
+
+    private fun saveSheetBitmap(cacheKey: String, bitmap: Bitmap) {
+        val file = sheetCoverFile(cacheKey) ?: return
+        runCatching {
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        }
+        trimSheetDisk()
     }
 
     /** 测试之间清掉进程内缓存，避免上一例的冷却或字节串到下一例。 */
@@ -435,4 +499,10 @@ object OnlineCover {
 
     /** 压缩后的封面字节。320px JPEG 大约几十 KB，8MB 够滑出再滑回一整屏歌单。 */
     private const val BYTE_CACHE_BYTES = 8 * 1024 * 1024
+
+    /** 歌单封面磁盘缓存。一屏几十张、每张几十 KB，24MB 够冷启动命中最近看过的几页。 */
+    internal const val SHEET_DISK_DIR = "sheet-covers"
+    internal const val SHEET_DISK_LIMIT_BYTES = 24L * 1024 * 1024
+
+    private var sheetDiskDir: File? = null
 }

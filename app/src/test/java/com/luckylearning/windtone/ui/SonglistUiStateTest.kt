@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.ui
 
+import com.luckylearning.windtone.data.online.OnlineSonglists
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,10 +26,12 @@ class SonglistUiStateTest {
     }
 
     @Test
-    fun `retry 清掉所有已加载标记`() {
+    fun `retry 保留分类和排序，只清掉已加载标记`() {
         val s = SonglistUiState()
         s.source = "tx"
         s.tagId = "12"
+        s.sort = OnlineSonglists.Sort.HOT
+        s.groups = listOf(OnlineSonglists.TagGroup("热门", listOf(OnlineSonglists.Tag("12", "流行"))))
         s.tagsLoadedFor = "tx"
         s.loadedKey = "tx|12"
         s.scrolledKey = "tx|12"
@@ -37,8 +40,10 @@ class SonglistUiStateTest {
 
         s.retry()
 
-        assertEquals("", s.tagId)
-        assertNull(s.tagsLoadedFor)
+        assertEquals("12", s.tagId)
+        assertEquals(OnlineSonglists.Sort.HOT, s.sort)
+        assertEquals("tx", s.tagsLoadedFor)
+        assertEquals(1, s.groups.size)
         assertNull(s.loadedKey)
         assertNull(s.scrolledKey)
         assertNull(s.error)

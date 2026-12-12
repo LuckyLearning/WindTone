@@ -237,23 +237,37 @@ object OnlineBoards {
      */
     suspend fun fetch(board: Board, page: Int = 1, limit: Int = 100): BuiltInSearch.Result =
         withContext(Dispatchers.IO) {
+            if (board.source == "wy") {
+                val detail = runCatchingCancellable { OnlineSonglists.detail("wy", board.id, page) }
+                    .onFailure { Log.w(TAG, "榜单 ${board.name} 取不到：${it.message}") }
+                    .getOrElse { OnlineSonglists.Detail(null, emptyList(), error = it.message ?: "failed") }
+                val failed = detail.error != null || (detail.tracks.isEmpty() && page == 1)
+                return@withContext BuiltInSearch.Result(
+                    source = board.source,
+                    tracks = detail.tracks,
+                    total = detail.sheet?.total ?: detail.tracks.size,
+                    error = if (failed) (detail.error ?: "榜单暂无数据") else null,
+                    hasMore = detail.hasMore && detail.error == null,
+                )
+            }
             val tracks = runCatchingCancellable {
                 when (board.source) {
                     "kw" -> kwTracks(board.id, page, limit)
                     "kg" -> kgTracks(board.id, page, limit)
                     "tx" -> txTracks(board.id, limit)
                     "mg" -> mgTracks(board.id)
-                    // 网易榜单本身就是歌单，直接复用歌单详情（同样走明文接口）
-                    "wy" -> OnlineSonglists.detail("wy", board.id, 1).tracks
                     else -> emptyList()
                 }
             }.onFailure { Log.w(TAG, "榜单 ${board.name} 取不到：${it.message}") }
                 .getOrElse { emptyList() }
+            // 酷我 / 酷狗带页码。满页就再试下一页；QQ / 咪咕这份接口一次给完。
+            val pageable = board.source == "kw" || board.source == "kg"
             BuiltInSearch.Result(
                 source = board.source,
                 tracks = tracks,
                 total = tracks.size,
-                error = if (tracks.isEmpty()) "榜单暂无数据" else null,
+                error = if (tracks.isEmpty() && page == 1) "榜单暂无数据" else null,
+                hasMore = pageable && tracks.size >= limit,
             )
         }
 

@@ -12,6 +12,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
@@ -169,7 +170,33 @@ object OnlineSonglists {
         val sheet: Sheet?,
         val tracks: List<OnlineTrack>,
         val error: String? = null,
+        /** 这一页的页码（从 1 起）。QQ / 酷狗一次给全，页码保持 1 */
+        val page: Int = 1,
+        /**
+         * 后面还有没取到的曲。界面滑到底再取，不放「加载更多」按钮。
+         * 酷狗详情地址一次要到 9999 首，那是这家接口的上限，不再翻页。
+         * 网易云明文详情一次拉到 10 万首再在本地按页切开。
+         */
+        val hasMore: Boolean = false,
     )
+
+    /** 错误状态码 / 无法解析：失败页，界面给重试。和「这一类真是空的」分开。 */
+    internal fun failedPage(page: Int, reason: String) =
+        SheetPage(emptyList(), page, hasMore = false, error = reason)
+
+    internal fun failedDetail(reason: String) =
+        Detail(null, emptyList(), error = reason)
+
+    /**
+     * 这一页是满的、且总数还没到，才继续。
+     * 总数未知时满页先当作还有下一页，下一页空了或全是重复就停。
+     * 不满一页则停：避免接口忽略页码时把同一页无限往下拼。
+     */
+    internal fun detailHasMore(page: Int, pageSize: Int, loaded: Int, total: Int): Boolean {
+        if (loaded <= 0 || loaded < pageSize) return false
+        if (total > 0) return (page - 1) * pageSize + loaded < total
+        return true
+    }
 
     // 分类只请求一次：各家分类都是静态的，来回切平台不该每次重打接口
     private val tagCache = mutableMapOf<String, List<TagGroup>>()
@@ -199,6 +226,49 @@ object OnlineSonglists {
             .onFailure { Log.w(TAG, "歌单详情失败 $source/$id: ${it.message}") }
             // 失败不能吞成「正常空详情」：界面靠 error 区分「重试」与「暂无歌曲」
             .getOrElse { Detail(null, emptyList(), error = it.message ?: "failed") }
+    }
+
+    /** 按关键词搜当前平台的歌单。空关键词不打网络。 */
+    suspend fun search(source: String, keyword: String, page: Int): SheetPage = withContext(Dispatchers.IO) {
+        val q = keyword.trim()
+        if (q.isEmpty()) return@withContext SheetPage(emptyList(), page, false)
+        runCatching { fetchSearch(source, q, page) }
+            .onFailure { Log.w(TAG, "歌单搜索失败 $source/$q#$page: ${it.message}") }
+            .getOrElse { failedPage(page, it.message ?: "failed") }
+    }
+
+    /**
+     * 把歌单曲目按页取全，给「收进我的列表」用。
+     *
+     * 中途某一页失败则整次失败（带 error），不把半份曲目当成完整歌单存下来。
+     * 400 页是接口忽略页码时的失控保护（最多约 4 万首），不是产品上的收歌上限。
+     * 酷狗本身最多 9999 首，网易云明文详情最多 10 万首，都在各自接口里。
+     */
+    suspend fun collect(source: String, id: String): Detail = withContext(Dispatchers.IO) {
+        invalidateDetail(source, id)
+        val acc = ArrayList<OnlineTrack>()
+        var info: Sheet? = null
+        var page = 1
+        var guard = 0
+        while (guard++ < 400) {
+            val d = runCatching { fetchDetail(source, id, page) }
+                .getOrElse { return@withContext Detail(info, acc.toList(), error = it.message ?: "failed") }
+            if (d.error != null) {
+                return@withContext if (acc.isEmpty()) d else d.copy(sheet = info ?: d.sheet, tracks = acc.toList())
+            }
+            if (info == null) info = d.sheet
+            val before = acc.size
+            for (track in d.tracks) {
+                if (acc.none { it.stableKey == track.stableKey }) acc += track
+            }
+            val total = maxOf(info?.total ?: 0, d.sheet?.total ?: 0, acc.size)
+            info = (info ?: d.sheet)?.copy(total = total)
+            if (!d.hasMore || d.tracks.isEmpty() || acc.size == before) {
+                return@withContext Detail(info, acc.toList(), hasMore = false)
+            }
+            page++
+        }
+        Detail(info, acc.toList(), hasMore = false)
     }
 
     // ---------------------------------------------------------------- 分类
@@ -381,8 +451,8 @@ object OnlineSonglists {
 
     /** QQ 推荐档（GetRecommendWhole）：FeedRsp.List[].Playlist.basic */
     internal fun parseTxRecommendSheets(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return SheetPage(emptyList(), page, false)
-        if (root.optInt("code") != 0) return SheetPage(emptyList(), page, false)
+        val root = rootOf(text) ?: return failedPage(page, "bad")
+        if (root.optInt("code") != 0) return failedPage(page, "code")
         val feed = root.optJSONObject("playlist")?.optJSONObject("data")?.optJSONObject("FeedRsp")
             ?: return SheetPage(emptyList(), page, false)
         val list = feed.optJSONArray("List") ?: return SheetPage(emptyList(), page, false)
@@ -409,8 +479,8 @@ object OnlineSonglists {
     }
 
     internal fun parseKwSheets(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return SheetPage(emptyList(), page, false)
-        if (root.optInt("code") != 200) return SheetPage(emptyList(), page, false)
+        val root = rootOf(text) ?: return failedPage(page, "bad")
+        if (root.optInt("code") != 200) return failedPage(page, "code")
         val data = root.optJSONObject("data")
         val list = data?.optJSONArray("data") ?: return SheetPage(emptyList(), page, false)
         val total = data.optInt("total")
@@ -438,8 +508,13 @@ object OnlineSonglists {
     }
 
     internal fun parseTxSheets(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return SheetPage(emptyList(), page, false)
-        val content = root.optJSONObject("playlist")?.optJSONObject("data")?.optJSONObject("content")
+        val root = rootOf(text) ?: return failedPage(page, "bad")
+        if (root.has("code") && root.optInt("code") != 0) return failedPage(page, "code")
+        val playlist = root.optJSONObject("playlist")
+        if (playlist != null && playlist.has("code") && playlist.optInt("code") != 0) {
+            return failedPage(page, "code")
+        }
+        val content = playlist?.optJSONObject("data")?.optJSONObject("content")
             ?: return SheetPage(emptyList(), page, false)
         val total = content.optInt("total_cnt")
         val list = content.optJSONArray("v_item") ?: return SheetPage(emptyList(), page, false)
@@ -468,8 +543,8 @@ object OnlineSonglists {
     }
 
     internal fun parseKgSheets(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return SheetPage(emptyList(), page, false)
-        if (root.optInt("status") != 1) return SheetPage(emptyList(), page, false)
+        val root = rootOf(text) ?: return failedPage(page, "bad")
+        if (!root.has("status") || root.optInt("status") != 1) return failedPage(page, "status")
         val list = root.optJSONArray("special_db") ?: return SheetPage(emptyList(), page, false)
         val out = mutableListOf<Sheet>()
         for (i in 0 until list.length()) {
@@ -494,8 +569,8 @@ object OnlineSonglists {
     }
 
     internal fun parseMgSheets(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return SheetPage(emptyList(), page, false)
-        if (root.optString("code") != "000000") return SheetPage(emptyList(), page, false)
+        val root = rootOf(text) ?: return failedPage(page, "bad")
+        if (root.optString("code") != "000000") return failedPage(page, "code")
         val blocks = root.optJSONObject("data")?.optJSONArray("contentItemList")
             ?: return SheetPage(emptyList(), page, false)
         val out = mutableListOf<Sheet>()
@@ -529,7 +604,9 @@ object OnlineSonglists {
                 "http://nplserver.kuwo.cn/pl.svc?op=getlistinfo&pid=$id&pn=${page - 1}&rn=$DETAIL_PAGE" +
                     "&encode=utf8&keyset=pl2012&identity=kuwo&pcmp4=1&vipver=MUSIC_9.0.5.0_W1&newver=1",
             ),
+            page,
         )
+        // QQ 这份接口一次给全，没有页码。第 2 页起直接空，避免把同一份再拼一遍
         "tx" -> parseTxDetail(
             httpGet(
                 "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1" +
@@ -537,28 +614,30 @@ object OnlineSonglists {
                     "&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0",
                 mapOf("Referer" to "https://y.qq.com/"),
             ),
-        )
+        ).let { if (page > 1) it.copy(tracks = emptyList(), page = page, hasMore = false) else it }
+        // 酷狗这份 HTML 一次要到 9999 首，这是该接口的上限，没有下一页参数可用
         "kg" -> parseKgDetail(
             httpGet("http://www2.kugou.kugou.com/yueku/v9/special/single/$id-5-9999.html"),
-        )
+        ).let { if (page > 1) it.copy(tracks = emptyList(), page = page, hasMore = false) else it }
         "mg" -> parseMgDetail(
             httpGet(
                 "https://app.c.nf.migu.cn/MIGUM3.0/resource/playlist/song/v2.0" +
                     "?pageNo=$page&pageSize=$DETAIL_PAGE&playlistId=$id",
                 MG_HEADERS,
             ),
+            page,
         )
         "wy" -> fetchWyDetail(id, page)
         else -> Detail(null, emptyList())
     }
 
-    internal fun parseKwDetail(text: String): Detail {
-        val root = rootOf(text) ?: return Detail(null, emptyList())
+    internal fun parseKwDetail(text: String, page: Int = 1): Detail {
+        val root = rootOf(text) ?: return failedDetail("bad")
         // 推荐池里较新的歌单（`getRcmPlayList` 出来的那些）响应里**没有 result 字段**，
         // 只有老接口才带 `result=ok`。以前无条件要求 result=ok，这些歌单全被当成失败，
         // 详情页一片空白 —— 真机「有的歌单点开是空白」就是它。现在以 musiclist 为准。
         val rows = root.optJSONArray("musiclist")
-        if (rows == null && root.optString("result") != "ok") return Detail(null, emptyList())
+        if (rows == null && root.optString("result") != "ok") return failedDetail("kw")
         val info = Sheet(
             source = "kw",
             id = root.optString("id"),
@@ -569,7 +648,7 @@ object OnlineSonglists {
             total = root.optInt("total"),
             desc = BuiltInSearch.decodeName(root.optString("info")),
         )
-        val list = rows ?: return Detail(info, emptyList())
+        val list = rows ?: return Detail(info, emptyList(), page = page, hasMore = false)
         val out = mutableListOf<OnlineTrack>()
         for (i in 0 until list.length()) {
             val item = list.optJSONObject(i) ?: continue
@@ -603,7 +682,12 @@ object OnlineSonglists {
                 coverUrl = "http://artistpicserver.kuwo.cn/pic.web?corp=kuwo&type=rid_pic&pictype=500&size=500&rid=$songId",
             )
         }
-        return Detail(info, out)
+        return Detail(
+            info,
+            out,
+            page = page,
+            hasMore = detailHasMore(page, DETAIL_PAGE, out.size, info.total),
+        )
     }
 
     /** 酷我 `N_MINFO`：`level:p,bitrate:320,format:mp3,size:9.1Mb;...`，按 bitrate 定档 */
@@ -625,7 +709,8 @@ object OnlineSonglists {
     }
 
     internal fun parseTxDetail(text: String): Detail {
-        val root = rootOf(text) ?: return Detail(null, emptyList())
+        val root = rootOf(text) ?: return failedDetail("bad")
+        if (root.has("code") && root.optInt("code") != 0) return failedDetail("tx")
         val cd = root.optJSONArray("cdlist")?.optJSONObject(0) ?: return Detail(null, emptyList())
         val info = Sheet(
             source = "tx",
@@ -686,10 +771,10 @@ object OnlineSonglists {
 
     internal fun parseKgDetail(text: String): Detail {
         // 酷狗歌单详情是 HTML，歌单数据以 `global.data = [...]` 内嵌在页面里（洛雪同样用正则取）
-        val dataMatch = Regex("""global\.data = (\[[\s\S]+?\]);""").find(text)
-            ?: return Detail(null, emptyList())
+        val dataMatch = Regex("""global\.data = (\[[\s\S]*?\]);""").find(text)
+            ?: return failedDetail("kg")
         val list = runCatching { JSONArray(dataMatch.groupValues[1]) }.getOrNull()
-            ?: return Detail(null, emptyList())
+            ?: return failedDetail("kg")
         val infoMatch = Regex("""global = \{[\s\S]+?name: "(.+)"[\s\S]+?pic: "(.+)"[\s\S]+?\};""")
             .find(text)
         val info = Sheet(
@@ -749,11 +834,18 @@ object OnlineSonglists {
         return Detail(info, out)
     }
 
-    internal fun parseMgDetail(text: String): Detail {
-        val root = rootOf(text) ?: return Detail(null, emptyList())
-        if (root.optString("code") != "000000") return Detail(null, emptyList())
-        val list = root.optJSONObject("data")?.optJSONArray("songList")
-            ?: return Detail(null, emptyList())
+    internal fun parseMgDetail(text: String, page: Int = 1): Detail {
+        val root = rootOf(text) ?: return failedDetail("bad")
+        if (root.optString("code") != "000000") return failedDetail("mg")
+        val data = root.optJSONObject("data")
+        val total = jsonInt(data, "totalCount")
+        val list = data?.optJSONArray("songList")
+            ?: return Detail(
+                Sheet(source = "mg", id = "", name = "", total = total),
+                emptyList(),
+                page = page,
+                hasMore = false,
+            )
         val out = mutableListOf<OnlineTrack>()
         for (i in 0 until list.length()) {
             val item = list.optJSONObject(i) ?: continue
@@ -795,7 +887,13 @@ object OnlineSonglists {
                 coverUrl = img,
             )
         }
-        return Detail(Sheet(source = "mg", id = "", name = "", total = out.size), out)
+        val knownTotal = if (total > 0) total else out.size
+        return Detail(
+            Sheet(source = "mg", id = "", name = "", total = knownTotal),
+            out,
+            page = page,
+            hasMore = detailHasMore(page, DETAIL_PAGE, out.size, total),
+        )
     }
 
     // ---------------------------------------------------------------- 网易云（明文 api）
@@ -881,12 +979,28 @@ object OnlineSonglists {
      * 详情：`/api/v6/playlist/detail` 一次拉全（`n=100000`，洛雪同样做法），本地按页切片。
      * 好处是翻页不再打接口，且 `tracks` 已经带封面与时长，列表能直接出图。
      */
-    private fun fetchWyDetail(id: String, page: Int): Detail =
-        parseWyDetail(wyGet("/api/v6/playlist/detail?id=$id&n=100000&s=0"), id, page)
+    private fun fetchWyDetail(id: String, page: Int): Detail {
+        wyFull?.takeIf { it.id == id }?.let { cached ->
+            return sliceWy(Detail(cached.info, cached.tracks), page)
+        }
+        val full = parseWyFull(wyGet("/api/v6/playlist/detail?id=$id&n=100000&s=0"), id)
+        if (full.error == null && full.sheet != null) {
+            wyFull = WyFull(full.sheet.id.ifBlank { id }, full.sheet, full.tracks)
+        }
+        return sliceWy(full, page)
+    }
 
-    internal fun parseWyDetail(text: String, id: String, page: Int): Detail {
-        val root = rootOf(text) ?: return Detail(null, emptyList())
-        if (root.optInt("code") != 200) return Detail(null, emptyList())
+    /** 收进 / 重试前丢掉这一张的全文缓存，避免同步到过期曲目。 */
+    internal fun invalidateDetail(source: String, id: String) {
+        if (source == "wy" && wyFull?.id == id) wyFull = null
+    }
+
+    internal fun parseWyDetail(text: String, id: String, page: Int): Detail =
+        sliceWy(parseWyFull(text, id), page)
+
+    internal fun parseWyFull(text: String, id: String): Detail {
+        val root = rootOf(text) ?: return failedDetail("bad")
+        if (root.optInt("code") != 200) return failedDetail("wy")
         val pl = root.optJSONObject("playlist") ?: return Detail(null, emptyList())
         val info = Sheet(
             source = "wy",
@@ -937,9 +1051,269 @@ object OnlineSonglists {
                 vip = o.optInt("fee", 0) == 1 || o.optInt("fee", 0) == 4,
             )
         }
-        val from = (page - 1) * DETAIL_PAGE
-        return Detail(info, all.drop(from).take(DETAIL_PAGE))
+        return Detail(info, all)
     }
+
+    private fun sliceWy(full: Detail, page: Int): Detail {
+        if (full.error != null) return full.copy(page = page)
+        val from = (page - 1) * DETAIL_PAGE
+        val slice = full.tracks.drop(from).take(DETAIL_PAGE)
+        return full.copy(
+            tracks = slice,
+            page = page,
+            // 翻页只在已拉回的 tracks 里切。明文接口 n=100000 是这家一次能给的上限。
+            hasMore = detailHasMore(page, DETAIL_PAGE, slice.size, full.tracks.size),
+        )
+    }
+
+    /** 同一张网易云歌单的全文缓存：详情一次拉全，翻页不再重复打接口。 */
+    private data class WyFull(val id: String, val info: Sheet, val tracks: List<OnlineTrack>)
+
+    @Volatile
+    private var wyFull: WyFull? = null
+
+    internal fun clearWyCacheForTest() {
+        wyFull = null
+    }
+
+    // ---------------------------------------------------------------- 歌单搜索
+
+    private fun fetchSearch(source: String, keyword: String, page: Int): SheetPage = when (source) {
+        "kw" -> parseKwSearch(
+            httpGet(
+                "http://search.kuwo.cn/r.s?client=kt&all=${enc(keyword)}" +
+                    "&pn=${page - 1}&rn=$LIST_PAGE&ft=playlist&encoding=utf8&rformat=json" +
+                    "&vermerge=1&mobi=1",
+            ),
+            page,
+        )
+        "kg" -> parseKgSearch(
+            httpGet(
+                "http://mobilecdnbj.kugou.com/api/v3/search/special?version=9108" +
+                    "&keyword=${enc(keyword)}&page=$page&pagesize=$LIST_PAGE&showtype=10&plat=0&filter=0",
+            ),
+            page,
+        )
+        "tx" -> parseTxSearch(fetchTxSearch(keyword, page), page)
+        "mg" -> parseMgSearch(fetchMgSearch(keyword, page), page)
+        "wy" -> parseWySearch(
+            wyGet(
+                "/api/search/get?s=${enc(keyword)}&type=1000&limit=$LIST_PAGE" +
+                    "&offset=${LIST_PAGE * (page - 1)}",
+            ),
+            page,
+        )
+        else -> failedPage(page, "unsupported")
+    }
+
+    /** 酷我 `ft=playlist`：`abslist[]`，id 在 playlistid，封面 pic 可能是 kwcdn */
+    internal fun parseKwSearch(text: String, page: Int): SheetPage {
+        val root = rootOf(text) ?: return failedPage(page, "bad")
+        val list = root.optJSONArray("abslist") ?: return SheetPage(emptyList(), page, false)
+        val total = jsonInt(root, "TOTAL")
+        val out = mutableListOf<Sheet>()
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val id = item.optString("playlistid").ifBlank { item.optString("DC_TARGETID") }
+            if (id.isBlank()) continue
+            val pic = item.optString("pic").ifBlank { item.optString("hts_pic") }
+            out += Sheet(
+                source = "kw",
+                id = id,
+                name = BuiltInSearch.decodeName(item.optString("name")),
+                cover = OnlineCoverUrls.normalizeImage(pic).orEmpty(),
+                author = BuiltInSearch.decodeName(item.optString("nickname")),
+                playCount = formatCount(jsonLong(item, "playcnt")),
+                total = jsonInt(item, "songnum"),
+                desc = BuiltInSearch.decodeName(item.optString("intro")),
+            )
+        }
+        val hasMore = if (total > 0) page * LIST_PAGE < total else out.size >= LIST_PAGE
+        return SheetPage(out, page, hasMore && out.isNotEmpty())
+    }
+
+    internal fun parseKgSearch(text: String, page: Int): SheetPage {
+        val root = rootOf(text) ?: return failedPage(page, "bad")
+        if (!root.has("status") || root.optInt("status") != 1) return failedPage(page, "status")
+        val data = root.optJSONObject("data") ?: return SheetPage(emptyList(), page, false)
+        val list = data.optJSONArray("info") ?: return SheetPage(emptyList(), page, false)
+        val total = jsonInt(data, "total")
+        val out = mutableListOf<Sheet>()
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val id = item.optString("specialid")
+            if (id.isBlank()) continue
+            out += Sheet(
+                source = "kg",
+                id = id,
+                name = BuiltInSearch.decodeName(item.optString("specialname")),
+                cover = item.optString("imgurl").replace("{size}", "480").replaceFirst("http://", "https://"),
+                author = BuiltInSearch.decodeName(item.optString("nickname")),
+                playCount = formatCount(jsonLong(item, "playcount")),
+                total = jsonInt(item, "songcount"),
+                desc = BuiltInSearch.decodeName(item.optString("intro")),
+            )
+        }
+        val hasMore = if (total > 0) page * LIST_PAGE < total else out.size >= LIST_PAGE
+        return SheetPage(out, page, hasMore && out.isNotEmpty())
+    }
+
+    /** QQ 桌面搜索 `search_type=3` 才是歌单；签名与曲目搜索同一套 zzcSign */
+    private fun fetchTxSearch(keyword: String, page: Int): String {
+        val data = JSONObject().apply {
+            put("comm", JSONObject().apply {
+                put("_channelid", "0"); put("_os_version", "6.2.9200-2")
+                put("ct", "19"); put("cv", "2151")
+                put("guid", "1F70E520B2EAA7D25E11760783C53CA9")
+                put("patch", "118"); put("psrf_access_token_expiresAt", 0)
+                put("psrf_qqaccess_token", ""); put("psrf_qqopenid", "")
+                put("psrf_qqunionid", ""); put("tmeAppID", "qqmusic")
+                put("tmeLoginType", 0); put("uin", "0")
+                put("wid", "7223299733393904640")
+            })
+            put("music.search.SearchCgiService", JSONObject().apply {
+                put("module", "music.search.SearchCgiService")
+                put("method", "DoSearchForQQMusicDesktop")
+                put("param", JSONObject().apply {
+                    put("grp", 1)
+                    put("num_per_page", LIST_PAGE)
+                    put("page_num", page)
+                    put("query", keyword)
+                    put("remoteplace", "txt.newclient.top")
+                    put("search_type", 3)
+                    put("searchid", txSheetSearchId())
+                })
+            })
+        }.toString()
+        val sign = BuiltInSearch.zzcSign(data)
+        return httpPost(
+            "https://u.y.qq.com/cgi-bin/musics.fcg?sign=$sign",
+            data,
+            mapOf("User-Agent" to "QQMusic 14090508(android 12)"),
+        )
+    }
+
+    internal fun parseTxSearch(text: String, page: Int): SheetPage {
+        val root = rootOf(text) ?: return failedPage(page, "bad")
+        if (root.optInt("code", -1) != 0) return failedPage(page, "code")
+        val svc = root.optJSONObject("music.search.SearchCgiService") ?: return failedPage(page, "no svc")
+        if (svc.optInt("code", -1) != 0) return failedPage(page, "code")
+        val data = svc.optJSONObject("data")
+        val list = data?.optJSONObject("body")?.optJSONObject("songlist")?.optJSONArray("list")
+        val sum = data?.optJSONObject("meta")?.let { jsonInt(it, "sum") } ?: 0
+        if (list == null) return SheetPage(emptyList(), page, false)
+        val out = mutableListOf<Sheet>()
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val id = item.optString("dissid")
+            if (id.isBlank()) continue
+            out += Sheet(
+                source = "tx",
+                id = id,
+                name = BuiltInSearch.decodeName(item.optString("dissname")),
+                cover = item.optString("imgurl").replaceFirst("http://", "https://"),
+                author = BuiltInSearch.decodeName(item.optJSONObject("creator")?.optString("name").orEmpty()),
+                playCount = item.optString("listennumstr").ifBlank { formatCount(jsonLong(item, "listennum")) },
+                total = jsonInt(item, "song_count"),
+                desc = BuiltInSearch.decodeName(item.optString("introduction")),
+            )
+        }
+        val hasMore = if (sum > 0) page * LIST_PAGE < sum else out.size >= LIST_PAGE
+        return SheetPage(out, page, hasMore && out.isNotEmpty())
+    }
+
+    /**
+     * 咪咕搜索的签名与 [BuiltInSearch] 曲目搜索相同，只把 searchSwitch 里的 songlist 打开。
+     * 签名不覆盖 switch，改这一位不会把 sign 算坏。
+     */
+    private fun fetchMgSearch(keyword: String, page: Int): String {
+        val time = System.currentTimeMillis().toString()
+        val deviceId = "963B7AA0D21511ED807EE5846EC87D20"
+        val sign = md5Hex(
+            keyword + "6cdc72a439cef99a3418d2a78aa28c73" +
+                "yyapp2d16148780a1dcc7408e06336b98cfd50$deviceId$time",
+        )
+        val switch = URLEncoder.encode(
+            """{"song":0,"album":0,"singer":0,"tagSong":0,"mvSong":0,"bestShow":0,"songlist":1,"lyricSong":0}""",
+            "UTF-8",
+        )
+        val url = "https://jadeite.migu.cn/music_search/v3/search/searchAll?isCorrect=0" +
+            "&isCopyright=1&searchSwitch=$switch&pageSize=$LIST_PAGE&text=${enc(keyword)}" +
+            "&pageNo=$page&sort=0&sid=USS"
+        return httpGet(
+            url,
+            mapOf(
+                "uiVersion" to "A_music_3.6.1",
+                "deviceId" to deviceId,
+                "timestamp" to time,
+                "sign" to sign,
+                "channel" to "0146921",
+            ),
+        )
+    }
+
+    internal fun parseMgSearch(text: String, page: Int): SheetPage {
+        val root = rootOf(text) ?: return failedPage(page, "bad")
+        if (root.optString("code") != "000000") return failedPage(page, "code")
+        val data = root.optJSONObject("songListResultData")
+        val list = data?.optJSONArray("result") ?: return SheetPage(emptyList(), page, false)
+        val out = mutableListOf<Sheet>()
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val id = item.optString("id")
+            if (id.isBlank()) continue
+            out += Sheet(
+                source = "mg",
+                id = id,
+                name = BuiltInSearch.decodeName(item.optString("name")),
+                cover = item.optString("musicListPicUrl").replaceFirst("http://", "https://"),
+                author = BuiltInSearch.decodeName(item.optString("userName")),
+                playCount = formatCount(jsonLong(item, "playNum")),
+                total = jsonInt(item, "musicNum"),
+                desc = BuiltInSearch.decodeName(item.optString("intro")),
+            )
+        }
+        val hasMore = !root.optBoolean("end", true) && out.isNotEmpty()
+        return SheetPage(out, page, hasMore)
+    }
+
+    /** 网易云 `type=1000` 是歌单。结构和分类列表一样，只是多套了一层 result */
+    internal fun parseWySearch(text: String, page: Int): SheetPage {
+        val root = rootOf(text) ?: return failedPage(page, "bad")
+        if (root.optInt("code", -1) != 200 && root.optJSONObject("result") == null) {
+            return failedPage(page, "code")
+        }
+        if (root.has("code") && root.optInt("code") != 200) return failedPage(page, "code")
+        val result = root.optJSONObject("result") ?: return SheetPage(emptyList(), page, false)
+        val arr = result.optJSONArray("playlists") ?: return SheetPage(emptyList(), page, false)
+        val total = jsonInt(result, "playlistCount")
+        val items = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            Sheet(
+                source = "wy",
+                id = id,
+                name = BuiltInSearch.decodeName(o.optString("name")),
+                cover = o.optString("coverImgUrl").replaceFirst("http://", "https://"),
+                author = BuiltInSearch.decodeName(o.optJSONObject("creator")?.optString("nickname").orEmpty()),
+                playCount = formatCount(o.optLong("playCount")),
+                total = o.optInt("trackCount"),
+                desc = BuiltInSearch.decodeName(o.optString("description")),
+            )
+        }
+        val hasMore = if (total > 0) page * LIST_PAGE < total else items.size >= LIST_PAGE
+        return SheetPage(items, page, hasMore && items.isNotEmpty())
+    }
+
+    private fun txSheetSearchId(): String {
+        val guid = (0 until 32).joinToString("") { (0..15).random().toString(16).uppercase() }
+        return guid + (0..99999).random().toString().padStart(5, '0')
+    }
+
+    private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    private fun md5Hex(text: String): String =
+        MessageDigest.getInstance("MD5").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
     // ---------------------------------------------------------------- 工具
 
@@ -959,6 +1333,18 @@ object OnlineSonglists {
 
     private fun rootOf(text: String): JSONObject? = runCatching { JSONObject(text) }.getOrNull()
 
+    /** 各家把数字和数字字符串混着给，optInt 碰到字符串会当成 0 */
+    private fun jsonInt(obj: JSONObject?, key: String): Int = jsonLong(obj, key).toInt()
+
+    private fun jsonLong(obj: JSONObject?, key: String): Long {
+        if (obj == null) return 0L
+        return when (val raw = obj.opt(key)) {
+            is Number -> raw.toLong()
+            is String -> raw.toLongOrNull() ?: 0L
+            else -> 0L
+        }
+    }
+
     private val MG_HEADERS = mapOf(
         "User-Agent" to "Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 " +
             "(KHTML, like Gecko) Version/13.0.3 Mobile/15E148 Safari/604.1",
@@ -976,8 +1362,6 @@ object OnlineSonglists {
         return client.newCall(b.build()).execute().use { it.body?.string().orEmpty() }
     }
 
-    /** 咪咕歌单详情走 POST 时用（当前实现只用 GET，保留给后续分页） */
-    @Suppress("unused")
     private fun httpPost(url: String, body: String, headers: Map<String, String>): String {
         val b = Request.Builder().url(url)
         headers.forEach { (k, v) -> b.header(k, v) }

@@ -45,6 +45,8 @@ object BuiltInSearch {
         val tracks: List<OnlineTrack>,
         val total: Int = 0,
         val error: String? = null,
+        /** 榜单翻页用。搜索结果不看这个字段。 */
+        val hasMore: Boolean = false,
     )
 
     private val client = OnlineHttp.client(connectSeconds = 12, readSeconds = 15, callSeconds = 20)

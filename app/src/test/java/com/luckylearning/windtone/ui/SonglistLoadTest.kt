@@ -420,6 +420,106 @@ class SonglistLoadTest {
         compose.onNodeWithText("全部").assertDoesNotExist()
     }
 
+    @Test
+    fun retryKeepsTheCategoryAndSortThatFailed() {
+        val state = SonglistUiState().apply {
+            source = "kg"
+            tagId = "12"
+            sort = OnlineSonglists.Sort.HOT
+            groups = listOf(
+                OnlineSonglists.TagGroup("热门", listOf(OnlineSonglists.Tag("12", "经典"))),
+            )
+            tagsLoadedFor = "kg"
+            loading = false
+            failed = true
+        }
+        val calls = mutableListOf<String>()
+        compose.setContent {
+            val grid = rememberLazyGridState()
+            MusicPlayerTheme {
+                SonglistPane(
+                    state = state,
+                    gridState = grid,
+                    sources = listOf("kg"),
+                    onOpen = {},
+                    gateway = SonglistGateway(
+                        tags = { emptyList() },
+                        list = { source, tag, _, sort ->
+                            synchronized(calls) { calls.add("$source|$tag|${sort.name}") }
+                            if (calls.size == 1) {
+                                OnlineSonglists.SheetPage(emptyList(), 1, false, error = "network")
+                            } else {
+                                OnlineSonglists.SheetPage(
+                                    listOf(OnlineSonglists.Sheet("kg", "9", "还是最热")),
+                                    1,
+                                    false,
+                                )
+                            }
+                        },
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { state.failed && !state.loading }
+        assertEquals("12", state.tagId)
+        assertEquals(OnlineSonglists.Sort.HOT, state.sort)
+        compose.onNodeWithText("重试").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { state.sheets.isNotEmpty() && !state.loading }
+        assertEquals("12", state.tagId)
+        assertEquals(OnlineSonglists.Sort.HOT, state.sort)
+        assertTrue(state.loadedKey?.contains("12") == true)
+        assertTrue(state.loadedKey?.endsWith("HOT") == true)
+        compose.onNodeWithText("还是最热").assertIsDisplayed()
+    }
+
+    @Test
+    fun nextPageFailureShowsAMessageWithoutALoadMoreButton() {
+        val state = SonglistUiState()
+        compose.setContent {
+            val grid = rememberLazyGridState()
+            MusicPlayerTheme {
+                SonglistPane(
+                    state = state,
+                    gridState = grid,
+                    onOpen = {},
+                    gateway = SonglistGateway(
+                        tags = {
+                            listOf(
+                                OnlineSonglists.TagGroup(
+                                    "热门",
+                                    listOf(OnlineSonglists.Tag("9", "流行")),
+                                ),
+                            )
+                        },
+                        list = { _, _, page, _ ->
+                            if (page == 1) {
+                                OnlineSonglists.SheetPage((1..18).map { sheet(it) }, page, true)
+                            } else {
+                                OnlineSonglists.SheetPage(emptyList(), page, false, error = "network")
+                            }
+                        },
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { state.sheets.size == 18 && !state.loading }
+        repeat(10) {
+            if (state.morePaused) return@repeat
+            compose.onNodeWithTag("sheet-grid").performTouchInput {
+                down(Offset(center.x, center.y))
+                moveBy(Offset(0f, -700f))
+                up()
+            }
+            compose.waitForIdle()
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { state.morePaused && !state.loadingMore }
+        compose.onNodeWithText("加载失败，请重试").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("加载更多").fetchSemanticsNodes().isEmpty())
+        assertEquals(18, state.sheets.size)
+    }
+
     private fun sheet(id: Int) = OnlineSonglists.Sheet(
         source = "kw",
         id = id.toString(),
