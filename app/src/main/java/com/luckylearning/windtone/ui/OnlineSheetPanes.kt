@@ -2,6 +2,8 @@ package com.luckylearning.windtone.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,12 +17,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -34,9 +38,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -52,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
@@ -64,11 +72,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.R
@@ -76,6 +90,7 @@ import com.luckylearning.windtone.data.online.BuiltInSearch
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.Duration
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.glassContainerColor
 import com.luckylearning.windtone.ui.theme.Spacing
@@ -243,7 +258,6 @@ internal class SonglistGateway(
  */
 @OptIn(
     ExperimentalMaterial3Api::class,
-    ExperimentalLayoutApi::class,
     androidx.compose.foundation.ExperimentalFoundationApi::class,
 )
 @Composable
@@ -557,83 +571,45 @@ internal fun SonglistPane(
         state.scrolledKey = key
     }
 
-    Column(modifier.fillMaxSize()) {
-        // 筛选区只占两行：平台一行、分类 + 排序一行。
-        // 分类不再就地展开（展开时标签能铺满大半个屏幕，歌单被挤出屏外 —— 2026-12-08 真机反馈），
-        // 改成点「分类」开底部弹层，选完即收起。
-        // 平台：横向一行（换平台会重置分类与排序）
-        Column(Modifier.fillMaxWidth().testTag("sheet-filters")) {
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+    val categoryLabel = if (state.groups.isNotEmpty()) {
+        state.groups.getOrNull(state.groupIndex)?.tags
+            ?.firstOrNull { it.id == state.tagId }?.name
+            ?: stringResource(R.string.online_sort_all)
+    } else {
+        null
+    }
+    val sorts = if (state.groups.isNotEmpty()) {
+        val available = OnlineSonglists.sorts(state.source)
+        if (available.isNotEmpty() &&
+            (!OnlineSonglists.sortNeedsNoTag(state.source) || state.tagId.isBlank())
         ) {
-            items(sources) { id ->
-                LxFilterChip(
-                    selected = state.source == id,
-                    onClick = { if (state.source != id) state.source = id },
-                    label = {
-                        Text(
-                            sourceNames[id]?.removeSuffix("音乐") ?: id,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    },
-                )
-            }
+            available
+        } else {
+            emptyList()
         }
+    } else {
+        emptyList()
+    }
 
-        if (state.groups.isNotEmpty()) {
-            val selectedName = state.groups.getOrNull(state.groupIndex)?.tags
-                ?.firstOrNull { it.id == state.tagId }?.name
-            val allLabel = stringResource(R.string.online_sort_all)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-            ) {
-                LxFilterChip(
-                    selected = state.tagId.isNotBlank(),
-                    onClick = { categorySheet = true },
-                    label = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                selectedName ?: allLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.width(2.dp))
-                            Icon(
-                                Icons.Filled.KeyboardArrowDown,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    },
-                )
-                Spacer(Modifier.weight(1f))
-                // 排序：数量少（最多 3 项），就地展示比再开一层弹层快
-                val sorts = OnlineSonglists.sorts(state.source)
-                val sortVisible = sorts.isNotEmpty() &&
-                    (!OnlineSonglists.sortNeedsNoTag(state.source) || state.tagId.isBlank())
-                if (sortVisible) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                        sorts.forEach { opt ->
-                            LxFilterChip(
-                                selected = state.sort == opt,
-                                onClick = { if (state.sort != opt) state.sort = opt },
-                                label = {
-                                    Text(
-                                        stringResource(opt.labelRes()),
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
+    Column(modifier.fillMaxSize()) {
+        // 歌源、分类、搜索、排序收成一行。分类仍点开底部弹层：
+        // 就地展开时标签能铺满大半个屏幕，歌单被挤出屏外（2026-12-08 真机反馈）。
+        SonglistFilterBar(
+            sources = sources,
+            sourceNames = sourceNames,
+            source = state.source,
+            onSource = { id -> if (state.source != id) state.source = id },
+            categoryLabel = categoryLabel,
+            categorySelected = state.tagId.isNotBlank(),
+            onCategory = { categorySheet = true },
+            query = state.query,
+            onQuery = { state.query = it },
+            onSubmitSearch = { state.submitSearch() },
+            onClearSearch = { state.clearSearch() },
+            sorts = sorts,
+            sort = state.sort,
+            onSort = { opt -> if (state.sort != opt) state.sort = opt },
+        )
         if (categorySheet && state.groups.isNotEmpty()) {
             CategoryPickerSheet(
                 groups = state.groups,
@@ -661,15 +637,6 @@ internal fun SonglistPane(
                 },
                 onDismiss = { categorySheet = false },
             )
-        }
-
-        SheetSearchField(
-            query = state.query,
-            onQuery = { state.query = it },
-            onSubmit = { state.submitSearch() },
-            onClear = { state.clearSearch() },
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-        )
         }
 
         PullToRefreshBox(
@@ -1014,8 +981,296 @@ internal fun SheetDetailPane(
 
 
 /**
- * 歌单搜索条。比 OutlinedTextField 矮一截：默认输入框有 56dp 最小高度，
- * 和平台、分类叠在一起会把网格顶出首屏。
+ * 歌单筛选一行：歌源下拉、分类下拉、搜索、排序。
+ *
+ * 不用 [LxFilterChip]：它有 48dp 的最小可点宽度，五个排序钮再加两个下拉和搜索
+ * 在 360dp 手机上放不下一行。这里用同一套圆角、描边和 `secondaryContainer` 选中底，
+ * 宽度按文字收缩。分类名超过上限就省略，不把这一行挤到下一行。
+ * 歌源多、排序多时改用更紧的内边距，仍然保持一行。
+ */
+@Composable
+private fun SonglistFilterBar(
+    sources: List<String>,
+    sourceNames: Map<String, String>,
+    source: String,
+    onSource: (String) -> Unit,
+    categoryLabel: String?,
+    categorySelected: Boolean,
+    onCategory: () -> Unit,
+    query: String,
+    onQuery: (String) -> Unit,
+    onSubmitSearch: () -> Unit,
+    onClearSearch: () -> Unit,
+    sorts: List<OnlineSonglists.Sort>,
+    sort: OnlineSonglists.Sort,
+    onSort: (OnlineSonglists.Sort) -> Unit,
+) {
+    var sourceOpen by remember { mutableStateOf(false) }
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val labelStyle = MaterialTheme.typography.labelMedium
+    val smallStyle = MaterialTheme.typography.labelSmall
+    val sourceLabel = sheetSourceLabel(source, sourceNames)
+    val sortLabels = sorts.map { stringResource(it.labelRes()) }
+
+    fun textPx(text: String, style: TextStyle): Int = textMeasurer.measure(
+        text = text,
+        style = style,
+        overflow = TextOverflow.Clip,
+        softWrap = false,
+        maxLines = 1,
+    ).size.width
+
+    fun px(value: Dp): Int = with(density) { value.roundToPx() }
+
+    fun chipPx(text: String, style: TextStyle, pad: Dp, labelMax: Dp, chevron: Boolean): Int {
+        val capped = textPx(text, style).coerceAtMost(px(labelMax))
+        val extra = if (chevron) px(SheetChevronSize + SheetChevronGap) else 0
+        return capped + px(pad) * 2 + extra
+    }
+
+    fun needed(metrics: SheetFilterMetrics): Int {
+        val sortStyle = if (metrics.compactSort) smallStyle else labelStyle
+        val sourcePx = chipPx(sourceLabel, labelStyle, metrics.dropdownPad, metrics.sourceLabelMax, true)
+        val categoryPx = if (categoryLabel == null) {
+            0
+        } else {
+            chipPx(categoryLabel, labelStyle, metrics.dropdownPad, metrics.categoryLabelMax, true)
+        }
+        val sortPx = if (sortLabels.isEmpty()) {
+            0
+        } else {
+            sortLabels.sumOf { textPx(it, sortStyle) + px(metrics.sortPad) * 2 } +
+                px(metrics.gap) * (sortLabels.size - 1)
+        }
+        val pieces = 2 + (if (categoryLabel != null) 1 else 0) + (if (sortLabels.isNotEmpty()) 1 else 0)
+        return sourcePx + categoryPx + sortPx + px(metrics.searchReserve) +
+            px(metrics.gap) * (pieces - 1) + pieces * 2
+    }
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .testTag("sheet-filters"),
+    ) {
+        val metrics = listOf(SheetFilterComfort, SheetFilterTight, SheetFilterPacked)
+            .firstOrNull { needed(it) <= px(maxWidth) }
+            ?: SheetFilterPacked
+        val sortStyle = if (metrics.compactSort) smallStyle else labelStyle
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(metrics.gap),
+        ) {
+            Box {
+                SheetChoiceChip(
+                    label = sourceLabel,
+                    picked = true,
+                    onClick = { sourceOpen = !sourceOpen },
+                    showChevron = true,
+                    chevronUp = sourceOpen,
+                    horizontalPadding = metrics.dropdownPad,
+                    labelMax = metrics.sourceLabelMax,
+                    modifier = Modifier.testTag("sheet-source"),
+                )
+                DropdownMenu(
+                    expanded = sourceOpen,
+                    onDismissRequest = { sourceOpen = false },
+                    shape = RoundedCornerShape(Radius.m),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ) {
+                    sources.forEach { id ->
+                        val label = sheetSourceLabel(id, sourceNames)
+                        val current = id == source
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (current) FontWeight.Medium else FontWeight.Normal,
+                                    color = if (current) MaterialTheme.colorScheme.onSecondaryContainer
+                                    else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            trailingIcon = if (current) {
+                                {
+                                    Icon(
+                                        Icons.Filled.Check,
+                                        contentDescription = stringResource(R.string.selected),
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            modifier = Modifier
+                                .testTag("sheet-source-item-$id")
+                                .then(
+                                    if (current) {
+                                        Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                            onClick = {
+                                sourceOpen = false
+                                onSource(id)
+                            },
+                        )
+                    }
+                }
+            }
+            if (categoryLabel != null) {
+                SheetChoiceChip(
+                    label = categoryLabel,
+                    picked = categorySelected,
+                    onClick = onCategory,
+                    showChevron = true,
+                    horizontalPadding = metrics.dropdownPad,
+                    labelMax = metrics.categoryLabelMax,
+                    modifier = Modifier.testTag("sheet-category"),
+                )
+            }
+            SheetSearchField(
+                query = query,
+                onQuery = onQuery,
+                onSubmit = onSubmitSearch,
+                onClear = onClearSearch,
+                modifier = Modifier.weight(1f),
+            )
+            if (sorts.isNotEmpty()) {
+                Row(
+                    Modifier.testTag("sheet-sorts"),
+                    horizontalArrangement = Arrangement.spacedBy(metrics.gap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    sorts.forEachIndexed { index, opt ->
+                        SheetChoiceChip(
+                            label = sortLabels[index],
+                            picked = sort == opt,
+                            onClick = { onSort(opt) },
+                            horizontalPadding = metrics.sortPad,
+                            textStyle = sortStyle,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class SheetFilterMetrics(
+    val dropdownPad: Dp,
+    val sortPad: Dp,
+    val gap: Dp,
+    val sourceLabelMax: Dp,
+    val categoryLabelMax: Dp,
+    val searchReserve: Dp,
+    val compactSort: Boolean,
+)
+
+/** 酷我这种两项排序：芯片按文字留白，搜索吃掉剩余宽度。 */
+private val SheetFilterComfort = SheetFilterMetrics(
+    dropdownPad = 10.dp,
+    sortPad = 10.dp,
+    gap = 6.dp,
+    sourceLabelMax = 72.dp,
+    categoryLabelMax = 96.dp,
+    searchReserve = 72.dp,
+    compactSort = false,
+)
+
+/** 酷狗五项排序：收紧内边距，分类名更早省略，搜索仍留得下图标。 */
+private val SheetFilterTight = SheetFilterMetrics(
+    dropdownPad = 6.dp,
+    sortPad = 4.dp,
+    gap = 4.dp,
+    sourceLabelMax = 48.dp,
+    categoryLabelMax = 40.dp,
+    searchReserve = 36.dp,
+    compactSort = true,
+)
+
+/** 更窄的屏或更长的平台名。再紧也保持一行，不换行。 */
+private val SheetFilterPacked = SheetFilterMetrics(
+    dropdownPad = 4.dp,
+    sortPad = 2.dp,
+    gap = 2.dp,
+    sourceLabelMax = 40.dp,
+    categoryLabelMax = 28.dp,
+    searchReserve = 28.dp,
+    compactSort = true,
+)
+
+private val SheetFilterHeight = 36.dp
+private val SheetChevronSize = 16.dp
+private val SheetChevronGap = 2.dp
+
+/** 平台短名。与原先芯片一致：去掉「音乐」后缀。 */
+private fun sheetSourceLabel(id: String, names: Map<String, String>): String =
+    names[id]?.removeSuffix("音乐") ?: id
+
+@Composable
+private fun SheetChoiceChip(
+    label: String,
+    picked: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showChevron: Boolean = false,
+    chevronUp: Boolean = false,
+    horizontalPadding: Dp = 10.dp,
+    labelMax: Dp = Dp.Unspecified,
+    textStyle: TextStyle = MaterialTheme.typography.labelMedium,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(Radius.s)
+    val bg = if (picked) scheme.secondaryContainer else scheme.surface
+    val fg = if (picked) scheme.onSecondaryContainer else scheme.onSurface
+    val rotation by animateFloatAsState(
+        targetValue = if (chevronUp) 180f else 0f,
+        animationSpec = tween(Duration.fastMs),
+        label = "sheetChevron",
+    )
+    Row(
+        modifier
+            .height(SheetFilterHeight)
+            .clip(shape)
+            .background(bg)
+            .then(if (picked) Modifier else Modifier.border(1.dp, scheme.outline, shape))
+            .clickable(onClick = onClick)
+            .padding(horizontal = horizontalPadding)
+            .semantics { selected = picked },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            modifier = Modifier.widthIn(max = labelMax),
+            style = textStyle,
+            color = fg,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (showChevron) {
+            Spacer(Modifier.width(SheetChevronGap))
+            Icon(
+                Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier
+                    .size(SheetChevronSize)
+                    .graphicsLayer { rotationZ = rotation },
+            )
+        }
+    }
+}
+
+/**
+ * 歌单搜索条。和同一行的下拉、排序同高。
+ * 默认输入框有 56dp 最小高度，叠在筛选下面会把网格顶出首屏。
  */
 @Composable
 private fun SheetSearchField(
@@ -1025,39 +1280,45 @@ private fun SheetSearchField(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(Radius.m)
+    val shape = RoundedCornerShape(Radius.s)
     val scheme = MaterialTheme.colorScheme
+    val textStyle = MaterialTheme.typography.bodySmall
     BasicTextField(
         value = query,
         onValueChange = onQuery,
         singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
+        textStyle = textStyle.copy(color = scheme.onSurface),
         cursorBrush = SolidColor(scheme.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height(SheetFilterHeight)
             .border(1.dp, scheme.outline, shape)
             .clip(shape)
-            .padding(horizontal = 10.dp)
+            .padding(horizontal = 8.dp)
             .testTag("sheet-search"),
         decorationBox = { inner ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Icon(
                     AppIcons.Search,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                     tint = scheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(4.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
                         Text(
                             stringResource(R.string.online_sheet_search_hint),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = textStyle,
                             color = scheme.onSurfaceVariant,
                             maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     inner()
@@ -1065,15 +1326,15 @@ private fun SheetSearchField(
                 if (query.isNotEmpty()) {
                     Box(
                         Modifier
-                            .size(28.dp)
+                            .size(22.dp)
                             .clip(CircleShape)
                             .clickable(onClick = onClear),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             Icons.Filled.Close,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+                            contentDescription = stringResource(R.string.cd_close_search),
+                            modifier = Modifier.size(14.dp),
                             tint = scheme.onSurfaceVariant,
                         )
                     }
@@ -1177,7 +1438,7 @@ private const val SHEET_COVER_LARGE_PX = 320
  *
  * 为什么从「就地展开」改成弹层：酷我的标签有 40+ 个，展开后整块面板能占掉大半个
  * 屏幕，下面的歌单网格被挤到只剩一条（2026-12-08 真机反馈）。弹层里限高内滚，
- * 页面上永远只留「平台一行 + 分类/排序一行」，歌单看得见。
+ * 页面上筛选永远只占一行（歌源下拉、分类、搜索、排序），歌单看得见。
  *
  * 选择即生效并收起 —— 分类是单选，选完没有「确定」这一步的必要。
  */

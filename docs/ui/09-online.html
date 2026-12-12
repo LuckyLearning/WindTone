@@ -285,17 +285,18 @@
 </figure>
 
 <figure class="fig" id="scr-lx-sheets">
-  <div class="cap"><b>㉟B 洛雪 · 在线歌单</b><em>OnlineSheetPanes.kt · SonglistPane（分类面板 + 两列封面网格）</em></div>
+  <div class="cap"><b>㉟B 洛雪 · 在线歌单</b><em>OnlineSheetPanes.kt · SonglistPane（一行筛选 + 两列封面网格）</em></div>
   <div class="phone">
     <div class="statusbar"><span>9:41</span><span class="sb-icons"><i class="sb-bat"></i></span></div>
     <div class="app">
       <div class="detail-hd"><div class="dh-main"><div class="detail-title">在线歌单</div></div></div>
-      <div style="margin:2px 12px 10px;padding:12px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1)">
-        <div style="display:flex;align-items:center;gap:8px"><i style="width:3px;height:14px;border-radius:999px;background:var(--primary)"></i><b style="font-size:14px">分类筛选</b><span class="sp"></span><span style="font-size:12px;color:var(--primary)">收起分类 ▴</span></div>
-        <div style="border-top:1px solid var(--outline);margin:10px 0;"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="fchip on">全部</span><span class="fchip">短视频</span><span class="fchip">经典</span><span class="fchip">情歌</span><span class="fchip">BGM</span></div>
+      <div style="display:flex;align-items:center;gap:6px;margin:2px 8px 8px">
+        <span class="fchip on" style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap">酷我 <svg class="ic ic-18" style="transform:rotate(90deg)"><use href="#i-chevron"/></svg></span>
+        <span class="fchip" style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap">全部 <svg class="ic ic-18" style="transform:rotate(90deg)"><use href="#i-chevron"/></svg></span>
+        <span style="flex:1;min-width:0;display:flex;align-items:center;gap:4px;height:28px;border:1px solid var(--outline);border-radius:10px;padding:0 8px;font-size:12px;color:var(--on-surface-variant);white-space:nowrap;overflow:hidden"><svg class="ic ic-18"><use href="#i-search"/></svg>搜索歌单</span>
+        <span class="fchip on">最新</span>
+        <span class="fchip">最热</span>
       </div>
-      <div style="display:flex;gap:8px;margin:0 12px 10px"><span class="fchip on">推荐</span><span class="fchip">最热</span><span class="fchip">最新</span></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 12px">
         <div><div class="cov cov-292 c3" style="width:100%;height:110px;box-shadow:none"></div><div style="font-size:13px;margin-top:6px">抖音热歌榜</div></div>
         <div><div class="cov cov-292 c4" style="width:100%;height:110px;box-shadow:none"></div><div style="font-size:13px;margin-top:6px">华语经典</div></div>
@@ -304,7 +305,7 @@
       </div>
     </div>
   </div>
-  <p class="note"><b>要点：</b>分类收起后只剩入口行；展开按组铺开、组间分隔线、标签 10dp 圆角自动折行；封面占位走六档确定性渐变。</p>
+  <p class="note"><b>要点：</b>歌源、分类、搜索、排序同一行。歌源是下拉（当前平台填 <code>secondary-container</code>，打开时箭头朝上，菜单里当前项打勾），分类仍是底部弹层；分类名过长在芯片内省略，这一行不换行。封面占位走六档确定性渐变。</p>
 </figure>
 
 <figure class="fig" id="scr-lx-boards">
