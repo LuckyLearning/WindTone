@@ -121,5 +121,42 @@ class DrawerSettleTest {
         compose.waitForIdle()
         assertTrue(open)
         compose.onNodeWithText("听风").assertIsDisplayed()
+        // 滑开后再关（遮罩 / 返回都是把 open 写成 false）：收回要能看见，最后停在关上。
+        compose.mainClock.autoAdvance = false
+        open = false
+        compose.mainClock.advanceTimeBy(32)
+        compose.onNodeWithText("听风").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onNodeWithText("听风").assertDoesNotExist()
+    }
+
+    @Test
+    fun buttonOpenThenCloseKeepsTheSpring() {
+        // 汉堡打开不写 progress，progress 停在 0。收回时不能因为 progress==0 直接 snap 掉。
+        var open by mutableStateOf(false)
+        compose.setContent {
+            MusicPlayerTheme {
+                LibraryDrawer(
+                    open = open,
+                    currentView = LibraryView.SONGS,
+                    onSelectView = {},
+                    onOpenScanScope = {},
+                    onOpenSettings = {},
+                    onClose = { open = false },
+                    lxSection = LxSection.SHEETS,
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("听风").assertDoesNotExist()
+        open = true
+        compose.waitForIdle()
+        compose.onNodeWithText("听风").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        open = false
+        compose.mainClock.advanceTimeBy(32)
+        compose.onNodeWithText("听风").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onNodeWithText("听风").assertDoesNotExist()
     }
 }

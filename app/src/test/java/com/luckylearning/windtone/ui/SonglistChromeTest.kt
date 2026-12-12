@@ -1,10 +1,6 @@
 package com.luckylearning.windtone.ui
 
-import android.graphics.Bitmap
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.test.junit4.AndroidComposeTestRule
-import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -25,7 +21,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * 歌单页上方入口都还在，但高度要给网格留出一排封面。
@@ -98,7 +93,8 @@ class SonglistChromeTest {
             "筛选区 ${filtersPx / 2f}dp，网格起点 ${gridTop / 2f}dp，首屏看不到一排歌单",
             gridTop < 400.dp.value * 2,
         )
-        saveShot("songlist-chrome")
+        val boardsPx = compose.onNodeWithTag("discover-boards").fetchSemanticsNode().size.height
+        assertTrue("排行榜点击区域过小 ${boardsPx / 2f}dp", boardsPx >= 40.dp.value * 2)
     }
 
     private fun readyState(): SonglistUiState {
@@ -118,18 +114,5 @@ class SonglistChromeTest {
         state.loading = false
         state.hasMore = false
         return state
-    }
-
-    private fun saveShot(name: String) {
-        @Suppress("UNCHECKED_CAST")
-        val rule = compose as AndroidComposeTestRule<ActivityScenarioRule<ComponentActivity>, ComponentActivity>
-        val view = rule.activity.window.decorView
-        val bitmap = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-        view.draw(android.graphics.Canvas(bitmap))
-        val dir = File("/opt/cursor/artifacts")
-        dir.mkdirs()
-        File(dir, "$name.png").outputStream().use {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
     }
 }

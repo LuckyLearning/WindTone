@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -84,7 +85,7 @@ internal fun DiscoverShortcuts(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .padding(horizontal = 12.dp)
             .testTag("discover-shortcuts"),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -93,16 +94,24 @@ internal fun DiscoverShortcuts(
             ShortcutCard(stringResource(R.string.vp_downloads), AppIcons.QueueMusic, Modifier.weight(1f), onDownloads)
             ShortcutCard(stringResource(R.string.mine_local_music), AppIcons.LibraryMusic, Modifier.weight(1f), onLocal)
         }
-        Text(
-            stringResource(R.string.online_tab_boards) + " ›",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .padding(top = 2.dp)
+        // 文字保持一行，点按区域拉到和原来 TextButton 一样的 40dp，并铺满这一行的宽度。
+        // 高度记在点击目标上，不再给文字另加一截外边距。
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 40.dp)
+                .testTag("discover-boards")
                 .clip(RoundedCornerShape(Radius.s))
                 .clickable(onClick = onBoards)
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-        )
+                .padding(horizontal = 4.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                stringResource(R.string.online_tab_boards) + " ›",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 

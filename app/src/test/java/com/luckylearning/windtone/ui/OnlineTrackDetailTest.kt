@@ -1,10 +1,6 @@
 package com.luckylearning.windtone.ui
 
-import android.graphics.Bitmap
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.test.junit4.AndroidComposeTestRule
-import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -17,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertTrue
-import java.io.File
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.ui.theme.MusicPlayerTheme
@@ -180,7 +175,6 @@ class OnlineTrackDetailTest {
             "多选应该和搜索同一行 search=$searchTop select=$selectTop",
             kotlin.math.abs(searchTop - selectTop) < 40f,
         )
-        saveShot("detail-actions-narrow")
     }
 
     @Test
@@ -229,19 +223,6 @@ class OnlineTrackDetailTest {
         val searchTop = compose.onNodeWithText("在列表中搜索").fetchSemanticsNode().boundsInRoot.top
         val selectTop = compose.onNodeWithText("多选").fetchSemanticsNode().boundsInRoot.top
         assertTrue(kotlin.math.abs(searchTop - selectTop) < 40f)
-    }
-
-    private fun saveShot(name: String) {
-        @Suppress("UNCHECKED_CAST")
-        val rule = compose as AndroidComposeTestRule<ActivityScenarioRule<ComponentActivity>, ComponentActivity>
-        val view = rule.activity.window.decorView
-        val bitmap = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-        view.draw(android.graphics.Canvas(bitmap))
-        val dir = File("/opt/cursor/artifacts")
-        dir.mkdirs()
-        File(dir, "$name.png").outputStream().use {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
     }
 
     private fun track(id: Int) = OnlineTrack(
