@@ -57,6 +57,7 @@ class SonglistChromeTest {
                         onRecent = {},
                         onDownloads = {},
                         onLocal = {},
+                        onArtists = {},
                         onBoards = { boards++ },
                     )
                     SonglistPane(
@@ -77,7 +78,7 @@ class SonglistChromeTest {
             }
         }
         compose.waitForIdle()
-        listOf("我的收藏", "最近播放", "边播边存", "本地音乐", "排行榜", "搜索歌单", "最近浏览", "夏日歌单").forEach {
+        listOf("我的收藏", "最近播放", "边播边存", "本地音乐", "歌手", "排行榜", "搜索歌单", "最近浏览", "夏日歌单").forEach {
             compose.onNodeWithText(it, substring = true).assertIsDisplayed()
         }
         compose.onNodeWithText("排行榜", substring = true).performClick()

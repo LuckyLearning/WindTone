@@ -404,6 +404,7 @@ private fun carMenuIcon(item: SourceMenuItem) = when (item) {
         LxSection.SOURCES -> AppIcons.Tune
         // 本地音乐不在左导航里出现，图标只是让 when 穷尽时的兜底
         LxSection.LOCAL -> AppIcons.MusicNote
+        LxSection.ARTISTS -> AppIcons.Person
     }
     SourceMenuItem.Aliyun -> AppIcons.Cloud
     SourceMenuItem.ScanScope -> AppIcons.Folder

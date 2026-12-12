@@ -61,6 +61,7 @@ import com.luckylearning.windtone.data.online.OnlineBoards
 import com.luckylearning.windtone.data.online.OnlineLibrary
 import com.luckylearning.windtone.data.online.OnlineLists
 import com.luckylearning.windtone.data.online.OnlineRecent
+import com.luckylearning.windtone.data.online.OnlineArtists
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.data.online.RecentSheets
 import com.luckylearning.windtone.data.online.source.OnlineSourceRegistry
@@ -272,6 +273,8 @@ internal fun OnlinePage(
     // 歌单页的数据与滚动位置必须放在这一层：AnimatedContent 打开歌单详情时会把
     // SonglistPane 移出组合，状态若留在它内部，返回时整页重建 —— 重新拉第一页、回到顶部。
     val songlistState = remember { SonglistUiState() }
+    val artistState = remember { ArtistUiState() }
+    val artistListState = rememberLazyListState()
     val sheetGridState = rememberLazyGridState()
     LaunchedEffect(Unit) {
         recentSheets = withContext(Dispatchers.IO) { RecentSheets.list(context) }
@@ -917,6 +920,8 @@ internal fun OnlinePage(
         // 否则顶栏还写着「歌单」，看起来就像没进到别的页面
         place.section == LxSection.MINE && place.detail == LxDetail.VIRTUAL && mineVirtualId != null ->
             stringResource(virtualTitleResOf(mineVirtualId))
+        place.section == LxSection.ARTISTS && place.detail == LxDetail.ARTIST ->
+            artistState.open?.name?.ifBlank { null } ?: stringResource(R.string.online_tab_artists)
         else -> stringResource(place.section.labelRes)
     }
 
@@ -1005,7 +1010,7 @@ internal fun OnlinePage(
                 when (frame.section) {
                     // 列表 ↔ 详情不换内容槽：「我的」也一样 —— 换个 slot 会把底下的
                     // 列表移出组合，返回时滚动位置与已加载的数据全丢。
-                    LxSection.SHEETS, LxSection.BOARDS, LxSection.MINE -> frame.section
+                    LxSection.SHEETS, LxSection.BOARDS, LxSection.MINE, LxSection.ARTISTS -> frame.section
                     else -> frame
                 }
             },
@@ -1014,6 +1019,44 @@ internal fun OnlinePage(
             when (target.section) {
                 // 本地音乐由主界面渲染（LxSection.LOCAL 走 listArea），这里不出现
                 LxSection.LOCAL -> Unit
+                LxSection.ARTISTS -> ArtistSection(
+                    showDetail = target.detail == LxDetail.ARTIST,
+                    state = artistState,
+                    listState = artistListState,
+                    sources = catalog?.songlistIds()?.takeIf { it.isNotEmpty() }
+                        ?: OnlineArtists.SOURCES,
+                    sourceNames = catalog?.sources?.associate { it.id to it.name }
+                        ?: BuiltInSearch.SOURCE_NAMES,
+                    onOpen = { artist ->
+                        artistState.open = artist
+                        onOpenDetail(LxDetail.ARTIST)
+                    },
+                    favoriteKeys = favoriteKeys,
+                    onPlay = { tracks, index, name -> playTracks(tracks, index, name) },
+                    onFavorite = { toggleFavorite(it) },
+                    onPlayNext = { track ->
+                        rememberSongs(listOf(track)) { songs -> onPlayNext(songs.first()) }
+                    },
+                    onAddToPlaylist = { track ->
+                        rememberSongs(listOf(track)) { addTargets = it }
+                    },
+                    onBatchFavorite = { chosen ->
+                        rememberSongs(chosen) { songs ->
+                            scope.launch {
+                                val keys = favoriteKeys
+                                songs.forEach { song ->
+                                    if (song.stableKey !in keys) {
+                                        app?.container?.favorites?.toggleSong(song)
+                                    }
+                                }
+                                postNotice(AppStrings.s(R.string.online_fav_added))
+                            }
+                        }
+                    },
+                    onBatchAdd = { chosen ->
+                        rememberSongs(chosen) { addTargets = it }
+                    },
+                )
                 LxSection.SOURCES -> {
                     val choices = remember(report, choiceRevision) { platformChoices() }
                     SourceManagerPage(
@@ -1106,6 +1149,7 @@ internal fun OnlinePage(
                                     onRecent = { openVirtualDeep(VirtualPlaylist.RECENT) },
                                     onDownloads = { openVirtualDeep(VirtualPlaylist.DOWNLOADS) },
                                     onLocal = onOpenLocal,
+                                    onArtists = { onDeepLink(LxSection.ARTISTS, LxDetail.NONE) },
                                     onBoards = { onSelectSection(LxSection.BOARDS) },
                                 )
                                 SonglistPane(

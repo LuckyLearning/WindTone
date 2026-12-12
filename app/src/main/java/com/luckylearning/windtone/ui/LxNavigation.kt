@@ -23,6 +23,12 @@ enum class LxSection(val labelRes: Int) {
      */
     LOCAL(R.string.lib_title_local_music),
     SOURCES(R.string.online_manage_sources),
+
+    /**
+     * 按歌手浏览。从歌单页顶部进去，不进抽屉。
+     * 和本地音乐一样只是栈里的一帧，返回回到歌单页。
+     */
+    ARTISTS(R.string.online_tab_artists),
 }
 
 /**
@@ -46,6 +52,8 @@ enum class LxDetail {
      * 判定多出几份分支，没有任何收益。
      */
     VIRTUAL,
+    /** 歌手列表 → 一位歌手的歌曲 / 专辑 */
+    ARTIST,
 }
 
 data class LxFrame(

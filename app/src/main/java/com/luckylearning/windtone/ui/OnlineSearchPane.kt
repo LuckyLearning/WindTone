@@ -78,6 +78,7 @@ internal fun DiscoverShortcuts(
     onRecent: () -> Unit,
     onDownloads: () -> Unit,
     onLocal: () -> Unit,
+    onArtists: () -> Unit,
     onBoards: () -> Unit,
 ) {
     // 四个入口压成一行矮卡片，排行榜用文字链而不是 TextButton。
@@ -94,23 +95,43 @@ internal fun DiscoverShortcuts(
             ShortcutCard(stringResource(R.string.vp_downloads), AppIcons.QueueMusic, Modifier.weight(1f), onDownloads)
             ShortcutCard(stringResource(R.string.mine_local_music), AppIcons.LibraryMusic, Modifier.weight(1f), onLocal)
         }
-        // 文字保持一行，点按区域拉到和原来 TextButton 一样的 40dp，并铺满这一行的宽度。
-        // 高度记在点击目标上，不再给文字另加一截外边距。
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 40.dp)
-                .testTag("discover-boards")
-                .clip(RoundedCornerShape(Radius.s))
-                .clickable(onClick = onBoards)
-                .padding(horizontal = 4.dp),
-            contentAlignment = Alignment.CenterStart,
+        // 歌手和排行榜同一行，高度仍是 40dp。再占一行会把歌单筛选和网格往下推。
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 40.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.online_tab_boards) + " ›",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 40.dp)
+                    .testTag("discover-artists")
+                    .clip(RoundedCornerShape(Radius.s))
+                    .clickable(onClick = onArtists)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    stringResource(R.string.online_tab_artists) + " ›",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 40.dp)
+                    .testTag("discover-boards")
+                    .clip(RoundedCornerShape(Radius.s))
+                    .clickable(onClick = onBoards)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    stringResource(R.string.online_tab_boards) + " ›",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
     }
 }
