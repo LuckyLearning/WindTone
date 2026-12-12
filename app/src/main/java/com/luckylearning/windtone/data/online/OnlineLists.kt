@@ -17,7 +17,12 @@ import kotlinx.coroutines.withContext
  *
  * ## 来源角标
  * `playlists.origin` 存「平台:歌单 id」（如 `KW:123`），空串为自建。
- * 旧版本曾把 origin 写成歌单数字 id（`sheetSource` 取错了段），认领时两种都认。
+ *
+ * v1.3.44 及以前的收进路径写的是 `OnlineKeys.sheetSource(sheet.key)`。
+ * 歌单键从功能落地起就是 `sheet:kw:3741714190`，`sheetSource` 取冒号分段的第 3 段，
+ * 所以落库的 origin 是歌单 id（`3741714190`），不是平台码，也不是空串。
+ * 空串只来自用户自己建的列表（`PlaylistStore.createPlaylist` 不写 origin）。
+ * 认领同时认「歌单 id」和现在的「平台:歌单 id」，避免映射丢失后再收进建出第二条。
  * [SavedSheetStore] 仍负责「歌单键 → 列表 id」的幂等映射，但不再用来判来源。
  * [SheetSyncStore] 记下上次从平台同步进来的曲目，更新时只删这一部分。
  *
@@ -166,17 +171,29 @@ object OnlineLists {
     }
 
     /**
-     * 取消收进：删掉映射指向的那份列表，歌曲仍留在曲库。
-     * 只认映射。对不上映射时不按名字去删，避免拆掉另一张同名列表。
+     * 取消收进：删掉这份歌单对应的本地列表，歌曲仍留在曲库。
+     *
+     * 先用映射。映射丢了就用和 [isSaved] 相同的认领（origin 对得上这一张，
+     * 并且含这个平台的在线曲）。同名但 origin 对不上的列表不动。
+     * 认领可能命中多条（旧版连点收进留下的重复），一次全部摘掉，
+     * 否则摘掉一条之后界面仍显示已收进。
      */
     suspend fun unsave(context: Context, sheet: OnlineSonglists.Sheet): Boolean =
         withContext(Dispatchers.IO) {
             runCatchingCancellable {
+                val db = MusicDb.get(context)
+                val dao = db.playlistDao()
                 val store = SavedSheetStore(context)
-                val pid = store.get(sheet.key) ?: return@withContext false
-                val dao = MusicDb.get(context).playlistDao()
-                if (dao.byId(pid) != null) dao.deletePlaylist(pid)
-                store.repoint(pid, null)
+                val ids = LinkedHashSet<Long>()
+                store.get(sheet.key)?.takeIf { dao.byId(it) != null }?.let { ids += it }
+                ids += findClaims(dao, db, sheet)
+                val stale = store.get(sheet.key)
+                if (stale != null && stale !in ids) store.repoint(stale, null)
+                if (ids.isEmpty()) return@withContext false
+                ids.forEach { pid ->
+                    if (dao.byId(pid) != null) dao.deletePlaylist(pid)
+                    store.repoint(pid, null)
+                }
                 SheetSyncStore(context).remove(sheet.key)
                 true
             }.getOrDefault(false)
@@ -298,20 +315,32 @@ object OnlineLists {
         db: MusicDb,
         sheet: OnlineSonglists.Sheet,
         exclude: Long? = null,
-    ): Long? {
+    ): Long? = findClaims(dao, db, sheet, exclude).firstOrNull()
+
+    private suspend fun findClaims(
+        dao: com.luckylearning.windtone.data.db.PlaylistDao,
+        db: MusicDb,
+        sheet: OnlineSonglists.Sheet,
+        exclude: Long? = null,
+    ): List<Long> {
         val target = displayName(sheet)
-        if (target.isEmpty() || target == "在线歌单" && sheet.name.isBlank()) return null
+        if (target.isEmpty() || target == "在线歌单" && sheet.name.isBlank()) return emptyList()
         val uriById = db.songDao().allIdUri().associate { it.id to it.uri }
         val links = dao.allSongs().groupBy { it.playlistId }
-        return dao.all().firstOrNull { playlist ->
-            playlist.id != exclude &&
-                playlist.name.trim() == target &&
-                originClaims(playlist.origin, sheet) &&
-                links[playlist.id].orEmpty().any { row ->
-                    OnlineKeys.parse(uriById[row.songId])?.sourceId
-                        .equals(sheet.source, ignoreCase = true)
-                }
-        }?.id
+        return dao.all().filter { playlist ->
+            if (playlist.id == exclude || playlist.name.trim() != target) return@filter false
+            val sources = links[playlist.id].orEmpty().mapNotNull { row ->
+                OnlineKeys.parse(uriById[row.songId])?.sourceId?.lowercase()
+            }.toSet()
+            if (sheet.source.lowercase() !in sources) return@filter false
+            val origin = playlist.origin.trim()
+            val modern = origin.equals(playlistOrigin(sheet), ignoreCase = true)
+            if (modern) return@filter true
+            // 旧版 origin 只有歌单 id，没有平台。两边平台的数字 id 可能撞车，
+            // 列表里再混进另一家的歌时就分不清是谁收进来的，宁可不认。
+            val bareId = !origin.contains(':') && origin.equals(sheet.id, ignoreCase = true)
+            bareId && sources.all { it == sheet.source.lowercase() }
+        }.map { it.id }
     }
 
     /** 从列表里拿掉快照中、这次平台已经没有的那些歌。其它行不动。 */

@@ -265,4 +265,82 @@ class OnlineListsTest {
         assertEquals(0, OnlineLists.mergeDuplicates(context))
         assertEquals(2, dao.all().size)
     }
+
+    @Test
+    fun `v1_3_44 收进写入的 origin 是歌单 id`() {
+        val s = sheet(id = "3741714190", name = "夏日")
+        // main 上 sheetSource("sheet:kw:3741714190") 取第 3 段再大写
+        val written = s.key.split(':').getOrNull(2).orEmpty().uppercase()
+        assertEquals("sheet:kw:3741714190", s.key)
+        assertEquals("3741714190", written)
+        assertTrue(OnlineLists.originClaims(written, s))
+        assertTrue("空 origin 是自建列表，不是当时的收进结果", !OnlineLists.originClaims("", s))
+    }
+
+    @Test
+    fun `映射丢失时取消收进删掉认领到的那张，同名的另一张留下`() = runBlocking {
+        val s = sheet()
+        val kwSongs = OnlineLibrary(context).upsertAll(listOf(track("1")))
+        val wySong = OnlineLibrary(context).upsertAll(
+            listOf(OnlineTrack(sourceId = "wy", songId = "9", title = "网易", artist = "别人")),
+        )
+        val dao = db.playlistDao()
+        val historical = s.key.split(':').getOrNull(2).orEmpty().uppercase()
+        val claimed = dao.insert(PlaylistEntity(name = "准点下班", createdAt = 1L, origin = historical))
+        dao.insertSong(PlaylistSongEntity(claimed, kwSongs[0].dbId!!, 0, 1L))
+        // 用户自建的同名列表：origin 空，只是里面有在线曲
+        val own = dao.insert(PlaylistEntity(name = "准点下班", createdAt = 2L, origin = ""))
+        dao.insertSong(PlaylistSongEntity(own, kwSongs[0].dbId!!, 0, 2L))
+        // 另一家平台的同名列表
+        val other = dao.insert(PlaylistEntity(name = "准点下班", createdAt = 3L, origin = "WY:9"))
+        dao.insertSong(PlaylistSongEntity(other, wySong[0].dbId!!, 0, 3L))
+        clearSavedSheets()
+
+        assertTrue(OnlineLists.isSaved(context, s))
+        assertTrue(OnlineLists.unsave(context, s))
+        assertTrue(!OnlineLists.isSaved(context, s))
+        val left = dao.all().map { it.id }.toSet()
+        assertTrue(claimed !in left)
+        assertEquals(setOf(own, other), left)
+    }
+
+    @Test
+    fun `映射丢失的重复收进一次取消会都摘掉`() = runBlocking {
+        val s = sheet()
+        val songs = OnlineLibrary(context).upsertAll(listOf(track("1")))
+        val dao = db.playlistDao()
+        val historical = s.key.split(':').getOrNull(2).orEmpty().uppercase()
+        val a = dao.insert(PlaylistEntity(name = "准点下班", createdAt = 1L, origin = historical))
+        val b = dao.insert(PlaylistEntity(name = "准点下班", createdAt = 2L, origin = historical))
+        dao.insertSong(PlaylistSongEntity(a, songs[0].dbId!!, 0, 1L))
+        dao.insertSong(PlaylistSongEntity(b, songs[0].dbId!!, 0, 2L))
+        clearSavedSheets()
+
+        assertTrue(OnlineLists.unsave(context, s))
+        assertTrue(!OnlineLists.isSaved(context, s))
+        assertEquals(0, dao.all().size)
+    }
+
+    @Test
+    fun `旧 origin 只有歌单 id 时不会把另一家同号歌单认进来`() = runBlocking {
+        val kw = sheet(name = "同号", id = "123")
+        val wy = kw.copy(source = "wy", id = "123")
+        val kwSongs = OnlineLibrary(context).upsertAll(listOf(track("1")))
+        val wySongs = OnlineLibrary(context).upsertAll(
+            listOf(OnlineTrack(sourceId = "wy", songId = "2", title = "网易", artist = "别人")),
+        )
+        val dao = db.playlistDao()
+        val kwList = dao.insert(PlaylistEntity(name = "同号", createdAt = 1L, origin = "123"))
+        dao.insertSong(PlaylistSongEntity(kwList, kwSongs[0].dbId!!, 0, 1L))
+        val wyList = dao.insert(PlaylistEntity(name = "同号", createdAt = 2L, origin = "WY:123"))
+        dao.insertSong(PlaylistSongEntity(wyList, wySongs[0].dbId!!, 0, 2L))
+        clearSavedSheets()
+
+        assertTrue(OnlineLists.isSaved(context, kw))
+        assertTrue(OnlineLists.isSaved(context, wy))
+        assertTrue(OnlineLists.unsave(context, wy))
+        assertTrue(OnlineLists.isSaved(context, kw))
+        assertTrue(!OnlineLists.isSaved(context, wy))
+        assertEquals(listOf(kwList), dao.all().map { it.id })
+    }
 }
