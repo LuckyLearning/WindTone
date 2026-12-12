@@ -52,6 +52,7 @@ private const val TRACK_SEARCH_THRESHOLD = 30
  * 在线歌单 / 排行榜详情共用的曲目列表。
  *
  * 播放全部、歌单内搜索、多选批量加入 / 收藏都在这里。
+ * 搜索只在超过 30 首时出现；多选在有歌曲时一直可用。
  * 不提供排序：在线详情的顺序就是平台给的顺序。
  */
 @Composable
@@ -156,11 +157,10 @@ internal fun OnlineTrackDetail(
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                 }
-                if (searchable) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                ) {
                         TextButton(onClick = {
                             selecting = !selecting
                             if (!selecting) selected.clear()
@@ -197,7 +197,6 @@ internal fun OnlineTrackDetail(
                                 enabled = selected.isNotEmpty(),
                             ) { Text(stringResource(R.string.online_sheet_batch_add)) }
                         }
-                    }
                 }
                 val playVisible = { if (visible.isNotEmpty()) onPlay(visible, 0) }
                 if (visible.isEmpty()) {

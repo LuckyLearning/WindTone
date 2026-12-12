@@ -929,7 +929,8 @@ internal fun SheetDetailPane(
     onSaveToList: () -> Unit,
     onUnsave: () -> Unit = {},
 ) {
-    var descExpanded by remember(sheet.key) { mutableStateOf(false) }
+    var descExpanded by remember(sheet.key, sheet.desc) { mutableStateOf(false) }
+    var descOverflow by remember(sheet.key, sheet.desc) { mutableStateOf(false) }
     val count = maxOf(songTotal, sheet.total, tracks.size)
     OnlineTrackDetail(
         tracks = tracks,
@@ -1028,13 +1029,19 @@ internal fun SheetDetailPane(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = if (descExpanded) Int.MAX_VALUE else 3,
                             overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { layout ->
+                                // 展开后不要用「已经不再溢出」把按钮收掉，否则没法再点收起。
+                                if (!descExpanded) descOverflow = layout.hasVisualOverflow
+                            },
                         )
-                        TextButton(onClick = { descExpanded = !descExpanded }) {
-                            Text(
-                                stringResource(
-                                    if (descExpanded) R.string.online_desc_collapse else R.string.online_desc_expand,
-                                ),
-                            )
+                        if (descOverflow) {
+                            TextButton(onClick = { descExpanded = !descExpanded }) {
+                                Text(
+                                    stringResource(
+                                        if (descExpanded) R.string.online_desc_collapse else R.string.online_desc_expand,
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
