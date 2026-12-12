@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,19 +79,30 @@ internal fun DiscoverShortcuts(
     onLocal: () -> Unit,
     onBoards: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 四个入口压成一行矮卡片，排行榜用文字链而不是 TextButton。
+    // TextButton 有 40dp 最小高度，和卡片叠在一起会把歌单网格挤到屏外。
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .testTag("discover-shortcuts"),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ShortcutCard(stringResource(R.string.vp_favorites), AppIcons.Favorite, Modifier.weight(1f), onFavorites)
             ShortcutCard(stringResource(R.string.vp_recent), AppIcons.BarChart, Modifier.weight(1f), onRecent)
             ShortcutCard(stringResource(R.string.vp_downloads), AppIcons.QueueMusic, Modifier.weight(1f), onDownloads)
             ShortcutCard(stringResource(R.string.mine_local_music), AppIcons.LibraryMusic, Modifier.weight(1f), onLocal)
         }
-        TextButton(
-            onClick = onBoards,
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-        ) {
-            Text(stringResource(R.string.online_tab_boards) + " ›")
-        }
+        Text(
+            stringResource(R.string.online_tab_boards) + " ›",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .clip(RoundedCornerShape(Radius.s))
+                .clickable(onClick = onBoards)
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+        )
     }
 }
 
@@ -101,16 +113,21 @@ internal fun ShortcutCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    LxCard(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(vertical = 10.dp)) {
+    LxCard(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(vertical = 6.dp, horizontal = 2.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
                 icon,
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.primary,
             )
-            Spacer(Modifier.height(4.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }

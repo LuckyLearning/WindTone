@@ -1,6 +1,13 @@
 package com.luckylearning.windtone.ui
 
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
@@ -8,6 +15,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertTrue
+import java.io.File
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.ui.theme.MusicPlayerTheme
@@ -120,6 +130,118 @@ class OnlineTrackDetailTest {
             compose.onAllNodesWithText("展开简介").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("展开简介").assertIsDisplayed()
+    }
+
+    @Test
+    fun savedActionsStayOnOneLineOnANarrowPhone() {
+        compose.setContent {
+            MusicPlayerTheme {
+                Box(Modifier.width(320.dp).height(640.dp)) {
+                    SheetDetailPane(
+                        sheet = OnlineSonglists.Sheet(
+                            "kw",
+                            "1",
+                            "开口即惊艳！好评如潮的神仙歌曲",
+                            author = "夏末·微凉",
+                            total = 261,
+                            playCount = "344.1万",
+                            desc = "有些歌曲很容易走进大众的口味之中。",
+                        ),
+                        tracks = (1..40).map { track(it) },
+                        loading = false,
+                        error = null,
+                        saving = false,
+                        saved = true,
+                        songTotal = 261,
+                        onPlay = { _, _ -> },
+                        onFavorite = {},
+                        onSaveToList = {},
+                        onUnsave = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("在列表中搜索").assertIsDisplayed()
+        compose.onNodeWithText("多选").assertIsDisplayed()
+        listOf("播放全部", "更新", "取消收进").forEach { label ->
+            val node = compose.onNodeWithText(label).fetchSemanticsNode()
+            val heightDp = node.size.height / 2f
+            assertTrue("$label 被拆成了两行，高度 ${heightDp}dp", heightDp <= 48f)
+            assertTrue(
+                "$label 超出 320dp 窄屏 right=${node.boundsInRoot.right}",
+                node.boundsInRoot.right <= 320f * 2f + 1f,
+            )
+            assertTrue("$label 左边被裁掉", node.boundsInRoot.left >= 0f)
+        }
+        val searchTop = compose.onNodeWithText("在列表中搜索").fetchSemanticsNode().boundsInRoot.top
+        val selectTop = compose.onNodeWithText("多选").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "多选应该和搜索同一行 search=$searchTop select=$selectTop",
+            kotlin.math.abs(searchTop - selectTop) < 40f,
+        )
+        saveShot("detail-actions-narrow")
+    }
+
+    @Test
+    fun saveToListStaysOnOneLine() {
+        compose.setContent {
+            MusicPlayerTheme {
+                Box(Modifier.width(320.dp).height(480.dp)) {
+                    SheetDetailPane(
+                        sheet = OnlineSonglists.Sheet("kw", "1", "夏日"),
+                        tracks = listOf(track(1)),
+                        loading = false,
+                        error = null,
+                        saving = false,
+                        saved = false,
+                        onPlay = { _, _ -> },
+                        onFavorite = {},
+                        onSaveToList = {},
+                    )
+                }
+            }
+        }
+        val node = compose.onNodeWithText("收进我的列表").fetchSemanticsNode()
+        val heightDp = node.size.height / 2f
+        assertTrue("收进我的列表被拆成了两行，高度 ${heightDp}dp", heightDp <= 48f)
+        assertTrue(node.boundsInRoot.right <= 320f * 2f + 1f)
+    }
+
+    @Test
+    fun boardPlayAllStaysOnOneLine() {
+        compose.setContent {
+            MusicPlayerTheme {
+                Box(Modifier.width(320.dp).height(480.dp)) {
+                    BoardDetail(
+                        title = "热歌榜",
+                        tracks = (1..40).map { track(it) },
+                        loading = false,
+                        error = null,
+                        onPlay = { _, _ -> },
+                        onFavorite = {},
+                    )
+                }
+            }
+        }
+        val play = compose.onNodeWithText("播放全部").fetchSemanticsNode()
+        assertTrue(play.size.height / 2f <= 48f)
+        val searchTop = compose.onNodeWithText("在列表中搜索").fetchSemanticsNode().boundsInRoot.top
+        val selectTop = compose.onNodeWithText("多选").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(kotlin.math.abs(searchTop - selectTop) < 40f)
+    }
+
+    private fun saveShot(name: String) {
+        @Suppress("UNCHECKED_CAST")
+        val rule = compose as AndroidComposeTestRule<ActivityScenarioRule<ComponentActivity>, ComponentActivity>
+        val view = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(bitmap))
+        val dir = File("/opt/cursor/artifacts")
+        dir.mkdirs()
+        File(dir, "$name.png").outputStream().use {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
     }
 
     private fun track(id: Int) = OnlineTrack(

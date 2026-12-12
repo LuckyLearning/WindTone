@@ -100,13 +100,19 @@ internal fun LibraryDrawer(
         stiffness = Spring.StiffnessMediumLow / motionScale,
     )
 
-    // open 变化 / 松手：从当前位置自然减速到目标。拖动中跳过，交给 progress effect。
+    // 拖动中：逐帧跟手，不做动画（动画会滞后于手指，产生「拖不动」的黏滞感）。
+    // 转成纵向（progress 被清零、且抽屉并没打开）时直接贴回 0，不要再播一段 spring。
+    LaunchedEffect(open, opener.dragging, opener.progress) {
+        when {
+            opener.dragging -> expand.snapTo(opener.progress)
+            !open && opener.progress == 0f -> expand.snapTo(0f)
+        }
+    }
+    // 松手 / 点按钮：从当前位置自然减速到目标。
+    // dragging 是状态，松手那一帧一定会重组并跑到这里；以前它是普通字段，
+    // 松手不改 progress 就没有重组，expand 停在手指离开的位置，抽屉半开卡死。
     LaunchedEffect(open, opener.dragging) {
         if (!opener.dragging) expand.animateTo(if (open) 1f else 0f, settleSpec)
-    }
-    // 拖动中：逐帧跟手，不做动画（动画会滞后于手指，产生「拖不动」的黏滞感）。
-    LaunchedEffect(opener.progress) {
-        if (opener.dragging) expand.snapTo(opener.progress)
     }
 
     val progress = expand.value

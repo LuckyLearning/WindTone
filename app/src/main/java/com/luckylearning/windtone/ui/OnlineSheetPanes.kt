@@ -2,9 +2,8 @@ package com.luckylearning.windtone.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,21 +38,20 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
@@ -564,9 +562,10 @@ internal fun SonglistPane(
         // 分类不再就地展开（展开时标签能铺满大半个屏幕，歌单被挤出屏外 —— 2026-12-08 真机反馈），
         // 改成点「分类」开底部弹层，选完即收起。
         // 平台：横向一行（换平台会重置分类与排序）
+        Column(Modifier.fillMaxWidth().testTag("sheet-filters")) {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-            contentPadding = PaddingValues(horizontal = 12.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
         ) {
             items(sources) { id ->
                 LxFilterChip(
@@ -590,7 +589,7 @@ internal fun SonglistPane(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
             ) {
                 LxFilterChip(
                     selected = state.tagId.isNotBlank(),
@@ -664,27 +663,14 @@ internal fun SonglistPane(
             )
         }
 
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = { state.query = it },
-            placeholder = { Text(stringResource(R.string.online_sheet_search_hint)) },
-            singleLine = true,
-            leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
-            trailingIcon = if (state.query.isNotEmpty()) {
-                {
-                    IconButton(onClick = { state.clearSearch() }) {
-                        Icon(Icons.Filled.Close, contentDescription = null)
-                    }
-                }
-            } else {
-                null
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { state.submitSearch() }),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+        SheetSearchField(
+            query = state.query,
+            onQuery = { state.query = it },
+            onSubmit = { state.submitSearch() },
+            onClear = { state.clearSearch() },
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
         )
+        }
 
         PullToRefreshBox(
             isRefreshing = if (state.searchActive) state.searchRefreshing else state.refreshing,
@@ -702,20 +688,21 @@ internal fun SonglistPane(
         ) {
             Column(Modifier.fillMaxSize()) {
                 if (!state.searchActive && recent.isNotEmpty()) {
+                    Column(Modifier.testTag("sheet-recent")) {
                     Text(
                         stringResource(R.string.online_sheet_recent),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 14.dp, top = 4.dp),
+                        modifier = Modifier.padding(start = 14.dp, top = 2.dp),
                     )
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                     ) {
                         items(recent, key = { it.key }) { sheet ->
                             Column(
                                 Modifier
-                                    .width(92.dp)
+                                    .width(68.dp)
                                     .clip(RoundedCornerShape(Radius.m))
                                     .clickable { onOpen(sheet) },
                             ) {
@@ -726,17 +713,18 @@ internal fun SonglistPane(
                                     targetPx = SHEET_COVER_PX,
                                     modifier = Modifier.fillMaxWidth().aspectRatio(1f),
                                     shape = RoundedCornerShape(Radius.s),
-                                    initialSize = 18.sp,
+                                    initialSize = 16.sp,
                                 )
                                 Text(
                                     sheet.name,
                                     style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 2,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 4.dp),
+                                    modifier = Modifier.padding(top = 2.dp),
                                 )
                             }
                         }
+                    }
                     }
                 }
                 when {
@@ -814,7 +802,7 @@ private fun SheetGrid(
             .testTag(tag),
         horizontalArrangement = Arrangement.spacedBy(Spacing.m),
         verticalArrangement = Arrangement.spacedBy(Spacing.m),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
     ) {
         itemsIndexed(sheets, key = { _, sheet -> sheet.key }) { index, sheet ->
             Box(Modifier.animateItem()) {
@@ -959,10 +947,10 @@ internal fun SheetDetailPane(
                 shape = RoundedCornerShape(Radius.l),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(12.dp)) {
+                Column(Modifier.padding(12.dp).testTag("sheet-actions")) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SheetCoverLarge(sheet)
-                        Spacer(Modifier.width(14.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 sheet.name,
@@ -983,44 +971,18 @@ internal fun SheetDetailPane(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.height(10.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(
-                                    onClick = playVisible,
-                                    enabled = tracks.isNotEmpty(),
-                                ) { Text(stringResource(R.string.play_all)) }
-                                if (saved) {
-                                    TextButton(onClick = onSaveToList, enabled = !saving) {
-                                        Text(stringResource(R.string.online_sheet_update))
-                                    }
-                                    TextButton(onClick = onUnsave, enabled = !saving) {
-                                        Text(stringResource(R.string.online_sheet_unsave))
-                                    }
-                                } else {
-                                    Button(
-                                        onClick = onSaveToList,
-                                        enabled = !saving && tracks.isNotEmpty(),
-                                        shape = RoundedCornerShape(Radius.m),
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                    ) {
-                                        if (saving) {
-                                            CircularProgressIndicator(
-                                                Modifier.size(14.dp),
-                                                strokeWidth = 2.dp,
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                            )
-                                            Spacer(Modifier.width(8.dp))
-                                        }
-                                        Text(
-                                            if (saving) AppStrings.s(R.string.online_saving)
-                                            else AppStrings.s(R.string.online_save_to_list),
-                                            style = MaterialTheme.typography.labelLarge,
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
+                    // 操作放在封面下面的整行。挤在封面右侧时，「取消收进」会被拆成两行。
+                    Spacer(Modifier.height(8.dp))
+                    SheetHeaderActions(
+                        canPlay = tracks.isNotEmpty(),
+                        saved = saved,
+                        saving = saving,
+                        onPlay = playVisible,
+                        onSave = onSaveToList,
+                        onUnsave = onUnsave,
+                    )
                     if (sheet.desc.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -1050,6 +1012,139 @@ internal fun SheetDetailPane(
     )
 }
 
+
+/**
+ * 歌单搜索条。比 OutlinedTextField 矮一截：默认输入框有 56dp 最小高度，
+ * 和平台、分类叠在一起会把网格顶出首屏。
+ */
+@Composable
+private fun SheetSearchField(
+    query: String,
+    onQuery: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(Radius.m)
+    val scheme = MaterialTheme.colorScheme
+    BasicTextField(
+        value = query,
+        onValueChange = onQuery,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
+        cursorBrush = SolidColor(scheme.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .border(1.dp, scheme.outline, shape)
+            .clip(shape)
+            .padding(horizontal = 10.dp)
+            .testTag("sheet-search"),
+        decorationBox = { inner ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    AppIcons.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = scheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            stringResource(R.string.online_sheet_search_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    inner()
+                }
+                if (query.isNotEmpty()) {
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onClear),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** 详情头部操作。整行排开，单个按钮的字不许折行。 */
+@Composable
+private fun SheetHeaderActions(
+    canPlay: Boolean,
+    saved: Boolean,
+    saving: Boolean,
+    onPlay: () -> Unit,
+    onSave: () -> Unit,
+    onUnsave: () -> Unit,
+) {
+    val pad = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TextButton(
+            onClick = onPlay,
+            enabled = canPlay,
+            contentPadding = pad,
+        ) { ActionLabel(stringResource(R.string.play_all)) }
+        if (saved) {
+            TextButton(onClick = onSave, enabled = !saving, contentPadding = pad) {
+                ActionLabel(stringResource(R.string.online_sheet_update))
+            }
+            TextButton(onClick = onUnsave, enabled = !saving, contentPadding = pad) {
+                ActionLabel(stringResource(R.string.online_sheet_unsave))
+            }
+        } else {
+            Button(
+                onClick = onSave,
+                enabled = !saving && canPlay,
+                shape = RoundedCornerShape(Radius.m),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                if (saving) {
+                    CircularProgressIndicator(
+                        Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                ActionLabel(
+                    if (saving) AppStrings.s(R.string.online_saving)
+                    else stringResource(R.string.online_save_to_list),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+    )
+}
 
 @Composable
 private fun SheetCoverLarge(sheet: OnlineSonglists.Sheet) {

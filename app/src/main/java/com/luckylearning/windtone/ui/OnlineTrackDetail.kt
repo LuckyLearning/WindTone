@@ -134,69 +134,95 @@ internal fun OnlineTrackDetail(
                 }
             }
             Column(modifier.fillMaxSize()) {
-                if (searchable) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text(stringResource(R.string.pl_search_hint)) },
-                        singleLine = true,
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        trailingIcon = if (query.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { query = "" }) {
-                                    Icon(Icons.Filled.Close, contentDescription = null)
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {}),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
-                }
+                // 多选跟搜索同一行。单独占一行会把封面和操作按钮再往下推一截。
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
                 ) {
-                        TextButton(onClick = {
+                    if (searchable) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = { Text(stringResource(R.string.pl_search_hint)) },
+                            singleLine = true,
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            trailingIcon = if (query.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { query = "" }) {
+                                        Icon(Icons.Filled.Close, contentDescription = null)
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = {}),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 4.dp),
+                        )
+                    }
+                    TextButton(
+                        onClick = {
                             selecting = !selecting
                             if (!selecting) selected.clear()
-                        }) {
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (selecting) R.string.pl_select_exit else R.string.online_sheet_select,
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+                if (selecting) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.pl_selected_count, selected.size),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        TextButton(
+                            onClick = {
+                                val chosen = visible.filter { it.stableKey in selected }
+                                if (chosen.isNotEmpty()) onBatchFavorite(chosen)
+                                selecting = false
+                                selected.clear()
+                            },
+                            enabled = selected.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
                             Text(
-                                stringResource(
-                                    if (selecting) R.string.pl_select_exit else R.string.online_sheet_select,
-                                ),
+                                stringResource(R.string.online_sheet_batch_fav),
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
-                        if (selecting) {
+                        TextButton(
+                            onClick = {
+                                val chosen = visible.filter { it.stableKey in selected }
+                                if (chosen.isNotEmpty()) onBatchAdd(chosen)
+                                selecting = false
+                                selected.clear()
+                            },
+                            enabled = selected.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
                             Text(
-                                stringResource(R.string.pl_selected_count, selected.size),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                stringResource(R.string.online_sheet_batch_add),
+                                maxLines = 1,
+                                softWrap = false,
                             )
-                            Spacer(Modifier.weight(1f))
-                            TextButton(
-                                onClick = {
-                                    val chosen = visible.filter { it.stableKey in selected }
-                                    if (chosen.isNotEmpty()) onBatchFavorite(chosen)
-                                    selecting = false
-                                    selected.clear()
-                                },
-                                enabled = selected.isNotEmpty(),
-                            ) { Text(stringResource(R.string.online_sheet_batch_fav)) }
-                            TextButton(
-                                onClick = {
-                                    val chosen = visible.filter { it.stableKey in selected }
-                                    if (chosen.isNotEmpty()) onBatchAdd(chosen)
-                                    selecting = false
-                                    selected.clear()
-                                },
-                                enabled = selected.isNotEmpty(),
-                            ) { Text(stringResource(R.string.online_sheet_batch_add)) }
                         }
+                    }
                 }
                 val playVisible = { if (visible.isNotEmpty()) onPlay(visible, 0) }
                 if (visible.isEmpty()) {

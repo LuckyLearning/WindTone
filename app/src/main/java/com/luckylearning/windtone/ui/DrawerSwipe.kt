@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.abs
 
@@ -24,6 +25,10 @@ import kotlin.math.abs
  * 抽屉本体据此做逐帧位移（真跟手）。松手后 [dragging] 归零但**保留最后的 progress**，
  * 由 `open` 状态的 spring 动画从手指离开的位置继续走到终点 —— 不回跳、不瞬移。
  *
+ * [dragging] 必须是可观察状态。它只在手势协程里改，松手时 progress 往往不变，
+ * 如果它是普通字段，组合不会重组，`LibraryDrawer` 的落位动画就不会启动。
+ * 抽屉停在半开、遮罩还在吃触摸，页面看起来整块偏到右边而且点不动。
+ *
  * 行程刻意分成两档：视觉满开 [FullDragDistance] 接近抽屉宽度（拉的过程看得见），
  * 松手判定 [CommitDistance] 只需约三成（短滑也能开，剩余行程交给 spring 补足）。
  */
@@ -33,8 +38,8 @@ internal class DrawerOpener {
     /** 跟手进度 0..1；松手后保留给落位动画，下一次手势按下时才归零。 */
     var progress by mutableFloatStateOf(0f)
 
-    /** 本次拖动是否处于「已被判定为开抽屉」的方向；YIELD 后立刻归零。 */
-    var dragging: Boolean = false
+    /** 本次拖动是否处于「已被判定为开抽屉」的方向；YIELD 或松手后立刻归零。 */
+    var dragging by mutableStateOf(false)
 }
 
 /**

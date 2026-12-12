@@ -131,7 +131,7 @@ internal fun SourceStatusBanner(
     }
     // 有音源时不再占一整行：一个小圆点 + 数量，长列表页顶部保持干净
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(

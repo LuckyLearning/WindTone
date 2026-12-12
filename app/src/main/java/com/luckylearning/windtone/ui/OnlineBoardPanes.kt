@@ -248,7 +248,9 @@ internal fun BoardDetail(
                     TextButton(
                         onClick = playVisible,
                         enabled = tracks.isNotEmpty(),
-                    ) { Text(stringResource(R.string.play_all)) }
+                    ) {
+                        Text(stringResource(R.string.play_all), maxLines = 1, softWrap = false)
+                    }
                 }
             }
         },
