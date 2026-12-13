@@ -3,9 +3,10 @@ package com.luckylearning.windtone.playback
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import com.luckylearning.windtone.data.CoverRepository
+import android.os.Bundle
 import android.util.Log
+import android.widget.Toast
+import com.luckylearning.windtone.data.CoverRepository
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -19,13 +20,17 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import com.luckylearning.windtone.MainActivity
 import com.luckylearning.windtone.MusicApp
+import com.luckylearning.windtone.R
+import com.luckylearning.windtone.lyrics.LockScreenLyricPublisher
 import com.luckylearning.windtone.data.CrashLog
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.online.OnlineResolver
@@ -36,8 +41,10 @@ import com.luckylearning.windtone.playback.parallel.ParallelDownloadRegistry
 import com.luckylearning.windtone.data.aliyun.AliyunAuth
 import com.luckylearning.windtone.data.aliyun.AliyunDrive
 import com.luckylearning.windtone.widget.MusicWidgetProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -70,6 +77,13 @@ class PlaybackService : MediaLibraryService() {
 
     private var mediaSession: MediaLibrarySession? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** 收藏按钮刷新序号：后一次查询回来时丢弃先发出、后返回的旧结果。 */
+    private var favoriteSerial = 0
+    private var favoriteWatch: Job? = null
+
+    private val favorites
+        get() = (application as MusicApp).container.favorites
 
     /**
      * 浏览树的查询作用域。
@@ -176,6 +190,9 @@ class PlaybackService : MediaLibraryService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 sceneLoadControl.updateFromMediaItem(mediaItem)
                 pushWidget()
+                // 锁屏歌词用 replaceMediaItem 改 description，也会走到这里。
+                // 那不是切歌，收藏态没变，不必再查一次库。
+                if (!LockScreenLyricPublisher.isUpdating) refreshFavoriteButton()
             }
 
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
@@ -199,6 +216,12 @@ class PlaybackService : MediaLibraryService() {
             .setSessionActivity(sessionActivity)
             .build()
         mediaSession = session
+        // 上一首 / 下一首暂时不可用时，也不许收藏滑进那两个槽。
+        session.setSessionExtras(MediaFavoriteButtons.slotReservationExtras())
+        favoriteWatch = scope.launch {
+            favorites.changes.collect { refreshFavoriteButton() }
+        }
+        refreshFavoriteButton()
 
         // audioSessionId 可能尚未就绪，就绪后由监听器再绑
         AudioFx.attach(player.audioSessionId)
@@ -220,6 +243,45 @@ class PlaybackService : MediaLibraryService() {
      * 与项目里其它 catch 块的口径一致（见《AI 开发指南》「诊断可观测性」）。
      */
     private inner class LibraryCallback : MediaLibrarySession.Callback {
+
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            // 在库浏览命令之上加收藏。不改 player commands，上一首 / 播放 / 下一首仍在。
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                .buildUpon()
+                .add(MediaFavoriteButtons.sessionCommand())
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction != MediaFavoriteButtons.ACTION) {
+                return super.onCustomCommand(session, controller, customCommand, args)
+            }
+            val future = SettableFuture.create<SessionResult>()
+            scope.launch {
+                try {
+                    handleFavoriteTap(session)
+                    future.set(SessionResult(SessionResult.RESULT_SUCCESS))
+                } catch (t: CancellationException) {
+                    future.set(SessionResult(SessionResult.RESULT_ERROR_UNKNOWN))
+                    throw t
+                } catch (t: Throwable) {
+                    Log.w(TAG, "媒体卡片收藏失败", t)
+                    future.set(SessionResult(SessionResult.RESULT_ERROR_UNKNOWN))
+                }
+            }
+            return future
+        }
 
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
@@ -323,6 +385,66 @@ class PlaybackService : MediaLibraryService() {
         CrashLog.record(this, TAG, "车机浏览树查询失败：${t.message}")
     }
 
+    // ================================================================ 媒体卡片收藏
+
+    /**
+     * 按当前曲刷新系统媒体卡片上的收藏按钮。
+     * 切歌、应用内红心、磁贴、以及这颗按钮自己的点击，都走这里，图标只反映
+     * [com.luckylearning.windtone.data.FavoriteToggle] 的结果。
+     */
+    private fun refreshFavoriteButton() {
+        val serial = ++favoriteSerial
+        val session = mediaSession ?: return
+        scope.launch {
+            val layout = try {
+                val player = session.player
+                val item = player.currentMediaItem
+                val hasItem = item != null && player.mediaItemCount > 0
+                val mediaId = item?.mediaId?.takeIf { it.isNotBlank() }
+                val favorite = if (!hasItem || mediaId == null) null else favorites.isFavorite(mediaId)
+                MediaFavoriteButtons.layoutFor(
+                    this@PlaybackService,
+                    MediaFavoriteButtons.controlFor(hasItem, favorite),
+                )
+            } catch (t: CancellationException) {
+                throw t
+            } catch (t: Throwable) {
+                Log.w(TAG, "刷新收藏按钮失败", t)
+                return@launch
+            }
+            if (serial != favoriteSerial || mediaSession == null) return@launch
+            runCatching { session.setCustomLayout(layout) }
+                .onFailure { Log.w(TAG, "刷新收藏按钮失败", it) }
+        }
+    }
+
+    private suspend fun handleFavoriteTap(session: MediaSession) {
+        val item = session.player.currentMediaItem
+        val mediaId = item?.mediaId?.takeIf { it.isNotBlank() }
+        val title = item?.mediaMetadata?.title?.toString()
+        if (mediaId == null) {
+            refreshFavoriteButton()
+            return
+        }
+        val toggled = favorites.toggleByMediaId(mediaId, title)
+        when (MediaFavoriteButtons.interpret(mediaId, toggled)) {
+            is MediaFavoriteButtons.Tap.Toggled -> refreshFavoriteButton()
+            MediaFavoriteButtons.Tap.Unrecognized -> {
+                // 通知栏在前台时 Snackbar 没人收。磁贴靠置灰表达「无法收藏」；
+                // 卡片上的按钮不能置灰（否则系统直接不画），所以用 Toast 说出来。
+                runCatching {
+                    Toast.makeText(
+                        this@PlaybackService,
+                        getString(R.string.tile_favorite_unavailable),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+                refreshFavoriteButton()
+            }
+            MediaFavoriteButtons.Tap.NoTrack -> refreshFavoriteButton()
+        }
+    }
+
     // ================================================================ 小部件
 
     /**
@@ -378,6 +500,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        favoriteWatch?.cancel()
         runCatching { (application as com.luckylearning.windtone.MusicApp).container.playback.flushPendingListen() }
         AudioFx.release()
         TrackVolume.release()

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    覆盖 media3_icon_heart_filled。缘由与 media3_icon_previous 相同：
+    库里的矢量是 viewport 960，部分车机渲染链会把这种坐标画扭曲。
+    这里按 960→24（÷40）逐点缩放，几何与 Media3 1.4.1 原版一致。
+    名字必须与库资源相同，CommandButton.ICON_HEART_FILLED 才会用到这份。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:fillColor="@android:color/white"
+      android:pathData="M12,21L10.55,19.7Q8.025,17.425 6.375,15.775Q4.725,14.125 3.75,12.8125Q2.775,11.5 2.3875,10.4Q2,9.3 2,8.15Q2,5.8 3.575,4.225Q5.15,2.65 7.5,2.65Q8.8,2.65 9.975,3.2Q11.15,3.75 12,4.75Q12.85,3.75 14.025,3.2Q15.2,2.65 16.5,2.65Q18.85,2.65 20.425,4.225Q22,5.8 22,8.15Q22,9.3 21.6125,10.4Q21.225,11.5 20.25,12.8125Q19.275,14.125 17.625,15.775Q15.975,17.425 13.45,19.7L12,21Z"/>
+</vector>
