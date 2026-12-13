@@ -273,11 +273,11 @@ class PlaybackService : MediaLibraryService() {
                     handleFavoriteTap(session)
                     future.set(SessionResult(SessionResult.RESULT_SUCCESS))
                 } catch (t: CancellationException) {
-                    future.set(SessionResult(SessionResult.RESULT_ERROR_UNKNOWN))
+                    future.set(SessionResult(SessionError.ERROR_UNKNOWN))
                     throw t
                 } catch (t: Throwable) {
                     Log.w(TAG, "媒体卡片收藏失败", t)
-                    future.set(SessionResult(SessionResult.RESULT_ERROR_UNKNOWN))
+                    future.set(SessionResult(SessionError.ERROR_UNKNOWN))
                 }
             }
             return future
