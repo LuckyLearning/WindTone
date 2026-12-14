@@ -1,5 +1,9 @@
 <!-- 覆盖 media3_icon_next（几何等价缩放），缘由见 media3_icon_previous.xml -->
+<!-- lint：UnusedResources 对本文件必然是误报 —— 引用方是 media3 库内的 CommandButton，
+     按资源名 getIdentifier 解析，静态分析看不到调用点。缘由见 media3_icon_previous.xml。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UnusedResources"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"

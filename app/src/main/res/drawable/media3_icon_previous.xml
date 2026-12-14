@@ -10,6 +10,8 @@
     只覆盖默认媒体通知实际会用到的播放控制五个；几何与原版逐点等价（960 → 24 缩 40 倍）。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UnusedResources"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
