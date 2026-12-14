@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  只放「已经核实过、且刻意不改」的抑制项。
+  凡是能真修的 issue 一律修代码，不往这里塞 —— 否则这个文件会变成 lint 的垃圾桶，
+  报告也就失去信号价值。
+-->
+<lint>
+
+    <!--
+      ObsoleteSdkInt：`res/drawable-anydpi-v21/` 的 v21 限定符在 minSdk 24 下确实多余，
+      AGP 也建议合并进 `drawable-anydpi`。
+
+      2026-12-14 试过，**不能改**：
+        目录改成 `drawable-anydpi` 后，AGP 的增量资源缓存会命中旧结果，
+        `R.jar` 不会重新生成，于是 `R.drawable.media3_icon_heart_filled/unfilled`
+        在 Kotlin 侧直接 Unresolved reference（清中间产物、--no-build-cache 都救不回来，
+        必须 clean 整个 build 目录）。
+
+      这条 issue 的收益是 0 字节（目录名变短而已），代价是一次构建故障 + 后人踩坑，
+      因此保留 v21 并在 lint 层忽略。
+    -->
+    <issue id="ObsoleteSdkInt">
+        <ignore path="src/main/res/drawable-anydpi-v21" />
+    </issue>
+
+</lint>

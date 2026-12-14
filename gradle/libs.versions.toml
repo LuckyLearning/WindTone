@@ -54,7 +54,7 @@ zxing = "3.5.3"
 junit = "4.13.2"
 robolectric = "4.14.1"
 androidxTestCore = "1.6.1"
-androidxTestRunner = "1.5.0"
+androidxTestRunner = "1.5.2"
 androidxTestExtJunit = "1.1.5"
 # runner/ext-junit 传递依赖 monitor 1.7.1，但本机缓存是 1.7.2；显式抬到缓存版本，
 # 让离线构建也能解析（Gradle 冲突默认取最高版本）。
