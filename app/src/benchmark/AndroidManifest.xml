@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      仅 benchmark 变体：允许 `adb shell` / Macrobenchmark 采样性能数据（perfetto / atrace）。
+
+      与 `src/debug/AndroidManifest.xml` 里那一行作用相同，但**不能省**：
+      benchmark 变体虽然 `initWith(release)`，却不会继承 debug 源的清单，
+      少了它基准会直接报 "app is not profileable"。
+
+      该变体只在 `-Pbenchmark` 链路里构建，不参与 assembleRelease / 发版，
+      所以正式包永远不含这一行。
+    -->
+    <application>
+        <profileable android:shell="true" />
+    </application>
+</manifest>

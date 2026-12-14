@@ -21,18 +21,36 @@ plugins {
  * ## 怎么跑（需要一台连上的设备）
  *
  * ```bash
- * ./gradlew -Pbenchmark :benchmark:connectedBenchmarkAndroidTest
+ * ./gradlew -Pbenchmark :benchmark:connectedDebugAndroidTest
  * ```
+ *
+ * 注意任务名是 `connectedDebugAndroidTest` —— 本模块只有一个测试变体（debug），
+ * 不存在 `connectedBenchmarkAndroidTest`（2026-12-14 实测修正，旧注释写错了）。
  *
  * 报告在 `benchmark/build/outputs/managed_device_android_test_additional_output/`
  * 或 `benchmark/build/reports/benchmark/` 下。
  *
- * ## 为什么跑 debug 而不是 release
+ * ## 为什么基准仍测 debug 变体（以及发版级数字怎么拿）
  *
- * 正式包要走 R8 + 资源压缩，本地每次基准都全量 R8 代价太大；debug 的数字绝对值偏大，
- * 但**同一构建类型的前后对比**足以回答「这次改动让冷启动变慢了吗」。
- * 真要做发版级基线，再给 app 加一个 `benchmark` build type（initWith release）并把
- * `testBuildType` 改成它 —— 那是后续的事，不影响现在这条链路。
+ * AGP 8.7 的 `com.android.test` 模块**固定只测 target 的 debug 变体**，两条路都走不通：
+ *  · `testBuildType` 在 Kotlin DSL 里是 val，赋值会在脚本编译期报
+ *    "Val cannot be reassigned"；
+ *  · `targetVariant` 已 deprecated（打印 "all variants are now tested"），实测也不会
+ *    生成对应变体的测试任务 —— 写了等于没写，属于假配置。
+ *
+ * 所以**本模块的数字仍然是 debug 包**，只能用于「同一构建类型的前后对比」，
+ * 不能对外声称是发版性能。
+ *
+ * 要拿发版级数字（R8 + 资源压缩 + 混淆），走手动的 benchmark 变体：
+ *
+ * ```bash
+ * ./gradlew :app:assembleBenchmark
+ * # → app/build/outputs/apk/benchmark/WindTone-v<版本>-benchmark.apk
+ * ```
+ *
+ * 该包与发版同源（`initWith(release)`），用 debug 密钥签名、自带 `profileable`，
+ * `adb install` 后可用 `BootTrace` / `PerfMarks` 取各阶段时间戳，
+ * 或用 `am start -W` / perfetto 手工采样对照。
  */
 android {
     namespace = "com.luckylearning.windtone.benchmark"
@@ -53,8 +71,14 @@ android {
         jvmTarget = "17"
     }
 
-    // 被测应用就是 :app。测试模块默认打 debug 变体（com.android.test 的约定），
-    // 不需要（也不能）在这里再写 testBuildType。
+    // 被测应用就是 :app。变体由 app 侧新增的 `benchmark` build type 承担
+    // （`initWith(release)` + profileable，见 app/build.gradle.kts）。
+    //
+    // 注意两点（2026-12-14 实测）：
+    //  · `com.android.test` 模块**没有**可写的 `testBuildType`（Kotlin DSL 里是 val，
+    //    赋值会在脚本编译期报 "Val cannot be reassigned"）；
+    //  · `targetVariant` 在 AGP 8.7 已 deprecated（会打印 "all variants are now tested"），
+    //    写了也不起作用，就不写。
     targetProjectPath = ":app"
 
     // 自埋点的基准测试（不需要单独的 test APK 进程）

@@ -207,6 +207,25 @@ android {
         debug {
             applicationIdSuffix = ".debug"
         }
+
+        /**
+         * 性能基准变体（**只服务 `-Pbenchmark` 链路，永不发版**）。
+         *
+         * 之前 `:benchmark` 只能测 debug 包：绝对值比发版包大，跨版本对比会掩盖回退。
+         * 这个变体 `initWith(release)`，R8、资源压缩、混淆都与发版一致 ——
+         * 代价是每次基准都要完整跑一遍 R8，换来「测到的数字就是用户拿到的包」。
+         *
+         * 签名固定用 debug 密钥：基准包要能装到设备上，而 release 密钥在部分开发机 /
+         * CI 之外可能缺失（缺失时 release 退回未签名，装不上）。用 debug 密钥同时也
+         * 保证与 `:benchmark` 测试包的签名一致。
+         *
+         * `matchingFallbacks`：被依赖的 library 模块没有同名变体时回落到 release。
+         */
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {
