@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -79,11 +80,11 @@ internal fun AliyunQrLoginDialog(
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf<String?>(null) }
     /** 生成阶段已等待的秒数（>3 秒才显示，区分「慢」与「卡死」） */
-    var waitedSeconds by remember { mutableStateOf(0) }
+    var waitedSeconds by remember { mutableIntStateOf(0) }
     /** 重试计数：自增即触发重新生成 */
-    var attempt by remember { mutableStateOf(0) }
+    var attempt by remember { mutableIntStateOf(0) }
     /** 轮询连续失败次数（成功一次即清零；>0 时显示在界面上） */
-    var pollFailures by remember { mutableStateOf(0) }
+    var pollFailures by remember { mutableIntStateOf(0) }
     /** 轮询最近一次失败的原因（>1 次才显示） */
     var pollError by remember { mutableStateOf<String?>(null) }
 

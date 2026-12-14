@@ -13,6 +13,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,7 +60,7 @@ internal fun AboutVersionSection(
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "—"
     }
-    var aboutTaps by remember { mutableStateOf(0) }
+    var aboutTaps by remember { mutableIntStateOf(0) }
     val onAboutTap: () -> Unit = {
         aboutTaps += 1
         if (aboutTaps >= DEBUG_UNLOCK_TAPS) {

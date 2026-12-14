@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,7 +54,7 @@ internal fun OverlayDisplaySection(onSelect: (Int) -> Unit) {
     val displays = remember(context) { connectedDisplays(context) }
     if (displays.size <= 1) return
     val prefs = remember(context) { Prefs(context) }
-    var current by remember(context) { mutableStateOf(prefs.lyricOverlayDisplayId) }
+    var current by remember(context) { mutableIntStateOf(prefs.lyricOverlayDisplayId) }
     val labels = displays.map { display ->
         val name = display.name?.takeIf { it.isNotBlank() }
         name ?: stringResource(R.string.ov_display_unnamed, display.displayId)

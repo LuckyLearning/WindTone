@@ -58,6 +58,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -344,7 +345,7 @@ fun PlayerScreen(
     //    它一变就重启下面那个 delay；
     //  · [showLyrics]：封面态本身就以封面为主要视觉，不收起，切回歌词态时重新计时；
     //  · [immersiveOn]：由协程置真、由交互置假，保证「任意触摸立即恢复」。
-    var lastActionAt by remember { mutableStateOf(0L) }
+    var lastActionAt by remember { mutableLongStateOf(0L) }
     var immersiveOn by remember { mutableStateOf(false) }
     val immersive = showLyrics && immersiveOn
 

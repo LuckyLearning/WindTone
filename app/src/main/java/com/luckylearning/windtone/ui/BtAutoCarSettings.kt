@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,7 +46,7 @@ internal fun BtAutoCarSettingsSection() {
     var restore by remember { mutableStateOf(prefs.btAutoCarRestore) }
     var devicesRaw by remember { mutableStateOf(prefs.btAutoCarDevices) }
     var showInfo by remember { mutableStateOf(false) }
-    var permTick by remember { mutableStateOf(0) }
+    var permTick by remember { mutableIntStateOf(0) }
 
     val hasConnectPerm = remember(permTick) { hasBluetoothConnectPermission(context) }
 

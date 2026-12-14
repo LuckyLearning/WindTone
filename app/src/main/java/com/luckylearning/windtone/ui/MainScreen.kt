@@ -51,6 +51,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
@@ -292,7 +293,7 @@ fun MainScreen(
     }
 
     var crashLogText by remember { mutableStateOf<String?>(null) }
-    var crashLogCount by remember { mutableStateOf(0) }
+    var crashLogCount by remember { mutableIntStateOf(0) }
 
     // 「出现在其他应用上」授权状态。用户在系统设置里授权后返回本应用时
     // 会重新读取一次（见下方 ON_RESUME），设置页据此决定开关能否打开。
