@@ -355,8 +355,8 @@ private fun SkeletonBar(widthFraction: Float, height: androidx.compose.ui.unit.D
 @Composable
 internal fun LxEmptyPane(
     title: String,
-    hint: String? = null,
     modifier: Modifier = Modifier,
+    hint: String? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
     Column(

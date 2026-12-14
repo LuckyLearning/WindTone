@@ -108,8 +108,8 @@ internal fun ArtistSection(
     onAddToPlaylist: (OnlineTrack) -> Unit,
     onBatchFavorite: (List<OnlineTrack>) -> Unit,
     onBatchAdd: (List<OnlineTrack>) -> Unit,
-    gateway: ArtistGateway = ArtistGateway(),
     modifier: Modifier = Modifier,
+    gateway: ArtistGateway = ArtistGateway(),
 ) {
     LaunchedEffect(state.source, state.region, state.gender, state.submittedQuery, state.reloadTick) {
         if (!OnlineArtists.supportsBrowse(state.source) && state.submittedQuery.isBlank()) {

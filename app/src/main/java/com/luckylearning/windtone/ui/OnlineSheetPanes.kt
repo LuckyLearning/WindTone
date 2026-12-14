@@ -264,13 +264,13 @@ internal class SonglistGateway(
 internal fun SonglistPane(
     state: SonglistUiState,
     gridState: LazyGridState,
+    modifier: Modifier = Modifier,
     /** 接口动态探测出的歌单平台；不再写死四家 */
     sources: List<String> = OnlineSonglists.SOURCES,
     sourceNames: Map<String, String> = BuiltInSearch.SOURCE_NAMES,
     onOpen: (OnlineSonglists.Sheet) -> Unit,
     gateway: SonglistGateway = SonglistGateway.Default,
     recent: List<OnlineSonglists.Sheet> = emptyList(),
-    modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val searchGrid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()

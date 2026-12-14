@@ -105,6 +105,7 @@ internal fun OnlinePage(
     onBack: () -> Unit,
     onOpenDetail: (LxDetail) -> Unit,
     onSelectSection: (LxSection) -> Unit,
+    modifier: Modifier = Modifier,
     /**
      * 跨分区「下钻」：压一帧 `section + detail`，返回原路退回。
      *
@@ -163,7 +164,6 @@ internal fun OnlinePage(
     localSongs: List<Song> = emptyList(),
     onPlayLocal: (List<Song>, Int) -> Unit = { _, _ -> },
     onFavoriteLocal: (Song) -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

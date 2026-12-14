@@ -79,6 +79,7 @@ internal fun LibraryDrawer(
     onOpenScanScope: () -> Unit,
     onOpenSettings: () -> Unit,
     onClose: () -> Unit,
+    modifier: Modifier = Modifier,
     /** 阿里云盘页是否打开（v1.1.75：云盘页升为一级入口，与曲库视图互斥显示） */
     aliyunActive: Boolean = false,
     onOpenAliyun: () -> Unit = {},
@@ -86,7 +87,6 @@ internal fun LibraryDrawer(
     /** 洛雪当前分区，用来高亮左侧「搜索 / 歌单 / 排行榜 / 音源管理」 */
     lxSection: LxSection = LxSection.SEARCH,
     onSelectLx: (LxSection) -> Unit = { onOpenOnline() },
-    modifier: Modifier = Modifier,
 ) {
     // 跟手：唯一的展开进度 0..1，拖动中逐帧 snap；松手 / 点按钮时 spring 平滑落位。
     // 三页共享同一个 opener，松手保留手指离开的位置，动画从那里继续，不回跳重放。

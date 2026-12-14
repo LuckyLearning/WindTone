@@ -56,9 +56,9 @@ object SceneChipLabels {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SceneChipsRow(
+    modifier: Modifier = Modifier,
     large: Boolean = false,
     showHint: Boolean = true,
-    modifier: Modifier = Modifier,
 ) {
     val activeId by SceneMode.activeId.collectAsState()
     val chipHeight = if (large) 56.dp else 36.dp

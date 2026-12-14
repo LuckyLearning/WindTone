@@ -82,8 +82,8 @@ fun AdaptiveNavDrawer(
     current: LibraryView,
     aliyunActive: Boolean,
     actions: AdaptiveNavActions,
-    lxSection: LxSection = LxSection.SEARCH,
     modifier: Modifier = Modifier,
+    lxSection: LxSection = LxSection.SEARCH,
 ) {
     if (LocalUiFormFactor.current.hasSideNav) return
     LibraryDrawer(

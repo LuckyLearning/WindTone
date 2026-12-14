@@ -24,8 +24,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -123,9 +123,9 @@ internal fun AliyunPanPage(
     onPlay: (List<Song>, Int) -> Unit,
     onClose: () -> Unit,
     onOpenDrawer: () -> Unit,
+    modifier: Modifier = Modifier,
     /** 系统返回键拦截是否生效（抽屉开着时调用方会关掉它，让返回键优先收抽屉）—— v1.1.76 */
     backEnabled: Boolean = true,
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val auth = remember { AliyunAuth(context) }
@@ -1007,7 +1007,8 @@ private fun LoggedInBody(
             modifier = Modifier.padding(start = 8.dp, top = 4.dp),
         ) {
             TonalPill(
-                icon = Icons.Filled.KeyboardArrowLeft,
+                // AutoMirrored：RTL 语言下「上一级」箭头要跟着镜像，否则指向反了
+                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                 label = stringResource(R.string.aliyun_up),
                 onClick = onGoUp,
             )

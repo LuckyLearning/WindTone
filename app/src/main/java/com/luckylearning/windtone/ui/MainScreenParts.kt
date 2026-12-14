@@ -68,16 +68,16 @@ internal fun PlayerPane(
     canDrawOverlay: Boolean,
     onShowQueue: () -> Unit,
     onShowAudioInfo: () -> Unit,
+    onExportLyrics: ((android.net.Uri) -> Unit)?,
+    modifier: Modifier = Modifier,
     /** 播放页「加入列表…」：交给主界面弹 AddToPlaylistSheet */
     onAddToPlaylist: (com.luckylearning.windtone.data.model.Song) -> Unit = {},
     /** 评论区：从曲库 Song 取回在线曲原始信息（本地曲返回 null） */
     onResolveOnlineTrack: suspend (com.luckylearning.windtone.data.model.Song) -> OnlineTrack? = { null },
-    onExportLyrics: ((android.net.Uri) -> Unit)?,
     /** 悬浮窗样式速选面板「更多设置…」：打开设置页（v1.1.78） */
     onOpenSettings: () -> Unit = {},
     /** 播放页之上是否还有覆盖层（设置等）；有则播放页不消费返回 */
     backEnabled: Boolean = true,
-    modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
         // 只在播放页真正展开时订阅悬浮窗状态：设置页里改字号不会唤醒主界面，
