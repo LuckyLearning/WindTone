@@ -8,16 +8,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.PixelFormat
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
-import android.os.Looper
-import android.os.Handler
-import android.net.Uri
 import android.database.ContentObserver
 import android.util.TypedValue
 import android.view.Gravity
@@ -28,16 +23,13 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.CrashLog
-import com.luckylearning.windtone.diag.PerfMarks
 import com.luckylearning.windtone.data.Prefs
-import com.luckylearning.windtone.data.SettingsDefaults
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlin.math.roundToInt
@@ -94,7 +86,7 @@ import com.luckylearning.windtone.ui.AppStrings
  */
 class LyricOverlayService : Service(), OverlayStateBinder.Host {
 
-    private var windowManager: WindowManager? = null
+    internal var windowManager: WindowManager? = null
 
     // ------------------------------------------------ 多屏输出（v1.2.52）
     //
@@ -103,17 +95,17 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
     // 换屏不能改 params，只能把窗口摘下来、换 WM、重新 addView（见 rebuildWindowsForDisplay）。
 
     /** 当前窗口挂在哪块屏上（`Display.getDisplayId()`，0 = 主屏） */
-    private var attachedDisplayId = 0
+    internal var attachedDisplayId = 0
 
     /** 目标屏的密度：副屏可能与主屏不同（1080p 中控 + 720p 头枕），dp 必须按它换算 */
-    private var displayDensity = 0f
+    internal var displayDensity = 0f
 
     /** 目标屏的像素尺寸；0 = 还没解析出来，此时退回 WindowMetrics / displayMetrics */
-    private var displayWidthPx = 0
-    private var displayHeightPx = 0
+    internal var displayWidthPx = 0
+    internal var displayHeightPx = 0
 
     /** 屏幕热插拔监听（拔掉正在用的副屏 / 副屏分辨率变化） */
-    private var displayListener: DisplayManager.DisplayListener? = null
+    internal var displayListener: DisplayManager.DisplayListener? = null
 
     /**
      * 输出屏的 `Context`（v1.2.53，仅副屏时非空）。
@@ -123,7 +115,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * 副驾屏 / 头枕屏的明暗切换不会触发应用的 `onConfigurationChanged`，
      * 只靠引擎那条回调永远等不到（这就是「投到副屏后配色不跟车机切换」的根因）。
      */
-    private var displayContext: Context? = null
+    internal var displayContext: Context? = null
 
     /**
      * 输出屏的配置回调：把该屏 uiMode 喂给 [Prefs]，并重算尺寸后重绘。
@@ -131,7 +123,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * 与引擎那条 `registerOverlayThemeWatcher` 的区别只在「哪块屏」：那条看应用所在屏，
      * 这条看悬浮窗实际画在上面的屏。两条都喂，`Prefs` 按输出屏幕决定信哪个。
      */
-    private val displayConfigCallbacks = object : ComponentCallbacks {
+    internal val displayConfigCallbacks = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
             val prefs = Prefs(this@LyricOverlayService)
             // 必须用 newConfig：回调早于 Resources 更新
@@ -154,7 +146,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * `null` = 还没应用过。用来在系统明暗变化时判断「要不要重绘」——
      * 外观每帧都要对账，但明暗切换只在 `onConfigurationChanged` 里发生一次。
      */
-    private var appliedStyleDark: Boolean? = null
+    internal var appliedStyleDark: Boolean? = null
 
     /** 外层容器：拖动时整体移动，虚线边框画在它身上 */
     override var container: FrameLayout? = null
@@ -170,7 +162,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
     private var lastRenderedFullHeight: Boolean = false
 
     /** 顶部「歌名 / 歌手」两行小字（v1.1.15，可选显示） */
-    private var titleView: TextView? = null
+    internal var titleView: TextView? = null
 
     override var layoutParams: WindowManager.LayoutParams? = null
 
@@ -179,23 +171,23 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
     // 为什么是**独立窗口**而不是窗口里的一个按钮：非编辑态整块歌词窗是
     // FLAG_NOT_TOUCHABLE（否则会挡住下面的桌面应用），窗口内的按钮永远点不到。
     // 所以收起钮必须自己是一个可触摸的小悬浮窗，贴在屏幕左缘、与歌词窗垂直居中。
-    private var collapseHandleView: android.view.View? = null
-    private var collapseHandleParams: WindowManager.LayoutParams? = null
+    internal var collapseHandleView: android.view.View? = null
+    internal var collapseHandleParams: WindowManager.LayoutParams? = null
 
     // v1.1.95：第二颗钮 —— 打开播放页
-    private var playHandleView: android.view.View? = null
-    private var playHandleParams: WindowManager.LayoutParams? = null
+    internal var playHandleView: android.view.View? = null
+    internal var playHandleParams: WindowManager.LayoutParams? = null
 
     // v1.2.0：第三颗钮 —— 播放 / 暂停（图标自绘，不依赖系统字体里的符号）
-    private var pauseHandleView: PlayPauseIconView? = null
-    private var pauseHandleParams: WindowManager.LayoutParams? = null
+    internal var pauseHandleView: PlayPauseIconView? = null
+    internal var pauseHandleParams: WindowManager.LayoutParams? = null
 
     /** 无障碍状态侧钮（绿=已开 / 红=未开；点击跳系统无障碍页） */
-    private var a11yHandleView: AccessibilityIconView? = null
-    private var a11yHandleParams: WindowManager.LayoutParams? = null
-    private var a11yWatchJob: Job? = null
+    internal var a11yHandleView: AccessibilityIconView? = null
+    internal var a11yHandleParams: WindowManager.LayoutParams? = null
+    internal var a11yWatchJob: Job? = null
     /** Settings.Secure 无障碍名单变更 → 立刻刷侧钮，轮询只做兜底 */
-    private var a11ySettingsObserver: ContentObserver? = null
+    internal var a11ySettingsObserver: ContentObserver? = null
 
     /**
      * 播放/暂停钮的状态订阅（v1.2.40 起有名字）。
@@ -205,7 +197,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * 无障碍掉线重连、用户改侧钮开关或顺序都会改掩码）就多挂一条永不返回的
      * `content.collect`，订阅者只增不减。这条必须能被取消。
      */
-    private var pauseHandleJob: Job? = null
+    internal var pauseHandleJob: Job? = null
 
     /**
      * 钮的纵向锚点（v1.1.95）。
@@ -214,7 +206,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * 钮就跟着上下跳 —— 用户原话「位置不要变来变去」。
      * 现在只在**窗口顶边移动**或**首次放置**时重算，内容高度变化不再影响。
      */
-    private var handleAnchorY = -1
+    internal var handleAnchorY = -1
 
     /**
      * 已挂出的是「哪几颗」钮（v1.3.0）。
@@ -222,17 +214,17 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * 三颗钮各有开关，配置一变就必须**整组重建** —— 单独增删会让锚点与序号错位，
      * 出现"点第二颗其实是第三颗"这种问题。用位掩码比较，最省事也最不容易错。
      */
-    private var appliedHandleMask = -1
-    private var appliedHandleOrder: String = ""
-    private var anchorFromWindowY = Int.MIN_VALUE
+    internal var appliedHandleMask = -1
+    internal var appliedHandleOrder: String = ""
+    internal var anchorFromWindowY = Int.MIN_VALUE
 
     /** 歌词内容列（收起时整列隐藏，只留窗口宽度的一点点） */
-    private var contentColumn: android.view.View? = null
+    internal var contentColumn: android.view.View? = null
 
     /** 是否处于「收起」态：窗口收成左侧一条，点钮还原 */
-    private var collapsed = false
+    internal var collapsed = false
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** 状态接线（内容/编辑/前台/预览/外观 → 窗口外观与可见性），见 [OverlayStateBinder] */
     private val stateBinder = OverlayStateBinder(this, scope)
@@ -250,7 +242,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
     override var desiredVisible = false
 
     /** 窗口首次测量完成后是否需要补一次位置夹取（挂载瞬间拿不到自身宽高） */
-    private var pendingMeasureClamp = false
+    internal var pendingMeasureClamp = false
 
     /**
      * 已应用的外观档位。
@@ -259,11 +251,11 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * 变了就地重绘。用 Int 比较，开销可以忽略。
      */
     /** 已应用的正文字号（sp，v1.1.51） */
-    private var appliedTextSp = -1
+    internal var appliedTextSp = -1
 
     /** 已应用的歌词行数 / 标题占正文百分比（v1.1.15）；-1 = 还没应用过 */
-    private var appliedLines = -1
-    private var appliedTitleSp = -1
+    internal var appliedLines = -1
+    internal var appliedTitleSp = -1
 
     /**
      * 标题块的「已应用」快照（v1.2.54）：位置（上/下）、对齐（三档）、颜色、描边。
@@ -271,42 +263,42 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * 位置变化要**动视图层级**（LinearLayout 里的下标），所以必须单独记一份；
      * 颜色 / 描边合成一个键，和歌词描边同口径。
      */
-    private var appliedTitlePos = -1
-    private var appliedTitleAlign = -1
-    private var appliedTitleColor = Int.MIN_VALUE
-    private var appliedTitleStrokeKey = Int.MIN_VALUE
+    internal var appliedTitlePos = -1
+    internal var appliedTitleAlign = -1
+    internal var appliedTitleColor = Int.MIN_VALUE
+    internal var appliedTitleStrokeKey = Int.MIN_VALUE
 
     /** 已应用的背景不透明度 / 暂停表现 / 对齐 */
-    private var appliedBgAlpha = -1
-    private var appliedPauseMode = -1
-    private var appliedAlign = -1
+    internal var appliedBgAlpha = -1
+    internal var appliedPauseMode = -1
+    internal var appliedAlign = -1
 
     /** 已应用的窗口宽度百分比（v1.1.4）；-1 = 还没应用过 */
-    private var appliedWidthPercent = -1
+    internal var appliedWidthPercent = -1
 
     // 自定义尺寸 / 位置 / 背景（v1.1.48）：「已应用」快照，避免每帧 updateViewLayout
-    private var appliedBoxHeightPercent = -1
-    private var appliedFullHeightPercent = -1
-    private var appliedFullYPercent = -1
-    private var appliedXPct = -1
-    private var appliedYPct = -1
-    private var appliedBgKey = Int.MIN_VALUE
+    internal var appliedBoxHeightPercent = -1
+    internal var appliedFullHeightPercent = -1
+    internal var appliedFullYPercent = -1
+    internal var appliedXPct = -1
+    internal var appliedYPct = -1
+    internal var appliedBgKey = Int.MIN_VALUE
 
     /** 已应用的底板档位（决定文字描边强度） */
-    private var appliedLegibility = Int.MIN_VALUE
+    internal var appliedLegibility = Int.MIN_VALUE
 
     /** 已应用的文字描边（宽度×31+颜色，v1.1.52）；0 宽 = 自动描边 */
-    private var appliedStrokeKey = Int.MIN_VALUE
+    internal var appliedStrokeKey = Int.MIN_VALUE
 
     /** 已应用的单条行距 dp（v1.1.52）；-1 = 还没应用过 */
-    private var appliedLineSpacingDp = -1
+    internal var appliedLineSpacingDp = -1
 
     /** 已应用的「全屏高度」开关（v1.1.19）；-1 = 还没应用过 */
-    private var appliedFullHeight = -1
+    internal var appliedFullHeight = -1
 
     /** 已应用的全屏宽度 / 水平位置（v1.1.20）；-1 = 还没应用过 */
-    private var appliedFullWidthPercent = -1
-    private var appliedFullOffsetPercent = -1
+    internal var appliedFullWidthPercent = -1
+    internal var appliedFullOffsetPercent = -1
 
     /**
      * 上一次渲染的「角色 + 文字」签名。
@@ -318,7 +310,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
     private val renderDeduper = OverlayRenderDeduper()
 
     /** 已应用的正文色（ARGB）；哨兵值 = 还没应用过 */
-    private var appliedTextColor = COLOR_NOT_APPLIED
+    internal var appliedTextColor = COLOR_NOT_APPLIED
 
     /** 行切换淡入淡出是否正在进行——动画期间不许别处再改 alpha，否则两处打架 */
     private var fading = false
@@ -458,410 +450,6 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         super.onDestroy()
     }
 
-    // ------------------------------------------------------------------ 窗口
-
-    /**
-     * 按设置解析「窗口该挂到哪块屏」，并顺手记下那块屏的密度与尺寸（v1.2.52）。
-     *
-     * 为什么返回一个 `WindowManager` 而不是直接 `addView`：本服务里所有挂窗 / 摘窗
-     * 都走 `windowManager` 字段，换屏只要把这个字段换掉，其余代码一行不用改。
-     *
-     * 三种落空情况都**回落到主屏**，绝不留在「既没挂上也没回落」的中间态：
-     *  1. 设置里存的是主屏 → 直接用系统 WM，连 DisplayManager 都不用问；
-     *  2. 那块屏已经不在了（副屏拔掉 / 车机重启后 displayId 变了）→ 写回 0；
-     *  3. `createDisplayContext` 抛异常（部分 ROM 限制）→ 写回 0。
-     *
-     * 第 2、3 种必须**写回设置**，否则每次挂窗都必然失败一次，而用户在设置页看到的是
-     * 「输出屏幕：副屏」「开关：已开启」，桌面却什么都没有 —— 只能靠猜。
-     */
-    private fun resolveOverlayWindowManager(): WindowManager? {
-        val base = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-        attachedDisplayId = 0
-        displayDensity = 0f
-        displayWidthPx = 0
-        displayHeightPx = 0
-        val wanted = runCatching { Prefs(this).lyricOverlayDisplayId }
-            .getOrDefault(SettingsDefaults.OVERLAY_DISPLAY_ID)
-        if (wanted == SettingsDefaults.OVERLAY_DISPLAY_ID) {
-            // 回主屏：副屏那套明暗口径要一起摘掉，否则副屏拔掉后还按旧屏的
-            // uiMode 取外观（表现是「插过深色副屏，拔掉后中控一直是夜间那套」）。
-            unbindDisplayConfigCallbacks()
-            return base
-        }
-        val manager = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
-        val display = manager?.getDisplay(wanted)
-        val ctx = display?.let { runCatching { createDisplayContext(it) }.getOrNull() }
-        val metrics = ctx?.resources?.displayMetrics
-        if (display == null || ctx == null || metrics == null) {
-            runCatching { Prefs(this).lyricOverlayDisplayId = SettingsDefaults.OVERLAY_DISPLAY_ID }
-            unbindDisplayConfigCallbacks()
-            return base
-        }
-        attachedDisplayId = display.displayId
-        displayDensity = metrics.density
-        displayWidthPx = metrics.widthPixels
-        displayHeightPx = metrics.heightPixels
-        bindDisplayConfigCallbacks(ctx)
-        return (ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager) ?: base
-    }
-
-    /**
-     * 绑定 / 解绑输出屏的配置回调（v1.2.53）。
-     *
-     * 绑定的时候顺手把该屏**当前**的 uiMode 喂一次：`registerComponentCallbacks`
-     * 只报「之后」的变化，不喂这一下，第一次投到副屏时会沿用主屏的明暗。
-     */
-    private fun bindDisplayConfigCallbacks(ctx: Context) {
-        if (displayContext === ctx) return
-        unbindDisplayConfigCallbacks()
-        displayContext = ctx
-        Prefs(this).setOverlayDisplayUiMode(ctx.resources.configuration.uiMode)
-        runCatching { ctx.registerComponentCallbacks(displayConfigCallbacks) }
-    }
-
-    private fun unbindDisplayConfigCallbacks() {
-        displayContext?.let { ctx ->
-            runCatching { ctx.unregisterComponentCallbacks(displayConfigCallbacks) }
-        }
-        displayContext = null
-    }
-
-    /**
-     * 换屏：**整窗重建**。
-     *
-     * 不能只改 `layoutParams` —— `WindowManager` 是「某块屏的窗口管理器」，
-     * 已挂上的 View 属于旧屏那个 WM；对着新 WM `updateViewLayout` 一个不属于它的 View
-     * 会抛 `IllegalArgumentException`（被 `runCatching` 吃掉后表现成「点了没反应」）。
-     *
-     * 重建时必须把「已应用快照」全部作废，否则下一帧 `applyAppearance` 会认为
-     * 「宽度 / 位置 / 掩码都没变」，什么都不做 —— 窗口确实挂上了，但停在默认尺寸。
-     * 侧钮那对掩码尤其要清：不清的话，换屏后 `syncHandlesVisibility` 判定
-     * 「该显示的没变」，三颗钮从此再也不出现。
-     */
-    private fun rebuildWindowsForDisplay() {
-        detachHandles()
-        detachWindow()
-        appliedHandleMask = -1
-        appliedHandleOrder = ""
-        windowManager = resolveOverlayWindowManager()
-        appliedTextSp = -1
-        appliedLines = -1
-        appliedTitleSp = -1
-        appliedTitlePos = -1
-        appliedTitleAlign = -1
-        appliedTitleColor = Int.MIN_VALUE
-        appliedTitleStrokeKey = Int.MIN_VALUE
-        appliedBgAlpha = -1
-        appliedPauseMode = -1
-        appliedAlign = -1
-        appliedWidthPercent = -1
-        appliedBoxHeightPercent = -1
-        appliedFullHeightPercent = -1
-        appliedFullYPercent = -1
-        appliedXPct = -1
-        appliedYPct = -1
-        appliedBgKey = Int.MIN_VALUE
-        appliedLegibility = Int.MIN_VALUE
-        appliedStrokeKey = Int.MIN_VALUE
-        appliedLineSpacingDp = -1
-        appliedFullHeight = -1
-        appliedFullWidthPercent = -1
-        appliedFullOffsetPercent = -1
-        appliedTextColor = COLOR_NOT_APPLIED
-        appliedStyleDark = null
-        if (Prefs(this).lyricOverlay) attachWindow()
-        LyricOverlayBridge.bumpAppearance()
-    }
-
-    /**
-     * 屏幕增删改（v1.2.52）。
-     *
-     * 只关心**自己挂的那块屏**：
-     *  - 被拔掉 → 立刻重建成主屏。不处理的话，窗口对象还活着但所在的屏没了，
-     *    用户看到的是「服务在跑、屏幕上什么都没有」，还得重启 App 才能恢复；
-     *  - 分辨率 / 密度变了（转屏、副屏换输出模式）→ 重取 WM 与尺寸再摆一次，
-     *    否则窗口会按旧屏宽算出来的百分比尺寸挂在新分辨率上（字小一圈 / 超出屏幕）。
-     *
-     * 主屏（displayId 0）的旋转已经由 `onConfigurationChanged` 负责，这里跳过，
-     * 免得同一次转屏摆两遍位置。
-     */
-    private fun registerDisplayListener() {
-        val manager = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return
-        val listener = object : DisplayManager.DisplayListener {
-            override fun onDisplayAdded(displayId: Int) = Unit
-
-            override fun onDisplayRemoved(displayId: Int) {
-                if (attachedDisplayId == 0 || displayId != attachedDisplayId) return
-                rebuildWindowsForDisplay()
-            }
-
-            override fun onDisplayChanged(displayId: Int) {
-                if (attachedDisplayId == 0 || displayId != attachedDisplayId) return
-                windowManager = resolveOverlayWindowManager()
-                // 部分 ROM 不把副屏的明暗变化走配置回调，只在 onDisplayChanged 里报一声；
-                // 这里补一次重绘，两套外观才会真的换过去。
-                LyricOverlayBridge.bumpAppearance()
-                if (container == null) return
-                // 尺寸全部重算：重取 WM 时 displayWidthPx/HeightPx 也刷新了
-                appliedWidthPercent = -1
-                appliedBoxHeightPercent = -1
-                appliedFullHeightPercent = -1
-                appliedFullYPercent = -1
-                appliedXPct = -1
-                appliedYPct = -1
-                // ⚠️ 匿名对象里 `this` 是监听器本身，取 Prefs 必须指名外部服务
-                if (Prefs(this@LyricOverlayService).lyricOverlayFullHeight) {
-                    applyFullHeightChrome(true)
-                } else {
-                    applyPosition()
-                }
-            }
-        }
-        manager.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
-        displayListener = listener
-    }
-
-    private fun attachWindow(): Boolean {
-        // 输出屏幕在「窗口没挂着」的时候被改过（挂窗失败过 / 服务刚起）：
-        // 先按设置重新解析 WM，否则会用着旧屏的窗口管理器挂窗，挂到错的那块屏上
-        if (attachedDisplayId != Prefs(this).lyricOverlayDisplayId) {
-            windowManager = resolveOverlayWindowManager()
-        }
-        val wm = windowManager ?: return false
-        if (container != null) return true
-        PerfMarks.overlayMountBegin()
-
-        // DragTextView 而不是 TextView：它要挂 OnTouchListener，必须能 performClick
-        // 才有无障碍点击通路（见类末尾 DragTextView 的说明）
-        val tv = DragTextView(this).apply {
-            // 正文色取自设置（默认纯白）。已唱部分的颜色**不在这里设**——它要按行内
-            // 位置逐段染色，每次渲染都读最新值（见 OverlayTextStyler.build）。
-            setTextColor(Prefs(this@LyricOverlayService).lyricOverlayTextColor)
-            // 投影只是锦上添花的第二重保险；真正的可读性由 box 的深色底板兜底
-            // （见 [refreshModeChrome]）。投影半径必须按 dp 换算——写死 6f 时，
-            // 在 3x 屏上只有 2dp，亮色壁纸下等于没有。
-            setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), Color.argb(220, 0, 0, 0))
-            setPadding(dp(18), dp(8), dp(18), dp(8))
-            includeFontPadding = false
-            // 文字在框内的对齐：居中档整句居中（折行时每行也居中），居左档每行都从左起排。
-            // 这里就按 Prefs 落定，不依赖「挂载后必有一次状态推送」——observeState 在
-            // onCreate 里就起来了，而窗口是 onStartCommand 才挂的，首帧很可能读不到 container。
-            // 之后的变化由 applyAppearance 接管。
-            gravity = if (Prefs(this@LyricOverlayService).lyricOverlayAlign == OverlayPositioner.ALIGN_LEFT) {
-                Gravity.START or Gravity.CENTER_VERTICAL
-            } else {
-                Gravity.CENTER
-            }
-            // 行数与省略策略由 observeState 按模式决定（手机 2 行 / 车载 6 行），
-            // 这里只给多行留好行距（v1.1.52 起行距可在设置里调，0 = 紧凑）——
-            // 单行时它不产生任何效果。
-            setLineSpacing(
-                dp(Prefs(this@LyricOverlayService).lyricOverlayLineSpacingDp).toFloat(),
-                1f,
-            )
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, SettingsDefaults.OVERLAY_TEXT_SP.toFloat())
-            // ⚠️ 这里**不能**设 INVISIBLE：显隐只由 observeState 切外层 box，
-            // 子 View 一旦被设成 INVISIBLE 就再也没人把它设回来——
-            // 结果是底板（画在 box 上）照常出现、文字（画在 tv 上）永远消失，
-            // 用户看到的就是「有窗口没字」。这个 bug 从第一版起就在。
-        }
-
-        // 顶部「歌名 / 歌手」两行小字（v1.1.15）：比歌词小一号、压暗，默认隐藏。
-        // 放在独立的 TextView 里而不是拼进歌词串，是为了让两处字号 / 行距各自独立 ——
-        // 标题调大不该把歌词顶出去，歌词换行数也不该影响标题。
-        val title = TextView(this).apply {
-            setTextColor(
-                OverlayTextStyler.withAlpha(
-                    Prefs(this@LyricOverlayService).lyricOverlayTextColor,
-                    OverlayAppearance.TITLE_FOLLOW_ALPHA,
-                ),
-            )
-            setPadding(dp(18), dp(8), dp(18), 0)
-            includeFontPadding = false
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            setTextSize(
-                TypedValue.COMPLEX_UNIT_SP,
-                OverlayAppearance.titleTextSp(
-                    Prefs(this@LyricOverlayService).lyricOverlayTitleSp,
-                ),
-            )
-            gravity = OverlayAppearance.alignGravity(Prefs(this@LyricOverlayService).lyricOverlayAlign)
-            visibility = View.GONE
-        }
-
-        val column = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            addView(
-                title,
-                android.widget.LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-            addView(
-                tv,
-                android.widget.LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-        }
-
-        val box = FrameLayout(this).apply {
-            addView(
-                column,
-                FrameLayout.LayoutParams(
-                    // 宽度铺满窗口（窗口宽 = 屏宽 × 百分比），文字在框内怎么排由
-                    // tv.gravity 决定；高度仍由内容决定。
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    Gravity.CENTER,
-                ),
-            )
-            // 只藏外层：父 View INVISIBLE 时子 View 一并不可见，
-            // 挂载到第一次状态收集之间不会闪出空底板。
-            visibility = View.INVISIBLE
-        }
-
-        // 尺寸统一由 OverlayFrame 算（v1.1.48）：宽度按屏宽百分比（v1.1.4 起），
-        // 高度可给百分比（0 = 自动，仍交给内容撑开）。两套形态各用各的一组值。
-        val initialPrefs = Prefs(this)
-        val (initScreenW, initScreenH) = screenSize()
-        val initialFrame = frameFor(initialPrefs, initScreenW, initScreenH)
-        val params = WindowManager.LayoutParams(
-            initialFrame.width,
-            if (initialFrame.autoHeight) {
-                WindowManager.LayoutParams.WRAP_CONTENT
-            } else {
-                initialFrame.height
-            },
-            // 类型按系统版本分流，见 overlayWindowType()：API 26+ 用
-            // TYPE_APPLICATION_OVERLAY，7.x 退 TYPE_PHONE。都要 SYSTEM_ALERT_WINDOW 授权。
-            overlayWindowType(),
-            baseFlags(),
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-        }
-
-        return try {
-            wm.addView(box, params)
-            container = box
-            lyricView = tv
-            titleView = title
-            contentColumn = column
-            // 标题的位置 / 对齐 / 颜色 / 描边（v1.2.54）：新建出来的窗口必须当场套一遍，
-            // 否则「标题在下方」要等下一次设置变更才生效（首帧会闪在错误的位置）
-            applyTitleStyle(Prefs(this), force = true)
-            attachCollapseHandle()
-            layoutParams = params
-            windowAttached = true
-            pendingMeasureClamp = true
-            tv.setOnTouchListener(dragListener)
-            applyPosition()
-            refreshModeChrome()
-            // 窗口要量过一遍才知道自己多宽多高，而「夹取到屏幕内」依赖这个尺寸。
-            // 挂载瞬间 width/height 还是 0，所以布局完成后再补夹一次。
-            //
-            // 注意这里**不能无条件调 applyPosition**：它读的是 Prefs 里的坐标，
-            // 而拖动过程中坐标只在内存里，布局回调会把窗口一次次弹回旧位置，
-            // 表现为「拖不动 / 拖了又跳回去」。所以只做一次性的「测量后补夹」。
-            box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                if (pendingMeasureClamp && box.width > 0 && box.height > 0) {
-                    pendingMeasureClamp = false
-                    applyPosition()
-                }
-                updateGeometryReport()
-            }
-            box.post { updateGeometryReport() }
-            LyricOverlayBridge.report(LyricOverlayBus.Status.RUNNING, AppStrings.s(R.string.los_window_shown).ifEmpty { "窗口已显示" })
-            PerfMarks.overlayMountEnd(ok = true)
-            true
-        } catch (t: Throwable) {
-            // 授权被撤销 / 厂商 ROM 拦白名单时会走到这里。
-            // 这类失败没有可自动恢复的手段，直接停服，免得用户以为开着但什么都看不到。
-            // 但必须**留下痕迹**：只进 logcat 的话用户在手机上无从排查，
-            // 设置页 → 关于与诊断 → 崩溃日志里能看到这条诊断。
-            windowAttached = false
-            PerfMarks.overlayMountEnd(ok = false)
-            val detail = AppStrings.s(R.string.los_attach_fail, t.javaClass.simpleName, t.message ?: "")
-                .ifEmpty { "挂载悬浮窗失败：${t.javaClass.simpleName}: ${t.message}" }
-            // 记下挂的是哪块屏：多屏下「副屏不接受悬浮窗」与「没授权」的表现一模一样，
-            // 只有这条能把两者分开（诊断页 → 崩溃日志里看得到）
-            CrashLog.record(
-                this,
-                "LyricOverlay",
-                detail + "\n输出屏幕 displayId=$attachedDisplayId\n\n" + t.stackTraceToString(),
-            )
-            LyricOverlayBridge.report(LyricOverlayBus.Status.FAILED, detail)
-            // 副屏挂不上（ROM 不接受 / 屏刚拔掉还没回调）：把设置写回主屏，
-            // 不然用户下次开开关还是失败，而错误信息里根本看不出是屏幕的问题。
-            if (attachedDisplayId != 0) {
-                runCatching { Prefs(this).lyricOverlayDisplayId = SettingsDefaults.OVERLAY_DISPLAY_ID }
-            }
-            // 同步把开关关掉，别让设置页显示「已开启」而桌面什么都没有
-            Prefs(this).lyricOverlay = false
-            stopSelf()
-            false
-        }
-    }
-
-    private fun detachWindow() {
-        val wm = windowManager
-        val v = container
-        if (wm != null && v != null) runCatching { wm.removeView(v) }
-        // v1.1.91：收起钮是独立窗口，必须一起摘掉，否则悬空留在桌面上
-        collapseHandleView?.let { view ->
-            runCatching { windowManager?.removeView(view) }
-        }
-        collapseHandleView = null
-        collapseHandleParams = null
-        playHandleView?.let { view -> runCatching { windowManager?.removeView(view) } }
-        playHandleView = null
-        playHandleParams = null
-        pauseHandleView?.let { view -> runCatching { windowManager?.removeView(view) } }
-        pauseHandleView = null
-        pauseHandleParams = null
-        handleAnchorY = -1
-        anchorFromWindowY = Int.MIN_VALUE
-        contentColumn = null
-        collapsed = false
-
-        container = null
-        lyricView = null
-        titleView = null
-        layoutParams = null
-    }
-
-    /** 窗口基础 flags：不抢焦点、不拦输入法。是否可触摸由 [refreshModeChrome] 追加 */
-    private fun baseFlags(): Int =
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-
-    /**
-     * 悬浮窗窗口类型。
-     *
-     * `TYPE_APPLICATION_OVERLAY` 是 **API 26（Android 8.0）才有**的，也是 8.0 起第三方
-     * 应用唯一能用的系统级悬浮窗类型；但本项目 `minSdk = 24`。在 7.0 / 7.1 上直接用它
-     * 会让 `addView` 抛 `WindowManager.BadTokenException: permission denied for window type 2038`：
-     * 主窗那次被 `try/catch(Throwable)` 兜住 → 走「记录 + 关开关 + stopSelf」，
-     * 四颗侧钮被 `runCatching` 静默吞掉 —— 对用户是「开了立刻自己关掉」，不是降级。
-     *
-     * 旧系统退到 `TYPE_PHONE`：它同样受 `SYSTEM_ALERT_WINDOW` 保护，语义与 ADD 一致。
-     */
-    private fun overlayWindowType(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
-
     // ------------------------------------------------------------------ 定位
 
     /**
@@ -900,122 +488,6 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         updateGeometryReport()
         // 歌词窗移了，收起钮要跟着保持「与窗垂直居中」
         updateHandlesPosition()
-    }
-
-    /**
-     * 当前形态对应的窗口外形（尺寸 + 位置）。两种形态共用同一套算法（v1.1.48）。
-     *
-     * 全屏形态：底部让出车机 Dock（[SettingsDefaults.OVERLAY_DOCK_RESERVED_DP]）；
-     * 单条形态：高度可自动（0 = 按行数撑开），不扣让位。
-     * 位置取「可移动余量的百分比」，所以 100% 宽度时横向余量为 0 —— 与旧行为一致。
-     */
-    private fun frameFor(prefs: Prefs, screenW: Int, screenH: Int): OverlayFrame.Frame {
-        val full = prefs.lyricOverlayFullHeight
-        val measured = container?.height?.takeIf { it > 0 } ?: 0
-        return OverlayFrame.frame(
-            OverlayFrame.Params(
-                screenW = screenW,
-                screenH = screenH,
-                widthPercent = if (full) prefs.lyricOverlayFullWidthPercent else prefs.lyricOverlayWidthPercent,
-                heightPercent = if (full) {
-                    prefs.lyricOverlayFullHeightPercent
-                } else {
-                    prefs.lyricOverlayBoxHeightPercent
-                },
-                xPercent = if (full) {
-                    prefs.lyricOverlayFullOffsetPercent
-                } else {
-                    effectiveXPercent(prefs, screenW)
-                },
-                yPercent = if (full) prefs.lyricOverlayFullYPercent else effectiveYPercent(prefs, screenW, screenH),
-                minWidthPx = dp(MIN_OVERLAY_WIDTH_DP),
-                bottomReservedPx = if (full) dp(SettingsDefaults.OVERLAY_DOCK_RESERVED_DP) else 0,
-                autoHeightPx = if (full) 0 else measured,
-            ),
-        )
-    }
-
-    /**
-     * 单条形态的横向位置（百分比）：把旧版本存下来的**像素坐标**换算一次并落盘。
-     *
-     * 不换算的话，升级上来的用户会忽然回到默认位置 —— 而「位置被重置」是最让人
-     * 怀疑「版本越改越差」的那类问题。只迁移一次（写完 pct 就 >= 0 了）。
-     */
-    private fun effectiveXPercent(prefs: Prefs, screenW: Int): Int {
-        val stored = prefs.lyricOverlayXPercent
-        if (stored >= 0) return stored
-        val width = overlayWidthPx(prefs.lyricOverlayWidthPercent)
-        val maxX = (screenW - width).coerceAtLeast(0)
-        val legacy = prefs.lyricOverlayX
-        val pct = if (legacy == OverlayPositioner.UNSET) {
-            SettingsDefaults.OVERLAY_X_PERCENT
-        } else {
-            OverlayFrame.percentOf(legacy, maxX, SettingsDefaults.OVERLAY_X_PERCENT)
-        }
-        prefs.lyricOverlayXPercent = pct
-        return pct
-    }
-
-    /** 单条形态的纵向位置（百分比）：同上，旧像素坐标换算一次 */
-    private fun effectiveYPercent(prefs: Prefs, screenW: Int, screenH: Int): Int {
-        val stored = prefs.lyricOverlayYPercent
-        if (stored >= 0) return stored
-        val height = container?.height?.takeIf { it > 0 } ?: 0
-        val maxY = (screenH - height).coerceAtLeast(0)
-        val legacy = prefs.lyricOverlayY
-        val defaultY = statusBarHeight() + dp(TOP_OFFSET_DP)
-        val pct = if (legacy == OverlayPositioner.UNSET || maxY <= 0) {
-            // 还没拖过（或窗口还没测量）：按「状态栏下方一点」折算
-            OverlayFrame.percentOf(defaultY, maxY, SettingsDefaults.OVERLAY_Y_PERCENT)
-        } else {
-            OverlayFrame.percentOf(legacy, maxY, SettingsDefaults.OVERLAY_Y_PERCENT)
-        }
-        prefs.lyricOverlayYPercent = pct
-        return pct
-    }
-
-    /**
-     * 屏幕真实尺寸（像素）。优先用 WindowMetrics，避免 displayMetrics 在部分机型上偏小。
-     *
-     * v1.2.52：输出到副屏时先看**解析出来的那块屏**的尺寸。副屏那个 WM 的
-     * `currentWindowMetrics` 在部分车机 ROM 上返回的是主屏 bounds（不是它自己那块），
-     * 于是窗口宽度按主屏算、挂到副屏上就超宽。用 `createDisplayContext` 拿到的
-     * `displayMetrics` 更贴近实际，两者冲突时以它为准。
-     */
-    private fun screenSize(): Pair<Int, Int> {
-        if (attachedDisplayId != 0 && displayWidthPx > 0 && displayHeightPx > 0) {
-            return displayWidthPx to displayHeightPx
-        }
-        val wm = windowManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
-            val b = runCatching { wm.currentWindowMetrics.bounds }.getOrNull()
-            if (b != null && b.width() > 0 && b.height() > 0) return b.width() to b.height()
-        }
-        val m = resources.displayMetrics
-        return m.widthPixels to m.heightPixels
-    }
-
-    /**
-     * 悬浮窗宽度（像素）：屏幕宽度的 [percent]%（1..100）。
-     *
-     * 低于 [MIN_OVERLAY_WIDTH_DP] 时按下限走 —— 1% 在 1080p 屏上只有 10px，
-     * 窗口会小到既看不见也拖不着。
-     */
-    private fun overlayWidthPx(percent: Int): Int {
-        val (screenW, _) = screenSize()
-        return (screenW * percent.coerceIn(1, 100) / 100f).toInt().coerceAtLeast(dp(MIN_OVERLAY_WIDTH_DP))
-    }
-
-
-    /** 状态栏高度（像素），拿不到时按 24dp 兜底 */
-    // InternalInsetResource / DiscouragedApi：读 `status_bar_height` 确实是私有资源，
-    // 但这里是在 **Service** 里给悬浮窗算可用高度，没有 View 就取不到 WindowInsets，
-    // 也没有别的公开 API 能拿到状态栏像素高。已做 id>0 与 24dp 双重兜底，
-    // 私有资源被 ROM 改名时只会退化成 24dp，不会崩。
-    @Suppress("DiscouragedApi", "InternalInsetResource")
-    private fun statusBarHeight(): Int {
-        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
-        return if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
     }
 
     /**
@@ -1085,7 +557,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * 用户拖完往往直接回到桌面，此时还得回来点设置页的「完成」很别扭；
      * 双击是唯一在桌面上也一定点得到的收尾手势。
      */
-    private val dragListener = View.OnTouchListener { v, event ->
+    internal val dragListener = View.OnTouchListener { v, event ->
         val p = layoutParams ?: return@OnTouchListener false
         val prefs = Prefs(this)
         val full = prefs.lyricOverlayFullHeight
@@ -1216,55 +688,6 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         if (configured > 0) return configured
         return autoLineCount(prefs, full = false)
     }
-
-    /**
-     * 按窗口高度反推行数。
-     *
-     * 固定开销（[chrome]）由三块组成：上下内边距、可选的「歌名 / 歌手」两行小字、
-     * 以及一句译文 / 长句折行的余量 —— 少算最后一块时，双语歌词的当前句会把
-     * 末尾一行顶出窗口，看起来就是「少显示了一句」。
-     */
-    private fun autoLineCount(prefs: Prefs, full: Boolean): Int {
-        val (screenW, screenH) = screenSize()
-        val frame = frameFor(prefs, screenW, screenH)
-        // 高度自动时没有「可用高度」可依据，直接给兜底值（见 resolveLineCount 注释）
-        if (frame.autoHeight) return OverlayLineFit.STRIP_FALLBACK_LINES
-
-        val (extraDp, mult) = if (full) {
-            OverlayAppearance.fullHeightLineSpacing()
-        } else {
-            // v1.1.52：单条形态的行距开放为设置项（0 = 紧凑）
-            prefs.lyricOverlayLineSpacingDp to 1f
-        }
-        val lineBox = OverlayLineFit.lineBoxPx(
-            textSizePx = spToPx(prefs.lyricOverlayTextSp.toFloat()),
-            spacingExtraPx = dp(extraDp).toFloat(),
-            spacingMult = mult,
-        )
-        val titlePx = if (prefs.lyricOverlayShowTitle) {
-            val titleSize = spToPx(
-                OverlayAppearance.titleTextSp(prefs.lyricOverlayTitleSp),
-            )
-            (titleSize * OverlayLineFit.FONT_HEIGHT_FACTOR * TITLE_ROWS).roundToInt() + dp(8)
-        } else {
-            0
-        }
-        // 上下内边距（歌词 View 的 8dp×2）+ 标题 + 一句译文余量
-        val chrome = dp(16) + titlePx + lineBox
-        return OverlayLineFit.fit(
-            availablePx = frame.height,
-            lineBoxPx = lineBox,
-            chromePx = chrome,
-            // v1.1.50：不再按形态分 11/7 两档 —— 手机竖屏高度 94% 时 7 行只用了
-            // 窗口的一小半，用户要的是播放页那种「高度用满」的效果。行数交给
-            // 高度反推，这里只留一个宽松安全网。
-            maxLines = OverlayLineFit.MAX_AUTO_LINES,
-        )
-    }
-
-    /** sp → 像素（含系统字体缩放），与 TextView 的字号换算同口径 */
-    private fun spToPx(sp: Float): Float =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
 
     // ------------------------------------------------------------------ 状态
 
@@ -1466,7 +889,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * 位置 = 视图在 `LinearLayout` 里的下标：0 在歌词上方、1 在下方。
      * 换位置时**先摘再插**，顺手把上下内边距对调，否则标题贴在底边时会顶出一条空隙。
      */
-    private fun applyTitleStyle(prefs: Prefs, force: Boolean = false) {
+    internal fun applyTitleStyle(prefs: Prefs, force: Boolean = false) {
         val tv = titleView ?: return
         val pos = prefs.lyricOverlayTitlePos
         val align = prefs.lyricOverlayTitleAlign
@@ -1590,7 +1013,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      *
      * 宽度 / 水平位置都在这里落定，设置页滑块改一下就能实时看到窗口变化。
      */
-    private fun applyFullHeightChrome(full: Boolean) {
+    internal fun applyFullHeightChrome(full: Boolean) {
         if (collapsed) return
         val p = layoutParams ?: return
         val tv = lyricView ?: return
@@ -1883,522 +1306,6 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         }
     }
 
-    // ---------------------------------------------------------------- 收起钮（v1.1.91）
-
-    /**
-     * 挂上「收起 / 展开」小圆钮（独立可触摸窗口）。
-     *
-     * 位置：屏幕左缘、与歌词窗垂直居中。风格刻意与歌词区区分：实心橙色圆钮 +
-     * 白色方向箭头，一眼能看出「这是个能点的控件」，不会被当成歌词的一部分。
-     */
-    /**
-     * 当前配置下"应该显示哪几颗"侧钮（v1.3.0）。
-     *
-     * 位掩码：bit0 收起 / bit1 播放暂停 / bit2 打开播放页。
-     * 只在**车载模式**且整体开关打开时才可能有钮；两者任一关掉就是 0。
-     */
-    private fun desiredHandleMask(): Int {
-        val prefs = Prefs(this)
-        return OverlayCollapseHelper.handleMask(
-            carMode = prefs.carMode,
-            handlesEnabled = prefs.overlayHandles,
-            collapse = prefs.overlayHandleCollapse,
-            playPause = prefs.overlayHandlePlayPause,
-            player = prefs.overlayHandlePlayer,
-            // 三档（2026-10-31）：判据是"无障碍真的可用"，不是"系统里勾着"
-            a11y = OverlayCollapseHelper.a11yHandleVisible(
-                mode = prefs.overlayHandleA11yMode,
-                running = A11yRuntime.running(this),
-            ),
-        )
-    }
-
-    private fun attachCollapseHandle() {
-        if (collapseHandleView != null) return
-        if (desiredHandleMask() and 1 == 0) return
-        // v1.1.93：40dp 在车机上偏小（手指在颠簸中容易点到边缘外的歌词窗上），
-        // 放大到 48dp；点击本身先记账 —— 「点了没反应」要能区分
-        // 「没收到点击」与「收到了但没生效」，这是两种完全不同的病。
-        val size = dp(48)
-        val handle = TextView(this).apply {
-            text = "‹"
-            setTextColor(android.graphics.Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            // v1.2.0：按用户给的截图统一风格 —— 深色半透明底 + 白色图标，
-            // 不再用实心橙 / 蓝大圆块（在车机上"按钮特别大"的观感一半来自那个色块）
-            background = handleDisc(HANDLE_DISC_ALPHA)
-            contentDescription = AppStrings.s(R.string.los_cd_collapse).ifEmpty { "收起悬浮歌词" }
-            elevation = dp(4).toFloat()
-            setOnClickListener {
-                com.luckylearning.windtone.diag.DiagLog.log("OVERLAY", "收起钮被点击")
-                toggleCollapsed()
-            }
-        }
-        val lp = WindowManager.LayoutParams(
-            size,
-            size,
-            overlayWindowType(),
-            // 必须带 FLAG_NOT_TOUCH_MODAL：缺了它这颗钮就是「模态窗口」，
-            // InputDispatcher 会把落点在其矩形之外的触摸当成被遮挡而丢弃 ——
-            // 车机上表现为「侧钮在时整屏点不动」。主窗的 baseFlags() 一直是有的，
-            // 四颗侧钮当初漏了，v1.2.57 之前只在车机会暴露（唯一挂钮的场景）。
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 0
-            y = dp(160)
-        }
-        val ok = runCatching { windowManager?.addView(handle, lp) }.isSuccess
-        if (!ok) {
-            // 加不上就别留半套：歌词功能本身不受影响
-            return
-        }
-        collapseHandleView = handle
-        collapseHandleParams = lp
-        attachPauseHandle()
-        attachPlayHandle()
-        container?.post { updateHandlesPosition() }
-    }
-
-    /**
-     * 第二颗钮：打开播放页（v1.1.95）。
-     *
-     * 与收起钮并排放在歌词窗左侧：**蓝色圆 + 音符**，与橙色箭头一眼区分；
-     * 点击走 [AppShortcut.OPEN_PLAYER] 这条既有深链（小组件也在用），
-     * 不必新开一套 Intent 解析。
-     */
-    private fun attachPlayHandle() {
-        if (playHandleView != null) return
-        if (desiredHandleMask() and 4 == 0) return
-        val size = dp(48)
-        val play = TextView(this).apply {
-            text = "♪"
-            setTextColor(android.graphics.Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            background = handleDisc(HANDLE_DISC_ALPHA)
-            contentDescription = AppStrings.s(R.string.los_cd_open_player).ifEmpty { "打开播放页" }
-            elevation = dp(4).toFloat()
-            setOnClickListener {
-                com.luckylearning.windtone.diag.DiagLog.log("OVERLAY", "打开播放页按钮被点击")
-                openPlayerPage()
-            }
-        }
-        val lp = WindowManager.LayoutParams(
-            size,
-            size,
-            overlayWindowType(),
-            // 必须带 FLAG_NOT_TOUCH_MODAL：缺了它这颗钮就是「模态窗口」，
-            // InputDispatcher 会把落点在其矩形之外的触摸当成被遮挡而丢弃 ——
-            // 车机上表现为「侧钮在时整屏点不动」。主窗的 baseFlags() 一直是有的，
-            // 四颗侧钮当初漏了，v1.2.57 之前只在车机会暴露（唯一挂钮的场景）。
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 0
-            y = dp(216)
-        }
-        if (!runCatching { windowManager?.addView(play, lp) }.isSuccess) return
-        playHandleView = play
-        playHandleParams = lp
-    }
-
-    /**
-     * 第三颗钮：播放 / 暂停（v1.2.0）。
-     *
-     * 排在三颗钮的中间 —— 收起（上）/ 播放暂停（中）/ 打开播放页（下）。
-     * 图标用 [PlayPauseIconView] 自绘：车机字体常把 `⏸` 这类符号裁成豆腐块。
-     */
-    private fun attachPauseHandle() {
-        if (pauseHandleView != null) return
-        if (desiredHandleMask() and 2 == 0) return
-        val size = dp(48)
-        val view = PlayPauseIconView(this).apply {
-            background = handleDisc(HANDLE_DISC_ALPHA)
-            setPlaying(false)
-            elevation = dp(4).toFloat()
-            setOnClickListener {
-                com.luckylearning.windtone.diag.DiagLog.log("OVERLAY", "播放/暂停按钮被点击")
-                LyricOverlayBus.requestTogglePlay()
-            }
-        }
-        val lp = WindowManager.LayoutParams(
-            size,
-            size,
-            overlayWindowType(),
-            // 必须带 FLAG_NOT_TOUCH_MODAL：缺了它这颗钮就是「模态窗口」，
-            // InputDispatcher 会把落点在其矩形之外的触摸当成被遮挡而丢弃 ——
-            // 车机上表现为「侧钮在时整屏点不动」。主窗的 baseFlags() 一直是有的，
-            // 四颗侧钮当初漏了，v1.2.57 之前只在车机会暴露（唯一挂钮的场景）。
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 0
-            y = dp(264)
-        }
-        if (!runCatching { windowManager?.addView(view, lp) }.isSuccess) return
-        pauseHandleView = view
-        pauseHandleParams = lp
-        // 状态由播放域推送（content.playing），这里只负责换图标 ——
-        // 服务不判断"该不该播"，避免与播放域各算一套。
-        // 必须存成 Job：detachHandles() 要能把它取消掉，否则每次重建都多留一条
-        // 永不返回的 collect（见 pauseHandleJob 的注释）。
-        pauseHandleJob?.cancel()
-        pauseHandleJob = scope.launch {
-            LyricOverlayBus.content.collect { content ->
-                pauseHandleView?.setPlaying(content.playing)
-            }
-        }
-    }
-
-
-    /**
-     * 第四颗钮：无障碍状态（对齐播放页「前台识别」）。
-     *
-     * 绿 = 已开，红 = 未开；点击走 [ForegroundAppDetector.openAccessibilitySettings]，
-     * **不能**在进程内假开关（系统无障碍必须由用户在系统页确认）。
-     */
-    private fun attachA11yHandle() {
-        if (a11yHandleView != null) return
-        if (desiredHandleMask() and 8 == 0) return
-        val size = dp(48)
-        val view = AccessibilityIconView(this).apply {
-            background = handleDisc(HANDLE_DISC_ALPHA)
-            // 绿色 = 无障碍**真的可用**（开关勾着 + 服务在案）。只看勾选会把
-            // DiLink 掉线那种"看着绿的其实没工作"画成绿钮，误导比不显示更糟。
-            setA11yEnabled(A11yRuntime.running(this@LyricOverlayService))
-            elevation = dp(4).toFloat()
-            setOnClickListener {
-                com.luckylearning.windtone.diag.DiagLog.log("OVERLAY", "无障碍侧钮被点击")
-                openAccessibilityFromHandle()
-            }
-        }
-        val lp = WindowManager.LayoutParams(
-            size,
-            size,
-            overlayWindowType(),
-            // 必须带 FLAG_NOT_TOUCH_MODAL：缺了它这颗钮就是「模态窗口」，
-            // InputDispatcher 会把落点在其矩形之外的触摸当成被遮挡而丢弃 ——
-            // 车机上表现为「侧钮在时整屏点不动」。主窗的 baseFlags() 一直是有的，
-            // 四颗侧钮当初漏了，v1.2.57 之前只在车机会暴露（唯一挂钮的场景）。
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 0
-            y = dp(312)
-        }
-        if (!runCatching { windowManager?.addView(view, lp) }.isSuccess) return
-        a11yHandleView = view
-        a11yHandleParams = lp
-    }
-
-    /**
-     * 侧钮状态轮询（2026-10-31 升级）。
-     *
-     * 两件事一起做：
-     * 1. 颜色 —— 绿 = 真的可用，红 = 未开 / 掉了；
-     * 2. 显隐 —— 「仅未运行时显示」这一档要靠它发现状态变了，然后整组重建。
-     *
-     * **不随无障碍钮一起生灭**：那颗钮被摘掉之后，轮询仍要跑，否则状态恢复时
-     * 没人把它挂回来。只有「一颗钮都不该显示」时才停（见 [stopA11yWatch]）。
-     */
-    private fun ensureA11ySettingsObserver() {
-        if (a11ySettingsObserver != null) return
-        val obs = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) = onChange(selfChange, null)
-            override fun onChange(selfChange: Boolean, uri: Uri?) {
-                // 系统改了无障碍名单：立刻刷灯 + 可能要重建「仅未运行时显示」的侧钮
-                refreshA11yHandleStatus()
-                if (desiredHandleMask() != appliedHandleMask) syncHandlesVisibility()
-            }
-        }
-        runCatching {
-            contentResolver.registerContentObserver(
-                Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
-                /* notifyForDescendants = */ false,
-                obs,
-            )
-            a11ySettingsObserver = obs
-        }
-    }
-
-    private fun clearA11ySettingsObserver() {
-        val obs = a11ySettingsObserver ?: return
-        runCatching { contentResolver.unregisterContentObserver(obs) }
-        a11ySettingsObserver = null
-    }
-
-    private fun startA11yWatch() {
-        if (a11yWatchJob?.isActive == true) return
-        ensureA11ySettingsObserver()
-        a11yWatchJob = scope.launch {
-            while (isActive) {
-                // 计时回答：慢轮询 + Secure 跨进程到底贵不贵。进 OverlayMetrics。
-                val started = System.nanoTime()
-                refreshA11yHandleStatus()
-                if (desiredHandleMask() != appliedHandleMask) syncHandlesVisibility()
-                OverlayMetrics.onA11yTick(System.nanoTime() - started)
-                // v1.2.40：悬浮窗藏着的时候，这颗状态钮也跟着一起藏 —— 此刻没人看得见它，
-                // 状态就算变了等下次显示时由 applyVisibility() 立刻补刷一次即可。
-                // 车机上悬浮窗被导航挡住是常态，这一段能省掉大部分跨进程调用。
-                delay(if (windowVisible) A11Y_WATCH_INTERVAL_MS else A11Y_WATCH_INTERVAL_HIDDEN_MS)
-            }
-        }
-    }
-
-    /** 侧钮全关时停掉轮询，别让一个 2s 定时器白转 */
-    private fun stopA11yWatch() {
-        a11yWatchJob?.cancel()
-        a11yWatchJob = null
-        clearA11ySettingsObserver()
-    }
-
-    private fun refreshA11yHandleStatus() {
-        val view = a11yHandleView ?: return
-        view.setA11yEnabled(A11yRuntime.running(this))
-    }
-
-    private fun openAccessibilityFromHandle() {
-        val ok = ForegroundAppDetector.openAccessibilitySettings(this)
-        if (!ok) {
-            val msg = if (ForegroundAppDetector.canOpenAccessibilityPage(this)) {
-                getString(R.string.player_a11y_open_failed)
-            } else {
-                getString(R.string.player_a11y_no_page)
-            }
-            android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
-        } else {
-            // 用户可能马上开完返回：立刻刷一次，轮询会再确认
-            refreshA11yHandleStatus()
-        }
-    }
-
-    /** 按当前模式与开关，挂上或摘掉侧钮（v1.2.0） */
-    private fun syncHandlesVisibility() {
-        val mask = desiredHandleMask()
-        val order = Prefs(this).overlayHandleOrder
-        if (mask == appliedHandleMask && order == appliedHandleOrder) return
-        // 走到这里才会真的摘了重挂（addView/removeView），是本服务里最贵的操作
-        OverlayMetrics.onHandleRebuild()
-        // 配置变了（整体关掉、或某颗单独关掉/打开、或上下顺序）：整组摘掉再按新配置挂，
-        // 避免残留的钮与新序号错位。
-        detachHandles()
-        appliedHandleOrder = order
-        if (mask == 0) {
-            appliedHandleMask = 0
-            stopA11yWatch()
-            return
-        }
-        attachCollapseHandle()
-        attachPauseHandle()
-        attachPlayHandle()
-        attachA11yHandle()
-        appliedHandleMask = mask
-        updateHandlesPosition()
-        // 重建出来的 View 默认是 VISIBLE；灭屏 / 前台不该显示时要按全局开关压回去。
-        applyVisibility()
-        // 无障碍钮可能已经被摘掉，但"状态一变就要重新算掩码"的轮询得继续跑
-        // （否则「仅未运行时显示」在修复无障碍后就再也不会自己回来）。
-        startA11yWatch()
-    }
-
-    /** 摘掉三颗侧钮（不碰歌词窗本身） */
-    private fun detachHandles() {
-        collapseHandleView?.let { runCatching { windowManager?.removeView(it) } }
-        collapseHandleView = null
-        collapseHandleParams = null
-        playHandleView?.let { runCatching { windowManager?.removeView(it) } }
-        playHandleView = null
-        playHandleParams = null
-        pauseHandleView?.let { runCatching { windowManager?.removeView(it) } }
-        pauseHandleView = null
-        pauseHandleParams = null
-        // 摘钮就要摘订阅：这条协程挂在 StateFlow 上永不返回，不取消就永远留着
-        pauseHandleJob?.cancel()
-        pauseHandleJob = null
-        // ⚠️ 这里**不取消** a11yWatch：它已经从"这颗钮的附属品"升级成
-        // "侧钮状态轮询"（2026-10-31），摘钮时取消会让「仅未运行时显示」
-        // 再也等不到状态变回来的那一刻。暂停由 stopA11yWatch() 单独负责。
-        a11yHandleView?.let { runCatching { windowManager?.removeView(it) } }
-        a11yHandleView = null
-        a11yHandleParams = null
-        handleAnchorY = -1
-        anchorFromWindowY = Int.MIN_VALUE
-        // appliedHandleMask / Order 由 syncHandlesVisibility 在重建时重写
-    }
-
-    /** 钮的统一底片：深色半透明圆，图标一律白色（参考截图里的控制键风格） */
-    private fun handleDisc(alpha: Int): android.graphics.drawable.GradientDrawable =
-        android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor((alpha shl 24) or 0x000000)
-            setStroke(dp(1), 0x33FFFFFF)
-        }
-
-    /** 从悬浮窗拉起播放页（深链与桌面小组件共用一条通道） */
-    private fun openPlayerPage() {
-        val intent = Intent(this, com.luckylearning.windtone.MainActivity::class.java).apply {
-            action = com.luckylearning.windtone.ui.AppShortcut.ACTION
-            putExtra(
-                com.luckylearning.windtone.ui.AppShortcut.EXTRA,
-                com.luckylearning.windtone.ui.AppShortcut.OPEN_PLAYER,
-            )
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
-        val ok = runCatching { startActivity(intent) }.isSuccess
-        com.luckylearning.windtone.diag.DiagLog.log(
-            "OVERLAY",
-            "打开播放页：${if (ok) "成功" else "失败（后台启动被限制）"}",
-        )
-    }
-
-    /**
-     * 两颗钮的位置（v1.1.95）。
-     *
-     * 三条规则，都是冲着用户那句「位置不要变来变去」：
-     *  1. **横坐标与收起状态无关**：展开 / 收起用同一个 x，点一下不会横跳；
-     *  2. **纵坐标只在窗口顶边移动时重算**：歌词行数变化会改窗口高度，此前按高度居中
-     *     导致钮上下跳；现在高度不参与，只有用户拖动窗口才跟着走；
-     *  3. 两颗钮**竖排**在歌词窗左侧（收起钮在上、播放页钮在下），整体夹在屏幕内。
-     */
-    private fun updateHandlesPosition() {
-        val p = layoutParams ?: return
-        val anyView = collapseHandleView ?: pauseHandleView ?: playHandleView ?: a11yHandleView ?: return
-        val size = anyView.height.takeIf { it > 0 }
-            ?: dp(OverlayCollapseHelper.DEFAULT_HANDLE_SIZE_DP)
-        val gap = dp(OverlayCollapseHelper.HANDLE_GAP_DP)
-
-        val boxH = container?.height?.takeIf { it > 0 }
-            ?: p.height.takeIf { it > 0 }
-            ?: dp(OverlayCollapseHelper.FALLBACK_BOX_HEIGHT_DP)
-        val (screenW, screenH) = screenSize()
-
-        val order = OverlayCollapseHelper.mergeHandleOrder(
-            Prefs(this).overlayHandleOrder.split(',').map { it.trim() }.filter { it.isNotEmpty() },
-        )
-        val mask = desiredHandleMask()
-        val kinds = OverlayCollapseHelper.visibleHandles(order, mask)
-        if (kinds.isEmpty()) return
-
-        val totalH = size * kinds.size + gap * (kinds.size - 1)
-        val anchor = OverlayCollapseHelper.resolveHandleAnchor(
-            windowY = p.y,
-            boxHeightPx = boxH,
-            totalHandlesHeightPx = totalH,
-            screenH = screenH,
-            currentAnchorY = handleAnchorY,
-            currentAnchorFromWindowY = anchorFromWindowY,
-        )
-        handleAnchorY = anchor.anchorY
-        anchorFromWindowY = anchor.anchorFromWindowY
-
-        val column = OverlayCollapseHelper.handleColumn(
-            windowX = p.x,
-            handleSizePx = size,
-            gapPx = gap,
-            edgeGapPx = dp(OverlayCollapseHelper.HANDLE_EDGE_GAP_DP),
-            screenW = screenW,
-            anchorY = handleAnchorY,
-            count = kinds.size,
-        )
-        kinds.forEachIndexed { index, kind ->
-            val (view, params) = when (kind) {
-                OverlayCollapseHelper.OverlayHandleKind.COLLAPSE ->
-                    collapseHandleView to collapseHandleParams
-                OverlayCollapseHelper.OverlayHandleKind.PLAY_PAUSE ->
-                    pauseHandleView to pauseHandleParams
-                OverlayCollapseHelper.OverlayHandleKind.PLAYER ->
-                    playHandleView to playHandleParams
-                OverlayCollapseHelper.OverlayHandleKind.A11Y ->
-                    a11yHandleView to a11yHandleParams
-            }
-            if (view == null || params == null) return@forEachIndexed
-            params.x = column.x
-            params.y = column.ys[index]
-            runCatching { windowManager?.updateViewLayout(view, params) }
-        }
-    }
-
-    /**
-     * 收起 / 展开。
-     *
-     * 收起 = 内容列隐藏 + 窗口宽度压到 [OverlayCollapseHelper.COLLAPSED_WIDTH_DP] + 贴左边缘，
-     * 屏幕上只剩左侧一条窄窗与那个橙色钮；再点一次按 Prefs 里的位置与宽度还原。
-     *
-     * 收起期间 [applyPosition] / 两个 chrome 方法都会直接 return ——
-     * 否则播放状态一变（每帧都会重算）就把窗口弹回展开尺寸，收起根本保持不住。
-     */
-    private fun toggleCollapsed() {
-        val box = container ?: return
-        val p = layoutParams ?: return
-        collapsed = !collapsed
-        val handle = collapseHandleView as? TextView
-
-        if (collapsed) {
-            // v1.1.96: collapse geometry via OverlayCollapseHelper (unit-tested).
-            contentColumn?.visibility = View.GONE
-            val geo = OverlayCollapseHelper.collapsedWindow(
-                measuredHeightPx = box.height,
-                layoutHeightPx = p.height,
-                wrapContentSentinel = WindowManager.LayoutParams.WRAP_CONTENT,
-                collapsedWidthPx = dp(OverlayCollapseHelper.COLLAPSED_WIDTH_DP),
-                fallbackHeightPx = dp(OverlayCollapseHelper.FALLBACK_COLLAPSE_HEIGHT_DP),
-            )
-            p.height = geo.heightPx
-            p.width = geo.widthPx
-            p.x = geo.x
-            handle?.text = "›"
-            handle?.contentDescription = AppStrings.s(R.string.los_cd_expand).ifEmpty { "展开悬浮歌词" }
-        } else {
-            contentColumn?.visibility = View.VISIBLE
-            val prefs = Prefs(this)
-            val (sw, sh) = screenSize()
-            val frame = frameFor(prefs, sw, sh)
-            p.width = frame.width
-            p.height = if (frame.autoHeight) {
-                WindowManager.LayoutParams.WRAP_CONTENT
-            } else {
-                frame.height
-            }
-            p.x = frame.x
-            p.y = frame.y
-            handle?.text = "‹"
-            handle?.contentDescription = AppStrings.s(R.string.los_cd_collapse).ifEmpty { "收起悬浮歌词" }
-        }
-
-        val applied = runCatching { windowManager?.updateViewLayout(box, p) }
-        // 关键：改完窗口参数再显式请求一次 layout —— 自动高度那份布局缓存不会自己失效
-        runCatching {
-            box.requestLayout()
-            box.invalidate()
-        }
-        if (!collapsed) refreshModeChrome()
-        updateHandlesPosition()
-        com.luckylearning.windtone.diag.DiagLog.log(
-            "OVERLAY",
-            "收起切换：collapsed=$collapsed 参数宽=${p.width} 实际宽=${box.width} " +
-                "内容=${if (contentColumn?.visibility == View.GONE) "隐藏" else "显示"} " +
-                "update=${if (applied.isSuccess) "ok" else "失败:" + applied.exceptionOrNull()?.javaClass?.simpleName}",
-        )
-    }
-
     /**
      * 给「调整位置」装上超时。
      *
@@ -2508,22 +1415,13 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * 的话，中控 1080p（density 2.0）+ 头枕屏 720p（density 1.5）这种组合下，
      * 副屏上的字号、内边距、侧钮大小会整体大一圈 —— 用户会说「换块屏字就变大了」。
      */
-    private fun dp(value: Int): Int {
+    internal fun dp(value: Int): Int {
         val density = if (displayDensity > 0f) displayDensity else resources.displayMetrics.density
         return (value * density).toInt().coerceAtLeast(1)
     }
 
     companion object {
         // collapse width: OverlayCollapseHelper.COLLAPSED_WIDTH_DP
-
-        /**
-         * 钮底片的黑色不透明度（v1.2.0：统一为深色半透明，图标白色）。
-         *
-         * 从"橙色 / 蓝色实心大圆"改过来：车机上那两块饱和色块很抢眼，
-         * 用户明确要求照截图那种**轻描淡写**的控制键风格。
-         * 0x59 ≈ 35%，压在亮画面（导航地图 / 视频）上也有足够对比。
-         */
-        private const val HANDLE_DISC_ALPHA = 0x59
 
         /** 通知栏「收起 / 展开」的 Intent action（v1.1.93） */
         const val ACTION_TOGGLE_COLLAPSE = "com.luckylearning.windtone.TOGGLE_OVERLAY_COLLAPSE"
@@ -2544,7 +1442,9 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         /** 悬浮窗是否已挂到 WindowManager（服务活着但窗口没挂上 = 挂窗被拒） */
         @Volatile
         var windowAttached: Boolean = false
-            private set
+            // 写入口只在挂载/卸载两条链上（attachWindow / detachWindow，已拆到
+            // `LyricOverlayWindows.kt`），扩展函数看不到 private setter，故放到 internal。
+            internal set
 
         /**
          * 窗口的真实几何（`x=.. y=.. 尺寸 .. / 屏幕 ..`）。
@@ -2561,43 +1461,9 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         var windowVisible: Boolean = false
             private set
 
-        /**
-         * 「还没应用过」的哨兵，用于缓存上一次的正文色 / 已唱色。
-         * 取 `Int.MIN_VALUE` —— 它是合法 `Int`，但不可能是一个正常的 ARGB 颜色。
-         */
-        private const val COLOR_NOT_APPLIED = Int.MIN_VALUE
-
-        /**
-         * 窗口宽度的下限（dp）。
-         *
-         * 用户可以把宽度调到 1%，那时按屏宽算出来只有几个像素，窗口会小到完全看不见、
-         * 连「拖到哪儿了」都判断不了。留一个下限，让最小档也仍然是一块看得见的字幕。
-         *
-         * 取 **48dp**（标准最小触控边长），而不是 80dp：下限定得越高，滑块低端
-         * 那一整段就越「拖了没反应」—— 80dp 在 1080p / 3x 的机器上已经是屏宽的 22%，
-         * 意味着 1%~22% 全是同一个宽度。48dp 把这段死区压到 13% 以内，
-         * 同时仍然保证「调整位置」时抓得住。
-         */
-        private const val MIN_OVERLAY_WIDTH_DP = 48
-
-        /**
-         * 默认位置：状态栏高度再往下让这么多 dp。
-         *
-         * 16dp 曾正好撞上荣耀/Honor 桌面顶部的「媒体胶囊」条（播放时才出现，
-         * 而悬浮歌词恰恰只在播放时显示）——文字会整个叠在胶囊上看不清。
-         * 64dp 实测能让开胶囊底沿；各机型可拖动微调，这里只管默认观感。
-         */
-        private const val TOP_OFFSET_DP = 64
-
-
         /** 编辑态底板与描边：此刻要明确告诉用户「这块能拖」 */
         private val EDIT_BACKDROP_COLOR = Color.argb(150, 0, 0, 0)
         private val EDIT_STROKE_COLOR = Color.argb(220, 88, 166, 255)
-
-
-
-        /** 歌名 / 歌手最多两行（歌名 + 歌手），行数自适应时按它扣高度 */
-        private const val TITLE_ROWS = 2
 
         // v1.1.52：单条行距与换行动画时长开放为设置项，
         // 旧常量 STRIP_LINE_SPACING_EXTRA_DP(2) / FADE_OUT_MS(90) / FADE_IN_MS(160) 删除，
@@ -2610,19 +1476,6 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
          * 长时间有一条吃触摸的横条挡在桌面上。
          */
         private const val EDITING_TIMEOUT_MS = 60_000L
-
-        /**
-         * 侧钮状态轮询间隔（v1.2.40 由 2s→5s；v1.2.42 再放到 15s）。
-         *
-         * 无障碍名单变更优先走 ContentObserver；轮询只防厂商 ROM 漏回调。
-         * 那颗钮只是指示灯，晚几秒变色无后果。隐藏时用更长间隔。
-         */
-        // v1.2.42：有 ContentObserver 兜底后，可见时 15s、隐藏时 60s 足够；
-        // 状态变色晚几秒无听感影响，诊断包「无障碍轮询」次数应明显下降。
-        private const val A11Y_WATCH_INTERVAL_MS = 15_000L
-
-        /** 悬浮窗不可见时的轮询间隔：此时钮也不可见，状态变化等显示时补刷 */
-        private const val A11Y_WATCH_INTERVAL_HIDDEN_MS = 60_000L
 
         /** 是否已获得「出现在其他应用上」授权 */
         fun canDrawOverlay(context: Context): Boolean = Settings.canDrawOverlays(context)
@@ -2708,6 +1561,64 @@ internal object OverlayPrefs {
  * 「调用了 setOnTouchListener 的 View 有没有 override performClick」，
  * 光在手势回调里补 `performClick()` 调用，静态检查认不出来。
  */
-private class DragTextView(context: Context) : TextView(context) {
+internal class DragTextView(context: Context) : TextView(context) {
     override fun performClick(): Boolean = super.performClick()
 }
+
+// 以下常量原先都在 companion object 里。拆出扩展文件后，扩展函数看不到对方的
+// private 常量、也不在 companion 的作用域内，于是提到包内顶层 —— 引用处仍是裸名，
+// 只有真的跨文件用到时才需要 `LyricOverlayService.xxx`（见 LyricOverlayHandles）。
+// 它们全是「窗口几何 / 外观缓存」的纯数值，没有任何行为。
+
+/**
+ * 「还没应用过」的哨兵，用于缓存上一次的正文色 / 已唱色。
+ * 取 `Int.MIN_VALUE` —— 它是合法 `Int`，但不可能是一个正常的 ARGB 颜色。
+ */
+internal const val COLOR_NOT_APPLIED = Int.MIN_VALUE
+
+/**
+ * 窗口宽度的下限（dp）。
+ *
+ * 用户可以把宽度调到 1%，那时按屏宽算出来只有几个像素，窗口会小到完全看不见、
+ * 连「拖到哪儿了」都判断不了。留一个下限，让最小档也仍然是一块看得见的字幕。
+ *
+ * 取 **48dp**（标准最小触控边长），而不是 80dp：下限定得越高，滑块低端
+ * 那一整段就越「拖了没反应」—— 80dp 在 1080p / 3x 的机器上已经是屏宽的 22%，
+ * 意味着 1%~22% 全是同一个宽度。48dp 把这段死区压到 13% 以内，
+ * 同时仍然保证「调整位置」时抓得住。
+ */
+internal const val MIN_OVERLAY_WIDTH_DP = 48
+
+/**
+ * 默认位置：状态栏高度再往下让这么多 dp。
+ *
+ * 16dp 曾正好撞上荣耀/Honor 桌面顶部的「媒体胶囊」条（播放时才出现，
+ * 而悬浮歌词恰恰只在播放时显示）——文字会整个叠在胶囊上看不清。
+ * 64dp 实测能让开胶囊底沿；各机型可拖动微调，这里只管默认观感。
+ */
+internal const val TOP_OFFSET_DP = 64
+
+/** 歌名 / 歌手最多两行（歌名 + 歌手），行数自适应时按它扣高度 */
+internal const val TITLE_ROWS = 2
+
+/**
+ * 钮底片的黑色不透明度（v1.2.0：统一为深色半透明，图标白色）。
+ *
+ * 从"橙色 / 蓝色实心大圆"改过来：车机上那两块饱和色块很抢眼，
+ * 用户明确要求照截图那种**轻描淡写**的控制键风格。
+ * 0x59 ≈ 35%，压在亮画面（导航地图 / 视频）上也有足够对比。
+ */
+internal const val HANDLE_DISC_ALPHA = 0x59
+
+/**
+ * 侧钮状态轮询间隔（v1.2.40 由 2s→5s；v1.2.42 再放到 15s）。
+ *
+ * 无障碍名单变更优先走 ContentObserver；轮询只防厂商 ROM 漏回调。
+ * 那颗钮只是指示灯，晚几秒变色无后果。隐藏时用更长间隔。
+ */
+// v1.2.42：有 ContentObserver 兜底后，可见时 15s、隐藏时 60s 足够；
+// 状态变色晚几秒无听感影响，诊断包「无障碍轮询」次数应明显下降。
+internal const val A11Y_WATCH_INTERVAL_MS = 15_000L
+
+/** 悬浮窗不可见时的轮询间隔：此时钮也不可见，状态变化等显示时补刷 */
+internal const val A11Y_WATCH_INTERVAL_HIDDEN_MS = 60_000L
