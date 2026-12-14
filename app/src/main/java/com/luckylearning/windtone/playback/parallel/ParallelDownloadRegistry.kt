@@ -88,6 +88,11 @@ object ParallelDownloadRegistry {
      * 与一次普通请求等价。
      */
     // DataSpec 是 UnstableApi 类型，这里显式 opt-in（不标在 object 上，避免污染 UI 调用方）
+    // UsableSpace：`File.usableSpace` 在 Android 上就是「当前用户还能写多少」，
+    // 正是这里要的语义。换成 StorageManager.getAllocatableBytes 需要 UUID 且会抛
+    // IOException，在播放线程上多一层失败面，得不偿失 —— 况且这里已有
+    // runCatching 兜底和 2× 余量，判不准的后果只是「退回单连接」，不影响功能。
+    @Suppress("UsableSpace")
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun obtain(context: Context, dataSpec: DataSpec): ParallelDownload? {
         // A11：默认关并行；未开设置时整条分片路径短路，本地/在线都走原单连接缓存

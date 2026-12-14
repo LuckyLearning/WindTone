@@ -1,6 +1,5 @@
 package com.luckylearning.windtone.overlay
 
-import android.annotation.SuppressLint
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks
@@ -632,7 +631,9 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         if (container != null) return true
         PerfMarks.overlayMountBegin()
 
-        val tv = TextView(this).apply {
+        // DragTextView 而不是 TextView：它要挂 OnTouchListener，必须能 performClick
+        // 才有无障碍点击通路（见类末尾 DragTextView 的说明）
+        val tv = DragTextView(this).apply {
             // 正文色取自设置（默认纯白）。已唱部分的颜色**不在这里设**——它要按行内
             // 位置逐段染色，每次渲染都读最新值（见 OverlayTextStyler.build）。
             setTextColor(Prefs(this@LyricOverlayService).lyricOverlayTextColor)
@@ -1007,6 +1008,11 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
 
 
     /** 状态栏高度（像素），拿不到时按 24dp 兜底 */
+    // InternalInsetResource / DiscouragedApi：读 `status_bar_height` 确实是私有资源，
+    // 但这里是在 **Service** 里给悬浮窗算可用高度，没有 View 就取不到 WindowInsets，
+    // 也没有别的公开 API 能拿到状态栏像素高。已做 id>0 与 24dp 双重兜底，
+    // 私有资源被 ROM 改名时只会退化成 24dp，不会崩。
+    @Suppress("DiscouragedApi", "InternalInsetResource")
     private fun statusBarHeight(): Int {
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
         return if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
@@ -1079,8 +1085,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * 用户拖完往往直接回到桌面，此时还得回来点设置页的「完成」很别扭；
      * 双击是唯一在桌面上也一定点得到的收尾手势。
      */
-    @SuppressLint("ClickableViewAccessibility")
-    private val dragListener = View.OnTouchListener { _, event ->
+    private val dragListener = View.OnTouchListener { v, event ->
         val p = layoutParams ?: return@OnTouchListener false
         val prefs = Prefs(this)
         val full = prefs.lyricOverlayFullHeight
@@ -1135,6 +1140,11 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
                     lastTapUpAt = upAt
                     lastTapX = event.rawX
                     lastTapY = event.rawY
+                    // 无障碍（ClickableViewAccessibility）：OnTouchListener 返回 true 会
+                    // **吃掉**整个触摸序列，View 永远收不到 onClick，读屏也就收不到「被点击」。
+                    // 单击时补一次 performClick 把事件补回去；双击已在上面提前 return，
+                    // 不会连带触发。
+                    v.performClick()
                 }
                 savePositionAfterDrag(prefs, p, full)
                 true
@@ -2684,4 +2694,20 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
  */
 internal object OverlayPrefs {
     fun enabled(context: Context): Boolean = Prefs(context).lyricOverlay
+}
+
+/**
+ * 可拖动的歌词正文视图。
+ *
+ * 存在的唯一理由是无障碍：`OnTouchListener` 返回 true 会**吃掉**整段触摸序列，
+ * 普通 View 永远走不到 `onClick`，读屏软件也就收不到「这个元素被点击了」。
+ * 按官方指引，给这类 View 重写 `performClick()`，由 [LyricOverlayService.dragListener]
+ * 在单击时主动调用一次 —— 这样 TalkBack 能朗读、能激活，点击事件也不再是黑洞。
+ *
+ * 同时这也是 lint `ClickableViewAccessibility` 要求的形态：它检查的是
+ * 「调用了 setOnTouchListener 的 View 有没有 override performClick」，
+ * 光在手势回调里补 `performClick()` 调用，静态检查认不出来。
+ */
+private class DragTextView(context: Context) : TextView(context) {
+    override fun performClick(): Boolean = super.performClick()
 }

@@ -18,6 +18,10 @@ object ForensicsScript {
      * @param versionName 如 `1.2.6`
      * @param versionCode 如 `116`
      */
+    // SdCardPath：这里出现的 `/sdcard/...` 是**生成给用户复制到终端执行的 adb 脚本正文**，
+    // 不是应用自己读写该路径（应用无权访问，正因如此才让用户在 PC 上 adb pull）。
+    // lint 只看到字符串字面量就报，属误报。
+    @Suppress("SdCardPath")
     fun build(
         packageName: String,
         versionName: String,

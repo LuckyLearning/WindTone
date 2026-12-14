@@ -264,6 +264,10 @@ internal object ForegroundAppDetector {
      * 3. **本应用详情页** —— 车机（DiLink 实测）前两个都打不开，而「应用信息 → 电池 /
      *    耗电管理 → 允许后台活动」几乎每台车机都保留，这是最后的可走路径。
      */
+    // BatteryLife：lint 不建议 App 主动引导用户关电池优化，通用应用确实如此。
+    // 但本应用是**后台长时间播放**的音乐/车机应用：被 ROM 冻结就等于「放着放着没声了」，
+    // 用户主动点「允许后台活动」是这个场景唯一可用的解法。所以这里保留引导。
+    @Suppress("BatteryLife")
     fun batteryOptimizationIntents(context: Context): List<Intent> {
         val pm = context.packageManager
         val requestDialog = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)

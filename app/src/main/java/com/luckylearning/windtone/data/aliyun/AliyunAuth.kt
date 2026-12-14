@@ -143,6 +143,11 @@ class AliyunAuth(context: Context) {
 
     fun isLoggedIn(): Boolean = currentToken() != null
 
+    // ApplySharedPref：这里是**故意**用 commit() 同步落盘，不是遗留写法。
+    // 登出必须「要么清干净、要么什么都没变」—— apply() 的异步写若在落盘前被
+    // 系统杀进程，会出现「界面已登出、磁盘里令牌还在」的状态，下次冷启动又自动登录。
+    // 调用方在 IO 线程上，同步写的几十毫秒不会计入主线程。
+    @Suppress("ApplySharedPref")
     fun signOut() {
         sp.edit().clear().commit()
     }
@@ -223,6 +228,8 @@ class AliyunAuth(context: Context) {
         }
 
     /** 落盘（commit 同步写：刷新成功但没来得及落盘就杀进程，同样会丢新令牌） */
+    // 理由同上：令牌落盘宁可多花几十毫秒，也不能丢 —— 丢了就得重新扫码登录。
+    @Suppress("ApplySharedPref")
     fun save(token: AliyunToken, source: AliyunTokenSource = tokenSource()) {
         sp.edit()
             .putString(KEY_ACCESS, TokenCipher.encrypt(token.accessToken))

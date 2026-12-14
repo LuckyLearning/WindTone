@@ -63,6 +63,10 @@ object SplitProbeView {
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, value)
 
     /** 第一段：原生 TextView。它要是也不显示，问题就不在 Compose，而在窗口本身 */
+    // SetTextI18n：这是**开发者探针**，只在设置页「悬浮窗自检」里手动触发，
+    // 用来把「原生 View 画不出来」和「Compose 画不出来」区分开。
+    // 它永远面向开发者（中文），不进用户界面文案，也不该被翻译。
+    @Suppress("SetTextI18n")
     private fun nativeHalf(activity: Activity): View = TextView(activity).apply {
         setBackgroundColor(0xFFE0007A.toInt())
         setTextColor(0xFFFFFFFF.toInt())

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
       仅 debug 变体：允许 `adb shell` / Macrobenchmark 采样性能数据（perfetto / atrace）。
@@ -7,8 +8,14 @@
       API 29 起「可调试」与「可采样」是两件事：debuggable 包默认**不允许**系统采样
       profile，基准测试会直接报 "app is not profileable"。这一行把它打开。
       正式包（release）不包含本文件，所以线上行为不受影响。
+
+      UnusedAttribute 抑制：`android:shell` 是 API 29 属性，而 minSdk 24 ——
+      但 `<profileable>` 元素本身也是 29+，低版本系统直接忽略整个元素，
+      不存在"按版本给属性加限定符"这回事。
     -->
     <application>
-        <profileable android:shell="true" />
+        <profileable
+            android:shell="true"
+            tools:ignore="UnusedAttribute" />
     </application>
 </manifest>

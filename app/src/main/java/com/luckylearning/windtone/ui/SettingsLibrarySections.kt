@@ -183,7 +183,12 @@ internal fun ScanBlocklistSection(
     if (showDialog) {
         var input by remember { mutableStateOf("") }
         // 工作副本：编辑在副本上进行，确认时才整体写回 —— 关掉弹窗即放弃
-        var working by remember(entries) { mutableStateOf(entries.sorted().toMutableStateList()) }
+        //
+        // 用 val 而不是 `mutableStateOf(...toMutableStateList())`：SnapshotStateList
+        // 本身就是可观察的，外面再包一层 MutableState 是多余的一层（lint 也会报
+        // MutableCollectionMutableState）。这里只做原地增删、从不整体换实例，
+        // 所以不需要能重新赋值的 var。
+        val working = remember(entries) { entries.sorted().toMutableStateList() }
         AlertDialog(
             onDismissRequest = { showDialog = false },
             title = { Text(stringResource(R.string.scan_blocklist)) },

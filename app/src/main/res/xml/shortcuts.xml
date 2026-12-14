@@ -18,7 +18,15 @@
         这也是唯一不需要按 buildType 维护两份 shortcuts.xml 的写法。
       因此本文件与 `AndroidManifest.xml` 里那个 `<intent-filter>` 是一对，缺一不可。
 -->
-<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+<!--
+  UnusedAttribute 抑制：`shortcutId` / `shortcutShortLabel` / `shortcutLongLabel`
+  都是 API 25 才引入的属性，而 minSdk 是 24，lint 因此逐条报"只在 25+ 使用"。
+  但 `<shortcut>` 元素**本身**就是 API 25+ 的资源：系统在 24 上根本不会读这个文件，
+  属性无法按版本拆分，也不该拆（拆了就得上两份 shortcuts.xml）。
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UnusedAttribute">
 
     <shortcut
         android:enabled="true"

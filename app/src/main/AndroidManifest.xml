@@ -242,10 +242,16 @@
             · MediaBrowserService —— Android Auto / 车机系统媒体面板的发现入口。
           MediaLibraryService 是 MediaSessionService 的子类，前两者共存不冲突。
         -->
+        <!-- ExportedService 抑制说明：这个 exported=true 是**功能必需**，不是疏忽。
+             车机/Android Auto 的系统媒体面板只能发现 exported 的 MediaBrowserService；
+             设成 false 后比亚迪 DiLink 等车机的媒体卡片会直接看不到本应用。
+             服务本身不接受任意指令：所有动作都经过 Media3 SessionToken 鉴权，
+             且权限面只有媒体控制，属于官方推荐形态。 -->
         <service
             android:name=".playback.PlaybackService"
             android:exported="true"
-            android:foregroundServiceType="mediaPlayback">
+            android:foregroundServiceType="mediaPlayback"
+            tools:ignore="ExportedService">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaLibraryService" />
             </intent-filter>

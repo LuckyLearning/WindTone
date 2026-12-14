@@ -58,6 +58,10 @@ object OnlineMediaCache {
     private const val LIMIT_PREFS = "online_media_prefs"
     private const val LIMIT_KEY = "max_bytes"
 
+    // StaticFieldLeak：这是 lint 的**误报**。evictor 内部的 context 由
+    // `AdjustableEvictor(context.applicationContext)`（见下方 initCache）传入，
+    // 是 Application，不是 Activity —— 跨进程生命周期常驻不会泄漏任何界面。
+    @Suppress("StaticFieldLeak")
     @androidx.annotation.OptIn(UnstableApi::class)
     private var evictor: AdjustableEvictor? = null
 

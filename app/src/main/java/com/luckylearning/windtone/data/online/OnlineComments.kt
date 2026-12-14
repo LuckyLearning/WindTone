@@ -629,6 +629,10 @@ object OnlineComments {
         val text = JSONObject(obj).toString()
         val digest = md5Hex("nobody$path" + "use$text" + "md5forencrypt")
         val plain = "$path-36cd479b6b5-$text-36cd479b6b5-$digest"
+        // GetInstance 抑制：AES/ECB/PKCS5Padding 是**确定性**算法，任何 provider 算出的
+        // 字节都完全一致，不存在"换 provider 结果不同"的风险（那正是这条 lint 要防的）。
+        // 指定 "BC" 反而多一个 NoSuchProviderException 失败面，且部分 ROM 的 provider 名不同。
+        @Suppress("GetInstance")
         val cipher = Cipher.getInstance("AES/ECB/PKCS5Padding")
         cipher.init(
             Cipher.ENCRYPT_MODE,

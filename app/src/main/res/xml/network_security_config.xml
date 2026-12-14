@@ -10,8 +10,14 @@
   同时把「更新」用到的域显式钉回 https：放开的是音源与媒体地址，
   不该顺带把下载安装包的链路也降级。
 -->
-<network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <!-- InsecureBaseConfiguration 抑制：上面那段注释就是理由。
+         放开 base-config 是为了酷我/酷狗那批 http 接口和用户自填地址（域名不可枚举，
+         没法逐个 domain-config 收口）；同时把更新链路显式钉回 https。
+         若将来全部音源迁到 https，应删掉这行抑制并收紧 base-config。 -->
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration" />
 
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">github.com</domain>
