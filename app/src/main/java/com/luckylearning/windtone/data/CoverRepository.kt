@@ -117,6 +117,9 @@ object CoverRepository {
      * 64 个，eMMC 与 fd 一起被打满，当前屏真正要看的封面反而排在队尾。限到 4 路后，
      * 被取消的行会在拿许可之前退出（[decodeInto] 的 `ensureActive` 检查点）。
      */
+    // limitedParallelism 在 coroutines 1.8.1 仍是实验 API（1.9 才稳定），这里显式 opt-in：
+    // 它正是「把 IO 并发从 64 限到 4」这个需求的唯一官方手段，没有稳定替代品。
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val rawDispatcher = Dispatchers.IO.limitedParallelism(4)
 
     /** 因「最后一个等待者离开」而取消的解码次数，诊断包用来证明快速下滑是否变省 */

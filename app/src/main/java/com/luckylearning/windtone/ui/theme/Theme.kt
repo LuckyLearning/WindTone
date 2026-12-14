@@ -2,6 +2,8 @@ package com.luckylearning.windtone.ui.theme
 
 import android.app.Activity
 import android.os.Build
+import android.view.View
+import android.view.Window
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -152,6 +154,24 @@ private fun blend(base: Color, seed: Color, amount: Float) = Color(
     alpha = 1f,
 )
 
+/**
+ * 把状态栏 / 导航栏刷成主题背景色。
+ *
+ * 为什么不用 `enableEdgeToEdge()` 一把梭：`MainActivity` 里**已经**调了它，但它的作用是
+ * 「让内容铺到系统栏下方」，不是「给系统栏上色」。本项目在 API 24~34 上要的是
+ * **不透明、颜色跟随主题**的系统栏（车机上尤其明显：透明状态栏会让歌名压在时间上面）。
+ *
+ * API 35（targetSdk 也是 35）起系统强制 edge-to-edge，这两个 setter 已废弃且在
+ * Android 15 上**实际无效** —— 那里真正生效的是 enableEdgeToEdge + 各页面自己吃
+ * WindowInsets。也就是说这段代码是「低版本兼容分支」，不是漏改。
+ * 要统一到 edge-to-edge 单一路径，得整体迁移 insets padding 并逐屏真机验证，属独立一版的工作量。
+ */
+@Suppress("DEPRECATION")
+private fun applySystemBarColors(window: Window, view: View, background: Int) {
+    window.statusBarColor = background
+    window.navigationBarColor = background
+}
+
 @Composable
 fun MusicPlayerTheme(
     seedColor: Int? = null,
@@ -179,8 +199,7 @@ fun MusicPlayerTheme(
     if (!view.isInEditMode) {
         SideEffect {
             (context as? Activity)?.window?.let { window ->
-                window.statusBarColor = colors.background.toArgb()
-                window.navigationBarColor = colors.background.toArgb()
+                applySystemBarColors(window, view, colors.background.toArgb())
                 WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars =
                     colors.background.luminance() > 0.5f
             }

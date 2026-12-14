@@ -122,6 +122,9 @@ internal object DiagnosticsReport {
     )
 
     /** 取数 */
+    // DEPRECATION：`INSTALL_NON_MARKET_APPS` 在 API 33 后被标记废弃，但 minSdk 是 24，
+    // 7.x 老机**只有**这一个全局「未知来源」开关可读；改用新 API 会让老设备永远报「否」。
+    @Suppress("DEPRECATION")
     @androidx.annotation.OptIn(UnstableApi::class)
     fun collect(
         context: Context,

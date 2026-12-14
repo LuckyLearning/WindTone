@@ -1,3 +1,8 @@
+// 文件级 DEPRECATION 抑制：`import android.media.audiofx.Virtualizer` 这行**本身**就会
+// 触发废弃警告（Kotlin 对「导入已废弃符号」单独报一次，类上的 @Suppress 管不到 import）。
+// 本文件只做音效，废弃面就是 Virtualizer 一家，抑制范围可控 —— 理由详见 AudioFx 的类注释。
+@file:Suppress("DEPRECATION")
+
 package com.luckylearning.windtone.playback
 
 import android.media.audiofx.BassBoost
@@ -18,7 +23,14 @@ import com.luckylearning.windtone.playback.softEq.SoftEqPath
  * UI 与播放服务在同一进程，直接通过此单例共享状态：
  *  - 服务端：[attach] 绑定 ExoPlayer 的 audioSessionId
  *  - UI 端：读写 [state]，变更即时生效并持久化到 Prefs
+ *
+ * DEPRECATION 抑制：`Virtualizer`（虚拟环绕）从 Android 14 起被标记废弃，
+ * 官方建议换 media3 的 `Spatializer`。但 Spatializer 要求 API 32+ **且**设备声明支持
+ * 空间音频，绝大多数车机和国产 ROM 上直接不可用；Virtualizer 虽然老，仍是这些设备上
+ * 唯一能出声的环绕方案。所以这里保留它，并把整类标记为「已知废弃」，
+ * 等目标设备的 Spatializer 覆盖率够了再迁移（那是独立一版的工作）。
  */
+@Suppress("DEPRECATION")
 object AudioFx {
 
     data class EqState(

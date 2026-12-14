@@ -74,6 +74,9 @@ object TrackVolume {
     private var player: Player? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // limitedParallelism 在 coroutines 1.8.1 仍是实验 API，显式 opt-in：
+    // 音量分析要和主线程、和其他 IO 隔离开，独占一路串行执行
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val analyzeScope =
         CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
