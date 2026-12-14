@@ -332,18 +332,18 @@ fun SongRow(
                 color = scheme.onSurfaceVariant,
             )
             when {
-                onRemove != null -> IconButton(onClick = onRemove, modifier = largeSize(large)) {
+                onRemove != null -> IconButton(onClick = onRemove, modifier = Modifier.largeSize(large)) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "从歌单移除",
+                        contentDescription = stringResource(R.string.cd_remove_from_playlist),
                         tint = scheme.onSurfaceVariant,
                     )
                 }
                 // 长按才能操作发现性太差，这里给一个显式的「更多」入口
-                onMore != null -> IconButton(onClick = onMore, modifier = largeSize(large)) {
+                onMore != null -> IconButton(onClick = onMore, modifier = Modifier.largeSize(large)) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
-                        contentDescription = "更多操作",
+                        contentDescription = stringResource(R.string.cd_more_actions),
                         tint = scheme.onSurfaceVariant,
                     )
                 }
@@ -353,8 +353,8 @@ fun SongRow(
 }
 
 /** 车机档位：把图标按钮撑到 56dp 触控目标（配合 64dp 行高） */
-private fun largeSize(large: Boolean): Modifier =
-    if (large) Modifier.size(56.dp) else Modifier
+private fun Modifier.largeSize(large: Boolean): Modifier =
+    if (large) size(56.dp) else this
 
 /** 歌曲行上的小徽标：目前只有「这首歌有独立歌词文件」一种含义。 */
 @Composable
@@ -914,7 +914,7 @@ internal fun ResetButton(onClick: () -> Unit) {
     ) {
         Icon(
             AppIcons.Reset,
-            contentDescription = "恢复默认",
+            contentDescription = stringResource(R.string.cd_restore_default),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
         )
@@ -981,7 +981,7 @@ internal fun OptionRow(
         if (selected) {
             Icon(
                 Icons.Filled.Check,
-                contentDescription = "当前范围",
+                contentDescription = stringResource(R.string.cd_current_scope),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
             )

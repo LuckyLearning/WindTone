@@ -71,7 +71,10 @@ class MusicWidgetProvider : AppWidgetProvider() {
 
         private fun buildViews(context: Context, snap: WidgetState.Snapshot): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_music)
-            views.setTextViewText(R.id.widget_title, snap.title.ifEmpty { "未在播放" })
+            views.setTextViewText(
+                R.id.widget_title,
+                snap.title.ifEmpty { context.getString(R.string.player_not_playing) },
+            )
             views.setTextViewText(R.id.widget_artist, snap.artist)
             if (snap.cover != null) {
                 views.setImageViewBitmap(R.id.widget_cover, snap.cover)
@@ -81,6 +84,13 @@ class MusicWidgetProvider : AppWidgetProvider() {
             views.setImageViewResource(
                 R.id.widget_toggle,
                 if (snap.playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
+            )
+            // 无障碍：布局里只能写死「播放或暂停」，真正播起来必须跟着快照改成「暂停」。
+            // 否则读屏永远念「播放或暂停」，视障用户没法判断下一次点击是播还是停 ——
+            // 图标换了而描述没换，等于只对看得见的人有效。
+            views.setContentDescription(
+                R.id.widget_toggle,
+                context.getString(if (snap.playing) R.string.cd_pause else R.string.cd_play),
             )
 
             // 整块信息区的兜底：普通地打开应用首页

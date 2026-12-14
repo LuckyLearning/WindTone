@@ -51,7 +51,7 @@
         android:layout_height="36dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_widget_prev"
-        android:contentDescription="上一首" />
+        android:contentDescription="@string/cd_previous" />
 
     <ImageView
         android:id="@+id/widget_toggle"
@@ -60,7 +60,7 @@
         android:layout_marginStart="4dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_widget_play"
-        android:contentDescription="播放/暂停" />
+        android:contentDescription="@string/cd_play_pause" />
 
     <ImageView
         android:id="@+id/widget_next"
@@ -69,5 +69,5 @@
         android:layout_marginStart="4dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_widget_next"
-        android:contentDescription="下一首" />
+        android:contentDescription="@string/cd_next" />
 </LinearLayout>

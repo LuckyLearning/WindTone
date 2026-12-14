@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- 中文语境下的应用名：听风 -->
     <string name="app_name" translatable="false">听风</string>
 
@@ -282,7 +282,12 @@
     <string name="download_route">下载线路</string>
     <string name="open_release_page">打开发布页面</string>
     <string name="skip_this_version">忽略此版本</string>
-    <string name="selected">已选择</string>
+    <!-- PrivateResource 抑制：这个名字确实与 compose ui 库的 `@string/selected` 撞名，
+         而且是**故意**撞的 —— Material 的 toggleable/radio 语义默认用库内英文
+         "Selected" 朗读，覆盖成「已选择」后所有开关的中文读屏才正确。
+         风险已知：若未来库内改了资源名，这里会静默失效（不报错），
+         届时表现为开关读屏变回英文。这条备注就是给那时的人看的。 -->
+    <string name="selected" tools:ignore="PrivateResource">已选择</string>
     <string name="testing_latency">正在测试延迟…</string>
     <string name="test_latency">测试延迟</string>
     <string name="done">完成</string>
@@ -316,7 +321,6 @@
     <string name="of_screen_height_once_fixed">屏高的 %1$s%%。固定高度后，长句不会再把这个块顶高</string>
     <string name="moves_between_the_left_and">在左右留白之间移动；也可以到桌面上直接拖（两处是同一份设置）</string>
     <string name="moves_between_the_top_and">在上下留白之间移动；桌面上直接拖也会同步到这里</string>
-    <string name="font">字体</string>
     <string name="body_size_sp">正文字号</string>
     <string name="floating_lyric_alignment">悬浮歌词对齐</string>
     <string name="lyrics_align_left_inside_the">歌词在窗内靠左排，适合长句与固定视线</string>
@@ -403,7 +407,6 @@
     <string name="overlay_summary_bg_none">无底板（纯文字）</string>
     <string name="overlay_summary_bg">不透明度 %1$d%%</string>
     <string name="overlay_summary_behavior">暂停后%1$s · 淡入 %2$dms</string>
-    <string name="background">背景</string>
     <string name="background_opacity">背景不透明度 %1$s%%</string>
     <string name="t_0_no_backdrop_the_background_label">0%% = 无底板：背景消失，文字自动换成硬描边（浅色画面也读得清）</string>
     <string name="t_0_is_fully_transparent_100_label">0 = 完全透明，100 = 完全不透明。车机上 40–70%% 既能压住背景又看得清路况</string>
@@ -891,11 +894,13 @@
     <string name="create">创建</string>
     <string name="save">保存</string>
     <string name="delete">删除</string>
-    <string name="rename">重命名</string>
     <string name="play_all">播放全部</string>
     <string name="cd_back">返回</string>
     <string name="cd_more_actions">更多操作</string>
     <string name="cd_drag_reorder">拖动排序</string>
+    <string name="cd_remove_from_playlist">从歌单移除</string>
+    <string name="cd_restore_default">恢复默认</string>
+    <string name="cd_current_scope">当前范围（已选中）</string>
     <string name="pl_add_song_title">把「%1$s」加入列表</string>
     <string name="pl_add_selected_title">把所选的 %1$d 首加入列表</string>
     <string name="pl_new_name_hint">新列表名称</string>
@@ -941,6 +946,7 @@
     <string name="cd_previous">上一首</string>
     <string name="cd_play">播放</string>
     <string name="cd_pause">暂停</string>
+    <string name="cd_play_pause">播放或暂停</string>
     <string name="cd_next">下一首</string>
     <string name="cd_queue">播放队列</string>
     <string name="cd_a11y_on">前台识别：无障碍已开启</string>
@@ -1664,7 +1670,10 @@
     <string name="dr_play_state">状态：%1$s   时长：%2$ds</string>
     <string name="dr_playing">播放中</string>
     <string name="dr_paused">暂停</string>
-    <string name="dr_play_mode">模式：repeat=%1$d shuffle=%2$s   音源：%3$s</string>
+    <!-- PluralsCandidate 抑制：这是诊断面板的 key=value 转储（`repeat=1 shuffle=true`），
+         不是自然语言句子。lint 看到 "%d 后面跟英文单词" 就当成单复数，属误判 ——
+         真做成 plurals 反而会把调试输出变成「1 shuffle / 2 shuffles」这种没法 grep 的格式。 -->
+    <string name="dr_play_mode" tools:ignore="PluralsCandidate">模式：repeat=%1$d shuffle=%2$s   音源：%3$s</string>
     <string name="dr_lyrics">歌词：%1$d 行   偏移：%2$dms   字号系数：%3$s</string>
     <string name="dr_sec_overlay">[悬浮窗]</string>
     <string name="dr_overlay_flags">开关：%1$s   全屏高度：%2$s   行数：%3$d</string>
@@ -1799,7 +1808,8 @@
     <string name="scn_stash_decode_fail">解码失败（字段数/版本不对）</string>
     <string name="scn_no_scheme">（无方案）</string>
     <string name="scn_none_paren">（无）</string>
-    <string name="scn_snap_fmt">EQ%1$s preset=%2$s bands长度=%3$d bass=%4$d virtual=%5$d loudness=%6$d reverb=%7$s scheme=%8$s speed=%9$s pitch=%10$d sleep剩余=%11$dms</string>
+    <!-- 同上：EQ 快照转储，`bands长度=… bass=…` 是给人 grep 的键值对，不是句子 -->
+    <string name="scn_snap_fmt" tools:ignore="PluralsCandidate">EQ%1$s preset=%2$s bands长度=%3$d bass=%4$d virtual=%5$d loudness=%6$d reverb=%7$s scheme=%8$s speed=%9$s pitch=%10$d sleep剩余=%11$dms</string>
 
     <!-- i18n 第 25 批：PlaybackQualityProbe (pq_*) -->
     <string name="pq_sec">[播放质量]</string>
@@ -2068,7 +2078,6 @@
 
     <!-- 洛雪源 / 在线音乐 -->
     <string name="on">开启</string>
-    <string name="close">关闭</string>
     <!-- 在线音源模块（洛雪协议）：本应用只提供中文文案，不再维护英文副本 -->
     <string name="online_manage_sources">音源管理</string>
     <string name="online_search_hint">搜索歌曲或歌手</string>
@@ -2160,7 +2169,6 @@
     <string name="online_save_to_list">收进我的列表</string>
     <string name="online_saving">保存中…</string>
     <string name="online_saved_to_list">已收进我的列表「%1$s」</string>
-    <string name="online_saved_button">已在我的列表</string>
     <string name="online_sheet_update">更新</string>
     <string name="online_sheet_unsave">取消收进</string>
     <string name="online_sheet_unsave_title">取消收进这个歌单？</string>
