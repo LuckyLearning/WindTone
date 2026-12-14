@@ -2,7 +2,6 @@ package com.luckylearning.windtone.ui.theme
 
 import android.app.Activity
 import android.os.Build
-import android.view.View
 import android.view.Window
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -154,8 +153,11 @@ private fun blend(base: Color, seed: Color, amount: Float) = Color(
     alpha = 1f,
 )
 
+/** 系统栏底色：亮到该配深色图标？（0.5 是 Material 的明暗分界，与 Compose 一致） */
+internal fun systemBarIconsShouldBeDark(background: Color): Boolean = background.luminance() > 0.5f
+
 /**
- * 把状态栏 / 导航栏刷成主题背景色。
+ * 把状态栏 / 导航栏刷成主题背景色（**仅 API 34 及以下**）。
  *
  * 为什么不用 `enableEdgeToEdge()` 一把梭：`MainActivity` 里**已经**调了它，但它的作用是
  * 「让内容铺到系统栏下方」，不是「给系统栏上色」。本项目在 API 24~34 上要的是
@@ -163,13 +165,20 @@ private fun blend(base: Color, seed: Color, amount: Float) = Color(
  *
  * API 35（targetSdk 也是 35）起系统强制 edge-to-edge，这两个 setter 已废弃且在
  * Android 15 上**实际无效** —— 那里真正生效的是 enableEdgeToEdge + 各页面自己吃
- * WindowInsets。也就是说这段代码是「低版本兼容分支」，不是漏改。
- * 要统一到 edge-to-edge 单一路径，得整体迁移 insets padding 并逐屏真机验证，属独立一版的工作量。
+ * WindowInsets。所以调用点按版本分支：35+ 干脆不调（而不是调了等它被忽略），
+ * 避免「以为上色了、其实没有」的错觉。
+ *
+ * `isNavigationBarContrastEnforced = false`：API 29 起系统会给半透明导航栏叠一层
+ * 灰色兜底，浅色主题下会把我们配好的背景垫出一圈灰。我们给的是不透明色、图标明暗
+ * 又在 [MusicPlayerTheme] 里显式设置，不需要这层兜底。
  */
 @Suppress("DEPRECATION")
-private fun applySystemBarColors(window: Window, view: View, background: Int) {
+private fun applyOpaqueSystemBarColors(window: Window, background: Int) {
     window.statusBarColor = background
     window.navigationBarColor = background
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        window.isNavigationBarContrastEnforced = false
+    }
 }
 
 @Composable
@@ -199,9 +208,17 @@ fun MusicPlayerTheme(
     if (!view.isInEditMode) {
         SideEffect {
             (context as? Activity)?.window?.let { window ->
-                applySystemBarColors(window, view, colors.background.toArgb())
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars =
-                    colors.background.luminance() > 0.5f
+                val background = colors.background
+                val darkIcons = systemBarIconsShouldBeDark(background)
+                // 两条栏的图标明暗都要显式设：此前只设了状态栏，导航栏图标跟着**系统**
+                // 深浅走，于是「系统深色 + 应用选了浅色主题（或封面取色偏亮）」时，
+                // 手势条 / 三键图标是白的，压在浅色内容上几乎看不见。
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = darkIcons
+                controller.isAppearanceLightNavigationBars = darkIcons
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                    applyOpaqueSystemBarColors(window, background.toArgb())
+                }
             }
         }
     }
