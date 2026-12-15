@@ -81,11 +81,40 @@ object OnlineCatalog {
         testSnapshot?.let { return@withContext it }
         val now = System.currentTimeMillis()
         snapshot?.takeIf { !force && now - fetchedAt < TTL_MS }?.let { return@withContext it }
+        val cached = OnlineDiscoverCache.loadCatalog()
         val detected = CANDIDATES.map { id -> async { detect(id) } }.awaitAll()
-        val fresh = merge(detected)
+        val fresh = mergeWithCached(detected, cached)
+        OnlineDiscoverCache.saveCatalog(fresh)
         snapshot = fresh
         fetchedAt = now
         fresh
+    }
+
+    /**
+     * 网络探测结果 + 磁盘缓存合并：某家这次探测不到分类/榜单时保留上次成功的内容，
+     * 而不是用常量兜底覆盖掉缓存；全部平台都探测失败时整份清单仍可离线浏览。
+     */
+    internal fun mergeWithCached(detected: List<Detected>, cached: Snapshot?): Snapshot {
+        val fresh = merge(detected)
+        if (cached == null) return fresh
+        val byId = detected.associateBy { it.source.id }
+        val boards = CANDIDATES.associateWith { id ->
+            byId[id]?.boards?.takeIf { it.isNotEmpty() }
+                ?: cached.boards[id]?.takeIf { it.isNotEmpty() }
+                ?: OnlineBoards.GROUPS.firstOrNull { it.source == id }?.boards.orEmpty()
+        }
+        val tags = CANDIDATES.associateWith { id ->
+            byId[id]?.tags?.takeIf { it.isNotEmpty() } ?: cached.tags[id].orEmpty()
+        }
+        val sources = fresh.sources.map { src ->
+            val old = cached.sources.firstOrNull { it.id == src.id } ?: return@map src
+            src.copy(
+                search = src.search || old.search,
+                songlist = src.songlist || old.songlist,
+                board = src.board || old.board,
+            )
+        }
+        return Snapshot(sources = sources, boards = boards, tags = tags)
     }
 
     /**

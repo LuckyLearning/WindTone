@@ -67,4 +67,42 @@ class SonglistUiStateTest {
         assertNull(s.loadedKey)
         assertNull(s.tagsLoadedFor)
     }
+
+    @Test
+    fun `冷启动恢复上次平台分类与排序`() {
+        val s = SonglistUiState(
+            com.luckylearning.windtone.data.online.SheetBrowseStore.Selection(
+                source = "kg",
+                tagBySource = mapOf("kg" to "12"),
+                sortBySource = mapOf("kg" to "HOT"),
+            ),
+        )
+        assertEquals("kg", s.source)
+        assertEquals("kg", s.restoredSource)
+        assertEquals("12", s.tagId)
+        assertEquals(OnlineSonglists.Sort.HOT, s.sort)
+    }
+
+    @Test
+    fun `非法或失效的恢复偏好安全回退默认`() {
+        val badSource = SonglistUiState(
+            com.luckylearning.windtone.data.online.SheetBrowseStore.Selection(
+                source = "unknown",
+                tagBySource = mapOf("unknown" to "12"),
+                sortBySource = mapOf("unknown" to "NOT_A_SORT"),
+            ),
+        )
+        assertEquals(OnlineSonglists.SOURCES.first(), badSource.source)
+        assertEquals("", badSource.tagId)
+        assertEquals(OnlineSonglists.defaultSort(badSource.source), badSource.sort)
+
+        val badSort = SonglistUiState(
+            com.luckylearning.windtone.data.online.SheetBrowseStore.Selection(
+                source = "tx",
+                sortBySource = mapOf("tx" to "HOT"),
+            ),
+        )
+        assertEquals("tx", badSort.source)
+        assertEquals(OnlineSonglists.defaultSort("tx"), badSort.sort)
+    }
 }

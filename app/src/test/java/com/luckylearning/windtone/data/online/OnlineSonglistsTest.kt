@@ -493,4 +493,269 @@ class OnlineSonglistsTest {
         val json = """{"name":"无id"}"""
         assertEquals(null, OnlineSonglists.wyDetailSongToTrack(org.json.JSONObject(json)))
     }
+
+    // ---------------------------------------------------------------- 健壮性 / 新功能
+
+    @Test
+    fun classifyFailureSeparatesNetworkTimeoutParseAndUnknown() {
+        assertEquals(
+            OnlineSonglists.Errors.OFFLINE,
+            OnlineSonglists.classifyFailure(java.net.UnknownHostException("offline")),
+        )
+        assertEquals(
+            OnlineSonglists.Errors.TIMEOUT,
+            OnlineSonglists.classifyFailure(java.net.SocketTimeoutException("timeout")),
+        )
+        assertEquals(
+            OnlineSonglists.Errors.OFFLINE,
+            OnlineSonglists.classifyFailure(java.io.IOException("reset")),
+        )
+        assertEquals(
+            OnlineSonglists.Errors.PARSE,
+            OnlineSonglists.classifyFailure(org.json.JSONException("bad json")),
+        )
+        assertEquals(
+            OnlineSonglists.Errors.UNKNOWN,
+            OnlineSonglists.classifyFailure(IllegalStateException("?")),
+        )
+    }
+
+    @Test
+    fun kyDataRegexFallsBackToVarAndJsonArrayForms() {
+        val legacy = """global.data = [{"hash":"H1"}];"""
+        val variable = """<script>var data = [{"hash":"H2"}];</script>"""
+        val json = """{"data":[{"hash":"H3"}],"status":1}"""
+        assertEquals("H1", OnlineSonglists.extractKgData(legacy)!!.getJSONObject(0).getString("hash"))
+        assertEquals("H2", OnlineSonglists.extractKgData(variable)!!.getJSONObject(0).getString("hash"))
+        assertEquals("H3", OnlineSonglists.extractKgData(json)!!.getJSONObject(0).getString("hash"))
+    }
+
+    @Test
+    fun kgHtmlDetailFallsBackToOgMetaAndVariableData() {
+        val html = """
+            <html><head>
+              <meta property="og:title" content="夜跑歌单" />
+              <meta property="og:image" content="http://imge.kugou.com/cover.jpg" />
+              <title>忽略的标题</title>
+            </head><body>
+            <script>var data = [{"hash":"ABC","songname":"晴天","singername":"周杰伦",
+              "album_name":"叶惠美","duration":269000,"filesize":1000,"hash_320":"ABC320","filesize_320":2000}];</script>
+            </body></html>
+        """.trimIndent()
+        val detail = OnlineSonglists.parseKgDetail(html)
+        assertEquals(null, detail.error)
+        assertEquals("夜跑歌单", detail.sheet!!.name)
+        assertEquals("https://imge.kugou.com/cover.jpg", detail.sheet!!.cover)
+        val track = detail.tracks.single()
+        assertEquals("ABC", track.songId)
+        assertEquals("晴天", track.title)
+        assertTrue(track.qualities.any { it.id == "320k" })
+    }
+
+    @Test
+    fun kgHtmlDetailWithFieldOrderAndNoGlobalStillParses() {
+        val html = """
+            <html><head><title>纯标题歌单</title></head>
+            <body><script>global = { pic: "http://a/b.jpg", name: "字段顺序反了" };</script>
+            global.data = [{"hash":"H1","songname":"歌","singername":"手","filesize":10,"duration":1000}];</body></html>
+        """.trimIndent()
+        val detail = OnlineSonglists.parseKgDetail(html)
+        assertEquals("字段顺序反了", detail.sheet!!.name)
+        assertEquals("https://a/b.jpg", detail.sheet!!.cover)
+        assertEquals(1, detail.tracks.size)
+    }
+
+    @Test
+    fun wyOrderTracksFollowsTrackIdsAndMarksPartial() {
+        fun track(id: String) = com.luckylearning.windtone.data.online.source.OnlineTrack(
+            sourceId = "wy",
+            songId = id,
+            title = "歌$id",
+            artist = "手",
+        )
+        val byId = mapOf("2" to track("2"), "1" to track("1"), "3" to track("3"))
+        val base = OnlineSonglists.Detail(
+            sheet = OnlineSonglists.Sheet("wy", "p", "歌单", total = 2),
+            tracks = listOf(track("3")),
+        )
+        val ordered = OnlineSonglists.orderWyTracks(listOf("1", "2", "3"), byId, base, batchFailed = false)
+        assertEquals(listOf("1", "2", "3"), ordered.tracks.map { it.songId })
+        assertFalse(ordered.partial)
+        assertEquals(3, ordered.sheet!!.total)
+
+        val missing = OnlineSonglists.orderWyTracks(listOf("1", "2", "9"), byId, base, batchFailed = false)
+        assertEquals(listOf("1", "2"), missing.tracks.map { it.songId })
+        assertTrue("缺曲必须标 partial，不能静默少歌", missing.partial)
+
+        val failed = OnlineSonglists.orderWyTracks(listOf("1", "2"), byId, base, batchFailed = true)
+        assertTrue(failed.partial)
+        assertEquals(listOf("1", "2"), failed.tracks.map { it.songId })
+
+        val allMissing = OnlineSonglists.orderWyTracks(listOf("9"), emptyMap(), base, batchFailed = true)
+        assertTrue("全缺也必须标 partial", allMissing.partial)
+    }
+
+    @Test
+    fun collectFromPagesDedupesReportsProgressAndKeepsCollectedOnFailure() = kotlinx.coroutines.runBlocking {
+        fun track(id: String) = com.luckylearning.windtone.data.online.source.OnlineTrack(
+            sourceId = "kw",
+            songId = id,
+            title = "歌$id",
+            artist = "手",
+        )
+        val progress = mutableListOf<Pair<Int, Int>>()
+        val info = OnlineSonglists.Sheet("kw", "p", "大歌单", total = 5)
+        val detail = OnlineSonglists.collectFromPages(
+            fetch = { page ->
+                when (page) {
+                    1 -> OnlineSonglists.Detail(info, listOf(track("1"), track("2"), track("1")), hasMore = true)
+                    2 -> OnlineSonglists.Detail(info, listOf(track("2"), track("3")), hasMore = true)
+                    else -> throw java.net.UnknownHostException("offline")
+                }
+            },
+            onProgress = { collected, total -> progress += collected to total },
+        )
+        assertEquals(listOf("1", "2", "3"), detail.tracks.map { it.songId })
+        assertEquals(OnlineSonglists.Errors.OFFLINE, detail.error)
+        assertTrue("已有曲目必须随结果返回以便部分保存", detail.tracks.isNotEmpty())
+        assertTrue(detail.partial)
+        assertEquals(listOf(2 to 5, 3 to 5), progress)
+        assertEquals(5, detail.sheet!!.total)
+    }
+
+    @Test
+    fun collectFromPagesStopsWhenAPageAddsNothingNew() = kotlinx.coroutines.runBlocking {
+        fun track(id: String) = com.luckylearning.windtone.data.online.source.OnlineTrack(
+            sourceId = "kw",
+            songId = id,
+            title = "歌$id",
+            artist = "手",
+        )
+        var calls = 0
+        val info = OnlineSonglists.Sheet("kw", "p", "重复接口", total = 10)
+        val result = OnlineSonglists.collectFromPages(
+            fetch = { page ->
+                calls++
+                if (page == 1) {
+                    OnlineSonglists.Detail(info, listOf(track("1"), track("2")), hasMore = true)
+                } else {
+                    OnlineSonglists.Detail(info, listOf(track("1"), track("2")), hasMore = true)
+                }
+            },
+        )
+        assertEquals(2, calls)
+        assertEquals(listOf("1", "2"), result.tracks.map { it.songId })
+        assertEquals(null, result.error)
+        assertFalse(result.partial)
+    }
+
+    @Test
+    fun collectFromPagesPropagatesPartialFlagFromPages() = kotlinx.coroutines.runBlocking {
+        val track = com.luckylearning.windtone.data.online.source.OnlineTrack(
+            sourceId = "wy",
+            songId = "1",
+            title = "歌",
+            artist = "手",
+        )
+        val result = OnlineSonglists.collectFromPages(
+            fetch = {
+                OnlineSonglists.Detail(
+                    sheet = OnlineSonglists.Sheet("wy", "p", "缺歌", total = 2),
+                    tracks = listOf(track),
+                    hasMore = false,
+                    partial = true,
+                )
+            },
+        )
+        assertTrue(result.partial)
+        assertEquals(1, result.tracks.size)
+    }
+
+    @Test
+    fun sheetImportRecognizesLinksIdsAndShareText() {
+        fun ref(input: String, source: String = "kw") = SheetImport.parse(input, source)
+
+        assertEquals(
+            SheetImport.Ref("kw", "3741714190"),
+            ref("https://www.kuwo.cn/playlist_detail/3741714190?shareUid=1"),
+        )
+        assertEquals(
+            SheetImport.Ref("kw", "12345"),
+            ref("http://m.kuwo.cn/newh5/app/mylist_detail?id=12345&from=share"),
+        )
+        assertEquals(
+            SheetImport.Ref("kg", "123456"),
+            ref("https://www.kugou.com/yy/special/single/123456.html"),
+        )
+        assertEquals(
+            SheetImport.Ref("kg", "888"),
+            ref("https://www.kugou.com/yy/html/special.html?specialid=888"),
+        )
+        assertEquals(
+            SheetImport.Ref("tx", "987654321"),
+            ref("https://y.qq.com/n/ryqq/playlist/987654321"),
+        )
+        assertEquals(
+            SheetImport.Ref("tx", "555666"),
+            ref("https://i.y.qq.com/n2/m/share/details/taoge.html?id=555666&ADTAG=share"),
+        )
+        assertEquals(
+            SheetImport.Ref("wy", "123456789"),
+            ref("分享歌单《夏日》 https://music.163.com/#/playlist?id=123456789 (来自@网易云音乐)"),
+        )
+        assertEquals(
+            SheetImport.Ref("wy", "42"),
+            ref("https://music.163.com/playlist?id=42&userid=9"),
+        )
+        assertEquals(
+            SheetImport.Ref("mg", "20240101"),
+            ref("https://music.migu.cn/v3/music/playlist/20240101"),
+        )
+        assertEquals(SheetImport.Ref("kw", "123"), ref("kw:123"))
+        assertEquals(SheetImport.Ref("wy", "456"), ref("sheet:wy:456"))
+        assertEquals(SheetImport.Ref("tx", "789"), ref("tx：789"))
+        assertEquals(SheetImport.Ref("mg", "10086"), ref("10086", "mg"))
+        assertEquals(
+            SheetImport.Ref("kg", "666888"),
+            ref("【酷狗音乐】分享歌单《夜跑》 歌单id: 666888 快来听"),
+        )
+        assertEquals(
+            SheetImport.Ref("wy", "13579"),
+            ref("网易云音乐 分享歌单 编号：13579"),
+        )
+        // 普通关键词 / 未知链接不能被误当成歌单
+        assertEquals(null, ref("周杰伦 晴天"))
+        assertEquals(null, ref("https://example.com/playlist?id=1"))
+        assertEquals(null, ref("  "))
+    }
+
+    @Test
+    fun sheetBrowseStorePersistsSelectionAndHistory() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val sp = context.getSharedPreferences("online_sheet_browse", android.content.Context.MODE_PRIVATE)
+        sp.edit().clear().commit()
+        try {
+            SheetBrowseStore.saveSelection(context, "kg", "12", "HOT")
+            SheetBrowseStore.saveSelection(context, "kw", "", "NEW")
+            val loaded = SheetBrowseStore.load(context)
+            assertEquals("kw", loaded.source)
+            assertEquals("12", loaded.tagBySource["kg"])
+            assertEquals("HOT", loaded.sortBySource["kg"])
+            assertEquals("NEW", loaded.sortBySource["kw"])
+
+            assertEquals(listOf("晴天"), SheetBrowseStore.rememberQuery(context, " 晴天 "))
+            assertEquals(listOf("周杰伦", "晴天"), SheetBrowseStore.rememberQuery(context, "周杰伦"))
+            // 大小写无关去重置顶
+            val history = SheetBrowseStore.rememberQuery(context, "晴天")
+            assertEquals(listOf("晴天", "周杰伦"), history)
+            (1..20).forEach { SheetBrowseStore.rememberQuery(context, "词$it") }
+            assertEquals(SheetBrowseStore.HISTORY_LIMIT, SheetBrowseStore.history(context).size)
+            assertEquals("词20", SheetBrowseStore.history(context).first())
+
+            assertEquals(emptyList<String>(), SheetBrowseStore.clearHistory(context))
+            assertEquals(emptyList<String>(), SheetBrowseStore.history(context))
+        } finally {
+            sp.edit().clear().commit()
+        }
+    }
 }

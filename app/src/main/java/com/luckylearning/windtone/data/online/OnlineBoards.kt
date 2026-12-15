@@ -146,7 +146,7 @@ object OnlineBoards {
      * 由调用方决定是否用 [GROUPS] 兜底 —— 不让一次接口抖动把榜单页清空。
      */
     suspend fun fetchBoardList(source: String): List<Board> = withContext(Dispatchers.IO) {
-        runCatchingCancellable {
+        val fetched = runCatchingCancellable {
             when (source) {
                 "kw" -> parseKwBoardList(httpGet(KW_BOARDS_URL))
                 "kg" -> parseKgBoardList(httpGet(KG_BOARDS_URL))
@@ -163,9 +163,14 @@ object OnlineBoards {
                 ))
                 else -> emptyList()
             }
-        }.getOrElse {
+        }.onFailure {
             Log.w(TAG, "榜单清单失败 $source: ${it.message}")
-            emptyList()
+        }.getOrDefault(emptyList())
+        if (fetched.isNotEmpty()) {
+            OnlineDiscoverCache.saveBoards(source, fetched)
+            fetched
+        } else {
+            OnlineDiscoverCache.loadBoards(source).orEmpty()
         }
     }
 

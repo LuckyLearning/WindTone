@@ -10,6 +10,9 @@ import androidx.room.Update
 /** `id ↔ uri` 轻量映射行：扫描落库与队列持久化时用来批量换算，避免逐条查询。 */
 data class IdUri(val id: Long, val uri: String)
 
+/** 歌单关联行 + 曲目 uri 投影：在线列表识别只需要 uri，不必把整张 songs 表读进内存。 */
+data class PlaylistSongUri(val playlistId: Long, val uri: String)
+
 /**
  * 曲库四列元数据的轻量投影（v8）。
  *
@@ -320,6 +323,23 @@ interface PlaylistDao {
      */
     @Query("SELECT * FROM playlist_songs ORDER BY playlistId ASC, position ASC")
     suspend fun allSongs(): List<PlaylistSongEntity>
+
+    /**
+     * 所有歌单关联行对应的曲目 uri（SQL JOIN 后只投影两列）。
+     * 在线列表识别 / 来源认领只需要 uri，不再扫描整张 songs 表换 id→uri。
+     */
+    @Query(
+        "SELECT ps.playlistId AS playlistId, s.uri AS uri FROM playlist_songs ps " +
+            "INNER JOIN songs s ON s.id = ps.songId"
+    )
+    suspend fun allSongUris(): List<PlaylistSongUri>
+
+    /** 指定歌单的 uri 投影：来源认领先按名称筛出候选歌单，只查这几条。 */
+    @Query(
+        "SELECT ps.playlistId AS playlistId, s.uri AS uri FROM playlist_songs ps " +
+            "INNER JOIN songs s ON s.id = ps.songId WHERE ps.playlistId IN (:playlistIds)"
+    )
+    suspend fun songUrisOfPlaylists(playlistIds: List<Long>): List<PlaylistSongUri>
 
     @Query("SELECT * FROM playlist_songs WHERE playlistId = :id ORDER BY position ASC")
     suspend fun songsOf(id: Long): List<PlaylistSongEntity>

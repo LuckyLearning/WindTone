@@ -203,6 +203,32 @@ class OnlineTrackDetailTest {
     }
 
     @Test
+    fun partialAndSavingProgressAreVisible() {
+        compose.setContent {
+            MusicPlayerTheme {
+                Box(Modifier.width(360.dp).height(640.dp)) {
+                    SheetDetailPane(
+                        sheet = OnlineSonglists.Sheet("wy", "1", "大歌单"),
+                        tracks = (1..3).map { track(it) },
+                        loading = false,
+                        error = null,
+                        saving = true,
+                        saved = false,
+                        partial = true,
+                        savingCollected = 5,
+                        songTotal = 100,
+                        onPlay = { _, _ -> },
+                        onFavorite = {},
+                        onSaveToList = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("保存中 5 首…").assertIsDisplayed()
+        compose.onNodeWithText("部分曲目未加载，下拉可刷新重试。").assertIsDisplayed()
+    }
+
+    @Test
     fun boardPlayAllStaysOnOneLine() {
         compose.setContent {
             MusicPlayerTheme {

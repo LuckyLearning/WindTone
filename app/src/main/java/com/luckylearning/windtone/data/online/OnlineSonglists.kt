@@ -4,16 +4,30 @@ import android.util.Log
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.source.Quality
+import com.luckylearning.windtone.data.runCatchingCancellable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * 平台在线歌单（洛雪 `nav_songlist`）：按分类浏览各家公开歌单，点进去拿歌单内的歌。
@@ -36,6 +50,33 @@ object OnlineSonglists {
 
     /** 歌单详情一次取多少首。洛雪 kw/mg 支持 100，tx 一次性给全 */
     private const val DETAIL_PAGE = 100
+
+    /**
+     * 失败归一化编码：数据层只产出这几个稳定码，界面按码映射成可操作文案
+     * （无网络 / 超时 / 接口异常 / 解析失败 / 平台业务错误），不再把所有失败
+     * 都显示成同一句「可能是网络或接口暂时不通」。空 `error` 仍表示成功（含真·空结果）。
+     */
+    object Errors {
+        const val OFFLINE = "offline"
+        const val TIMEOUT = "timeout"
+        const val HTTP = "http"
+        const val PARSE = "parse"
+        const val PLATFORM = "platform"
+        const val UNKNOWN = "failed"
+    }
+
+    /** 非 2xx 的 HTTP 响应：与网络异常/平台业务错误区分开，5xx 与 429 可重试。 */
+    private class HttpStatusException(val code: Int) : IOException("HTTP $code")
+
+    /** 把底层异常归一到 [Errors]。取消异常不在此处理（调用方用 runCatchingCancellable 原样抛出）。 */
+    internal fun classifyFailure(e: Throwable): String = when (e) {
+        is HttpStatusException -> Errors.HTTP
+        is SocketTimeoutException, is InterruptedIOException -> Errors.TIMEOUT
+        is UnknownHostException, is ConnectException -> Errors.OFFLINE
+        is IOException -> Errors.OFFLINE
+        is org.json.JSONException -> Errors.PARSE
+        else -> Errors.UNKNOWN
+    }
 
     val SOURCES: List<String> = listOf("kw", "tx", "kg", "mg", "wy")
 
@@ -178,6 +219,11 @@ object OnlineSonglists {
          * 网易云明文详情一次拉到 10 万首再在本地按页切开。
          */
         val hasMore: Boolean = false,
+        /**
+         * 曲目没有取全（例如网易云补齐部分批次失败 / 提前达到接口上限）。
+         * 与 [error] 不同：已有曲目仍可正常播放与保存，界面提示「部分曲目未加载」。
+         */
+        val partial: Boolean = false,
     )
 
     /** 错误状态码 / 无法解析：失败页，界面给重试。和「这一类真是空的」分开。 */
@@ -199,81 +245,131 @@ object OnlineSonglists {
     }
 
     // 分类只请求一次：各家分类都是静态的，来回切平台不该每次重打接口
-    private val tagCache = mutableMapOf<String, List<TagGroup>>()
+    private val tagCache = java.util.concurrent.ConcurrentHashMap<String, List<TagGroup>>()
 
     /**
      * 分类标签。空列表 = 这家暂时取不到（界面降级成「全部」一档）。
+     * 网络失败时回落到磁盘缓存，保证离线冷启动仍能按上次的分类浏览。
      */
     suspend fun tags(source: String): List<TagGroup> = withContext(Dispatchers.IO) {
         tagCache[source]?.let { return@withContext it }
-        val groups = runCatching { fetchTags(source) }
+        val fetched = runCatchingCancellable { fetchTags(source) }
             .onFailure { Log.w(TAG, "分类失败 $source: ${it.message}") }
             .getOrDefault(emptyList())
-        if (groups.isNotEmpty()) tagCache[source] = groups
-        groups
+        if (fetched.isNotEmpty()) {
+            tagCache[source] = fetched
+            OnlineDiscoverCache.saveTags(source, fetched)
+            return@withContext fetched
+        }
+        val cached = OnlineDiscoverCache.loadTags(source).orEmpty()
+        if (cached.isNotEmpty()) tagCache[source] = cached
+        cached
     }
 
     suspend fun list(source: String, tagId: String, page: Int, sort: Sort = Sort.RECOMMEND): SheetPage =
         withContext(Dispatchers.IO) {
-            runCatching { fetchList(source, tagId, page, sort) }
+            val key = OnlineDiscoverCache.sheetPageKey(source, tagId, sort.name, page)
+            val result = runCatchingCancellable { fetchList(source, tagId, page, sort) }
                 .onFailure { Log.w(TAG, "歌单列表失败 $source/$tagId#$page/$sort: ${it.message}") }
-                // 失败不能吞成「正常空页」：界面靠 error 区分要不要给重试按钮
-                .getOrElse { SheetPage(emptyList(), page, false, error = it.message ?: "failed") }
+            if (result.isSuccess) {
+                val pageResult = result.getOrThrow()
+                OnlineDiscoverCache.saveSheetPage(key, pageResult)
+                pageResult
+            } else {
+                // 失败不能吞成「正常空页」：界面靠 error 区分要不要给重试按钮。
+                // 但有磁盘缓存时先展示上次内容，离线也能继续浏览（停止自动加载下一页）。
+                val e = result.exceptionOrNull()!!
+                OnlineDiscoverCache.loadSheetPage(key)?.copy(hasMore = false)
+                    ?: SheetPage(emptyList(), page, false, error = classifyFailure(e))
+            }
         }
 
     suspend fun detail(source: String, id: String, page: Int = 1): Detail = withContext(Dispatchers.IO) {
-        runCatching { fetchDetail(source, id, page) }
+        runCatchingCancellable { fetchDetail(source, id, page) }
             .onFailure { Log.w(TAG, "歌单详情失败 $source/$id: ${it.message}") }
             // 失败不能吞成「正常空详情」：界面靠 error 区分「重试」与「暂无歌曲」
-            .getOrElse { Detail(null, emptyList(), error = it.message ?: "failed") }
+            .getOrElse { Detail(null, emptyList(), error = classifyFailure(it)) }
     }
 
     /** 按关键词搜当前平台的歌单。空关键词不打网络。 */
     suspend fun search(source: String, keyword: String, page: Int): SheetPage = withContext(Dispatchers.IO) {
         val q = keyword.trim()
         if (q.isEmpty()) return@withContext SheetPage(emptyList(), page, false)
-        runCatching { fetchSearch(source, q, page) }
+        runCatchingCancellable { fetchSearch(source, q, page) }
             .onFailure { Log.w(TAG, "歌单搜索失败 $source/$q#$page: ${it.message}") }
-            .getOrElse { failedPage(page, it.message ?: "failed") }
+            .getOrElse { failedPage(page, classifyFailure(it)) }
     }
 
     /**
      * 把歌单曲目按页取全，给「收进我的列表」用。
      *
-     * 中途某一页失败则整次失败（带 error），不把半份曲目当成完整歌单存下来。
+     * 去重用 [HashSet]（O(1)），大歌单不再退化成 O(n²)。[onProgress] 每页回调
+     * 「已收集 / 已知总数」，界面可显示进度；总数未知时返回 0。
+     *
+     * 中途某一页失败时：已收集到的曲目随 `Detail` 返回（`error != null` + 非空 tracks），
+     * 由调用方决定是否部分保存 —— 以前是整次失败，大歌单一页抖动就白等一整轮。
+     * 一页都没拿到时才是纯错误。
      * 400 页是接口忽略页码时的失控保护（最多约 4 万首），不是产品上的收歌上限。
      * 酷狗本身最多 9999 首，网易云明文详情最多 10 万首，都在各自接口里。
      */
-    suspend fun collect(source: String, id: String): Detail = withContext(Dispatchers.IO) {
+    suspend fun collect(
+        source: String,
+        id: String,
+        onProgress: ((collected: Int, total: Int) -> Unit)? = null,
+    ): Detail = withContext(Dispatchers.IO) {
         invalidateDetail(source, id)
+        collectFromPages({ page -> fetchDetail(source, id, page) }, onProgress)
+    }
+
+    /** [collect] 的分页核心：独立出来便于单测覆盖去重 / 进度 / 部分失败语义。 */
+    internal suspend fun collectFromPages(
+        fetch: suspend (Int) -> Detail,
+        onProgress: ((collected: Int, total: Int) -> Unit)? = null,
+    ): Detail {
         val acc = ArrayList<OnlineTrack>()
+        val seen = HashSet<String>()
         var info: Sheet? = null
+        var partial = false
         var page = 1
         var guard = 0
         while (guard++ < 400) {
-            val d = runCatching { fetchDetail(source, id, page) }
-                .getOrElse { return@withContext Detail(info, acc.toList(), error = it.message ?: "failed") }
+            val d = try {
+                fetch(page)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return Detail(
+                    sheet = info,
+                    tracks = acc.toList(),
+                    error = classifyFailure(e),
+                    partial = acc.isNotEmpty(),
+                )
+            }
             if (d.error != null) {
-                return@withContext if (acc.isEmpty()) d else d.copy(sheet = info ?: d.sheet, tracks = acc.toList())
+                return if (acc.isEmpty()) d
+                else d.copy(sheet = info ?: d.sheet, tracks = acc.toList(), partial = true)
             }
             if (info == null) info = d.sheet
+            partial = partial || d.partial
             val before = acc.size
             for (track in d.tracks) {
-                if (acc.none { it.stableKey == track.stableKey }) acc += track
+                if (seen.add(track.stableKey)) acc += track
             }
             val total = maxOf(info?.total ?: 0, d.sheet?.total ?: 0, acc.size)
             info = (info ?: d.sheet)?.copy(total = total)
+            onProgress?.invoke(acc.size, info?.total ?: 0)
             if (!d.hasMore || d.tracks.isEmpty() || acc.size == before) {
-                return@withContext Detail(info, acc.toList(), hasMore = false)
+                return Detail(info, acc.toList(), hasMore = false, partial = partial)
             }
             page++
         }
-        Detail(info, acc.toList(), hasMore = false)
+        // 400 页保护触发：不是正常结束，必须提示还有未取全的内容
+        return Detail(info, acc.toList(), hasMore = false, partial = true)
     }
 
     // ---------------------------------------------------------------- 分类
 
-    private fun fetchTags(source: String): List<TagGroup> = when (source) {
+    private suspend fun fetchTags(source: String): List<TagGroup> = when (source) {
         "kw" -> parseKwTags(
             httpGet(KW_TAGS_URL),
         )
@@ -384,7 +480,7 @@ object OnlineSonglists {
 
     // ---------------------------------------------------------------- 歌单列表
 
-    private fun fetchList(source: String, tagId: String, page: Int, sort: Sort): SheetPage = when (source) {
+    private suspend fun fetchList(source: String, tagId: String, page: Int, sort: Sort): SheetPage = when (source) {
         "kw" -> {
             if (tagId.isBlank()) {
                 // 无分类 = 推荐档：order 排序生效（实测 hot/new 顺序不同）。接口结构与
@@ -452,7 +548,7 @@ object OnlineSonglists {
     }
 
     /** QQ 分类档请求（排序 id 也走这里，实测最热=3、最新=2） */
-    private fun parseTxCategorySheets(categoryId: Int, page: Int): SheetPage {
+    private suspend fun parseTxCategorySheets(categoryId: Int, page: Int): SheetPage {
         val body = """{"comm":{"cv":1602,"ct":20},"playlist":{"method":"get_category_content",""" +
             """"param":{"titleid":$categoryId,"caller":"0","category_id":$categoryId,""" +
             """"size":$LIST_PAGE,"page":${page - 1},"use_page":1},"module":"playlist.PlayListCategoryServer"}}"""
@@ -461,8 +557,8 @@ object OnlineSonglists {
 
     /** QQ 推荐档（GetRecommendWhole）：FeedRsp.List[].Playlist.basic */
     internal fun parseTxRecommendSheets(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return failedPage(page, "bad")
-        if (root.optInt("code") != 0) return failedPage(page, "code")
+        val root = rootOf(text) ?: return failedPage(page, Errors.PARSE)
+        if (root.optInt("code") != 0) return failedPage(page, Errors.PLATFORM)
         val feed = root.optJSONObject("playlist")?.optJSONObject("data")?.optJSONObject("FeedRsp")
             ?: return SheetPage(emptyList(), page, false)
         val list = feed.optJSONArray("List") ?: return SheetPage(emptyList(), page, false)
@@ -489,8 +585,8 @@ object OnlineSonglists {
     }
 
     internal fun parseKwSheets(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return failedPage(page, "bad")
-        if (root.optInt("code") != 200) return failedPage(page, "code")
+        val root = rootOf(text) ?: return failedPage(page, Errors.PARSE)
+        if (root.optInt("code") != 200) return failedPage(page, Errors.PLATFORM)
         val data = root.optJSONObject("data")
         val list = data?.optJSONArray("data") ?: return SheetPage(emptyList(), page, false)
         val total = data.optInt("total")
@@ -518,11 +614,11 @@ object OnlineSonglists {
     }
 
     internal fun parseTxSheets(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return failedPage(page, "bad")
-        if (root.has("code") && root.optInt("code") != 0) return failedPage(page, "code")
+        val root = rootOf(text) ?: return failedPage(page, Errors.PARSE)
+        if (root.has("code") && root.optInt("code") != 0) return failedPage(page, Errors.PLATFORM)
         val playlist = root.optJSONObject("playlist")
         if (playlist != null && playlist.has("code") && playlist.optInt("code") != 0) {
-            return failedPage(page, "code")
+            return failedPage(page, Errors.PLATFORM)
         }
         val content = playlist?.optJSONObject("data")?.optJSONObject("content")
             ?: return SheetPage(emptyList(), page, false)
@@ -553,8 +649,8 @@ object OnlineSonglists {
     }
 
     internal fun parseKgSheets(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return failedPage(page, "bad")
-        if (!root.has("status") || root.optInt("status") != 1) return failedPage(page, "status")
+        val root = rootOf(text) ?: return failedPage(page, Errors.PARSE)
+        if (!root.has("status") || root.optInt("status") != 1) return failedPage(page, Errors.PLATFORM)
         val list = root.optJSONArray("special_db") ?: return SheetPage(emptyList(), page, false)
         val out = mutableListOf<Sheet>()
         for (i in 0 until list.length()) {
@@ -579,8 +675,8 @@ object OnlineSonglists {
     }
 
     internal fun parseMgSheets(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return failedPage(page, "bad")
-        if (root.optString("code") != "000000") return failedPage(page, "code")
+        val root = rootOf(text) ?: return failedPage(page, Errors.PARSE)
+        if (root.optString("code") != "000000") return failedPage(page, Errors.PLATFORM)
         val blocks = root.optJSONObject("data")?.optJSONArray("contentItemList")
             ?: return SheetPage(emptyList(), page, false)
         val out = mutableListOf<Sheet>()
@@ -608,7 +704,7 @@ object OnlineSonglists {
 
     // ---------------------------------------------------------------- 歌单详情
 
-    private fun fetchDetail(source: String, id: String, page: Int): Detail = when (source) {
+    private suspend fun fetchDetail(source: String, id: String, page: Int): Detail = when (source) {
         "kw" -> parseKwDetail(
             httpGet(
                 "http://nplserver.kuwo.cn/pl.svc?op=getlistinfo&pid=$id&pn=${page - 1}&rn=$DETAIL_PAGE" +
@@ -642,12 +738,12 @@ object OnlineSonglists {
     }
 
     internal fun parseKwDetail(text: String, page: Int = 1): Detail {
-        val root = rootOf(text) ?: return failedDetail("bad")
+        val root = rootOf(text) ?: return failedDetail(Errors.PARSE)
         // 推荐池里较新的歌单（`getRcmPlayList` 出来的那些）响应里**没有 result 字段**，
         // 只有老接口才带 `result=ok`。以前无条件要求 result=ok，这些歌单全被当成失败，
         // 详情页一片空白 —— 真机「有的歌单点开是空白」就是它。现在以 musiclist 为准。
         val rows = root.optJSONArray("musiclist")
-        if (rows == null && root.optString("result") != "ok") return failedDetail("kw")
+        if (rows == null && root.optString("result") != "ok") return failedDetail(Errors.PLATFORM)
         val info = Sheet(
             source = "kw",
             id = root.optString("id"),
@@ -719,8 +815,8 @@ object OnlineSonglists {
     }
 
     internal fun parseTxDetail(text: String): Detail {
-        val root = rootOf(text) ?: return failedDetail("bad")
-        if (root.has("code") && root.optInt("code") != 0) return failedDetail("tx")
+        val root = rootOf(text) ?: return failedDetail(Errors.PARSE)
+        if (root.has("code") && root.optInt("code") != 0) return failedDetail(Errors.PLATFORM)
         val cd = root.optJSONArray("cdlist")?.optJSONObject(0) ?: return Detail(null, emptyList())
         val info = Sheet(
             source = "tx",
@@ -779,19 +875,56 @@ object OnlineSonglists {
         return Detail(info, out)
     }
 
+    /**
+     * 酷狗歌单页 `global.data = [...]` 的多套兜底匹配。
+     * 原实现只认唯一的 `global.data = (\[...\]);`，页面少一个空格、换 `var data`
+     * 或改成 JSON 字段就会把整张歌单判成失败；这里按优先级逐套尝试。
+     */
+    private val KG_DATA_PATTERNS = listOf(
+        Regex("""global\.data\s*=\s*(\[[\s\S]*?\])\s*;"""),
+        Regex("""var\s+data\s*=\s*(\[[\s\S]*?\])\s*;"""),
+        Regex(""""data"\s*:\s*(\[[\s\S]*?\])\s*[,}]"""),
+    )
+
+    internal fun extractKgData(text: String): JSONArray? {
+        for (re in KG_DATA_PATTERNS) {
+            val raw = re.find(text)?.groupValues?.get(1) ?: continue
+            runCatching { JSONArray(raw) }.getOrNull()?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * 酷狗歌单页的歌单名与封面。
+     * 先按原 `var global = { name, pic }` 结构取，再兼容字段顺序/单引号，
+     * 最后退到 og:title / og:image 与 `<title>`，避免样式微调就整张空白。
+     */
+    internal fun extractKgSheetInfo(text: String): Pair<String, String> {
+        val strict = Regex("""global = \{[\s\S]+?name: "(.+)"[\s\S]+?pic: "(.+)"[\s\S]+?\};""").find(text)
+        if (strict != null) return strict.groupValues[1] to strict.groupValues[2]
+        val block = Regex("""global\s*=\s*\{([\s\S]*?)\};""").find(text)?.groupValues?.get(1).orEmpty()
+        fun field(src: String, key: String): String =
+            Regex("""\b$key\s*:\s*["']([^"']*)["']""").find(src)?.groupValues?.get(1).orEmpty()
+        fun meta(prop: String): String =
+            Regex("""<meta[^>]+property=["']$prop["'][^>]+content=["']([^"']*)["']""")
+                .find(text)?.groupValues?.get(1)
+                ?: Regex("""<meta[^>]+content=["']([^"']*)["'][^>]+property=["']$prop["']""")
+                    .find(text)?.groupValues?.get(1).orEmpty()
+        val title = Regex("""<title[^>]*>([^<]+)</title>""").find(text)?.groupValues?.get(1).orEmpty()
+        val name = field(block, "name").ifBlank { meta("og:title") }.ifBlank { title }
+        val pic = field(block, "pic").ifBlank { meta("og:image") }
+        return name to pic
+    }
+
     internal fun parseKgDetail(text: String): Detail {
         // 酷狗歌单详情是 HTML，歌单数据以 `global.data = [...]` 内嵌在页面里（洛雪同样用正则取）
-        val dataMatch = Regex("""global\.data = (\[[\s\S]*?\]);""").find(text)
-            ?: return failedDetail("kg")
-        val list = runCatching { JSONArray(dataMatch.groupValues[1]) }.getOrNull()
-            ?: return failedDetail("kg")
-        val infoMatch = Regex("""global = \{[\s\S]+?name: "(.+)"[\s\S]+?pic: "(.+)"[\s\S]+?\};""")
-            .find(text)
+        val list = extractKgData(text) ?: return failedDetail(Errors.PARSE)
+        val (rawName, rawPic) = extractKgSheetInfo(text)
         val info = Sheet(
             source = "kg",
             id = "",
-            name = BuiltInSearch.decodeName(infoMatch?.groupValues?.get(1).orEmpty()),
-            cover = infoMatch?.groupValues?.get(2).orEmpty().replaceFirst("http://", "https://"),
+            name = BuiltInSearch.decodeName(rawName),
+            cover = rawPic.replaceFirst("http://", "https://"),
             total = list.length(),
         )
         val out = mutableListOf<OnlineTrack>()
@@ -845,8 +978,8 @@ object OnlineSonglists {
     }
 
     internal fun parseMgDetail(text: String, page: Int = 1): Detail {
-        val root = rootOf(text) ?: return failedDetail("bad")
-        if (root.optString("code") != "000000") return failedDetail("mg")
+        val root = rootOf(text) ?: return failedDetail(Errors.PARSE)
+        if (root.optString("code") != "000000") return failedDetail(Errors.PLATFORM)
         val data = root.optJSONObject("data")
         val total = jsonInt(data, "totalCount")
         val list = data?.optJSONArray("songList")
@@ -925,11 +1058,11 @@ object OnlineSonglists {
      * （v1.3.26 的真机反馈就是这么来的）。明文接口返回结构完整、无需加密，实测稳定。
      * 规划文档里记了这条与洛雪的**有意差异**，不要当 bug 改回去。
      */
-    private fun wyGet(path: String): String =
-        runCatching { httpGet("https://music.163.com$path", WY_SONGLIST_HEADERS) }.getOrDefault("")
+    private suspend fun wyGet(path: String): String =
+        runCatchingCancellable { httpGet("https://music.163.com$path", WY_SONGLIST_HEADERS) }.getOrDefault("")
 
     /** 分类：`categories` 是「编号→分组名」的映射，`sub[]` 每项用 `category` 指向分组 */
-    private fun fetchWyTags(): List<TagGroup> = parseWyTags(wyGet("/api/playlist/catalogue"))
+    private suspend fun fetchWyTags(): List<TagGroup> = parseWyTags(wyGet("/api/playlist/catalogue"))
 
     internal fun parseWyTags(text: String): List<TagGroup> {
         val cat = rootOf(text) ?: return emptyList()
@@ -952,7 +1085,7 @@ object OnlineSonglists {
      * （`hot` 与不传完全相同，`new` 直接空），传了只会让人误以为在排序。
      * 排序入口已在 [sorts] 里撤掉，详见 [Sort] 的注释。
      */
-    private fun fetchWySheets(tagId: String, page: Int): SheetPage {
+    private suspend fun fetchWySheets(tagId: String, page: Int): SheetPage {
         val text = wyGet(
             "/api/playlist/list?cat=${URLEncoder.encode(tagId.ifBlank { "全部" }, "UTF-8")}" +
                 "&limit=$LIST_PAGE&offset=${LIST_PAGE * (page - 1)}&total=true",
@@ -962,9 +1095,9 @@ object OnlineSonglists {
 
     internal fun parseWySheets(text: String, page: Int): SheetPage {
         val root = rootOf(text)
-            ?: return SheetPage(emptyList(), page, false, error = "网易云歌单接口无响应")
+            ?: return SheetPage(emptyList(), page, false, error = Errors.PARSE)
         if (root.optInt("code") != 200) {
-            return SheetPage(emptyList(), page, false, error = "网易云歌单接口返回 ${root.optInt("code")}")
+            return SheetPage(emptyList(), page, false, error = Errors.PLATFORM)
         }
         val arr = root.optJSONArray("playlists") ?: return SheetPage(emptyList(), page, false)
         val items = (0 until arr.length()).mapNotNull { i ->
@@ -989,9 +1122,9 @@ object OnlineSonglists {
      * 详情：`/api/v6/playlist/detail` 一次拉全（`n=100000`，洛雪同样做法），本地按页切片。
      * 好处是翻页不再打接口，且 `tracks` 已经带封面与时长，列表能直接出图。
      */
-    private fun fetchWyDetail(id: String, page: Int): Detail {
-        wyFull?.takeIf { it.id == id }?.let { cached ->
-            return sliceWy(Detail(cached.info, cached.tracks), page)
+    private suspend fun fetchWyDetail(id: String, page: Int): Detail {
+        wyCacheGet(id)?.let { cached ->
+            return sliceWy(Detail(cached.info, cached.tracks, partial = cached.partial), page)
         }
         val text = wyGet("/api/v6/playlist/detail?id=$id&n=100000&s=0")
         val parsed = parseWyFull(text, id)
@@ -999,7 +1132,7 @@ object OnlineSonglists {
             // v6 匿名接口的 tracks 只给前 10 首，但 trackIds 给全量（实测 68 首只回 10 首）。
             // 不补齐的话用户点开歌单只看到 10 首，滑到底也没有更多 —— 用 song/detail 按 id 补。
             val full = completeWyTracks(text, parsed)
-            wyFull = WyFull(full.sheet!!.id.ifBlank { id }, full.sheet!!, full.tracks)
+            wyCachePut(id, full.sheet!!, full.tracks, full.partial)
             return sliceWy(full, page)
         }
         return sliceWy(parsed, page)
@@ -1014,7 +1147,7 @@ object OnlineSonglists {
      *
      * 任何一步失败都安全降级为原 [full]：补齐是「锦上添花」，不该让整张歌单打不开。
      */
-    private fun completeWyTracks(text: String, full: Detail): Detail {
+    private suspend fun completeWyTracks(text: String, full: Detail): Detail {
         val root = rootOf(text) ?: return full
         val trackIds = root.optJSONObject("playlist")?.optJSONArray("trackIds") ?: return full
         val orderedIds = (0 until trackIds.length()).mapNotNull { i ->
@@ -1025,23 +1158,50 @@ object OnlineSonglists {
         val byId = LinkedHashMap<String, OnlineTrack>()
         full.tracks.forEach { if (!byId.containsKey(it.songId)) byId[it.songId] = it }
         val missing = orderedIds.filter { !byId.containsKey(it) }.distinct()
-        // 失控保护：单张歌单最多补 600 首，异常歌单不至于打出几十次请求
-        for (batch in missing.take(600).chunked(100)) {
+        // 不再截断到 600 首：按 100 首一批把缺的全部补上。单批失败不再静默吞掉，
+        // 记为 batchFailed，由 [orderWyTracks] 标 partial，界面提示「部分曲目未加载」。
+        var batchFailed = false
+        for (batch in missing.chunked(100)) {
             val idsJson = batch.joinToString(",", "[", "]")
             val detailText = wyGet("/api/song/detail?ids=${URLEncoder.encode(idsJson, "UTF-8")}")
-            val detailRoot = rootOf(detailText) ?: continue
-            if (detailRoot.optInt("code") != 200) continue
-            val songs = detailRoot.optJSONArray("songs") ?: continue
+            val detailRoot = rootOf(detailText)
+            if (detailRoot == null || detailRoot.optInt("code") != 200) {
+                batchFailed = true
+                continue
+            }
+            val songs = detailRoot.optJSONArray("songs")
+            if (songs == null) {
+                batchFailed = true
+                continue
+            }
             for (i in 0 until songs.length()) {
                 val track = wyDetailSongToTrack(songs.optJSONObject(i) ?: continue) ?: continue
                 if (!byId.containsKey(track.songId)) byId[track.songId] = track
             }
         }
+        return orderWyTracks(orderedIds, byId, full, batchFailed)
+    }
+
+    /**
+     * 按 `trackIds` 原始顺序组装补齐后的曲目（纯函数，单测钉死）。
+     * - 全部命中且无批次失败 → `partial = false`；
+     * - 有缺失或某批失败 → 保留已拿到部分并标 `partial = true`，不再静默少歌。
+     */
+    internal fun orderWyTracks(
+        orderedIds: List<String>,
+        byId: Map<String, OnlineTrack>,
+        full: Detail,
+        batchFailed: Boolean,
+    ): Detail {
         val ordered = orderedIds.mapNotNull { byId[it] }
-        if (ordered.isEmpty()) return full
+        if (ordered.isEmpty()) {
+            return full.copy(partial = full.partial || orderedIds.isNotEmpty())
+        }
+        val partial = batchFailed || ordered.size < orderedIds.size
         return full.copy(
             tracks = ordered,
             sheet = full.sheet?.copy(total = maxOf(full.sheet.total, ordered.size)),
+            partial = partial,
         )
     }
 
@@ -1086,15 +1246,15 @@ object OnlineSonglists {
 
     /** 收进 / 重试前丢掉这一张的全文缓存，避免同步到过期曲目。 */
     internal fun invalidateDetail(source: String, id: String) {
-        if (source == "wy" && wyFull?.id == id) wyFull = null
+        if (source == "wy") synchronized(wyCache) { wyCache.remove(id) }
     }
 
     internal fun parseWyDetail(text: String, id: String, page: Int): Detail =
         sliceWy(parseWyFull(text, id), page)
 
     internal fun parseWyFull(text: String, id: String): Detail {
-        val root = rootOf(text) ?: return failedDetail("bad")
-        if (root.optInt("code") != 200) return failedDetail("wy")
+        val root = rootOf(text) ?: return failedDetail(Errors.PARSE)
+        if (root.optInt("code") != 200) return failedDetail(Errors.PLATFORM)
         val pl = root.optJSONObject("playlist") ?: return Detail(null, emptyList())
         val info = Sheet(
             source = "wy",
@@ -1160,19 +1320,56 @@ object OnlineSonglists {
         )
     }
 
-    /** 同一张网易云歌单的全文缓存：详情一次拉全，翻页不再重复打接口。 */
-    private data class WyFull(val id: String, val info: Sheet, val tracks: List<OnlineTrack>)
+    /**
+     * 同一张网易云歌单的全文缓存：详情一次拉全，翻页不再重复打接口。
+     * 按 id 的多条 LRU + TTL：以前只存最后一张且永不过期，切到另一张再切回来就要重打接口。
+     */
+    internal data class WyFull(
+        val info: Sheet,
+        val tracks: List<OnlineTrack>,
+        val partial: Boolean = false,
+        val fetchedAt: Long = 0L,
+    )
 
-    @Volatile
-    private var wyFull: WyFull? = null
+    private const val WY_CACHE_MAX = 8
+    private const val WY_CACHE_TTL_MS = 10 * 60 * 1000L
+
+    private val wyCache = object : LinkedHashMap<String, WyFull>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, WyFull>?): Boolean =
+            size > WY_CACHE_MAX
+    }
+
+    internal fun wyCacheGet(id: String, now: Long = System.currentTimeMillis()): WyFull? =
+        synchronized(wyCache) {
+            val entry = wyCache[id] ?: return null
+            if (now - entry.fetchedAt > WY_CACHE_TTL_MS) {
+                wyCache.remove(id)
+                return null
+            }
+            entry
+        }
+
+    internal fun wyCachePut(
+        id: String,
+        info: Sheet,
+        tracks: List<OnlineTrack>,
+        partial: Boolean = false,
+        now: Long = System.currentTimeMillis(),
+    ) {
+        synchronized(wyCache) {
+            wyCache[id] = WyFull(info, tracks, partial, now)
+        }
+    }
+
+    internal fun wyCacheSizeForTest(): Int = synchronized(wyCache) { wyCache.size }
 
     internal fun clearWyCacheForTest() {
-        wyFull = null
+        synchronized(wyCache) { wyCache.clear() }
     }
 
     // ---------------------------------------------------------------- 歌单搜索
 
-    private fun fetchSearch(source: String, keyword: String, page: Int): SheetPage = when (source) {
+    private suspend fun fetchSearch(source: String, keyword: String, page: Int): SheetPage = when (source) {
         "kw" -> parseKwSearch(
             httpGet(
                 "http://search.kuwo.cn/r.s?client=kt&all=${enc(keyword)}" +
@@ -1197,12 +1394,12 @@ object OnlineSonglists {
             ),
             page,
         )
-        else -> failedPage(page, "unsupported")
+        else -> failedPage(page, Errors.PLATFORM)
     }
 
     /** 酷我 `ft=playlist`：`abslist[]`，id 在 playlistid，封面 pic 可能是 kwcdn */
     internal fun parseKwSearch(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return failedPage(page, "bad")
+        val root = rootOf(text) ?: return failedPage(page, Errors.PARSE)
         val list = root.optJSONArray("abslist") ?: return SheetPage(emptyList(), page, false)
         val total = jsonInt(root, "TOTAL")
         val out = mutableListOf<Sheet>()
@@ -1227,8 +1424,8 @@ object OnlineSonglists {
     }
 
     internal fun parseKgSearch(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return failedPage(page, "bad")
-        if (!root.has("status") || root.optInt("status") != 1) return failedPage(page, "status")
+        val root = rootOf(text) ?: return failedPage(page, Errors.PARSE)
+        if (!root.has("status") || root.optInt("status") != 1) return failedPage(page, Errors.PLATFORM)
         val data = root.optJSONObject("data") ?: return SheetPage(emptyList(), page, false)
         val list = data.optJSONArray("info") ?: return SheetPage(emptyList(), page, false)
         val total = jsonInt(data, "total")
@@ -1253,7 +1450,7 @@ object OnlineSonglists {
     }
 
     /** QQ 桌面搜索 `search_type=3` 才是歌单；签名与曲目搜索同一套 zzcSign */
-    private fun fetchTxSearch(keyword: String, page: Int): String {
+    private suspend fun fetchTxSearch(keyword: String, page: Int): String {
         val data = JSONObject().apply {
             put("comm", JSONObject().apply {
                 put("_channelid", "0"); put("_os_version", "6.2.9200-2")
@@ -1288,10 +1485,10 @@ object OnlineSonglists {
     }
 
     internal fun parseTxSearch(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return failedPage(page, "bad")
-        if (root.optInt("code", -1) != 0) return failedPage(page, "code")
-        val svc = root.optJSONObject("music.search.SearchCgiService") ?: return failedPage(page, "no svc")
-        if (svc.optInt("code", -1) != 0) return failedPage(page, "code")
+        val root = rootOf(text) ?: return failedPage(page, Errors.PARSE)
+        if (root.optInt("code", -1) != 0) return failedPage(page, Errors.PLATFORM)
+        val svc = root.optJSONObject("music.search.SearchCgiService") ?: return failedPage(page, Errors.PLATFORM)
+        if (svc.optInt("code", -1) != 0) return failedPage(page, Errors.PLATFORM)
         val data = svc.optJSONObject("data")
         val list = data?.optJSONObject("body")?.optJSONObject("songlist")?.optJSONArray("list")
         val sum = data?.optJSONObject("meta")?.let { jsonInt(it, "sum") } ?: 0
@@ -1320,7 +1517,7 @@ object OnlineSonglists {
      * 咪咕搜索的签名与 [BuiltInSearch] 曲目搜索相同，只把 searchSwitch 里的 songlist 打开。
      * 签名不覆盖 switch，改这一位不会把 sign 算坏。
      */
-    private fun fetchMgSearch(keyword: String, page: Int): String {
+    private suspend fun fetchMgSearch(keyword: String, page: Int): String {
         val time = System.currentTimeMillis().toString()
         val deviceId = "963B7AA0D21511ED807EE5846EC87D20"
         val sign = md5Hex(
@@ -1347,8 +1544,8 @@ object OnlineSonglists {
     }
 
     internal fun parseMgSearch(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return failedPage(page, "bad")
-        if (root.optString("code") != "000000") return failedPage(page, "code")
+        val root = rootOf(text) ?: return failedPage(page, Errors.PARSE)
+        if (root.optString("code") != "000000") return failedPage(page, Errors.PLATFORM)
         val data = root.optJSONObject("songListResultData")
         val list = data?.optJSONArray("result") ?: return SheetPage(emptyList(), page, false)
         val out = mutableListOf<Sheet>()
@@ -1373,11 +1570,11 @@ object OnlineSonglists {
 
     /** 网易云 `type=1000` 是歌单。结构和分类列表一样，只是多套了一层 result */
     internal fun parseWySearch(text: String, page: Int): SheetPage {
-        val root = rootOf(text) ?: return failedPage(page, "bad")
+        val root = rootOf(text) ?: return failedPage(page, Errors.PARSE)
         if (root.optInt("code", -1) != 200 && root.optJSONObject("result") == null) {
-            return failedPage(page, "code")
+            return failedPage(page, Errors.PLATFORM)
         }
-        if (root.has("code") && root.optInt("code") != 200) return failedPage(page, "code")
+        if (root.has("code") && root.optInt("code") != 200) return failedPage(page, Errors.PLATFORM)
         val result = root.optJSONObject("result") ?: return SheetPage(emptyList(), page, false)
         val arr = result.optJSONArray("playlists") ?: return SheetPage(emptyList(), page, false)
         val total = jsonInt(result, "playlistCount")
@@ -1447,20 +1644,72 @@ object OnlineSonglists {
 
     private val client = OnlineHttp.client(connectSeconds = 10, readSeconds = 20, callSeconds = 30)
 
-    private fun httpGet(url: String, headers: Map<String, String> = emptyMap()): String {
+    /**
+     * 网络重试策略：最多 3 次尝试，退避 250ms / 500ms。
+     * 只重试可恢复的失败（IO 异常、5xx、429）；4xx 与解析/业务错误不重试，避免放大无效请求。
+     * 与 [BuiltInSearch.searchOne] 的 3 次退避口径一致。
+     */
+    private const val HTTP_ATTEMPTS = 3
+    private const val HTTP_RETRY_BASE_MS = 250L
+
+    private suspend fun httpGet(url: String, headers: Map<String, String> = emptyMap()): String {
         val b = Request.Builder()
             .url(url)
             .header("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/120 Mobile Safari/537.36")
         headers.forEach { (k, v) -> b.header(k, v) }
-        return client.newCall(b.build()).execute().use { it.body?.string().orEmpty() }
+        return executeWithRetry(b.build())
     }
 
-    private fun httpPost(url: String, body: String, headers: Map<String, String>): String {
+    private suspend fun httpPost(url: String, body: String, headers: Map<String, String>): String {
         val b = Request.Builder().url(url)
         headers.forEach { (k, v) -> b.header(k, v) }
-        return client.newCall(
-            b.post(body.toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull())).build(),
-        ).execute().use { it.body?.string().orEmpty() }
+        val request = b.post(body.toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull())).build()
+        return executeWithRetry(request)
+    }
+
+    private suspend fun executeWithRetry(request: Request): String {
+        var last: Throwable? = null
+        for (attempt in 0 until HTTP_ATTEMPTS) {
+            try {
+                return executeCancellable(request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+                if (attempt == HTTP_ATTEMPTS - 1 || !isRetryable(e)) throw e
+                delay(HTTP_RETRY_BASE_MS shl attempt)
+            }
+        }
+        throw last ?: IOException("request failed")
+    }
+
+    private fun isRetryable(e: Throwable): Boolean = when (e) {
+        is HttpStatusException -> e.code == 429 || e.code >= 500
+        is IOException -> true
+        else -> false
+    }
+
+    /**
+     * 异步执行一次请求并举成挂起调用：协程取消时立即 `call.cancel()`，
+     * 不再像阻塞的 `execute()` 那样霸着 IO 线程把连接跑完（快速切平台/分类时旧请求会积压）。
+     */
+    private suspend fun executeCancellable(request: Request): String = suspendCancellableCoroutine { cont ->
+        val call = client.newCall(request)
+        cont.invokeOnCancellation { runCatching { call.cancel() } }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use { resp ->
+                    val text = resp.body?.string().orEmpty()
+                    if (!cont.isActive) return@use
+                    if (resp.isSuccessful) cont.resume(text)
+                    else cont.resumeWithException(HttpStatusException(resp.code))
+                }
+            }
+        })
     }
 }

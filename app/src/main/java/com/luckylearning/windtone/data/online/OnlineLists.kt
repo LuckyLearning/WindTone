@@ -62,12 +62,12 @@ object OnlineLists {
         val entities = dao.all()
         if (entities.isEmpty()) return@withContext emptyList()
         val links = dao.allSongs().groupBy { it.playlistId }
-        val uriById = db.songDao().allIdUri().associate { it.id to it.uri }
+        val urisByPlaylist = dao.allSongUris().groupBy({ it.playlistId }, { it.uri })
         val mapped = SavedSheetStore(context).all().values.toSet()
 
         val online = entities.filter { p ->
-            p.id in mapped || links[p.id].orEmpty().any { row ->
-                OnlineKeys.isOnlineKey(uriById[row.songId])
+            p.id in mapped || urisByPlaylist[p.id].orEmpty().any { uri ->
+                OnlineKeys.isOnlineKey(uri)
             }
         }
         if (online.isEmpty()) return@withContext emptyList()
@@ -237,12 +237,11 @@ object OnlineLists {
             val store = SavedSheetStore(context)
             val entities = dao.all()
             if (entities.size < 2) return@withContext 0
-            val links = dao.allSongs().groupBy { it.playlistId }
-            val uriById = db.songDao().allIdUri().associate { it.id to it.uri }
+            val urisByPlaylist = dao.allSongUris().groupBy({ it.playlistId }, { it.uri })
             val mapped = store.all().values.toSet()
 
             fun isOnline(id: Long): Boolean =
-                id in mapped || links[id].orEmpty().any { row -> OnlineKeys.isOnlineKey(uriById[row.songId]) }
+                id in mapped || urisByPlaylist[id].orEmpty().any { OnlineKeys.isOnlineKey(it) }
 
             var merged = 0
             entities.groupBy { it.name.trim() }.values.forEach { group ->
@@ -325,12 +324,16 @@ object OnlineLists {
     ): List<Long> {
         val target = displayName(sheet)
         if (target.isEmpty() || target == "在线歌单" && sheet.name.isBlank()) return emptyList()
-        val uriById = db.songDao().allIdUri().associate { it.id to it.uri }
-        val links = dao.allSongs().groupBy { it.playlistId }
-        return dao.all().filter { playlist ->
-            if (playlist.id == exclude || playlist.name.trim() != target) return@filter false
-            val sources = links[playlist.id].orEmpty().mapNotNull { row ->
-                OnlineKeys.parse(uriById[row.songId])?.sourceId?.lowercase()
+        // 先按名称筛候选，只对这些歌单查关联曲目 uri；不再为了认领一次扫描整张曲库
+        val candidates = dao.all().filter { playlist ->
+            playlist.id != exclude && playlist.name.trim() == target
+        }
+        if (candidates.isEmpty()) return emptyList()
+        val urisByPlaylist = dao.songUrisOfPlaylists(candidates.map { it.id })
+            .groupBy({ it.playlistId }, { it.uri })
+        return candidates.filter { playlist ->
+            val sources = urisByPlaylist[playlist.id].orEmpty().mapNotNull { uri ->
+                OnlineKeys.parse(uri)?.sourceId?.lowercase()
             }.toSet()
             if (sheet.source.lowercase() !in sources) return@filter false
             val origin = playlist.origin.trim()

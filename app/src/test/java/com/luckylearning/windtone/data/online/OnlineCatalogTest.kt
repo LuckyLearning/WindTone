@@ -219,4 +219,94 @@ class OnlineCatalogTest {
         // 第 2 页从第 101 首开始，这里只有 3 首 → 空
         assertEquals(0, OnlineSonglists.parseWyDetail(json, "1", 2).tracks.size)
     }
+
+    // ---------------------------------------------------------------- 发现数据缓存
+
+    @Test
+    fun `离线时探测失败保留磁盘里的分类和榜单`() {
+        val cached = OnlineCatalog.Snapshot(
+            sources = OnlineCatalog.merge(emptyList()).sources,
+            boards = mapOf(
+                "wy" to listOf(OnlineBoards.Board("wy", "19723756", "飙升榜")),
+                "kg" to listOf(OnlineBoards.Board("kg", "8888", "TOP500")),
+            ),
+            tags = mapOf(
+                "wy" to listOf(
+                    OnlineSonglists.TagGroup("语种", listOf(OnlineSonglists.Tag("华语", "华语"))),
+                ),
+                "kw" to listOf(
+                    OnlineSonglists.TagGroup("旧缓存", listOf(OnlineSonglists.Tag("1", "旧"))),
+                ),
+            ),
+        )
+        val detected = listOf(
+            OnlineCatalog.Detected(
+                source = OnlineCatalog.Source("kw", "酷我音乐", true, true, true),
+                boards = listOf(OnlineBoards.Board("kw", "93", "飙升榜")),
+                tags = listOf(OnlineSonglists.TagGroup("新分类", listOf(OnlineSonglists.Tag("2", "新")))),
+            ),
+            OnlineCatalog.Detected(
+                source = OnlineCatalog.Source("wy", "网易云音乐", true, true, true),
+                boards = emptyList(),
+                tags = emptyList(),
+            ),
+        )
+        val merged = OnlineCatalog.mergeWithCached(detected, cached)
+        assertEquals("新探测到的平台用新数据", "新分类", merged.tags["kw"]!!.single().name)
+        assertEquals("探测失败的平台保留缓存", "语种", merged.tags["wy"]!!.single().name)
+        assertEquals("探测失败的榜单保留缓存", "19723756", merged.boards["wy"]!!.single().id)
+        assertEquals("榜单常量兜底仍在", 5, merged.boards.size)
+        assertEquals(5, merged.sources.size)
+    }
+
+    @Test
+    fun `发现缓存写入后重启仍能读回并支持坏文件兜底`() {
+        val context = androidx.test.core.app.ApplicationProvider
+            .getApplicationContext<android.content.Context>()
+        OnlineDiscoverCache.attach(context)
+        OnlineDiscoverCache.clearForTest()
+        try {
+            val snap = OnlineCatalog.Snapshot(
+                sources = listOf(
+                    OnlineCatalog.Source("kw", "酷我音乐", true, true, true),
+                    OnlineCatalog.Source("wy", "网易云音乐", true, true, true),
+                ),
+                boards = mapOf(
+                    "kw" to listOf(OnlineBoards.Board("kw", "93", "飙升榜")),
+                ),
+                tags = mapOf(
+                    "wy" to listOf(
+                        OnlineSonglists.TagGroup("语种", listOf(OnlineSonglists.Tag("华语", "华语"))),
+                    ),
+                ),
+            )
+            OnlineDiscoverCache.saveCatalog(snap)
+            val page = OnlineSonglists.SheetPage(
+                items = listOf(OnlineSonglists.Sheet("kw", "1", "夏日歌单", author = "听风", total = 20)),
+                page = 1,
+                hasMore = true,
+            )
+            val key = OnlineDiscoverCache.sheetPageKey("kw", "9", "NEW", 1)
+            OnlineDiscoverCache.saveSheetPage(key, page)
+
+            // 模拟进程重启：重新 attach 后只能从文件恢复
+            OnlineDiscoverCache.attach(context)
+            val restored = OnlineDiscoverCache.loadCatalog()!!
+            assertEquals(listOf("kw", "wy"), restored.sources.map { it.id })
+            assertEquals("飙升榜", restored.boards["kw"]!!.single().name)
+            assertEquals("华语", restored.tags["wy"]!!.single().tags.single().name)
+            val restoredPage = OnlineDiscoverCache.loadSheetPage(key)!!
+            assertEquals("夏日歌单", restoredPage.items.single().name)
+            assertTrue(restoredPage.hasMore)
+            assertEquals("飙升榜", OnlineDiscoverCache.loadBoards("kw")!!.single().name)
+
+            // 坏文件不应抛异常，按缓存未命中处理
+            java.io.File(context.filesDir, "online_discover_cache.json").writeText("{ broken")
+            OnlineDiscoverCache.attach(context)
+            assertEquals(null, OnlineDiscoverCache.loadCatalog())
+            assertEquals(null, OnlineDiscoverCache.loadSheetPage(key))
+        } finally {
+            OnlineDiscoverCache.clearForTest()
+        }
+    }
 }

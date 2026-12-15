@@ -244,6 +244,86 @@ class SonglistChromeTest {
         assertTrue(state.searchActive)
     }
 
+    @Test
+    fun pastingPlaylistLinkOpensSheetInsteadOfSearching() {
+        val state = readyState()
+        var imported: Pair<String, String>? = null
+        var submitted = false
+        compose.setContent {
+            val grid = rememberLazyGridState()
+            MusicPlayerTheme {
+                SonglistPane(
+                    state = state,
+                    gridState = grid,
+                    onOpen = {},
+                    gateway = SonglistGateway(
+                        tags = { emptyList() },
+                        list = { _, _, _, _ -> OnlineSonglists.SheetPage(emptyList(), 1, false) },
+                    ),
+                    onSearchSubmitted = { submitted = true },
+                    onImportSheet = { source, id -> imported = source to id },
+                    modifier = Modifier.width(360.dp).height(640.dp),
+                )
+            }
+        }
+        compose.onNodeWithTag("sheet-search")
+            .performTextInput("https://music.163.com/#/playlist?id=123456789")
+        compose.onNodeWithTag("sheet-search").performImeAction()
+        compose.waitUntil(timeoutMillis = 5_000) { imported != null }
+        assertEquals("wy" to "123456789", imported)
+        assertTrue("链接不能被当作关键词搜索", !submitted)
+        assertTrue("导入链接不应进入搜索态", !state.searchActive)
+    }
+
+    @Test
+    fun searchHistoryRowPicksQueryAndClears() {
+        val state = readyState()
+        val submitted = mutableListOf<String>()
+        var cleared = false
+        compose.setContent {
+            val grid = rememberLazyGridState()
+            MusicPlayerTheme {
+                SonglistPane(
+                    state = state,
+                    gridState = grid,
+                    onOpen = {},
+                    gateway = SonglistGateway(
+                        tags = { emptyList() },
+                        list = { _, _, _, _ -> OnlineSonglists.SheetPage(emptyList(), 1, false) },
+                        search = { _, keyword, _ ->
+                            OnlineSonglists.SheetPage(
+                                listOf(OnlineSonglists.Sheet("kw", "s", "搜到$keyword")),
+                                1,
+                                false,
+                            )
+                        },
+                    ),
+                    searchHistory = listOf("周杰伦", "晴天"),
+                    onSearchSubmitted = { submitted += it },
+                    onClearSearchHistory = { cleared = true },
+                    modifier = Modifier.width(360.dp).height(640.dp),
+                )
+            }
+        }
+        compose.onNodeWithTag("sheet-search-history").assertIsDisplayed()
+        compose.onNodeWithText("清空历史").performClick()
+        assertTrue(cleared)
+        compose.onNodeWithText("周杰伦").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { state.searchSheets.isNotEmpty() }
+        assertEquals(listOf("周杰伦"), submitted)
+        compose.onNodeWithText("搜到周杰伦").assertIsDisplayed()
+    }
+
+    @Test
+    fun errorMessagesAreClassifiedForUsers() {
+        assertTrue(onlineErrorMessage(OnlineSonglists.Errors.OFFLINE).contains("网络"))
+        assertTrue(onlineErrorMessage(OnlineSonglists.Errors.TIMEOUT).contains("超时"))
+        assertTrue(onlineErrorMessage(OnlineSonglists.Errors.HTTP).contains("接口"))
+        assertTrue(onlineErrorMessage(OnlineSonglists.Errors.PARSE).contains("解析"))
+        assertTrue(onlineErrorMessage(OnlineSonglists.Errors.PLATFORM).contains("平台"))
+        assertTrue(onlineErrorMessage(null).contains("歌单"))
+    }
+
     private fun showPane(width: Dp, state: SonglistUiState) {
         compose.setContent {
             val grid = rememberLazyGridState()

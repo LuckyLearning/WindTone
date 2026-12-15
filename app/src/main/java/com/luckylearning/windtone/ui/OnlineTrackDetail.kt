@@ -20,12 +20,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +57,7 @@ private const val TRACK_SEARCH_THRESHOLD = 30
  * 搜索只在超过 30 首时出现；多选在有歌曲时一直可用。
  * 不提供排序：在线详情的顺序就是平台给的顺序。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OnlineTrackDetail(
     tracks: List<OnlineTrack>,
@@ -80,6 +83,10 @@ internal fun OnlineTrackDetail(
     /** 播放当前可见列表（搜索过滤之后的那一份） */
     header: @Composable (playVisible: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
+    /** 下拉刷新中（保留旧数据时不切骨架） */
+    refreshing: Boolean = false,
+    /** 下拉刷新回调；null 表示这处详情不支持下拉刷新 */
+    onRefresh: (() -> Unit)? = null,
 ) {
     var query by remember(tracks.firstOrNull()?.stableKey, tracks.size) { mutableStateOf("") }
     var selecting by remember(tracks.firstOrNull()?.stableKey) { mutableStateOf(false) }
@@ -133,7 +140,12 @@ internal fun OnlineTrackDetail(
                     if (nearEnd) onNearEnd()
                 }
             }
-            Column(modifier.fillMaxSize()) {
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = { onRefresh?.invoke() },
+                modifier = modifier.fillMaxSize(),
+            ) {
+            Column(Modifier.fillMaxSize()) {
                 // 多选跟搜索同一行。单独占一行会把封面和操作按钮再往下推一截。
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -284,6 +296,7 @@ internal fun OnlineTrackDetail(
                         }
                     }
                 }
+            }
             }
         }
     }

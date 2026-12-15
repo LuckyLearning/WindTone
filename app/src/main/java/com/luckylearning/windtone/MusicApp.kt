@@ -57,6 +57,9 @@ class MusicApp : Application() {
             CoverRepository.attach(this)
             com.luckylearning.windtone.data.online.OnlineCover.attach(this)
         }
+        step("discover-cache") {
+            com.luckylearning.windtone.data.online.OnlineDiscoverCache.attach(this)
+        }
         step("channel") { ensureNotificationChannel() }
         step("lyric-overlay") { restoreLyricOverlay() }
         step("update-log") {

@@ -88,6 +88,8 @@ import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.BuiltInSearch
 import com.luckylearning.windtone.data.online.OnlineSonglists
+import com.luckylearning.windtone.data.online.SheetBrowseStore
+import com.luckylearning.windtone.data.online.SheetImport
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.Duration
@@ -114,17 +116,39 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 当前档，effect 重跑又被短路 —— 表现就是歌单页永远停在骨架屏，怎么进出都不恢复。
  * 现在失败/取消都不写 `loadedKey`，`loading` 由 `finally` 兜住，回来会重新请求。
  */
-internal class SonglistUiState {
-    var source by mutableStateOf(OnlineSonglists.SOURCES.first())
+/** 把数据层错误码映射成可操作文案；未知/空回落通用失败文案。 */
+internal fun onlineErrorMessage(code: String?): String = when (code) {
+    OnlineSonglists.Errors.OFFLINE -> AppStrings.s(R.string.online_sheet_err_offline)
+    OnlineSonglists.Errors.TIMEOUT -> AppStrings.s(R.string.online_sheet_err_timeout)
+    OnlineSonglists.Errors.HTTP -> AppStrings.s(R.string.online_sheet_err_http)
+    OnlineSonglists.Errors.PARSE -> AppStrings.s(R.string.online_sheet_err_parse)
+    OnlineSonglists.Errors.PLATFORM -> AppStrings.s(R.string.online_sheet_err_platform)
+    else -> AppStrings.s(R.string.online_sheet_load_failed)
+}
+
+internal class SonglistUiState(
+    /** 冷启动恢复的上次浏览偏好；默认空（首次安装与测试）。 */
+    saved: SheetBrowseStore.Selection = SheetBrowseStore.Selection(),
+) {
+    /** 构造时对应偏好所属平台：只有平台没被外部改过才保留恢复的排序/分类 */
+    val restoredSource: String = saved.source.takeIf { it in OnlineSonglists.SOURCES } ?: ""
+    var source by mutableStateOf(
+        saved.source.takeIf { it in OnlineSonglists.SOURCES } ?: OnlineSonglists.SOURCES.first(),
+    )
     var groups by mutableStateOf<List<OnlineSonglists.TagGroup>>(emptyList())
     var groupIndex by mutableIntStateOf(0)
     /**
      * 空字符串 = 「全部/推荐」档：无分类，酷我/QQ 排序只在这一档生效。
      * 有没有这一档由 [OnlineSonglists.supportsAll] 决定（咪咕没有）。
      */
-    var tagId by mutableStateOf("")
+    var tagId by mutableStateOf(saved.tagBySource[source].orEmpty())
     /** 当前排序。切平台时回退到该平台默认；选了具体分类时酷我/QQ 回退到默认 */
-    var sort by mutableStateOf(OnlineSonglists.defaultSort(OnlineSonglists.SOURCES.first()))
+    var sort by mutableStateOf(
+        saved.sortBySource[source]
+            ?.let { name -> OnlineSonglists.Sort.entries.firstOrNull { it.name == name } }
+            ?.takeIf { it in OnlineSonglists.sorts(source) }
+            ?: OnlineSonglists.defaultSort(source),
+    )
     var sheets by mutableStateOf<List<OnlineSonglists.Sheet>>(emptyList())
     var page by mutableIntStateOf(1)
     var hasMore by mutableStateOf(false)
@@ -159,6 +183,8 @@ internal class SonglistUiState {
     var searchLoading by mutableStateOf(false)
     var searchLoadingMore by mutableStateOf(false)
     var searchFailed by mutableStateOf(false)
+    /** 搜索失败的具体原因（无网络/超时…），空则回落通用文案 */
+    var searchError by mutableStateOf<String?>(null)
     var searchMorePaused by mutableStateOf(false)
     var searchTick by mutableIntStateOf(0)
     var searchRefreshing by mutableStateOf(false)
@@ -212,6 +238,7 @@ internal class SonglistUiState {
         searchActive = false
         searchSheets = emptyList()
         searchFailed = false
+        searchError = null
         searchLoading = false
         searchLoadingMore = false
         searchMorePaused = false
@@ -271,9 +298,28 @@ internal fun SonglistPane(
     onOpen: (OnlineSonglists.Sheet) -> Unit,
     gateway: SonglistGateway = SonglistGateway.Default,
     recent: List<OnlineSonglists.Sheet> = emptyList(),
+    /** 歌单搜索历史（由页面层持久化后传入） */
+    searchHistory: List<String> = emptyList(),
+    onSearchSubmitted: (String) -> Unit = {},
+    onClearSearchHistory: () -> Unit = {},
+    /** 搜索框提交的内容是歌单链接 / ID / 口令时直接打开该歌单 */
+    onImportSheet: (source: String, id: String) -> Unit = { source, id ->
+        onOpen(OnlineSonglists.Sheet(source = source, id = id, name = ""))
+    },
 ) {
     val scope = rememberCoroutineScope()
     val searchGrid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    fun submitQuery(raw: String) {
+        val q = raw.trim()
+        if (q.isEmpty()) return
+        val ref = SheetImport.parse(q, state.source)
+        if (ref != null) {
+            onImportSheet(ref.source, ref.id)
+        } else {
+            onSearchSubmitted(q)
+            state.submitSearch()
+        }
+    }
     // 分类选择改成底部弹层：就地展开会把整块标签铺满屏幕，歌单被挤出屏外
     var categorySheet by remember { mutableStateOf(false) }
     // 清单刷新后若当前平台已不可用，回退到第一家，避免停在一个空平台的空白页
@@ -289,11 +335,16 @@ internal fun SonglistPane(
         state.loading = true
         state.error = null
         state.failed = false
+        // 冷启动恢复：tagsLoadedFor 还是 null 说明这是进程内第一次取分类，
+        // 保留构造时恢复的上次分类/排序，等分类取回后再校验是否仍然有效。
+        val restoring = state.tagsLoadedFor == null && state.source == state.restoredSource
         // 先把上一家平台的东西清干净。tagId 若留着，下面那个 effect 会拿着
         // 「新平台 + 旧平台的 tag」发一次注定失败的请求，白等十几秒。
-        state.tagId = ""
-        // 换平台回退到该平台默认排序（酷我=最新，其余=推荐）
-        state.sort = OnlineSonglists.defaultSort(state.source)
+        if (!restoring) {
+            state.tagId = ""
+            // 换平台回退到该平台默认排序（酷我=最新，其余=推荐）
+            state.sort = OnlineSonglists.defaultSort(state.source)
+        }
         state.groups = emptyList()
         state.sheets = emptyList()
         state.page = 1
@@ -309,33 +360,47 @@ internal fun SonglistPane(
         if (groups == null) {
             // 超时不能记成「已加载」：否则返回本页时 167 行的短路会让这家分类再也不重取
             state.failed = true
-            state.error = AppStrings.s(R.string.online_sheet_load_failed)
+            state.error = onlineErrorMessage(OnlineSonglists.Errors.TIMEOUT)
             state.loading = false
             return@LaunchedEffect
         }
         state.groups = groups
-        state.tagsLoadedFor = state.source
+        if (groups.isNotEmpty()) state.tagsLoadedFor = state.source
+        // 校验恢复/残留的分类与排序是否仍属于该平台，失效则回退默认
+        if (state.tagId.isNotBlank() && groups.none { g -> g.tags.any { it.id == state.tagId } }) {
+            state.tagId = ""
+        }
+        if (state.sort !in OnlineSonglists.sorts(state.source) ||
+            (state.tagId.isNotBlank() && OnlineSonglists.sortNeedsNoTag(state.source))
+        ) {
+            state.sort = OnlineSonglists.defaultSort(state.source)
+        }
+        state.groupIndex = groups.indexOfFirst { g -> g.tags.any { it.id == state.tagId } }.coerceAtLeast(0)
 
         // 有「全部/推荐」档的平台就停在这一档（tagId 留空），由下面那个 effect 拉第一页。
         // 这里以前是无条件选中第一个标签 —— 那是咪咕的限制（tagId 必须非空）被套到了所有平台，
         // 代价是「全部」永远进不了门，而弹层里那个「全部」chip 对咪咕又是点了必失败的死档。
-        if (OnlineSonglists.supportsAll(state.source)) return@LaunchedEffect
+        if (groups.isNotEmpty()) {
+            if (OnlineSonglists.supportsAll(state.source)) return@LaunchedEffect
+            // 咪咕没有「全部」档：恢复的分类有效时沿用它，否则选第一个
+            if (state.tagId.isNotBlank()) return@LaunchedEffect
 
-        val first = groups.firstOrNull()?.tags?.firstOrNull()?.id
-        if (first != null) {
-            // 赋值即触发下面那个 effect 去拉第一页，避免这里再写一份请求
-            state.tagId = first
-            return@LaunchedEffect
+            val first = groups.firstOrNull()?.tags?.firstOrNull()?.id
+            if (first != null) {
+                // 赋值即触发下面那个 effect 去拉第一页，避免这里再写一份请求
+                state.tagId = first
+                return@LaunchedEffect
+            }
         }
 
-        // 分类接口挂了 / 平台真没分类：只能试不带分类的默认档
+        // 分类接口挂了 / 平台真没分类（离线且无缓存）：只能试不带分类的默认档
         try {
             val r = withTimeoutOrNull(LIST_TIMEOUT_MS) {
                 gateway.list(state.source, "", 1, state.sort)
             }
             if (r == null || r.error != null) {
                 state.failed = true
-                state.error = AppStrings.s(R.string.online_sheet_load_failed)
+                state.error = onlineErrorMessage(r?.error ?: OnlineSonglists.Errors.TIMEOUT)
             } else {
                 state.sheets = r.items
                 state.page = r.page
@@ -382,13 +447,14 @@ internal fun SonglistPane(
                 gateway.list(state.source, state.tagId, 1, state.sort)
             }
             if (r == null || r.error != null) {
+                val errText = onlineErrorMessage(r?.error ?: OnlineSonglists.Errors.TIMEOUT)
                 if (keepVisible) {
                     // 刷新失败留着原来的卡片，并恢复已加载标记，返回时不要再拉一次
                     state.loadedKey = key
-                    postNotice(AppStrings.s(R.string.online_sheet_load_failed))
+                    postNotice(errText)
                 } else {
                     state.failed = true
-                    state.error = AppStrings.s(R.string.online_sheet_load_failed)
+                    state.error = errText
                     state.sheets = emptyList()
                 }
             } else {
@@ -477,16 +543,19 @@ internal fun SonglistPane(
             state.searchHasMore = false
         }
         state.searchFailed = false
+        state.searchError = null
         state.searchMorePaused = false
         state.searchLoadingMore = false
         try {
             val r = withTimeoutOrNull(LIST_TIMEOUT_MS) { gateway.search(source, q, 1) }
             if (state.searchTick != tick || state.source != source) return@LaunchedEffect
             if (r == null || r.error != null) {
+                val errText = onlineErrorMessage(r?.error ?: OnlineSonglists.Errors.TIMEOUT)
                 if (keep) {
-                    postNotice(AppStrings.s(R.string.online_sheet_load_failed))
+                    postNotice(errText)
                 } else {
                     state.searchFailed = true
+                    state.searchError = errText
                     state.searchSheets = emptyList()
                 }
             } else {
@@ -604,7 +673,7 @@ internal fun SonglistPane(
             onCategory = { categorySheet = true },
             query = state.query,
             onQuery = { state.query = it },
-            onSubmitSearch = { state.submitSearch() },
+            onSubmitSearch = { submitQuery(state.query) },
             onClearSearch = { state.clearSearch() },
             sorts = sorts,
             sort = state.sort,
@@ -636,6 +705,23 @@ internal fun SonglistPane(
                     if (state.sort != opt) state.sort = opt
                 },
                 onDismiss = { categorySheet = false },
+            )
+        }
+
+        if (!state.searchActive && state.query.isBlank() && searchHistory.isNotEmpty()) {
+            SonglistSearchHistory(
+                history = searchHistory,
+                onPick = { q ->
+                    val ref = SheetImport.parse(q, state.source)
+                    if (ref != null) {
+                        onImportSheet(ref.source, ref.id)
+                    } else {
+                        state.query = q
+                        onSearchSubmitted(q)
+                        state.submitSearch()
+                    }
+                },
+                onClear = onClearSearchHistory,
             )
         }
 
@@ -698,7 +784,7 @@ internal fun SonglistPane(
                     state.searchActive && state.searchLoading -> LxGridSkeleton(Modifier.weight(1f))
                     state.searchActive && state.searchSheets.isEmpty() -> LxEmptyPane(
                         title = if (state.searchFailed) {
-                            AppStrings.s(R.string.online_sheet_load_failed)
+                            state.searchError ?: AppStrings.s(R.string.online_sheet_load_failed)
                         } else {
                             AppStrings.s(R.string.online_sheet_search_empty)
                         },
@@ -860,6 +946,13 @@ internal fun SheetDetailPane(
     saving: Boolean,
     /** 已经收进：可以更新（完整同步）或取消收进，不再把按钮禁用 */
     saved: Boolean = false,
+    /** 曲目没有取全（例如网易云补齐部分批次失败），提示可下拉刷新 */
+    partial: Boolean = false,
+    /** 下拉刷新中；保留旧曲目时不切骨架 */
+    refreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
+    /** 保存时已收集到的曲目数（大歌单全量收集进度） */
+    savingCollected: Int = 0,
     /** 平台给的真实首数；还没取到时用已加载数量 */
     songTotal: Int = 0,
     loadingMore: Boolean = false,
@@ -901,6 +994,8 @@ internal fun SheetDetailPane(
         onRetry = onRetry,
         onNearEnd = onNearEnd,
         onResumeAuto = onResumeAuto,
+        refreshing = refreshing,
+        onRefresh = onRefresh,
         favoriteKeys = favoriteKeys,
         onPlay = onPlay,
         onFavorite = onFavorite,
@@ -946,10 +1041,19 @@ internal fun SheetDetailPane(
                         canPlay = tracks.isNotEmpty(),
                         saved = saved,
                         saving = saving,
+                        savingCollected = savingCollected,
                         onPlay = playVisible,
                         onSave = onSaveToList,
                         onUnsave = onUnsave,
                     )
+                    if (partial) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            stringResource(R.string.online_sheet_partial),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     if (sheet.desc.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -1268,6 +1372,43 @@ private fun SheetChoiceChip(
     }
 }
 
+/** 歌单搜索历史一行。点历史直接提交搜索；右侧可清空。 */
+@Composable
+private fun SonglistSearchHistory(
+    history: List<String>,
+    onPick: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .testTag("sheet-search-history"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        LazyRow(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(history, key = { it }) { q ->
+                SheetChoiceChip(label = q, picked = false, onClick = { onPick(q) })
+            }
+        }
+        TextButton(
+            onClick = onClear,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+        ) {
+            Text(
+                stringResource(R.string.online_sheet_history_clear),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
 /**
  * 歌单搜索条。和同一行的下拉、排序同高。
  * 默认输入框有 56dp 最小高度，叠在筛选下面会把网格顶出首屏。
@@ -1350,6 +1491,7 @@ private fun SheetHeaderActions(
     canPlay: Boolean,
     saved: Boolean,
     saving: Boolean,
+    savingCollected: Int = 0,
     onPlay: () -> Unit,
     onSave: () -> Unit,
     onUnsave: () -> Unit,
@@ -1388,8 +1530,12 @@ private fun SheetHeaderActions(
                     Spacer(Modifier.width(6.dp))
                 }
                 ActionLabel(
-                    if (saving) AppStrings.s(R.string.online_saving)
-                    else stringResource(R.string.online_save_to_list),
+                    if (saving) {
+                        if (savingCollected > 0) AppStrings.s(R.string.online_saving_progress, savingCollected)
+                        else AppStrings.s(R.string.online_saving)
+                    } else {
+                        stringResource(R.string.online_save_to_list)
+                    },
                 )
             }
         }
