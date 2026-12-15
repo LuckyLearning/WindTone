@@ -439,4 +439,58 @@ class OnlineSonglistsTest {
         assertEquals("1.3亿", OnlineSonglists.formatCount(130_000_000))
         assertFalse(OnlineSonglists.formatCount(99_999).contains(".0"))
     }
+
+    // ---------------------------------------------------------------- 真机实测暴露的回归
+
+    /**
+     * QQ 推荐档 body 必须是合法 JSON，且 `playlist` 是对象而非字符串。
+     * 三段字符串拼接时漏过 `{`，真机走默认推荐档一直失败 —— 这条钉死不再回归。
+     */
+    @Test
+    fun txRecommendBodyIsValidJsonWithCorrectPaging() {
+        val body1 = OnlineSonglists.txRecommendBody(1)
+        val root = org.json.JSONObject(body1)
+        val playlist = root.getJSONObject("playlist")
+        assertEquals("music.playlist.PlaylistSquare", playlist.getString("module"))
+        assertEquals("GetRecommendWhole", playlist.getString("method"))
+        val feedReq = playlist.getJSONObject("param").getJSONObject("FeedReq")
+        assertEquals(0, feedReq.getInt("From"))
+        assertEquals(36, feedReq.getInt("Size"))
+
+        val body3 = OnlineSonglists.txRecommendBody(3)
+        assertEquals(72, org.json.JSONObject(body3)
+            .getJSONObject("playlist").getJSONObject("param").getJSONObject("FeedReq")
+            .getInt("From"))
+    }
+
+    /** 网易云补齐曲目走旧字段名（album/artists/hMusic…），别错用 v6 的 al/ar/h */
+    @Test
+    fun wyDetailSongParsesLegacyFields() {
+        val json = """
+            {"id":1996929972,"name":"可愛くてごめん",
+             "album":{"id":123,"name":"专辑A","picUrl":"http://p.qpic.cn/x.jpg"},
+             "artists":[{"name":"歌手甲"},{"name":"歌手乙"}],
+             "duration":219892,"fee":1,
+             "lMusic":{"bitrate":128000},"hMusic":{"bitrate":320000}}
+        """.trimIndent()
+        val track = OnlineSonglists.wyDetailSongToTrack(org.json.JSONObject(json))!!
+        assertEquals("1996929972", track.songId)
+        assertEquals("可愛くてごめん", track.title)
+        assertEquals("歌手甲、歌手乙", track.artist)
+        assertEquals("专辑A", track.album)
+        assertEquals(219_892L, track.durationMs)
+        assertTrue(track.vip)
+        assertTrue(track.coverUrl!!.startsWith("https://"))
+        assertTrue(track.qualities.contains(com.luckylearning.windtone.data.online.source.Quality.Q128))
+        assertTrue(track.qualities.contains(com.luckylearning.windtone.data.online.source.Quality.Q320))
+        val raw = org.json.JSONObject(track.raw)
+        assertEquals("wy", raw.getString("source"))
+        assertEquals("1996929972", raw.getString("songmid"))
+    }
+
+    @Test
+    fun wyDetailSongRejectsMissingId() {
+        val json = """{"name":"无id"}"""
+        assertEquals(null, OnlineSonglists.wyDetailSongToTrack(org.json.JSONObject(json)))
+    }
 }

@@ -413,10 +413,7 @@ object OnlineSonglists {
             if (tagId.isBlank()) {
                 // 推荐档走 GetRecommendWhole，返回结构 FeedRsp.List[].Playlist.basic，
                 // 与分类档的 content.v_item[].basic 不同，单独解析
-                val body = """{"comm":{"cv":1602,"ct":20},"playlist":""" +
-                    """"module":"music.playlist.PlaylistSquare","method":"GetRecommendWhole",""" +
-                    """"param":{"IsReqFeed":true,"FeedReq":{"From":${(page - 1) * LIST_PAGE},"Size":$LIST_PAGE}}}"""
-                parseTxRecommendSheets(httpGet(txUrl(body)), page)
+                parseTxRecommendSheets(httpGet(txUrl(txRecommendBody(page))), page)
             } else {
                 parseTxCategorySheets(tagId.toIntOrNull() ?: 0, page)
             }
@@ -439,6 +436,19 @@ object OnlineSonglists {
         )
         "wy" -> fetchWySheets(tagId, page)
         else -> SheetPage(emptyList(), page, false)
+    }
+
+    /**
+     * QQ 推荐档 GetRecommendWhole 的请求体。
+     *
+     * 曾被写成三段三引号字符串拼接，漏掉 `playlist` 后的 `{`，拼出
+     * `"playlist":"module":...` 这种非法 JSON —— 接口一直回 code 错误，而分类档
+     * 写法正确、单测也只覆盖分类，直到真机测试走默认推荐档才暴露。
+     * 抽成纯函数让单钉死「合法 JSON + 分页参数正确」，避免回归。
+     */
+    internal fun txRecommendBody(page: Int, pageSize: Int = LIST_PAGE): String {
+        val from = (page - 1) * pageSize
+        return """{"comm":{"cv":1602,"ct":20},"playlist":{"module":"music.playlist.PlaylistSquare","method":"GetRecommendWhole","param":{"IsReqFeed":true,"FeedReq":{"From":$from,"Size":$pageSize}}}}"""
     }
 
     /** QQ 分类档请求（排序 id 也走这里，实测最热=3、最新=2） */
@@ -983,11 +993,95 @@ object OnlineSonglists {
         wyFull?.takeIf { it.id == id }?.let { cached ->
             return sliceWy(Detail(cached.info, cached.tracks), page)
         }
-        val full = parseWyFull(wyGet("/api/v6/playlist/detail?id=$id&n=100000&s=0"), id)
-        if (full.error == null && full.sheet != null) {
-            wyFull = WyFull(full.sheet.id.ifBlank { id }, full.sheet, full.tracks)
+        val text = wyGet("/api/v6/playlist/detail?id=$id&n=100000&s=0")
+        val parsed = parseWyFull(text, id)
+        if (parsed.error == null && parsed.sheet != null) {
+            // v6 匿名接口的 tracks 只给前 10 首，但 trackIds 给全量（实测 68 首只回 10 首）。
+            // 不补齐的话用户点开歌单只看到 10 首，滑到底也没有更多 —— 用 song/detail 按 id 补。
+            val full = completeWyTracks(text, parsed)
+            wyFull = WyFull(full.sheet!!.id.ifBlank { id }, full.sheet!!, full.tracks)
+            return sliceWy(full, page)
         }
-        return sliceWy(full, page)
+        return sliceWy(parsed, page)
+    }
+
+    /**
+     * 用 `playlist.trackIds` 补齐 [full] 里缺的曲目。
+     *
+     * v6 详情的 `tracks` 与 `trackIds` 数量不一致（匿名请求只回前 10 首 tracks），
+     * 缺的那些用 `/api/song/detail?ids=[...]` 批量取（GET，最多每批 100 个）。
+     * 补齐后按 trackIds 的原始顺序重排，保持歌单顺序 = 作者意图。
+     *
+     * 任何一步失败都安全降级为原 [full]：补齐是「锦上添花」，不该让整张歌单打不开。
+     */
+    private fun completeWyTracks(text: String, full: Detail): Detail {
+        val root = rootOf(text) ?: return full
+        val trackIds = root.optJSONObject("playlist")?.optJSONArray("trackIds") ?: return full
+        val orderedIds = (0 until trackIds.length()).mapNotNull { i ->
+            trackIds.optJSONObject(i)?.optString("id")
+                ?.takeIf { it.isNotBlank() && it != "null" && it != "0" }
+        }
+        if (orderedIds.isEmpty()) return full
+        val byId = LinkedHashMap<String, OnlineTrack>()
+        full.tracks.forEach { if (!byId.containsKey(it.songId)) byId[it.songId] = it }
+        val missing = orderedIds.filter { !byId.containsKey(it) }.distinct()
+        // 失控保护：单张歌单最多补 600 首，异常歌单不至于打出几十次请求
+        for (batch in missing.take(600).chunked(100)) {
+            val idsJson = batch.joinToString(",", "[", "]")
+            val detailText = wyGet("/api/song/detail?ids=${URLEncoder.encode(idsJson, "UTF-8")}")
+            val detailRoot = rootOf(detailText) ?: continue
+            if (detailRoot.optInt("code") != 200) continue
+            val songs = detailRoot.optJSONArray("songs") ?: continue
+            for (i in 0 until songs.length()) {
+                val track = wyDetailSongToTrack(songs.optJSONObject(i) ?: continue) ?: continue
+                if (!byId.containsKey(track.songId)) byId[track.songId] = track
+            }
+        }
+        val ordered = orderedIds.mapNotNull { byId[it] }
+        if (ordered.isEmpty()) return full
+        return full.copy(
+            tracks = ordered,
+            sheet = full.sheet?.copy(total = maxOf(full.sheet.total, ordered.size)),
+        )
+    }
+
+    /** `/api/song/detail` 的 song 用的是旧字段名（album / artists / hMusic…），与 v6 的 al/ar/h 不同 */
+    internal fun wyDetailSongToTrack(o: JSONObject): OnlineTrack? {
+        val songId = o.optString("id").takeIf { it.isNotBlank() && it != "null" } ?: return null
+        val title = BuiltInSearch.decodeName(o.optString("name"))
+        val album = o.optJSONObject("album")
+        val artists = o.optJSONArray("artists")
+        val artist = (0 until (artists?.length() ?: 0))
+            .mapNotNull { artists?.optJSONObject(it)?.optString("name") }
+            .filter { it.isNotBlank() }.joinToString("、")
+        val qualities = mutableListOf<Quality>()
+        if (o.optJSONObject("lMusic") != null || o.optJSONObject("mMusic") != null) qualities += Quality.Q128
+        if (o.optJSONObject("hMusic") != null) qualities += Quality.Q320
+        if (o.optJSONObject("sqMusic") != null) qualities += Quality.FLAC
+        if (o.optJSONObject("hrMusic") != null) qualities += Quality.FLAC24
+        val fee = o.optInt("fee", 0)
+        return OnlineTrack(
+            sourceId = "wy",
+            songId = songId,
+            title = title,
+            artist = artist,
+            album = album?.optString("name")?.takeIf { it.isNotBlank() },
+            durationMs = o.optLong("duration"),
+            qualities = qualities,
+            raw = JSONObject().apply {
+                put("source", "wy")
+                put("songmid", songId)
+                put("name", title)
+                put("singer", artist)
+                put("albumId", album?.optString("id").orEmpty())
+                put("albumName", album?.optString("name").orEmpty())
+                put("duration", o.optLong("duration"))
+                put("fee", fee)
+            }.toString(),
+            coverUrl = album?.optString("picUrl")?.replaceFirst("http://", "https://")
+                ?.takeIf { it.startsWith("http") },
+            vip = fee == 1 || fee == 4,
+        )
     }
 
     /** 收进 / 重试前丢掉这一张的全文缓存，避免同步到过期曲目。 */
