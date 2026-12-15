@@ -20,15 +20,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
- * 前台应用检测的两个通道的「可用性探测 + 轮询」（v1.1.29，设计见 docs/设计-悬浮窗按应用隐藏.md）。
+ * 前台应用检测的「可用性探测 + 轮询」（v1.1.29，设计见 docs/设计-悬浮窗按应用隐藏.md）。
  *
- * 主通道是 [ForegroundAppService]（无障碍服务，事件即时、常驻）；本对象是备胎与仪表盘：
- *  · [usageStatsGranted] / [accessibilityEnabled] —— 诊断页显示两个通道各自的状态；
+ * v1.3.51 起只剩下 UsageStats 一条通道：原来的无障碍服务（事件即时、常驻）已整体移除，
+ * 360 全景隐藏改由 [PanoStateReader] 读系统属性承担（零权限）。本对象现在负责：
+ *  · [usageStatsGranted] —— 诊断页显示通道状态；
  *  · [currentForegroundPackage] —— 诊断页「当前前台」行、轮询共用的一次性查询；
  *  · [pollLoop] —— UsageStats 轮询（1.5s 一次），由 `LyricOverlayService` 在
  *    「有名单要判或记录开着」时启停；
  *  · [logcatReadable] —— 实测 logcat 可读性（诊断项）：万一迪丽放松了读取限制，
- *    就自动加成一个第三来源；读不了也只如实报告，不影响任何功能。
+ *    就自动加成一个兜底来源；读不了也只如实报告，不影响任何功能。
  *
  * ⚠️ **API 兼容**：`OPSTR_GET_USAGE_STATS` 常量是 API 29 才有的，`checkOpNoThrow(String,…)`
  * 也是。minSdk 24，所以常量用字面量，且 28 及以下走「查一秒内事件非空」的降级探测。
@@ -45,18 +46,14 @@ internal object ForegroundAppDetector {
     /** [usageStatsGrantedCached] 的缓存有效期 */
     private const val USAGE_STATS_CACHE_MS = 3_000L
 
-    /** `Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS`（API 31）的字面量 */
-    private const val ACTION_ACCESSIBILITY_DETAILS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
-
-    /** 诊断页要显示的两个通道状态 */
+    /** 诊断页要显示的通道状态 */
     data class Status(
         val usageStats: Boolean,
-        val accessibility: Boolean,
         val logcat: Boolean,
     )
 
     /**
-     * 探测两个通道 + logcat 可读性。
+     * 探测通道 + logcat 可读性。
      *
      * @param includeLogcat 是否探测 logcat。**默认 true，但每次重组都调用的 UI 必须
      *   传 false**：`logcatReadable()` 会 `fork/exec` 一个子进程并 `waitFor()`，
@@ -65,7 +62,6 @@ internal object ForegroundAppDetector {
      */
     fun status(context: Context, includeLogcat: Boolean = true): Status = Status(
         usageStats = usageStatsGranted(context),
-        accessibility = accessibilityEnabled(context),
         logcat = if (includeLogcat) logcatReadable() else false,
     )
 
@@ -97,7 +93,7 @@ internal object ForegroundAppDetector {
      * UsageStats 权限是否已授予。
      *
      * 授权页：`ACTION_USAGE_ACCESS_SETTINGS`（迪丽上有没有这一页未知，
-     * 所以这只是备胎通道；诊断页会给出跳转与说明）。
+     * 所以这只是兜底通道；诊断页会给出跳转与说明）。
      */
     fun usageStatsGranted(context: Context): Boolean = runCatching {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
@@ -126,109 +122,7 @@ internal object ForegroundAppDetector {
         }
     }.getOrDefault(false)
 
-    /**
-     * 无障碍服务是否已在系统设置里开启。
-     *
-     * 判据是 `ENABLED_ACCESSIBILITY_SERVIES` 里有没有本服务的组件名
-     * （`包名/com.luckylearning.windtone.overlay.ForegroundAppService`）。
-     * 用户在设置里开 / 关都会反映在这里，所以诊断页的状态行是实时的。
-     */
-    fun accessibilityEnabled(context: Context): Boolean = runCatching {
-        val expected = "${context.packageName}/${ForegroundAppService::class.java.name}"
-        val enabled = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-        ).orEmpty()
-        enabled.split(':').any { it.equals(expected, ignoreCase = true) }
-    }.getOrDefault(false)
-
-    /**
-     * 跳系统「无障碍设置」页（v1.1.81：多候选 + 兜底，返回是否真的打开了）。
-     *
-     * 车机（比亚迪 DiLink 等）大量没有 `ACTION_ACCESSIBILITY_SETTINGS` 对应的 Activity，
-     * 直接 startActivity 会抛 ActivityNotFoundException —— 旧实现只弹一个 toast，
-     * 用户面前就是一个**没有出口**的提示。
-     *
-     * 现在按可能性从高到低逐个试：标准 action → API 31+ 的本服务详情页 →
-     * 各家设置应用的显式组件 → 系统设置首页。全都失败才回 false，
-     * 由调用方给出「手动路径 + 使用情况权限」的替代方案。
-     */
-    fun openAccessibilitySettings(context: Context): Boolean =
-        startFirstResolvable(context, accessibilitySettingsIntents(context), "无障碍设置")
-
-    /** 候选 Intent（顺序即优先级；测试可直接断言顺序与兜底项） */
-    fun accessibilitySettingsIntents(context: Context): List<Intent> = buildList {
-        add(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        // API 31+：直达本服务的开关页，比「列表页里翻到听风」少一步。
-        // 用字面量而不是 Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS：
-        // 常量在部分 SDK 的 android.jar 里解析不到（本工程 compileSdk 35 上实测 Unresolved），
-        // 而这串 action 是平台稳定值。
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            add(
-                Intent(ACTION_ACCESSIBILITY_DETAILS)
-                    .putExtra(
-                        Intent.EXTRA_COMPONENT_NAME,
-                        android.content.ComponentName(context, ForegroundAppService::class.java),
-                    )
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
-        // 各家设置应用的显式入口：resolve 不到会在 startFirstResolvable 里被跳过。
-        // ⚠️ 这里**不放** ACTION_SETTINGS 兜底：兜底必须由调用方显式选择
-        // （先给路径向导，用户点「打开系统设置」再去），否则「成功打开设置首页」
-        // 会被当成「无障碍页打开了」，用户落在设置首页、没有任何指引。
-        ACCESSIBILITY_ACTIVITIES.forEach { (pkg, cls) ->
-            add(Intent().setClassName(pkg, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-        // 上一轮排障报告（DiLink 5.0 / Android 12）实测：比亚迪的无障碍页不在
-        // com.android.settings，而在 **com.byd.carsettings** 的
-        // com.byd.systemsettings.accessibility.AccessibilityMainActivity。
-        // 硬编码只覆盖已知机型，所以再补一层**动态发现**：把设置类应用里名字含
-        // accessibility 的 Activity 全找出来逐个试（见 discoverAccessibilityActivities）。
-        discoverAccessibilityActivities(context).forEach { cn ->
-            add(Intent().setComponent(cn).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-    }.distinctBy { it.component?.flattenToString() ?: it.action }
-
-    /**
-     * 动态发现「无障碍」相关 Activity（OEM 改名 / 换应用时的通用兜底）。
-     *
-     * 取数路径：启动器里可见、且包名或应用名像「设置」的应用 → 枚举其 Activity →
-     * 名字里含 `accessib` 的收进来。Android 11+ 的包可见性由「能从桌面点到」天然满足，
-     * 不需要 QUERY_ALL_PACKAGES。
-     *
-     * 只返回**显式组件**（不带 action 的 Intent 无法被猜测命中），由调用方逐个 resolve。
-     */
-    fun discoverAccessibilityActivities(context: Context): List<android.content.ComponentName> {
-        val pm = context.packageManager
-        val settingsPackages = runCatching {
-            pm.queryIntentActivities(
-                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
-                0,
-            )
-        }.getOrDefault(emptyList())
-            .mapNotNull { it.activityInfo?.packageName }
-            .distinct()
-            .filter { pkg ->
-                val label = runCatching {
-                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-                }.getOrDefault("")
-                pkg.contains("setting", ignoreCase = true) ||
-                    pkg.contains("byd.carsettings", ignoreCase = true) ||
-                    label.contains("设置") ||
-                    label.contains("Setting", ignoreCase = true)
-            }
-
-        return settingsPackages.flatMap { pkg ->
-            val info = runCatching { pm.getPackageInfo(pkg, PackageManager.GET_ACTIVITIES) }.getOrNull()
-            info?.activities.orEmpty()
-                .mapNotNull { it.name }
-                .filter { it.contains("accessib", ignoreCase = true) }
-                .map { android.content.ComponentName(pkg, it) }
-        }.distinct().take(8)
-    }
-
-    /** 只打开「系统设置首页」（路径向导里的按钮用） */
+    /** 只打开「系统设置首页」（跳转失败时的兜底出口） */
     fun openSystemSettings(context: Context): Boolean =
         startFirstResolvable(context, listOf(systemSettingsIntent()))
 
@@ -279,8 +173,8 @@ internal object ForegroundAppDetector {
             .setData(android.net.Uri.parse("package:${context.packageName}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val discovered = discoverBatteryActivities(context).map { cn ->
-            // 车机把上面三段都裁掉时，从设置类应用里**动态找**电池 / 省电 / 后台管理页，
-            // 逻辑与无障碍的动态发现同源（DiLink 这类 ROM 改名比换实现勤快得多）。
+            // 车机把上面三段都裁掉时，从设置类应用里**动态找**电池 / 省电 / 后台管理页
+            // （DiLink 这类 ROM 改名比换实现勤快得多）。
             Intent().setComponent(cn).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         // 2026-11-03：DiLink5 上标准三段（申请弹窗 / 白名单列表页 / 应用详情页）实测
@@ -467,8 +361,8 @@ internal object ForegroundAppDetector {
     /**
      * 跳系统「使用情况权限」页（多候选 + 兜底）。
      *
-     * 这是无障碍不可用时的**等效通道**（轮询 1.5 秒，够判「切到哪个应用」），
-     * 所以它必须比无障碍更容易打开。
+     * 这是「按应用隐藏」唯一的权限通道（轮询 1.5 秒，够判「切到哪个应用」），
+     * 所以跳转要尽量能打开。
      */
     fun openUsageAccessSettings(context: Context): Boolean =
         startFirstResolvable(context, usageAccessIntents(), "使用情况访问")
@@ -479,33 +373,6 @@ internal object ForegroundAppDetector {
             add(Intent().setClassName(pkg, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }.distinctBy { it.component?.flattenToString() ?: it.action }
-
-    /**
-     * 系统**当前认为在运行**的无障碍服务（v1.1.86）。
-     *
-     * 与 [accessibilityEnabled] 的区别很关键：后者读 Secure 设置，只说明「用户勾过」；
-     * 车机若把服务进程杀掉而没有重新绑定，设置里仍然是勾着的，但这里会空 ——
-     * 这正是「无障碍开着却不生效」的典型形态。
-     */
-    fun activeAccessibilityServices(context: Context): List<String> = runCatching {
-        val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE)
-            as? android.view.accessibility.AccessibilityManager
-            ?: return@runCatching emptyList()
-        am.getEnabledAccessibilityServiceList(
-            android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK,
-        ).mapNotNull { info ->
-            info.resolveInfo?.serviceInfo?.let { "${it.packageName}/${it.name}" }
-        }
-    }.getOrDefault(emptyList())
-
-    /** 本机是否**存在**无障碍设置页（车机常被裁掉；仅用于如实展示状态，不影响跳转） */
-    fun canOpenAccessibilityPage(context: Context): Boolean =
-        accessibilitySettingsIntents(context).any { resolvable(context, it) }
-
-
-    private fun resolvable(context: Context, intent: Intent): Boolean = runCatching {
-        context.packageManager.resolveActivity(intent, 0) != null
-    }.getOrDefault(false)
 
     /**
      * 逐个尝试，返回是否有一个成功启动。
@@ -543,20 +410,6 @@ internal object ForegroundAppDetector {
         com.luckylearning.windtone.diag.DiagLog.log("OPEN", "$label 全部失败：可解析的有 $tried 个")
         return false
     }
-
-    /** 常见 ROM 的无障碍设置页组件（找不到就跳过，不报错） */
-    private val ACCESSIBILITY_ACTIVITIES = listOf(
-        "com.android.settings" to "com.android.settings.Settings\$AccessibilitySettingsActivity",
-        "com.android.settings" to "com.android.settings.accessibility.AccessibilitySettings",
-        "com.android.settings" to "com.android.settings.Settings\$AccessibilitySettings",
-        // 比亚迪 DiLink 5.0（Android 12）实测：设置应用是 com.byd.carsettings，
-        // 无障碍页是 com.byd.systemsettings.accessibility.AccessibilityMainActivity
-        // （由排障报告「设置类应用」一栏发现，2026-10-24）。
-        "com.byd.carsettings" to "com.byd.systemsettings.accessibility.AccessibilityMainActivity",
-        "com.byd.carsettings" to "com.byd.systemsettings.accessibility.DescriptionActivity",
-        "com.byd.settings" to "com.byd.settings.Settings\$AccessibilitySettingsActivity",
-        "com.byd.settings" to "com.byd.settings.accessibility.AccessibilitySettings",
-    )
 
     private val USAGE_ACCESS_ACTIVITIES = listOf(
         "com.android.settings" to "com.android.settings.Settings\$UsageAccessSettingsActivity",

@@ -7,12 +7,10 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * 当前前台应用的包名（v1.1.29，设计见 docs/设计-悬浮窗按应用隐藏.md）。
  *
- * 两个「喂料」来源都往这里写，谁先谁后无所谓：
- *  · [com.luckylearning.windtone.overlay.ForegroundAppService]（无障碍服务，事件即时）
- *  · `LyricOverlayService` 里的 UsageStats 轮询（1.5s，兜底）
+ * 唯一的「喂料」来源是 `LyricOverlayService` 里的 UsageStats 轮询（1.5s）。
+ * v1.3.51 起无障碍服务已移除；360 全景隐藏另走 [PanoStateReader]，与前台包名无关。
  *
- * 去重集中在 [report]：只有**真的换了应用**才返回 true，调用方据此写历史 ——
- * 两个来源都报同一个切换时，历史只会记一条（[ForegroundAppLog.shouldRecord] 还有第二道）。
+ * 去重集中在 [report]：只有**真的换了应用**才返回 true，调用方据此写历史。
  *
  * 本对象不碰 Context、不碰文件，纯内存状态，单测可直接驱动。
  */
@@ -114,10 +112,10 @@ internal fun foregroundDetectionNeeded(hiddenApps: Set<String>, logEnabled: Bool
  *
  * 记录是**调试工具**：开关 UI 只在 `debugUnlocked` 为真时渲染。但用户开过记录、
  * 再把「显示调试功能」关掉后，`foregroundLogEnabled` 会残留为 true —— 若运行时只看它，
- * 无障碍服务每换一次前台就写一次盘、UsageStats 还照 1.5s 轮询，等于「调试没开还在监听耗资源」。
+ * UsageStats 还照 1.5s 轮询写盘，等于「调试没开还在监听耗资源」。
  *
  * 所以运行时的判据必须是「**调试已解锁 且 记录开关打开**」。
- * 抽成纯函数，便于单测四种组合；三处运行时（无障碍写日志 / 轮询写日志 / 轮询是否启动）共用。
+ * 抽成纯函数，便于单测四种组合；两处运行时（轮询写日志 / 轮询是否启动）共用。
  *
  * ⚠️ 只门控**记录**，不门控 [ForegroundAppState.report]：按应用隐藏是正式功能，
  * 隐藏名单非空时 [foregroundDetectionNeeded] 仍会照常启动检测。

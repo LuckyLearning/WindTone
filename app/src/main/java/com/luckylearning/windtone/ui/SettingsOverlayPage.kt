@@ -113,6 +113,8 @@ internal fun SettingsOverlayPage(
     onLyricOverlayTextColor: (Int) -> Unit,
     /** 「不显示悬浮窗的应用」名单（v1.1.29）；整体写回，弹窗内逐个勾选 */
     onLyricOverlayHiddenApps: (Set<String>) -> Unit,
+    /** 360 全景时隐藏（读 sys.byd.pano，零权限；默认开） */
+    onLyricOverlayHideWhenPano: (Boolean) -> Unit = {},
     /** 套用样式预设（v1.1.78；批量写盘，走 OverlayActions.applyOverlayPreset） */
     onApplyOverlayPreset: (OverlayPreset) -> Unit = {},
     /** 悬浮歌词输出到哪块屏幕（v1.2.52；`Display.getDisplayId()`，0 = 主屏） */
@@ -123,11 +125,9 @@ internal fun SettingsOverlayPage(
     onClearOverlayDarkStyle: () -> Unit = {},
     /** 悬浮窗左侧三颗侧钮的显示开关（v1.2.0，仅车载模式生效） */
     onOverlayHandles: (Boolean) -> Unit = {},
-    /** 单颗侧钮开关：0 收起 / 1 播放暂停 / 2 打开播放页 / 3 无障碍 */
+    /** 单颗侧钮开关：0 收起 / 1 播放暂停 / 2 打开播放页 */
     onOverlayHandle: (Int, Boolean) -> Unit = { _, _ -> },
-    /** 侧钮「无障碍」三档（2026-10-31）：0 不显示 / 1 仅未运行时显示 / 2 常显 */
-    onOverlayHandleA11yMode: (Int) -> Unit = {},
-    /** 侧钮上下顺序 CSV（B1），如 collapse,play_pause,player,a11y */
+    /** 侧钮上下顺序 CSV（B1），如 collapse,play_pause,player */
     onOverlayHandleOrder: (String) -> Unit = {},
     onOverlayEditing: (Boolean) -> Unit,
     onOverlayPreview: () -> Unit,
@@ -1125,6 +1125,17 @@ internal fun SettingsOverlayPage(
                 style.lyricOverlayFadeMs != SettingsDefaults.OVERLAY_FADE_MS,
             ) { onLyricOverlayFadeMs(SettingsDefaults.OVERLAY_FADE_MS) },
         )
+        // 360 全景时隐藏（v1.4.0）：读车机系统属性 sys.byd.pano，零权限。
+        // 放在「隐藏名单」之前：车机上最常见的 360 场景不需要权限、也不需要勾名单。
+        SwitchRow(
+            title = stringResource(R.string.hide_while_360_pano),
+            subtitle = stringResource(R.string.hide_while_360_pano_sub),
+            checked = style.lyricOverlayHideWhenPano,
+            onCheckedChange = onLyricOverlayHideWhenPano,
+            onReset = resetAction(
+                style.lyricOverlayHideWhenPano != SettingsDefaults.OVERLAY_HIDE_WHEN_PANO,
+            ) { onLyricOverlayHideWhenPano(SettingsDefaults.OVERLAY_HIDE_WHEN_PANO) },
+        )
         // v1.1.29：不显示悬浮窗的应用（360 影像 / 视频类等打开时收起浮层）
         ActionRow(
             title = stringResource(R.string.apps_without_the_overlay),
@@ -1171,12 +1182,11 @@ internal fun SettingsOverlayPage(
                         onOverlayHandles(SettingsDefaults.OVERLAY_HANDLES)
                     },
                 )
-                // 总开关关掉时，下面四颗钮的开关与顺序全部收起
+                // 总开关关掉时，下面三颗钮的开关与顺序全部收起
                 if (style.overlayHandles) {
                     SideHandleRows(
                         style = style,
                         onOverlayHandle = onOverlayHandle,
-                        onOverlayHandleA11yMode = onOverlayHandleA11yMode,
                         onOverlayHandleOrder = onOverlayHandleOrder,
                     )
                 }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -37,6 +38,7 @@ class OverlayStateBinderTest {
         app = ApplicationProvider.getApplicationContext()
         LyricOverlayBus.clear()
         ForegroundAppState.reset()
+        PanoState.reset()
         OverlayMetrics.reset()
         host = FakeHost(app)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -49,7 +51,41 @@ class OverlayStateBinderTest {
         scope.cancel()
         LyricOverlayBus.clear()
         ForegroundAppState.reset()
+        PanoState.reset()
         OverlayMetrics.reset()
+    }
+
+    /**
+     * 360 全景打开时收起、退出后恢复（v1.4.0）。
+     *
+     * 与前台包名一样，pano 状态是从第二条流写进来的 —— 不订阅它，切到 360 后
+     * 就只能等下一句歌词碰巧重算，暂停 / 无歌词时永远不收起。
+     */
+    @Test
+    fun `360 打开时收起悬浮窗，退出后恢复`() {
+        LyricOverlayBus.setPreview(true)
+        binder.observe()
+        assertTrue("预览态下应显示悬浮窗", host.desiredVisible)
+
+        PanoState.report(true)
+        assertFalse("360 打开时应收起", host.desiredVisible)
+
+        PanoState.report(false)
+        assertTrue("360 退出后应恢复显示", host.desiredVisible)
+    }
+
+    @Test
+    fun `关掉 360 隐藏开关后属性也拦不住悬浮窗`() {
+        val prefs = Prefs(app)
+        prefs.lyricOverlayHideWhenPano = false
+        try {
+            LyricOverlayBus.setPreview(true)
+            binder.observe()
+            PanoState.report(true)
+            assertTrue("开关关闭时不应因 360 状态而隐藏", host.desiredVisible)
+        } finally {
+            prefs.lyricOverlayHideWhenPano = true
+        }
     }
 
     @Test

@@ -278,23 +278,6 @@ fun PlayerScreen(
         }
     }
 
-    // v1.1.92：播放页左侧的「前台识别状态」按钮。
-    // 状态不能只在进入页面时读一次 —— 用户点按钮去系统里开/关，回来必须立刻反映，
-    // 所以挂一个 ON_RESUME 监听重读（读一次 Settings.Secure 很便宜）。
-    val a11yContext = LocalContext.current
-    var a11yEnabled by remember {
-        mutableStateOf(ForegroundAppDetector.accessibilityEnabled(a11yContext))
-    }
-    val a11yLifecycle = LocalLifecycleOwner.current
-    DisposableEffect(a11yLifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                a11yEnabled = ForegroundAppDetector.accessibilityEnabled(a11yContext)
-            }
-        }
-        a11yLifecycle.lifecycle.addObserver(observer)
-        onDispose { a11yLifecycle.lifecycle.removeObserver(observer) }
-    }
     var showOptions by remember { mutableStateOf(false) }
     // 悬浮窗样式速选面板（v1.1.78）：从播放设置弹层的「悬浮窗样式」行打开
     var showOverlayStyle by remember { mutableStateOf(false) }
@@ -663,23 +646,6 @@ fun PlayerScreen(
                             keepAwake()
                         },
                         onQueue = { keepAwake(); onShowQueue() },
-                        showA11y = state.showA11yAction,
-                        a11yEnabled = a11yEnabled,
-                        onA11y = {
-                            keepAwake()
-                            // 直接落到系统无障碍页（DiLink 上是我们解析出的 BYD 页）；
-                            // 全失败时给一句可执行的提示，而不是静默没反应。
-                            if (!ForegroundAppDetector.openAccessibilitySettings(a11yContext)) {
-                                val msg = if (
-                                    ForegroundAppDetector.canOpenAccessibilityPage(a11yContext)
-                                ) {
-                                    a11yContext.getString(R.string.player_a11y_open_failed)
-                                } else {
-                                    a11yContext.getString(R.string.player_a11y_no_page)
-                                }
-                                Toast.makeText(a11yContext, msg, Toast.LENGTH_LONG).show()
-                            }
-                        },
                         onOptions = { keepAwake(); showOptions = true },
                     )
                 }
@@ -1422,9 +1388,6 @@ private fun CarSideActions(
     onFavorite: () -> Unit,
     onQueue: () -> Unit,
     onOptions: () -> Unit,
-    showA11y: Boolean = false,
-    a11yEnabled: Boolean = false,
-    onA11y: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val m = rememberCarMetrics()
@@ -1449,16 +1412,6 @@ private fun CarSideActions(
             description = stringResource(R.string.cd_queue),
             onClick = onQueue,
         )
-        // v1.1.92：无障碍状态按钮 —— 开着是主题色，关掉是错误色（一眼可辨）；
-        // 点击直接进系统无障碍页，开完返回即变绿。
-        if (showA11y) {
-            CarSideAction(
-                icon = AppIcons.Accessibility,
-                description = if (a11yEnabled) stringResource(R.string.cd_a11y_on) else stringResource(R.string.cd_a11y_off),
-                tint = if (a11yEnabled) scheme.primary else scheme.error,
-                onClick = onA11y,
-            )
-        }
         CarSideAction(
             icon = AppIcons.Tune,
             description = stringResource(R.string.cd_player_options),

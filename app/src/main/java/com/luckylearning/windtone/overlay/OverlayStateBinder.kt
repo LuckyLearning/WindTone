@@ -100,9 +100,12 @@ class OverlayStateBinder(
             // 不立刻改显隐；诊断用的 currentPkg 仍即时（见 ForegroundPkgStabilizer）。
             val stableForegroundPkg = ForegroundAppState.currentPkg
                 .debounce(foregroundStableMs)
-            combine(visuals, stableForegroundPkg) { state, pkg ->
-                state to pkg
-            }.collect { (visual, foregroundPkg) ->
+            // 第七路：360 全景状态（v1.4.0，读 sys.byd.pano，零权限）。
+            // 与前台包名一样必须订阅：属性值变化只写 PanoState，不经过其它通道，
+            // 不订阅就只能在下一句歌词碰巧重算时才收起。
+            combine(visuals, stableForegroundPkg, PanoState.open) { state, pkg, panoOpen ->
+                Triple(state, pkg, panoOpen)
+            }.collect { (visual, foregroundPkg, panoOpen) ->
                 val (content, isEditing, isForeground, isPreview, appearanceRev) = visual
                 val box = host.container ?: return@collect
                 val tv = host.lyricView ?: return@collect
@@ -147,6 +150,9 @@ class OverlayStateBinder(
                     foregroundHidden = overlayHiddenForForeground(
                         pkg = foregroundPkg,
                         hiddenApps = prefs.lyricOverlayHiddenApps,
+                    ) || overlayHiddenByPano(
+                        enabled = prefs.lyricOverlayHideWhenPano,
+                        panoOpen = panoOpen,
                     ),
                 )
                 // A-OV2：判定每帧都跑，但只有结果变化才重算 —— 计数分开记，
@@ -166,7 +172,8 @@ class OverlayStateBinder(
                 if (host.desiredVisible != visible) {
                     com.luckylearning.windtone.diag.DiagLog.log(
                         "OVERLAY",
-                        "可见性 ${if (visible) "显示" else "隐藏"}（前台=${foregroundPkg ?: "?"}）",
+                        "可见性 ${if (visible) "显示" else "隐藏"}（前台=${foregroundPkg ?: "?"}" +
+                            "，360=${if (panoOpen) "开" else "关"}）",
                     )
                 }
                 val visibilityChanged = host.desiredVisible != visible

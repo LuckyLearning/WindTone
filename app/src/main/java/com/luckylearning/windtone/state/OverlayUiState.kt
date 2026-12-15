@@ -35,8 +35,6 @@ data class OverlayUiState(
     val overlayHandleCollapse: Boolean = SettingsDefaults.OVERLAY_HANDLE_COLLAPSE,
     val overlayHandlePlayPause: Boolean = SettingsDefaults.OVERLAY_HANDLE_PLAY_PAUSE,
     val overlayHandlePlayer: Boolean = SettingsDefaults.OVERLAY_HANDLE_PLAYER,
-    /** 侧钮无障碍三档：0 不显示 / 1 仅未运行时显示 / 2 常显（2026-10-31） */
-    val overlayHandleA11yMode: Int = SettingsDefaults.OVERLAY_HANDLE_A11Y_MODE,
     /** 侧钮上下顺序 CSV（B1），默认与改前写死顺序一致 */
     val overlayHandleOrder: String = SettingsDefaults.OVERLAY_HANDLE_ORDER,
     /** 桌面悬浮歌词：退到桌面后仍在最上层显示当前歌词行 */
@@ -56,6 +54,13 @@ data class OverlayUiState(
      * 这些应用在前台时收起悬浮歌词；空 = 功能不介入。
      */
     val lyricOverlayHiddenApps: Set<String> = SettingsDefaults.OVERLAY_HIDDEN_APPS,
+    /**
+     * 360 全景打开时是否收起悬浮窗（默认开，零权限）。
+     *
+     * 检测读车机系统属性 `sys.byd.pano`（比亚迪 DiLink 在 360 打开时写 1），
+     * 不依赖无障碍或使用情况访问权限；属性不存在的机型自动无效果。
+     */
+    val lyricOverlayHideWhenPano: Boolean = SettingsDefaults.OVERLAY_HIDE_WHEN_PANO,
     /** 悬浮歌词水平对齐：0 居中 / 1 居左 */
     val lyricOverlayAlign: Int = 0,
     /** 悬浮窗宽度：屏幕宽度的百分比（1..100，v1.1.4 起可调） */

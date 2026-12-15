@@ -3,7 +3,6 @@ package com.luckylearning.windtone.overlay
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.luckylearning.windtone.ui.AppStrings
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -12,11 +11,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 排障报告的版式与结论（v1.1.82；i18n 第 23 批后正文走 `fp_*`）。
+ * 排障报告的版式与结论（i18n 后正文走 `fp_*`；v1.3.51 移除无障碍段）。
  *
  * 为什么要测这份文本：车机问题只能靠用户把报告贴回来，**少一行关键事实**就会
- * 多一轮往返。所以这里把「结论段必须回答哪三件事」「不可解析的候选必须打叉」
- * 「设置类应用为空必须显式说明」逐条钉住。
+ * 多一轮往返。这里把「结论段必须回答哪几件事」「不可解析的候选必须打叉」
+ * 「360 属性与隐藏开关必须呈现」逐条钉住。
  *
  * 取数部分（[ForegroundProbe.collect]）依赖真实 PM/系统设置，只能在真机验；
  * 版式与推荐逻辑是纯函数，放在这里锁（Robolectric zh-rCN 对齐中文断言）。
@@ -31,11 +30,11 @@ class ForegroundProbeTest {
     }
 
     private fun facts(
-        accessibilityPageResolvable: Boolean = false,
-        usageAccessPageResolvable: Boolean = true,
-        accessibilityServiceEnabled: Boolean = false,
+        usageAccessPageResolvable: Boolean = false,
         usageStatsGranted: Boolean = false,
-        settingsApps: List<ForegroundProbe.SettingsApp> = emptyList(),
+        panoOpen: Boolean = false,
+        panoRaw: String = "",
+        hideWhenPano: Boolean = true,
         currentForeground: String? = null,
         liveForeground: String? = null,
         hiddenApps: List<String> = emptyList(),
@@ -45,7 +44,9 @@ class ForegroundProbeTest {
         backgroundRestricted: Boolean? = false,
         runInBackgroundMode: String = "默认(3)",
         batteryCandidates: List<ForegroundProbe.Candidate> = emptyList(),
-        enabledAccessibilityServices: String = "",
+        candidates: List<ForegroundProbe.Candidate> = listOf(
+            ForegroundProbe.Candidate("使用情况", "android.settings.USAGE_ACCESS_SETTINGS", usageAccessPageResolvable),
+        ),
     ) = ForegroundProbe.Facts(
         collectedAt = 1_700_000_000_000L,
         manufacturer = "BYD",
@@ -54,21 +55,15 @@ class ForegroundProbeTest {
         androidRelease = "10",
         sdkInt = 29,
         appPackage = "com.luckylearning.windtone",
-        appVersion = "1.1.82",
-        accessibilityPageResolvable = accessibilityPageResolvable,
+        appVersion = "1.3.51",
         usageAccessPageResolvable = usageAccessPageResolvable,
-        accessibilityServiceEnabled = accessibilityServiceEnabled,
-        enabledAccessibilityServices = enabledAccessibilityServices,
-        accessibilityMasterEnabled = false,
-        serviceDeclared = true,
+        hideWhenPano = hideWhenPano,
+        panoOpen = panoOpen,
+        panoRaw = panoRaw,
         usageStatsMode = "MODE_DEFAULT(3)",
         usageStatsGranted = usageStatsGranted,
         currentForeground = currentForeground,
-        settingsApps = settingsApps,
-        candidates = listOf(
-            ForegroundProbe.Candidate("无障碍", "android.settings.ACCESSIBILITY_SETTINGS", accessibilityPageResolvable),
-            ForegroundProbe.Candidate("使用情况", "android.settings.USAGE_ACCESS_SETTINGS", usageAccessPageResolvable),
-        ),
+        candidates = candidates,
         logcatReadable = false,
         liveForeground = liveForeground,
         hiddenApps = hiddenApps,
@@ -81,86 +76,42 @@ class ForegroundProbeTest {
     )
 
     @Test
-    fun `车机没有无障碍页时结论明确指向使用情况访问`() {
+    fun `360 属性打开且开关开时结论指向零权限通道`() {
+        val report = ForegroundProbe.buildReport(facts(panoOpen = true, panoRaw = "1"))
+        assertTrue(report.contains("360 全景：已打开（sys.byd.pano=1，隐藏开关=是）"))
+        assertTrue(report.contains("当前可用方案：360 全景属性（无需权限）"))
+    }
+
+    @Test
+    fun `360 属性读不到时如实呈现原值为空`() {
         val report = ForegroundProbe.buildReport(facts())
-        assertTrue(report.contains("无障碍设置页：本机没有这个页面"))
-        assertTrue(report.contains("使用情况访问：未授权"))
-        assertTrue(report.contains("建议走哪条：去开使用情况访问"))
-        // 已授权时直接给「就用它」的结论
-        assertTrue(
-            ForegroundProbe.buildReport(facts(usageStatsGranted = true))
-                .contains("建议走哪条：使用情况访问"),
-        )
+        assertTrue(report.contains("360 全景：未打开（sys.byd.pano=（空），隐藏开关=是）"))
     }
 
     @Test
-    fun `无障碍已开启时优先推荐无障碍`() {
-        val report = ForegroundProbe.buildReport(
-            facts(accessibilityPageResolvable = true, accessibilityServiceEnabled = true),
-        )
-        assertTrue(report.contains("无障碍服务：已开启"))
-        assertTrue(report.contains("建议走哪条：无障碍"))
+    fun `使用情况授权结论与页面解析结果如实呈现`() {
+        val report = ForegroundProbe.buildReport(facts(usageAccessPageResolvable = true, usageStatsGranted = true))
+        assertTrue(report.contains("使用情况访问：已授权"))
+        assertTrue(report.contains("使用情况访问页：可解析"))
+        assertTrue(report.contains("当前可用方案：使用情况访问（按应用隐藏，延迟约 1.5 秒）"))
     }
 
     @Test
-    fun `两个页面都不存在时如实说明只能靠 adb`() {
-        val report = ForegroundProbe.buildReport(
-            facts(accessibilityPageResolvable = false, usageAccessPageResolvable = false),
-        )
-        assertTrue(report.contains("两个页面都被裁掉"))
-        // 硬路子也要给全：命令里必须带本应用的服务组件名，且提示会覆盖原列表
-        assertTrue(report.contains("adb shell settings put secure enabled_accessibility_services"))
-        assertTrue(report.contains(ForegroundAppService::class.java.name))
-        assertTrue(report.contains("覆盖"))
-    }
-
-    @Test
-    fun `已启用列表已含本应用时 adb 命令不重复追加`() {
-        val ours = "com.luckylearning.windtone/${ForegroundAppService::class.java.name}"
-        val other = "com.byd.autovoice/com.byd.autovoice_bydapi.SceneSayService"
-        val report = ForegroundProbe.buildReport(
-            facts(
-                accessibilityPageResolvable = false,
-                usageAccessPageResolvable = false,
-                enabledAccessibilityServices = "$ours:$other",
-            ),
-        )
-        val line = report.lineSequence()
-            .first { it.startsWith("adb shell settings put secure enabled_accessibility_services") }
-        // 2026-11-02：原值已含本应用时不得再追加一次（车机实测出现过重复项）
-        assertEquals(1, line.split(ours).size - 1)
-        // 别人的服务一个都不能丢
-        assertTrue(line.contains(other))
+    fun `两个通道都不可用时结论是默认放行`() {
+        val report = ForegroundProbe.buildReport(facts())
+        assertTrue(report.contains("当前可用方案：360 属性不可读，且未授权使用情况访问；悬浮窗按默认放行"))
     }
 
     @Test
     fun `候选不可解析时打叉，可解析时标注可解析`() {
-        val report = ForegroundProbe.buildReport(facts(usageAccessPageResolvable = true))
-        assertTrue(report.contains("[  ×  ] 无障碍：android.settings.ACCESSIBILITY_SETTINGS"))
-        assertTrue(report.contains("[可解析] 使用情况：android.settings.USAGE_ACCESS_SETTINGS"))
-    }
-
-    @Test
-    fun `设置类应用为空时给出显式说明而不是留白`() {
-        val report = ForegroundProbe.buildReport(facts())
-        assertTrue(report.contains("从启动器里没找到设置类应用"))
-    }
-
-    @Test
-    fun `设置类应用会列出 accessibility 相关 Activity`() {
         val report = ForegroundProbe.buildReport(
-            facts(
-                settingsApps = listOf(
-                    ForegroundProbe.SettingsApp(
-                        "com.android.settings",
-                        "10",
-                        listOf("com.android.settings.accessibility.AccessibilitySettings"),
-                    ),
-                ),
-            ),
+            facts(candidates = listOf(ForegroundProbe.Candidate("使用情况", "android.settings.USAGE_ACCESS_SETTINGS", true))),
         )
-        assertTrue(report.contains("com.android.settings v10"))
-        assertTrue(report.contains("AccessibilitySettings"))
+        assertTrue(report.contains("[可解析] 使用情况：android.settings.USAGE_ACCESS_SETTINGS"))
+        val blocked = ForegroundProbe.buildReport(
+            facts(candidates = listOf(ForegroundProbe.Candidate("使用情况", "android.settings.USAGE_ACCESS_SETTINGS", false))),
+        )
+        assertTrue(blocked.contains("[  ×  ] 使用情况：android.settings.USAGE_ACCESS_SETTINGS"))
     }
 
     @Test
@@ -189,7 +140,6 @@ class ForegroundProbeTest {
     fun `没有收到事件时明确说没收到`() {
         val report = ForegroundProbe.buildReport(facts(liveForeground = null))
         assertTrue(report.contains("事件看到的前台：（还没有收到任何事件）"))
-        assertTrue(report.contains("（空：无障碍服务可能还没收到窗口事件"))
     }
 
     @Test

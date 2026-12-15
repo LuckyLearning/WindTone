@@ -54,15 +54,6 @@ object SettingsDefaults {
     const val LYRIC_TAP_SEEKS = false
 
     /**
-     * 播放页左侧竖排是否显示「无障碍状态」按钮（v1.1.92，默认显示）。
-     *
-     * 默认开：车机上无障碍随时可能被系统关掉，而这个按钮是用户**唯一**能在
-     * 播放页一眼看到「前台识别还活着吗」的入口 —— 藏在设置里等于没有。
-     * 觉得碍眼的人可以关掉，关掉后不影响功能。
-     */
-    const val PLAYER_A11Y_ACTION = true
-
-    /**
      * 播放页中部的页序号（0 歌曲信息 / 1 图片 + 单行歌词 / 2 歌词）。
      *
      * 默认落在**第 1 页（图片页）**：它是「封面 + 当前一句」的组合，进页面第一眼
@@ -74,7 +65,7 @@ object SettingsDefaults {
     const val PLAYER_PANE_COUNT = 3
 
     /**
-     * 悬浮窗左侧的侧钮（收起 / 播放暂停 / 打开播放页 / 无障碍，v1.2.0+）是否显示。
+     * 悬浮窗左侧的侧钮（收起 / 播放暂停 / 打开播放页，v1.2.0+）是否显示。
      *
      * 只在**车载模式**下才会真正挂出来 —— 鼠标键盘的手机上，那三颗钮纯属遮挡；
      * 车机上仍给一个开关，觉得挡视线的人可以关掉（关掉不影响按应用隐藏与收起逻辑本身）。
@@ -85,22 +76,12 @@ object SettingsDefaults {
     const val OVERLAY_HANDLE_COLLAPSE = true
     const val OVERLAY_HANDLE_PLAY_PAUSE = true
     const val OVERLAY_HANDLE_PLAYER = true
-    /**
-     * 单颗侧钮：无障碍状态的显示策略（2026-10-31 由布尔升级为三档）。
-     *
-     * 0 = 不显示；1 = 仅无障碍**未运行**时显示；2 = 常显（默认，与升级前观感一致）。
-     *
-     * 为什么要有第 1 档：无障碍一开，这颗钮就只剩「看个绿点」的价值，而车机上
-     * 屏幕位置很金贵；反过来无障碍掉了（DiLink 上很常见），它又是唯一的一键回
-     * 系统无障碍页的入口 —— 「只在没开的时候出现」正好把两件事都照顾到。
-     */
-    const val OVERLAY_HANDLE_A11Y_MODE = 2
 
     /**
      * 悬浮窗侧钮上下顺序（B1）：CSV，id 为 collapse / play_pause / player。
      * 默认与改前写死顺序一致。解析见 OverlayCollapseHelper.mergeHandleOrder。
      */
-    const val OVERLAY_HANDLE_ORDER = "collapse,play_pause,player,a11y"
+    const val OVERLAY_HANDLE_ORDER = "collapse,play_pause,player"
 
     /**
      * 无缝播放（C1→A7）：Media3 单实例 + 连续 MediaItems 默认识别分轨 encoder delay/padding。
@@ -476,6 +457,15 @@ object SettingsDefaults {
      * 用户自己在车机上勾（设计见 docs/设计-悬浮窗按应用隐藏.md）。
      */
     val OVERLAY_HIDDEN_APPS: Set<String> = emptySet()
+
+    /**
+     * 360 全景打开时是否收起悬浮窗：默认**开**。
+     *
+     * 读车机系统属性 `sys.byd.pano`（比亚迪 DiLink 在 360 打开时写 1），
+     * **不需要无障碍 / 使用情况访问权限**。属性不存在的机型读不到，按未打开处理，
+     * 因此默认开对非 BYD 车机与手机没有副作用，用户无需先授权即可获得「360 时隐藏」。
+     */
+    const val OVERLAY_HIDE_WHEN_PANO = true
 
     /** 「前台应用记录」出厂值：关（行为记录要用户显式开启） */
     const val FOREGROUND_LOG_ENABLED = false

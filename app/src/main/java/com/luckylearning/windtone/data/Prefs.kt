@@ -549,35 +549,6 @@ class Prefs private constructor(context: Context) {
             sp.edit().putBoolean(KEY_OVERLAY_HANDLE_PLAYER, value).apply()
         }
 
-    /**
-     * 单颗侧钮：无障碍状态的显示策略（0 不显示 / 1 仅未运行时显示 / 2 常显）。
-     *
-     * 迁移：v1.2.38 及以前只存布尔 `overlay_handle_a11y`（true = 常显 / false = 隐藏）。
-     * 新键读不到时回落到旧布尔，再读不到才用默认值；旧键**只读不写、也不删**
-     * —— 删了以后想回滚旧版本就没有依据了，留着一个 bool 也不占地方。
-     */
-    var overlayHandleA11yMode: Int
-        get() {
-            if (sp.contains(KEY_OVERLAY_HANDLE_A11Y_MODE)) {
-                return sp.getInt(
-                    KEY_OVERLAY_HANDLE_A11Y_MODE,
-                    SettingsDefaults.OVERLAY_HANDLE_A11Y_MODE,
-                )
-            }
-            if (sp.contains(KEY_OVERLAY_HANDLE_A11Y)) {
-                return if (sp.getBoolean(KEY_OVERLAY_HANDLE_A11Y, true)) {
-                    SettingsDefaults.OVERLAY_HANDLE_A11Y_MODE
-                } else {
-                    0
-                }
-            }
-            return SettingsDefaults.OVERLAY_HANDLE_A11Y_MODE
-        }
-        set(value) {
-            val v = value.coerceIn(0, 2)
-            sp.edit().putInt(KEY_OVERLAY_HANDLE_A11Y_MODE, v).apply()
-        }
-
     /** 悬浮窗侧钮开关（v1.2.0；仅在车载模式下生效） */
     var overlayHandles: Boolean
         get() = sp.getBoolean(KEY_OVERLAY_HANDLES, SettingsDefaults.OVERLAY_HANDLES)
@@ -660,13 +631,6 @@ class Prefs private constructor(context: Context) {
             ?: SettingsDefaults.ONLINE_SAVE_DIRECTORY_URI
         set(value) {
             sp.edit().putString(KEY_ONLINE_SAVE_DIRECTORY_URI, value).apply()
-        }
-
-    /** 播放页左侧竖排是否显示「无障碍状态」按钮（v1.1.92） */
-    var playerA11yAction: Boolean
-        get() = sp.getBoolean(KEY_PLAYER_A11Y_ACTION, SettingsDefaults.PLAYER_A11Y_ACTION)
-        set(value) {
-            sp.edit().putBoolean(KEY_PLAYER_A11Y_ACTION, value).apply()
         }
 
     var lyricTapSeeks: Boolean
@@ -1671,6 +1635,19 @@ class Prefs private constructor(context: Context) {
     private var hiddenAppsCache: Set<String>? = null
 
     private val hiddenAppsLock = Any()
+
+    /**
+     * 360 全景打开时是否收起悬浮窗（默认**开**，零权限）。
+     *
+     * 检测走 [com.luckylearning.windtone.overlay.PanoStateReader]：读系统属性
+     * `sys.byd.pano == "1"`，不需要无障碍服务，也不需要 UsageStats 授权；
+     * 读不到（非 BYD 机型 / 属性不存在）按未打开处理。关掉它就完全不做属性轮询。
+     */
+    var lyricOverlayHideWhenPano: Boolean
+        get() = sp.getBoolean(KEY_LYRIC_OVERLAY_HIDE_WHEN_PANO, SettingsDefaults.OVERLAY_HIDE_WHEN_PANO)
+        set(value) {
+            sp.edit().putBoolean(KEY_LYRIC_OVERLAY_HIDE_WHEN_PANO, value).apply()
+        }
 
     /**
      * 是否记录「前台应用切换」历史（默认 **false**）。

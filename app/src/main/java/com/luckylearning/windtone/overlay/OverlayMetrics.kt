@@ -21,8 +21,8 @@ import java.util.concurrent.atomic.AtomicLong
  *  - **刷字 / 跳过**：真写 TextView 的次数，与「同句未刷」次数。
  *    跳过三路互斥：`LyricOverlayBus.publish` 内容未变、binder paint 指纹未变、
  *    `OverlayRenderDeduper` 键未变（后两路都不再 setText）；
- *  - **无障碍轮询**次数与累计耗时：侧钮无障碍状态刷新。它的单次成本里
- *    含一次 `Settings.Secure` 读取（跨进程），所以只有实测才能说它便宜还是贵。
+ *  - **360 属性轮询**次数与累计耗时：`sys.byd.pano` 的读取成本。
+ *    反射读通常微秒级；反射不可用时退回 `getprop` fork 子进程，实测数字能直接看出代价。
  *
  * 全部用 `AtomicLong`：写入点在主线程与服务协程两头，读点在诊断导出时。
  */
@@ -32,8 +32,8 @@ object OverlayMetrics {
     private val visibilityApply = AtomicLong()
     private val visibilityChange = AtomicLong()
     private val handleRebuild = AtomicLong()
-    private val a11yTicks = AtomicLong()
-    private val a11yTickNanos = AtomicLong()
+    private val panoTicks = AtomicLong()
+    private val panoTickNanos = AtomicLong()
     private val renderApply = AtomicLong()
     private val renderSkip = AtomicLong()
 
@@ -66,9 +66,9 @@ object OverlayMetrics {
         handleRebuild.incrementAndGet()
     }
 
-    fun onA11yTick(elapsedNanos: Long) {
-        a11yTicks.incrementAndGet()
-        a11yTickNanos.addAndGet(elapsedNanos.coerceAtLeast(0L))
+    fun onPanoTick(elapsedNanos: Long) {
+        panoTicks.incrementAndGet()
+        panoTickNanos.addAndGet(elapsedNanos.coerceAtLeast(0L))
     }
 
     /** 文案/样式真的写进了 TextView */
@@ -87,22 +87,22 @@ object OverlayMetrics {
         val apply = visibilityApply.get()
         val changed = visibilityChange.get()
         val rebuild = handleRebuild.get()
-        val ticks = a11yTicks.get()
+        val ticks = panoTicks.get()
         val draws = renderApply.get()
         val skips = renderSkip.get()
         if (eval == 0L && apply == 0L && rebuild == 0L && ticks == 0L && draws == 0L && skips == 0L) {
             return ""
         }
 
-        val totalMs = a11yTickNanos.get() / 1_000_000.0
-        val avgUs = if (ticks <= 0L) 0.0 else a11yTickNanos.get() / 1000.0 / ticks
+        val totalMs = panoTickNanos.get() / 1_000_000.0
+        val avgUs = if (ticks <= 0L) 0.0 else panoTickNanos.get() / 1000.0 / ticks
 
         return buildString {
             append("开销（本进程累计）：显隐判定 $eval 次")
             append(" · 重算 $apply 次（实际变化 $changed 次）")
             append(" · 侧钮重建 $rebuild 次")
             append(" · 刷字 $draws 次（跳过 $skips 次）")
-            append(" · 无障碍轮询 $ticks 次，累计 ")
+            append(" · 360 属性轮询 $ticks 次，累计 ")
             append(String.format(java.util.Locale.US, "%.0f ms（均 %.0f µs/次）", totalMs, avgUs))
 
             // ⚠️ 判据方向（2026-11-01 修正 A-OV2）：
@@ -139,8 +139,8 @@ object OverlayMetrics {
         visibilityApply.set(0)
         visibilityChange.set(0)
         handleRebuild.set(0)
-        a11yTicks.set(0)
-        a11yTickNanos.set(0)
+        panoTicks.set(0)
+        panoTickNanos.set(0)
         renderApply.set(0)
         renderSkip.set(0)
         evalStartedAt.set(0)

@@ -20,8 +20,6 @@
     <string name="shortcut_shuffle_long">随机播放全部歌曲</string>
     <string name="shortcut_favorites_short">我的收藏</string>
     <string name="shortcut_favorites_long">打开我的收藏</string>
-<!-- 无障碍服务说明（设置 → 辅助功能 → 听风 里显示的那段），口径见 values/strings.xml -->
-    <string name="accessibility_service_description">侦测当前前台是哪个应用（只读取窗口切换事件，不读取屏幕内容），以便在 360 影像等应用打开时自动收起听风的悬浮歌词。</string>
 
     <!-- ================================================================
          通用（跨模块复用）
@@ -180,31 +178,19 @@
     <string name="record_foreground_app_switches">记录前台应用切换</string>
     <string name="recording_up_to_300_entries">记录中：最多 300 条，只写本机（关掉不影响名单生效）</string>
     <string name="off_turn_on_to_log">关闭。打开后把前台切换写进本机历史，便于查出 360 影像等应用的包名</string>
-    <string name="accessibility_service_on">无障碍服务（已开启）</string>
-    <string name="accessibility_service_off">无障碍服务（未开启）</string>
     <string name="usage_access_granted">使用情况权限（已授予）</string>
     <string name="usage_access_not_granted">使用情况权限（未授予）</string>
-    <string name="accessibility_settings">无障碍设置</string>
-    <string name="a11y_watch_channel">前台识别自检</string>
-    <string name="a11y_watch_channel_desc">无障碍服务被系统关掉时提醒，点一下即可重新开启</string>
-    <string name="a11y_watch_title">辅助功能被系统关闭了</string>
-    <string name="a11y_watch_banner_sub">点此重新打开；也可改用「使用情况访问」作稳定通道（宋 L / DiLink 推荐）</string>
-    <string name="a11y_watch_reopen">去开启</string>
-    <string name="a11y_watch_text">宋 L DM-i / DiLink 重启后会关掉听风的辅助功能。点这里打开「无障碍」页重新打开即可。更稳的做法：同时开「使用情况访问」（车机一般不会清掉），按应用隐藏就不会整晚失效。</string>
-    <string name="a11y_watch_killed_title">辅助功能被系统停止了</string>
-    <string name="a11y_watch_killed_text">系统设置里还开着，但服务已被系统停掉（车机上常见）。点此重新打开；也可改用「使用情况访问」这个更稳的通道，按应用隐藏不必依赖无障碍。</string>
-    <string name="a11y_watch_open_usage">开启使用情况访问</string>
     <string name="battery_help_title">允许后台运行</string>
     <string name="background_run">后台运行</string>
     <string name="battery_optimization">电池优化</string>
     <string name="battery_opt_joined">已加入白名单 —— 后台播放与悬浮歌词不会被系统冻结</string>
     <string name="battery_opt_not_joined">未加入白名单 —— 系统可能在后台冻结播放，点此去允许</string>
     <string name="battery_opt_car_hint">本车机不支持标准电池白名单；点此进「应用启动管理」允许听风后台运行</string>
-    <string name="battery_help_body">这台车机的「电池优化」页可能被系统拒成「多媒体不支持」（比亚迪 DiLink 常见），请按下面任一路径手动把听风设为不受限（车机上优先第 1 条）：\n\n1）应用启动管理 → 听风 → 允许自启动 / 允许后台运行（比亚迪 DiLink 常用入口）\n2）设置 → 应用管理 → 听风 → 耗电管理 → 允许后台活动\n3）设置 → 电池 → 应用耗电管理 → 听风 → 不受限制\n4）设置 → 应用 → 听风 → 电池 → 不优化 / 允许后台运行\n\n找不到也没关系：只要「无障碍服务」或「使用情况访问」开着，应用切换事件仍然是准的；白名单主要防的是「息屏很久之后被系统冻结」。</string>
+    <string name="battery_help_body">这台车机的「电池优化」页可能被系统拒成「多媒体不支持」（比亚迪 DiLink 常见），请按下面任一路径手动把听风设为不受限（车机上优先第 1 条）：\n\n1）应用启动管理 → 听风 → 允许自启动 / 允许后台运行（比亚迪 DiLink 常用入口）\n2）设置 → 应用管理 → 听风 → 耗电管理 → 允许后台活动\n3）设置 → 电池 → 应用耗电管理 → 听风 → 不受限制\n4）设置 → 应用 → 听风 → 电池 → 不优化 / 允许后台运行\n\n找不到也没关系：只要「使用情况访问」开着，应用切换事件仍然是准的；白名单主要防的是「息屏很久之后被系统冻结」。</string>
     <string name="battery_help_copy">复制说明</string>
     <string name="battery_help_copied">说明已复制</string>
-    <string name="fg_help_title">找到「无障碍」这一页</string>
-    <string name="fg_help_body">宋 L DM-i（含 2026 款 / DiLink 100）等车机，无障碍入口常在车辆设置里。按下面任一路径找：\n\n1）车辆设置 → 系统设置 → 无障碍 → 已下载的服务 / 已安装的服务 → 听风（打开）\n2）设置 → 系统 → 无障碍 → 已下载的服务 → 听风\n3）设置 → 应用 → 特殊应用权限 → 无障碍\n4）设置 → 辅助功能（部分固件在列表最底部）\n\n钉住建议：\n· 同时打开「使用情况访问」（关于与诊断 → 前台应用记录）—— DiLink 重启一般不会清这项，比无障碍更稳\n· 应用管理 → 听风 → 允许自启动 / 允许后台活动（有则打开）\n· 加入电池 / 耗电白名单，避免息屏后轮询被冻\n\n应用无法阻止系统在开机时关掉第三方无障碍；开机通知点一下即可重新打开。</string>
+    <string name="fg_help_title">找到「使用情况访问」这一页</string>
+    <string name="fg_help_body">宋 L DM-i（含 2026 款 / DiLink 100）等车机，「使用情况访问」入口常在应用权限里。按下面任一路径找：\n\n1）设置 → 应用 → 特殊应用权限 → 使用情况访问 → 听风（打开）\n2）设置 → 隐私 / 权限 → 使用情况访问 → 听风\n3）车辆设置 → 系统设置 → 应用权限 → 使用情况访问\n4）设置 → 应用管理 → 听风 → 权限 → 使用情况访问\n\n说明：\n· 360 全景时隐藏走车机系统属性，无需任何权限；这一项只影响「按应用隐藏」\n· 应用管理 → 听风 → 允许自启动 / 允许后台活动（有则打开）\n· 加入电池 / 耗电白名单，避免息屏后轮询被冻\n\n找不到也没关系：悬浮歌词不会因此消失，只会不按应用名单收起。</string>
     <string name="fg_help_copy">复制说明</string>
     <string name="fg_help_copied">说明已复制</string>
     <string name="fg_help_open_settings">打开系统设置</string>
@@ -427,6 +413,8 @@
     <string name="fade_to_translucent_so_you">淡出到半透明，方便看清唱到哪一句</string>
     <string name="line_transition_off">换行动画 关</string>
     <string name="line_transition_ms">换行动画 %1$sms</string>
+    <string name="hide_while_360_pano">360 全景时隐藏</string>
+    <string name="hide_while_360_pano_sub">读车机系统属性 sys.byd.pano，检测到 360 全景打开时自动收起悬浮歌词；无需任何授权（仅支持该属性的车机生效）</string>
     <string name="switches_lines_instantly_with_no">换行时直接切换，不播动画；觉得歌词「跟不上」或晕动时可关掉</string>
     <string name="fade_in_duration_for_a">换到新的一句时的淡入时长；越短越跟手，默认 160ms</string>
     <string name="apps_without_the_overlay">不显示悬浮窗的应用</string>
@@ -676,7 +664,7 @@
     <string name="view_details">查看详细说明</string>
 
     <!-- 设置域长段落（拼接链合并） -->
-    <string name="either_channel_is_enough_to">两个通道任一可用即可按名单收起悬浮窗；都不可用时按「不隐藏」放行，悬浮窗不会因此消失。没有 adb 也能用：无障碍服务在系统设置里手动开启。</string>
+    <string name="either_channel_is_enough_to">360 全景隐藏无需授权（读车机系统属性）；「按应用隐藏」需要使用情况权限。没授权时按「不隐藏」放行，悬浮窗不会因此消失。</string>
     <string name="in_foreground">当前前台：%1$s</string>
     <string name="nothing_recorded_yet_turn_on">还没有记录。先打开上面的「记录前台应用切换」，再正常用车；停车后回到这里，就能看到 360 影像等应用的包名，点右侧「加入名单」即可收起悬浮窗。</string>
     <string name="already_listed">已加入名单：%1$s</string>
@@ -711,7 +699,7 @@
     <string name="audio_with_a_known_duration">时长已知且低于阈值的音频不会进入曲库（滤掉提示音、转场音效等）。修改后自动重新扫描；填 0 关闭过滤</string>
 
     <!-- 设置域 · 补充 -->
-    <string name="detection_channels">检测通道：%1$s · %2$s</string>
+    <string name="detection_channels">前台识别：%1$s</string>
     <string name="log_readability_state">日志可读性：%1$s</string>
     <string name="dir_left">左</string>
     <string name="dir_right">右</string>
@@ -949,10 +937,6 @@
     <string name="cd_play_pause">播放或暂停</string>
     <string name="cd_next">下一首</string>
     <string name="cd_queue">播放队列</string>
-    <string name="cd_a11y_on">前台识别：无障碍已开启</string>
-    <string name="cd_a11y_off">前台识别：无障碍已关闭，点此开启</string>
-    <string name="player_a11y_open_failed">打不开无障碍页，请到 设置 → 关于与诊断 → 前台应用记录 查看路径</string>
-    <string name="player_a11y_no_page">本机没有无障碍设置页，请改用「使用情况访问」</string>
     <string name="player_lyric_offset_chip">偏移 %1$d ms</string>
     <string name="player_sleep_remaining">睡眠 %1$d:%2$02d</string>
     <plurals name="player_queue_size">
@@ -1112,7 +1096,7 @@
 
     <!-- i18n batch 7: SettingsOverlayPage side buttons / order (2026-10-31) -->
     <string name="oh_show_handles">显示悬浮窗侧钮（仅车载模式）</string>
-    <string name="oh_show_handles_on">歌词窗左侧侧钮：收起 / 播放暂停 / 打开播放页 / 无障碍</string>
+    <string name="oh_show_handles_on">歌词窗左侧侧钮：收起 / 播放暂停 / 打开播放页</string>
     <string name="oh_show_handles_off">已隐藏；收起与按应用隐藏仍照常工作，只是屏幕上不再显示这三颗钮</string>
     <string name="oh_show_collapse">　显示「收起 / 展开」钮</string>
     <string name="oh_show_collapse_sub">关掉后只能从通知栏「收起 / 展开」操作悬浮歌词</string>
@@ -1120,18 +1104,11 @@
     <string name="oh_show_play_pause_sub">关掉后仍可用播放页、通知栏或方向盘控制</string>
     <string name="oh_show_player">　显示「打开播放页」钮</string>
     <string name="oh_show_player_sub">关掉后可从桌面图标或通知栏进入播放页</string>
-    <string name="oh_a11y_mode">　无障碍钮显示</string>
-    <string name="oh_a11y_mode_sub">绿 = 无障碍真的在运行。选「仅未开启时显示」，正常工作时侧栏少一颗，掉线时它自己回来</string>
-    <string name="oh_a11y_mode_always">常显</string>
-    <string name="oh_a11y_mode_only_off">仅未开启时显示</string>
-    <string name="oh_a11y_mode_off">不显示</string>
-    <string name="oh_order_item_hidden">（当前已隐藏）</string>
 <string name="oh_order_title">侧钮上下顺序</string>
-    <string name="oh_order_hint">自上而下对应屏幕顺序；默认：收起 → 播放暂停 → 打开播放页 → 无障碍</string>
+    <string name="oh_order_hint">自上而下对应屏幕顺序；默认：收起 → 播放暂停 → 打开播放页</string>
     <string name="oh_name_collapse">「收起 / 展开」</string>
     <string name="oh_name_play_pause">「播放 / 暂停」</string>
     <string name="oh_name_player">「打开播放页」</string>
-        <string name="oh_name_a11y">「无障碍状态」</string>
 <string name="oh_order_item">%1$d. %2$s</string>
     <string name="oh_restore_order">恢复默认顺序</string>
 
@@ -1207,8 +1184,6 @@
     <string name="boot_diag_copied">已复制，可以直接粘贴发回</string>
 
     <!-- i18n 第 11 批：SettingsDiagnosisPage 诊断导出 chrome -->
-    <string name="diag_a11y_no_page_tip">本机没有「无障碍」设置页（车机常见）。点下面的按钮会给出路径向导；也可以改用「使用情况访问」，识别延迟约 1.5 秒，同样能按应用隐藏悬浮窗。</string>
-    <string name="diag_a11y_settings_no_page">无障碍设置（本机无此页）</string>
     <string name="diag_battery_title">后台保活（电池优化白名单）</string>
     <string name="diag_battery_on">已加入白名单：息屏后轮询继续跑，按应用隐藏不会半夜失效</string>
     <string name="diag_battery_off">未加入：车机息屏后可能冻结后台，按应用隐藏会失效；点这里去申请（无需 adb）</string>
@@ -1225,7 +1200,7 @@
     <string name="diag_forensics_copy_again">再复制一次</string>
     <string name="diag_close">关闭</string>
     <string name="diag_probe_title">车机排障报告（前台识别）</string>
-    <string name="diag_probe_subtitle">采集：无障碍页是否存在 · 服务是否在案 · 使用情况授权 · 每个候选页能否解析（可复制 / 落盘）</string>
+    <string name="diag_probe_subtitle">采集：360 属性状态 · 使用情况授权 · 每个候选页能否解析（可复制 / 落盘）</string>
     <string name="diag_probe_dialog_title">前台识别排障报告</string>
     <string name="diag_probe_saved">\n已保存到：%1$s</string>
     <string name="diag_probe_copied">报告已复制</string>
@@ -1391,9 +1366,6 @@
     <string name="aliyun_refresh_token_field">Refresh Token</string>
 
     <!-- i18n 第 20 批：设置·歌词前台识别行 + SettingsViewModel 维护 Toast -->
-    <string name="sl_a11y_title">播放页显示「前台识别」状态按钮</string>
-    <string name="sl_a11y_sub_on">左侧竖排多一颗无障碍图标：灰/红=未开启，主题色=已开启；点它直接进系统无障碍页</string>
-    <string name="sl_a11y_sub_off">已隐藏；按应用隐藏仍正常工作，只是播放页不再显示这个状态入口</string>
     <string name="svm_cleaned_n">已清理 %1$d 首失效歌曲</string>
     <string name="svm_cleaned_none">没有需要清理的歌曲</string>
     <string name="svm_cover_cleared">封面缓存已清空</string>
@@ -1565,29 +1537,18 @@
     <string name="fp_system">系统：Android %1$s（API %2$d）</string>
     <string name="fp_app">应用：%1$s v%2$s</string>
     <string name="fp_sec_conclusion">[结论]</string>
-    <string name="fp_a11y_page">· 无障碍设置页：%1$s</string>
-    <string name="fp_a11y_page_ok">本机可打开</string>
-    <string name="fp_a11y_page_missing">本机没有这个页面（被系统裁剪）</string>
-    <string name="fp_a11y_service">· 无障碍服务：%1$s</string>
-    <string name="fp_a11y_on">已开启</string>
-    <string name="fp_a11y_off">未开启</string>
     <string name="fp_usage">· 使用情况访问：%1$s</string>
     <string name="fp_usage_granted">已授权</string>
     <string name="fp_usage_denied">未授权</string>
-    <string name="fp_recommend">· 建议走哪条：%1$s</string>
-    <string name="fp_sec_a11y">[无障碍]</string>
-    <string name="fp_service_declared">服务已声明在案：%1$s（exported=%2$s）</string>
-    <string name="fp_a11y_master">系统总开关 ACCESSIBILITY_ENABLED：%1$s</string>
-    <string name="fp_watchdog">掉线看护（曾开启过）：%1$s</string>
-    <string name="fp_never_connected">从未连上</string>
-    <string name="fp_last_connected">本服务上次被系统连上：%1$s</string>
-    <string name="fp_service_running">系统认为在跑的服务里含本服务：%1$s%2$s</string>
-    <string name="fp_service_list_empty">（列表为空：勾着但没绑上，事件不会来）</string>
-    <string name="fp_enabled_services">已启用服务列表（截断 400 字）：%1$s</string>
+    <string name="fp_pano">· 360 全景：%1$s（sys.byd.pano=%2$s，隐藏开关=%3$s）</string>
+    <string name="fp_pano_open">已打开</string>
+    <string name="fp_pano_closed">未打开</string>
+    <string name="fp_recommend">· 当前可用方案：%1$s</string>
     <string name="fp_empty">（空）</string>
     <string name="fp_sec_usage">[使用情况访问]</string>
     <string name="fp_usage_appops">AppOps android:get_usage_stats：%1$s</string>
     <string name="fp_usage_judged">判定为已授权：%1$s</string>
+    <string name="fp_usage_page">使用情况访问页：%1$s</string>
     <string name="fp_fg_pkg">当前前台包名：%1$s</string>
     <string name="fp_fg_unavailable">（查不到，通常是没有授权）</string>
     <string name="fp_logcat">logcat 可读：%1$s</string>
@@ -1615,22 +1576,13 @@
     <string name="fp_no_events">（还没有收到任何事件）</string>
     <string name="fp_list_hit">名单是否命中：%1$s</string>
     <string name="fp_sec_switches">[最近的前台切换（旧的在前）]</string>
-    <string name="fp_switches_empty">（空：无障碍服务可能还没收到窗口事件，或进程刚重启）</string>
-    <string name="fp_sec_settings_apps">[设置类应用]</string>
-    <string name="fp_settings_apps_empty">（从启动器里没找到设置类应用，可能被系统隐藏）</string>
-    <string name="fp_settings_app_item">· %1$s v%2$s</string>
-    <string name="fp_no_a11y_activity">    无 accessibility 相关 Activity</string>
+    <string name="fp_switches_empty">（空：UsageStats 可能还没收到事件，或进程刚重启）</string>
     <string name="fp_sec_candidates">[候选 Intent 解析]</string>
-    <string name="fp_sec_adb">[可选的 adb 方式（仅能连 ADB 时）]</string>
-    <string name="fp_adb_note1">注意：下面第一条会**覆盖**已启用服务列表；命令已自动保留现有服务并去重，手工改时务必保留原有值，用冒号分隔；</string>
-    <string name="fp_adb_note2">      2026 款起部分 DiLink 固件已收紧 ADB，此路可能不通。</string>
-    <string name="fp_rec_a11y">无障碍（事件即时）</string>
-    <string name="fp_rec_a11y_first">无障碍优先；打不开再用使用情况访问</string>
-    <string name="fp_rec_usage">使用情况访问（本机没有无障碍页，延迟约 1.5 秒）</string>
-    <string name="fp_rec_open_usage">去开使用情况访问（本机没有无障碍页）</string>
-    <string name="fp_rec_adb_only">两个页面都被裁掉：只能靠 adb 授权，否则按应用隐藏不可用</string>
+    <string name="fp_rec_pano_active">360 全景属性（无需权限）</string>
+    <string name="fp_rec_usage">使用情况访问（按应用隐藏，延迟约 1.5 秒）</string>
+    <string name="fp_rec_open_usage">去开使用情况访问（按应用隐藏才需要）</string>
+    <string name="fp_rec_no_channel">360 属性不可读，且未授权使用情况访问；悬浮窗按默认放行</string>
     <string name="fp_label_battery">电池优化</string>
-    <string name="fp_label_a11y">无障碍</string>
     <string name="fp_label_usage">使用情况</string>
     <string name="fp_label_settings_home">系统设置首页</string>
     <string name="fp_query_failed">查询失败：%1$s</string>
@@ -1663,7 +1615,7 @@
     <string name="dr_notif_overlay">通知：%1$s   悬浮窗：%2$s</string>
     <string name="dr_battery_wl">电池优化白名单：%1$s</string>
     <string name="dr_media_install">读取音频：%1$s   安装未知应用：%2$s</string>
-    <string name="dr_a11y_usage">无障碍服务：%1$s（曾开启过：%2$s）   使用情况访问：%3$s</string>
+    <string name="dr_pano_usage">360 全景属性（sys.byd.pano）：%1$s（原值：%2$s）   360 隐藏开关：%3$s   使用情况访问：%4$s</string>
     <string name="dr_sec_play">[播放]</string>
     <string name="dr_track">曲目：%1$s</string>
     <string name="dr_track_artist">曲目：%1$s - %2$s</string>
@@ -1854,7 +1806,7 @@
     <string name="fs_sec_proc"># 进程是否活着</string>
     <string name="fs_sec_pkg"># 包信息 / 权限 / 组件</string>
     <string name="fs_sec_act"># 前台 Activity / 服务</string>
-    <string name="fs_sec_win"># 悬浮窗 / 无障碍 / 通知</string>
+    <string name="fs_sec_win"># 悬浮窗 / 通知</string>
     <string name="fs_sec_audio"># 音频焦点 / 会话（播放异常时有用）</string>
     <string name="fs_sec_log"># logcat：有 PID 就按进程捞；没有就按标签粗滤</string>
     <string name="fs_sec_priv"># 应用私有目录里的崩溃 / 启动 trace / 诊断包（debug 可直接 run-as；release 需 debuggable）</string>

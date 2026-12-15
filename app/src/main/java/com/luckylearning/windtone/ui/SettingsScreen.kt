@@ -239,8 +239,6 @@ fun SettingsScreen(
     /** 悬浮歌词全屏高度（v1.1.19） */
     onLyricOverlayHandles: (Boolean) -> Unit = {},
     onOverlayHandle: (Int, Boolean) -> Unit = { _, _ -> },
-    /** 侧钮无障碍三档（2026-10-31） */
-    onOverlayHandleA11yMode: (Int) -> Unit = {},
     onOverlayHandleOrder: (String) -> Unit = {},
     onLyricOverlayFullHeight: (Boolean) -> Unit,
     /** 全屏歌词的宽度（屏宽百分比）与水平位置（余量百分比）—— v1.1.20 */
@@ -293,6 +291,8 @@ fun SettingsScreen(
     onLyricOverlayTextColor: (Int) -> Unit,
     /** 「不显示悬浮窗的应用」名单（v1.1.29） */
     onLyricOverlayHiddenApps: (Set<String>) -> Unit,
+    /** 360 全景时隐藏（读 sys.byd.pano，零权限；默认开） */
+    onLyricOverlayHideWhenPano: (Boolean) -> Unit = {},
     /** 套用悬浮歌词样式预设（v1.1.78；带默认值保测试兼容） */
     onApplyOverlayPreset: (OverlayPreset) -> Unit = {},
     /** 悬浮歌词输出到哪块屏幕（v1.2.52） */
@@ -312,7 +312,6 @@ fun SettingsScreen(
     onLyricScale: (Float) -> Unit,
     /** 点歌词行是否跳转（默认关，v1.1.23） */
     onLyricTapSeeks: (Boolean) -> Unit,
-    onPlayerA11yAction: (Boolean) -> Unit = {},
     /** 双语歌词显示模式：0 都显示 / 1 只中文 / 2 只英文 —— v1.1.18 */
     onSpeed: (Float) -> Unit,
     /** 变调：半音（-12..+12，0 = 原调） */
@@ -542,7 +541,6 @@ fun SettingsScreen(
                             style = overlay,
                             onLyricScale = onLyricScale,
                             onLyricTapSeeks = onLyricTapSeeks,
-                            onPlayerA11yAction = onPlayerA11yAction,
                             onOpenOverlay = { page = SettingsPage.OVERLAY },
                         )
 
@@ -554,8 +552,7 @@ fun SettingsScreen(
                             onLyricOverlay = onLyricOverlay,
                             onOverlayHandles = onLyricOverlayHandles,
                             onOverlayHandle = onOverlayHandle,
-                            onOverlayHandleA11yMode = onOverlayHandleA11yMode,
-                onOverlayHandleOrder = onOverlayHandleOrder,
+                            onOverlayHandleOrder = onOverlayHandleOrder,
                             onLyricOverlayLines = onLyricOverlayLines,
                             onLyricOverlayFullHeight = onLyricOverlayFullHeight,
                             onLyricOverlayFullWidthPercent = onLyricOverlayFullWidthPercent,
@@ -598,6 +595,7 @@ fun SettingsScreen(
                             onWordUnsungAlpha = onWordUnsungAlpha,
                             onLyricOverlayTextColor = onLyricOverlayTextColor,
                             onLyricOverlayHiddenApps = onLyricOverlayHiddenApps,
+                            onLyricOverlayHideWhenPano = onLyricOverlayHideWhenPano,
                             onApplyOverlayPreset = onApplyOverlayPreset,
                             onOverlayDisplayId = onOverlayDisplayId,
                             onCopyOverlayStyleToDark = onCopyOverlayStyleToDark,

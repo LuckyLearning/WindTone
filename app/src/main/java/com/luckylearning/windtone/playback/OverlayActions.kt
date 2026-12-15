@@ -14,29 +14,19 @@ interface OverlayActions {
     fun setLyricOverlay(enabled: Boolean)
     fun setLyricOverlayLines(lines: Int)
 
-    /** 悬浮窗左侧侧钮是否显示（v1.2.0+，仅车载模式生效；含无障碍） */
+    /** 悬浮窗左侧侧钮是否显示（v1.2.0+，仅车载模式生效） */
     fun setOverlayHandles(enabled: Boolean)
 
     /**
      * 单颗侧钮开关（v1.3.0）。
      *
      * @param kind 0 = 收起 / 1 = 播放暂停 / 2 = 打开播放页
-     *
-     * ⚠️ 3（无障碍）**不再走这里**：它 2026-10-31 升级成三档，用
-     * [setOverlayHandleA11yMode]。留着 kind 3 的旧语义只会让"开着却又看不见"成为可能。
      */
     fun setOverlayHandle(kind: Int, enabled: Boolean)
 
     /**
-     * 侧钮「无障碍」的显示策略（2026-10-31）。
-     *
-     * @param mode 0 = 不显示；1 = 仅无障碍未运行时显示；2 = 常显
-     */
-    fun setOverlayHandleA11yMode(mode: Int)
-
-    /**
      * 侧钮上下顺序（B1）。
-     * @param orderCsv 如 "collapse,play_pause,player,a11y"；非法项由 merge 纠正
+     * @param orderCsv 如 "collapse,play_pause,player"；非法项由 merge 纠正
      */
     fun setOverlayHandleOrder(orderCsv: String)
 
@@ -65,6 +55,14 @@ interface OverlayActions {
      * 把悬浮窗服务叫醒：它靠这个信号决定启停前台检测轮询。
      */
     fun setLyricOverlayHiddenApps(apps: Set<String>)
+
+    /**
+     * 360 全景打开时是否收起悬浮窗（默认开，零权限）。
+     *
+     * 检测读车机系统属性 `sys.byd.pano`，不依赖无障碍 / UsageStats；
+     * 与隐藏名单一样不预览，只推高外观版本让服务启停属性轮询。
+     */
+    fun setLyricOverlayHideWhenPano(enabled: Boolean)
 
     /** 「前台应用记录」开关（v1.1.29，默认关）；同样只叫醒服务、不预览 */
     fun setForegroundLogEnabled(enabled: Boolean)

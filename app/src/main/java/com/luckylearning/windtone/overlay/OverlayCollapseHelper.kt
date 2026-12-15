@@ -86,22 +86,7 @@ object OverlayCollapseHelper {
     }
 
     /**
-     * 侧钮「无障碍」的显示判据（2026-10-31，三档）。
-     *
-     * @param mode 0 不显示 / 1 仅无障碍**未运行**时显示 / 2 常显
-     * @param running 无障碍此刻**是否真的可用**（不是"系统里那个勾打没打"）
-     *
-     * 第 1 档的语义要小心：判据必须是"真的在跑"。DiLink 上服务被杀、开关却还勾着
-     * 是常态，若按"勾了就隐藏"处理，用户最需要这颗钮的时候它恰好不在。
-     */
-    fun a11yHandleVisible(mode: Int, running: Boolean): Boolean = when (mode) {
-        0 -> false
-        1 -> !running
-        else -> true
-    }
-
-    /**
-     * 该显示哪几颗侧钮（v1.3.0 + a11y）：bit0 收起 / bit1 播放暂停 / bit2 打开播放页 / bit3 无障碍。
+     * 该显示哪几颗侧钮（v1.3.0）：bit0 收起 / bit1 播放暂停 / bit2 打开播放页。
      *
      * 抽成纯函数是为了能测：这里一旦算错，用户看到的就是"关掉的那颗还在、
      * 或者点了第二颗触发的是第三颗"——窗口层没法靠肉眼定位。
@@ -112,14 +97,12 @@ object OverlayCollapseHelper {
         collapse: Boolean,
         playPause: Boolean,
         player: Boolean,
-        a11y: Boolean = false,
     ): Int {
         if (!carMode || !handlesEnabled) return 0
         var mask = 0
         if (collapse) mask = mask or 1
         if (playPause) mask = mask or 2
         if (player) mask = mask or 4
-        if (a11y) mask = mask or 8
         return mask
     }
 
@@ -147,13 +130,11 @@ object OverlayCollapseHelper {
     }
 
 
-    /** 侧钮种类（与位掩码 bit0..3、设置页 kind 0..3 对齐） */
+    /** 侧钮种类（与位掩码 bit0..2、设置页 kind 0..2 对齐） */
     enum class OverlayHandleKind(val id: String, val bit: Int, val kind: Int) {
         COLLAPSE("collapse", 1, 0),
         PLAY_PAUSE("play_pause", 2, 1),
         PLAYER("player", 4, 2),
-        /** 无障碍状态 / 跳系统设置（不能进程内假开关） */
-        A11Y("a11y", 8, 3),
         ;
 
         companion object {
@@ -161,12 +142,11 @@ object OverlayCollapseHelper {
         }
     }
 
-    /** 出厂上下顺序：收起 → 播放暂停 → 打开播放页 → 无障碍（前三项与改前一致） */
+    /** 出厂上下顺序：收起 → 播放暂停 → 打开播放页 */
     val DEFAULT_HANDLE_ORDER: List<OverlayHandleKind> = listOf(
         OverlayHandleKind.COLLAPSE,
         OverlayHandleKind.PLAY_PAUSE,
         OverlayHandleKind.PLAYER,
-        OverlayHandleKind.A11Y,
     )
 
     /**

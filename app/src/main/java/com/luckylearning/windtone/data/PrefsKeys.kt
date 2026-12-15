@@ -34,14 +34,10 @@ internal const val KEY_AUTO_PLAY_ON_BOOT = "auto_play_on_boot"
 // ---- 3. 播放页歌词 ----
 internal const val KEY_LYRIC_SCALE = "lyric_scale"
 internal const val KEY_LYRIC_TAP_SEEKS = "lyric_tap_seeks"
-internal const val KEY_PLAYER_A11Y_ACTION = "player_a11y_action"
 internal const val KEY_OVERLAY_HANDLES = "overlay_handles"
 internal const val KEY_OVERLAY_HANDLE_COLLAPSE = "overlay_handle_collapse"
 internal const val KEY_OVERLAY_HANDLE_PLAY_PAUSE = "overlay_handle_play_pause"
 internal const val KEY_OVERLAY_HANDLE_PLAYER = "overlay_handle_player"
-/** 侧钮无障碍三档（2026-10-31）。旧布尔键见下，只读作迁移 */
-internal const val KEY_OVERLAY_HANDLE_A11Y_MODE = "overlay_handle_a11y_mode"
-internal const val KEY_OVERLAY_HANDLE_A11Y = "overlay_handle_a11y"
 internal const val KEY_OVERLAY_HANDLE_ORDER = "overlay_handle_order"
 internal const val KEY_GAPLESS_PLAYBACK = "gapless_playback"
 internal const val KEY_ONLINE_QUALITY = "online_quality"
@@ -160,6 +156,13 @@ internal const val KEY_WORD_UNSUNG_ALPHA = "overlay_word_unsung_alpha"
 
 // ---- 6. 前台检测与调试 ----
 internal const val KEY_LYRIC_OVERLAY_HIDDEN_APPS = "lyric_overlay_hidden_apps"
+
+/**
+ * 360 全景（比亚迪 `sys.byd.pano = 1`）打开时是否收起悬浮窗。
+ *
+ * 零权限触发，默认开；属性不存在时读不到 → 按未打开处理，对非 BYD 机型无副作用。
+ */
+internal const val KEY_LYRIC_OVERLAY_HIDE_WHEN_PANO = "lyric_overlay_hide_when_pano"
 internal const val KEY_FOREGROUND_LOG_ENABLED = "foreground_log_enabled"
 internal const val KEY_DEBUG_UNLOCKED = "settings_debug_unlocked"
 

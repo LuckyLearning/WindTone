@@ -13,7 +13,6 @@ import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
-import android.database.ContentObserver
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -181,13 +180,6 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
     // v1.2.0：第三颗钮 —— 播放 / 暂停（图标自绘，不依赖系统字体里的符号）
     internal var pauseHandleView: PlayPauseIconView? = null
     internal var pauseHandleParams: WindowManager.LayoutParams? = null
-
-    /** 无障碍状态侧钮（绿=已开 / 红=未开；点击跳系统无障碍页） */
-    internal var a11yHandleView: AccessibilityIconView? = null
-    internal var a11yHandleParams: WindowManager.LayoutParams? = null
-    internal var a11yWatchJob: Job? = null
-    /** Settings.Secure 无障碍名单变更 → 立刻刷侧钮，轮询只做兜底 */
-    internal var a11ySettingsObserver: ContentObserver? = null
 
     /**
      * 播放/暂停钮的状态订阅（v1.2.40 起有名字）。
@@ -357,13 +349,6 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         }
         LyricOverlayBridge.report(LyricOverlayBus.Status.RUNNING, AppStrings.s(R.string.los_svc_started).ifEmpty { "服务已启动" })
         observeState()
-        // 2026-11-02：进程被杀后重启时 `onUnbind` 不一定会跑（进程直接没了）。
-        // 给系统 20 秒把无障碍服务绑回来；仍没连上且勾还开着 → 提醒重开 / 改用「使用情况访问」。
-        // 提前连上时 promptServiceDead() 内部会自己跳过，不会误报。
-        scope.launch {
-            delay(20_000)
-            runCatching { AccessibilityWatchdog.promptServiceDead(this@LyricOverlayService) }
-        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -426,8 +411,10 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         stateBinder.dispose()
         editingTimeoutJob?.cancel()
         foregroundJob?.cancel()
+        panoJob?.cancel()
+        panoJob = null
+        PanoState.reset()
         pauseHandleJob?.cancel()
-        stopA11yWatch()
         displayListener?.let { l ->
             runCatching {
                 (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)
@@ -694,6 +681,29 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
     /** v1.1.29 前台检测轮询协程；「不需要知道前台是谁」时撤掉 */
     private var foregroundJob: Job? = null
 
+    /** 360 全景属性轮询协程（v1.4.0）；「360 隐藏」开关关掉时撤掉 */
+    private var panoJob: Job? = null
+
+    /**
+     * 按「360 全景时隐藏」开关启停属性轮询（v1.4.0）。
+     *
+     * 读系统属性不需要任何权限，也不依赖无障碍服务；关掉开关就撤协程并清状态，
+     * 一个字节都不再读。由 `applyAppearance` 每帧调用（设置变更会推高外观版本），
+     * 所以用户改完开关**下一帧**即生效，不用重启服务。
+     */
+    private fun syncPanoTracking(enabled: Boolean) {
+        if (!enabled) {
+            panoJob?.cancel()
+            panoJob = null
+            PanoState.reset()
+            return
+        }
+        if (panoJob?.isActive == true) return
+        panoJob = scope.launch {
+            PanoStateReader.pollLoop { open -> PanoState.report(open) }
+        }
+    }
+
     /**
      * 按「是否需要前台检测」启停 UsageStats 轮询（v1.1.29）。
      *
@@ -741,6 +751,9 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * `GradientDrawable` 会造成无谓的分配与重排。
      */
     override fun applyAppearance(prefs: Prefs) {
+        // 360 全景属性轮询（v1.4.0）：放在最前，显示切换重建也照常启停，
+        // 否则换输出屏时会漏掉一次开关状态同步。
+        syncPanoTracking(prefs.lyricOverlayHideWhenPano)
         // v1.2.52：输出屏幕换了。WindowManager 绑在 Display 上，改 params 没用，
         // 只能整窗重建一次，本次直接返回（重建后由 bumpAppearance 再走一遍这里）。
         // 兜底进来时窗口没挂着也没关系：重建里的 detach 是空操作，最后会按新屏重新挂。
@@ -1295,13 +1308,10 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         collapseHandleView?.let { if (it.visibility != target) { it.visibility = target; changed = true } }
         playHandleView?.let { if (it.visibility != target) { it.visibility = target; changed = true } }
         pauseHandleView?.let { if (it.visibility != target) { it.visibility = target; changed = true } }
-        a11yHandleView?.let { if (it.visibility != target) { it.visibility = target; changed = true } }
         if (changed) OverlayMetrics.onVisibilityChanged()
         windowVisible = show
-        // 仅在「本次真变成显示」时补刷：平时靠 ContentObserver + 慢轮询；
-        // 侧钮坐标随 applyPosition() 走，不必每句歌词重算。
+        // 仅在「本次真变成显示」时补刷侧钮坐标；随 applyPosition() 走，不必每句歌词重算。
         if (changed && show) {
-            refreshA11yHandleStatus()
             updateHandlesPosition()
         }
     }
@@ -1609,16 +1619,3 @@ internal const val TITLE_ROWS = 2
  * 0x59 ≈ 35%，压在亮画面（导航地图 / 视频）上也有足够对比。
  */
 internal const val HANDLE_DISC_ALPHA = 0x59
-
-/**
- * 侧钮状态轮询间隔（v1.2.40 由 2s→5s；v1.2.42 再放到 15s）。
- *
- * 无障碍名单变更优先走 ContentObserver；轮询只防厂商 ROM 漏回调。
- * 那颗钮只是指示灯，晚几秒变色无后果。隐藏时用更长间隔。
- */
-// v1.2.42：有 ContentObserver 兜底后，可见时 15s、隐藏时 60s 足够；
-// 状态变色晚几秒无听感影响，诊断包「无障碍轮询」次数应明显下降。
-internal const val A11Y_WATCH_INTERVAL_MS = 15_000L
-
-/** 悬浮窗不可见时的轮询间隔：此时钮也不可见，状态变化等显示时补刷 */
-internal const val A11Y_WATCH_INTERVAL_HIDDEN_MS = 60_000L

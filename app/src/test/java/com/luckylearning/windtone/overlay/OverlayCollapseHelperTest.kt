@@ -1,7 +1,6 @@
 ﻿package com.luckylearning.windtone.overlay
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -128,35 +127,35 @@ class OverlayCollapseHelperTest {
 
     @Test
     fun `侧钮掩码与整体开关、车载模式联动`() {
-        // 全开四颗（1+2+4+8）
-        assertEquals(15, OverlayCollapseHelper.handleMask(true, true, true, true, true, true))
-        // 旧三颗（不传 a11y，默认 false）仍为 7
+        // 三颗全开 = 1+2+4
         assertEquals(7, OverlayCollapseHelper.handleMask(true, true, true, true, true))
         // 只留播放暂停
         assertEquals(2, OverlayCollapseHelper.handleMask(true, true, false, true, false))
-        // 只开无障碍
-        assertEquals(8, OverlayCollapseHelper.handleMask(true, true, false, false, false, true))
         // 手机模式：一颗都不显示
-        assertEquals(0, OverlayCollapseHelper.handleMask(false, true, true, true, true, true))
+        assertEquals(0, OverlayCollapseHelper.handleMask(false, true, true, true, true))
         // 整体开关关掉：即使单颗都开着也不显示
-        assertEquals(0, OverlayCollapseHelper.handleMask(true, false, true, true, true, true))
+        assertEquals(0, OverlayCollapseHelper.handleMask(true, false, true, true, true))
         // 全关
-        assertEquals(0, OverlayCollapseHelper.handleMask(true, true, false, false, false, false))
+        assertEquals(0, OverlayCollapseHelper.handleMask(true, true, false, false, false))
     }
 
     @Test
-    fun `侧钮顺序默认含无障碍第四颗`() {
+    fun `侧钮顺序默认三颗并自动丢弃历史无障碍项`() {
         val order = OverlayCollapseHelper.DEFAULT_HANDLE_ORDER
         assertEquals(
             listOf(
                 OverlayCollapseHelper.OverlayHandleKind.COLLAPSE,
                 OverlayCollapseHelper.OverlayHandleKind.PLAY_PAUSE,
                 OverlayCollapseHelper.OverlayHandleKind.PLAYER,
-                OverlayCollapseHelper.OverlayHandleKind.A11Y,
             ),
             order,
         )
-        assertEquals("collapse,play_pause,player,a11y", OverlayCollapseHelper.handleOrderCsv())
+        assertEquals("collapse,play_pause,player", OverlayCollapseHelper.handleOrderCsv())
+        // 老版本保存的顺序里带 a11y：merge 自动丢弃未知 id，无需用户手动清理
+        assertEquals(
+            order,
+            OverlayCollapseHelper.mergeHandleOrder(listOf("collapse", "play_pause", "player", "a11y")),
+        )
     }
 
     @Test
@@ -164,13 +163,12 @@ class OverlayCollapseHelperTest {
         val merged = OverlayCollapseHelper.mergeHandleOrder(
             listOf("player", "bogus", "collapse"),
         )
-        // 缺的 play_pause / a11y 按默认相对位置补齐（与 SettingsMenuOrder.merge 同口径）
+        // 缺的 play_pause 按默认相对位置补回；未知项 bogus 丢弃（与 SettingsMenuOrder.merge 同口径）
         assertEquals(
             listOf(
                 OverlayCollapseHelper.OverlayHandleKind.PLAY_PAUSE,
                 OverlayCollapseHelper.OverlayHandleKind.PLAYER,
                 OverlayCollapseHelper.OverlayHandleKind.COLLAPSE,
-                OverlayCollapseHelper.OverlayHandleKind.A11Y,
             ),
             merged,
         )
@@ -194,7 +192,6 @@ class OverlayCollapseHelperTest {
 
     @Test
     fun `上移下移等价于 CSV 重排并可 roundtrip`() {
-        // 模拟设置页「把第 3 颗上移」：player 提到第二位（a11y 由 merge 补在末尾）
         val start = OverlayCollapseHelper.mergeHandleOrder(listOf("collapse", "play_pause", "player"))
         val ids = start.map { it.id }.toMutableList()
         val moved = ids.removeAt(2)
@@ -206,74 +203,9 @@ class OverlayCollapseHelperTest {
                 OverlayCollapseHelper.OverlayHandleKind.COLLAPSE,
                 OverlayCollapseHelper.OverlayHandleKind.PLAYER,
                 OverlayCollapseHelper.OverlayHandleKind.PLAY_PAUSE,
-                OverlayCollapseHelper.OverlayHandleKind.A11Y,
             ),
             again,
         )
         assertEquals(csv, OverlayCollapseHelper.handleOrderCsv(again))
-    }
-
-    @Test
-    fun `可见掩码含无障碍时按顺序出现`() {
-        val order = OverlayCollapseHelper.DEFAULT_HANDLE_ORDER
-        val visible = OverlayCollapseHelper.visibleHandles(order, mask = 8 or 1)
-        assertEquals(
-            listOf(
-                OverlayCollapseHelper.OverlayHandleKind.COLLAPSE,
-                OverlayCollapseHelper.OverlayHandleKind.A11Y,
-            ),
-            visible,
-        )
-    }
-
-    // ------------------------------------------------------------ 侧钮无障碍三档（2026-10-31）
-
-    /**
-     * 三档 × 两种运行态，六种组合逐一对质。
-     *
-     * 这一组全是不报错、只影响「按钮该不该出现」的判断 —— 算错的后果是
-     * 「明明开着却还占一块屏」或者「掉了却找不到入口」，只能靠断言守住。
-     */
-    @Test
-    fun `三档显示策略与无障碍运行态的组合`() {
-        // 0 不显示：与状态无关
-        assertFalse(OverlayCollapseHelper.a11yHandleVisible(mode = 0, running = false))
-        assertFalse(OverlayCollapseHelper.a11yHandleVisible(mode = 0, running = true))
-        // 1 仅未运行时显示：跑着就藏，掉了才出来
-        assertTrue(OverlayCollapseHelper.a11yHandleVisible(mode = 1, running = false))
-        assertFalse(OverlayCollapseHelper.a11yHandleVisible(mode = 1, running = true))
-        // 2 常显：与状态无关
-        assertTrue(OverlayCollapseHelper.a11yHandleVisible(mode = 2, running = false))
-        assertTrue(OverlayCollapseHelper.a11yHandleVisible(mode = 2, running = true))
-    }
-
-    /** 非法档位按「常显」处理，与 Prefs 的夹取一致：宁可多一颗，别把入口弄丢 */
-    @Test
-    fun `非法档位按常显处理`() {
-        assertTrue(OverlayCollapseHelper.a11yHandleVisible(mode = 42, running = true))
-        assertTrue(OverlayCollapseHelper.a11yHandleVisible(mode = -1, running = false))
-    }
-
-    /** 掩码层必须真的摘掉 bit3，否则「隐藏」只是画面上没了、布局还给留着位置 */
-    @Test
-    fun `无障碍位关掉时掩码不含 bit3`() {
-        val on = OverlayCollapseHelper.handleMask(
-            carMode = true,
-            handlesEnabled = true,
-            collapse = true,
-            playPause = true,
-            player = true,
-            a11y = true,
-        )
-        val off = OverlayCollapseHelper.handleMask(
-            carMode = true,
-            handlesEnabled = true,
-            collapse = true,
-            playPause = true,
-            player = true,
-            a11y = false,
-        )
-        assertEquals(15, on)
-        assertEquals(7, off)
     }
 }

@@ -101,7 +101,6 @@ class PlaybackEngine(
         PlayerUiState(
             lyricScale = prefs.lyricScale,
             lyricTapSeeks = prefs.lyricTapSeeks,
-            showA11yAction = prefs.playerA11yAction,
             playerPane = prefs.playerPane,
             carMode = prefs.carMode,
             foregroundLogEnabled = prefs.foregroundLogEnabled,
@@ -131,7 +130,6 @@ class PlaybackEngine(
             overlayHandleCollapse = prefs.overlayHandleCollapse,
             overlayHandlePlayPause = prefs.overlayHandlePlayPause,
             overlayHandlePlayer = prefs.overlayHandlePlayer,
-            overlayHandleA11yMode = prefs.overlayHandleA11yMode,
             overlayHandleOrder = prefs.overlayHandleOrder,
             lyricOverlay = prefs.lyricOverlay,
             lyricOverlayLines = prefs.lyricOverlayLines,
@@ -143,6 +141,7 @@ class PlaybackEngine(
             lyricOverlayTextSp = prefs.lyricOverlayTextSp,
             lyricOverlayPauseMode = prefs.lyricOverlayPauseMode,
             lyricOverlayHiddenApps = prefs.lyricOverlayHiddenApps,
+            lyricOverlayHideWhenPano = prefs.lyricOverlayHideWhenPano,
             lyricOverlayAlign = prefs.lyricOverlayAlign,
             lyricOverlayWidthPercent = prefs.lyricOverlayWidthPercent,
             lyricOverlayTextColor = prefs.lyricOverlayTextColor,
@@ -1530,12 +1529,6 @@ class PlaybackEngine(
      * 关掉后歌词区只认滚动与长按（长按校准偏移仍然可用），
      * 手指在歌词上滑一下不会再被当成「点这一句」而跳走。
      */
-    /** 播放页左侧竖排是否显示「无障碍状态」按钮（v1.1.92） */
-    override fun setPlayerA11yAction(enabled: Boolean) {
-        prefs.playerA11yAction = enabled
-        _player.update { it.copy(showA11yAction = enabled) }
-    }
-
     override fun setLyricTapSeeks(enabled: Boolean) {
         prefs.lyricTapSeeks = enabled
         _player.update { it.copy(lyricTapSeeks = enabled) }
@@ -1687,9 +1680,6 @@ class PlaybackEngine(
     override fun setOverlayHandle(kind: Int, enabled: Boolean) =
         overlaySettings.setOverlayHandle(kind, enabled)
 
-    override fun setOverlayHandleA11yMode(mode: Int) =
-        overlaySettings.setOverlayHandleA11yMode(mode)
-
     override fun setOverlayHandleOrder(orderCsv: String) =
         overlaySettings.setOverlayHandleOrder(orderCsv)
     override fun setLyricOverlayFullHeight(enabled: Boolean) =
@@ -1714,6 +1704,9 @@ class PlaybackEngine(
 
     override fun setLyricOverlayHiddenApps(apps: Set<String>) =
         overlaySettings.setLyricOverlayHiddenApps(apps)
+
+    override fun setLyricOverlayHideWhenPano(enabled: Boolean) =
+        overlaySettings.setLyricOverlayHideWhenPano(enabled)
 
     override fun setForegroundLogEnabled(enabled: Boolean) =
         overlaySettings.setForegroundLogEnabled(enabled)

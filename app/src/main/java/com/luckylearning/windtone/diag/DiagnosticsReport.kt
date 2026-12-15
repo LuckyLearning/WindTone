@@ -14,9 +14,9 @@ import androidx.media3.common.util.UnstableApi
 import com.luckylearning.windtone.playback.PlaybackQualityProbe
 import com.luckylearning.windtone.playback.PlayerHandle
 import com.luckylearning.windtone.data.UpdateChecker
-import com.luckylearning.windtone.overlay.AccessibilityWatchdog
 import com.luckylearning.windtone.overlay.ForegroundAppDetector
 import com.luckylearning.windtone.overlay.ForegroundProbe
+import com.luckylearning.windtone.overlay.PanoStateReader
 import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.PlayerUiState
@@ -31,7 +31,7 @@ import java.util.Locale
  * 目标只有一个：**用户贴一段文本，我们就能定位**。车机上装不了 profiler、也不一定有 adb，
  * 所以这里把「排查时需要问用户的问题」一次性变成机器自己回答：
  *
- *  环境（机型 / 系统 / ABI / 内存 / 存储）、权限（通知 / 悬浮窗 / 电池 / 媒体 / 无障碍 / 使用情况）、
+ *  环境（机型 / 系统 / ABI / 内存 / 存储）、权限（通知 / 悬浮窗 / 电池 / 媒体 / 360 属性 / 使用情况）、
  *  播放（当前曲目 / 状态 / 音源 scheme）、悬浮窗（开关与关键参数）、曲库（数量 / 扫描态）、
  *  前台识别（复用 [ForegroundProbe] 的整份报告）、以及最近 [DiagLog] 的事件流水。
  *
@@ -71,9 +71,13 @@ internal object DiagnosticsReport {
         val ignoringBattery: Boolean,
         val mediaAudioGranted: Boolean,
         val installUnknownAllowed: Boolean,
-        val accessibilityOn: Boolean,
+        /** 360 全景是否打开（读 sys.byd.pano） */
+        val panoOpen: Boolean,
+        /** sys.byd.pano 原始值（"未读到" 表示属性不可用） */
+        val panoRaw: String,
+        /** 「360 全景时隐藏悬浮歌词」开关 */
+        val overlayHideWhenPano: Boolean,
         val usageStatsOn: Boolean,
-        val watchdogSeenOn: Boolean,
         // 播放
         val songTitle: String,
         val songArtist: String,
@@ -195,9 +199,10 @@ internal object DiagnosticsReport {
                     ) == 1
                 }
             }.getOrDefault(false),
-            accessibilityOn = ForegroundAppDetector.accessibilityEnabled(context),
+            panoOpen = PanoStateReader.isOpen(),
+            panoRaw = PanoStateReader.readRaw().orEmpty(),
+            overlayHideWhenPano = overlay.lyricOverlayHideWhenPano,
             usageStatsOn = ForegroundAppDetector.usageStatsGranted(context),
-            watchdogSeenOn = AccessibilityWatchdog.seenOn(context),
             songTitle = song?.title ?: AppStrings.s(R.string.dr_none).ifEmpty { "（无）" },
             songArtist = song?.artist ?: "",
             songSource = describeSource(song?.uri?.toString()),
@@ -315,9 +320,10 @@ internal object DiagnosticsReport {
         )
         sb.appendLine(
             AppStrings.s(
-                R.string.dr_a11y_usage,
-                yn(f.accessibilityOn),
-                yn(f.watchdogSeenOn),
+                R.string.dr_pano_usage,
+                yn(f.panoOpen),
+                f.panoRaw.ifBlank { AppStrings.s(R.string.dr_none) },
+                yn(f.overlayHideWhenPano),
                 yn(f.usageStatsOn),
             ),
         )

@@ -12,7 +12,6 @@ import com.luckylearning.windtone.data.DataMaintenance
 import com.luckylearning.windtone.data.DownloadRoute
 import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.UpdateChecker
-import com.luckylearning.windtone.overlay.AccessibilityWatchdog
 import com.luckylearning.windtone.overlay.ForegroundAppDetector
 import com.luckylearning.windtone.overlay.ForegroundProbe
 import com.luckylearning.windtone.diag.DiagnosticsReport
@@ -271,7 +270,7 @@ internal fun SettingsDiagnosisPage(
         var logEntries by remember { mutableStateOf(ForegroundAppLog.read(context)) }
         var logcatProbe by remember { mutableStateOf<Boolean?>(null) }
         var confirmClearLog by remember { mutableStateOf(false) }
-        // v1.1.82：车机上跳转「无障碍设置」失败时的路径向导
+        // 车机上跳转「使用情况访问」失败时的路径向导
         var showForegroundHelp by remember { mutableStateOf(false) }
         // v1.1.84：车机打不开「电池优化」页时的路径向导
         var showBatteryHelp by remember { mutableStateOf(false) }
@@ -296,11 +295,6 @@ internal fun SettingsDiagnosisPage(
         Text(
             text = stringResource(
                 R.string.detection_channels,
-                if (detector.accessibility) {
-                    stringResource(R.string.accessibility_service_on)
-                } else {
-                    stringResource(R.string.accessibility_service_off)
-                },
                 if (detector.usageStats) {
                     stringResource(R.string.usage_access_granted)
                 } else {
@@ -310,86 +304,26 @@ internal fun SettingsDiagnosisPage(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // v1.1.82：车机（DiLink）把无障碍设置页整个裁掉了，状态行必须**如实**
-        // 说「本机没有这个页面」，而不是让用户以为是自己没找到。
-        val accessibilityPageAvailable = remember {
-            ForegroundAppDetector.canOpenAccessibilityPage(context)
-        }
-        if (!accessibilityPageAvailable && !detector.usageStats) {
-            Text(
-                text = stringResource(R.string.diag_a11y_no_page_tip),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
         Text(
             text = stringResource(R.string.either_channel_is_enough_to),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // v1.2.36：曾经开过、现在关了 → 诊断区置顶恢复条（通知可能被划掉或没通知权限）
-        if (AccessibilityWatchdog.shouldPromptRecovery(
-                AccessibilityWatchdog.seenOn(context),
-                detector.accessibility,
-            )
-        ) {
-            ActionRow(
-                title = stringResource(R.string.a11y_watch_title),
-                subtitle = stringResource(R.string.a11y_watch_banner_sub),
-                onClick = {
-                    if (!ForegroundAppDetector.openAccessibilitySettings(context)) {
-                        showForegroundHelp = true
-                    }
-                },
-                trailing = stringResource(R.string.a11y_watch_reopen),
-                chevron = true,
-            )
-        }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            // v1.1.81：车机（比亚迪 DiLink 等）常常没有「无障碍」这一页，
-            // 旧实现只会弹一句 toast，用户面前没有出口。现在跳转失败就打开路径向导。
-            val openAccessibility: @Composable () -> Unit = {
-                TextButton(onClick = {
-                    if (!ForegroundAppDetector.openAccessibilitySettings(context)) {
-                        showForegroundHelp = true
-                    }
-                }) {
-                    Text(
-                        if (accessibilityPageAvailable) {
-                            stringResource(R.string.accessibility_settings)
-                        } else {
-                            // 如实说明：不是没找到，是这台车机没有这一页
-                            stringResource(R.string.diag_a11y_settings_no_page)
-                        },
-                    )
+            // 跳转失败（车机裁掉了这一页）时给路径向导，不让用户卡在一个没有出口的提示上。
+            TextButton(onClick = {
+                if (!ForegroundAppDetector.openUsageAccessSettings(context)) {
+                    showForegroundHelp = true
                 }
-            }
-            val openUsageAccess: @Composable () -> Unit = {
-                TextButton(onClick = {
-                    if (!ForegroundAppDetector.openUsageAccessSettings(context)) {
-                        showForegroundHelp = true
-                    }
-                }) { Text(stringResource(R.string.usage_access)) }
-            }
-            // v1.1.82：本机没有无障碍页时，把**能用的那条**放到前面 —— 车机用户的
-            // 第一眼应该落在「使用情况访问」上，而不是一个点了只会弹向导的按钮。
-            if (accessibilityPageAvailable) {
-                openAccessibility()
-                openUsageAccess()
-            } else {
-                openUsageAccess()
-                openAccessibility()
-            }
+            }) { Text(stringResource(R.string.usage_access)) }
             // logcat 实测：用户最初想要的「日志监听」路线要 READ_LOGS（adb）——
             // 这里留一个实测按钮，万一迪丽放松了限制，报告里会显示「可读」。
             TextButton(onClick = {
                 scope.launch { logcatProbe = ForegroundAppDetector.logcatReadable() }
             }) { Text(stringResource(R.string.log_readability)) }
         }
-        // 路径向导：车机没有无障碍设置页时的出口。
-        // 内容刻意写成「三条路径 + 一个等效方案」，因为 DiLink 各版本把这一项放在
-        // 系统 / 应用 / 辅助功能三个不同位置，猜单一路径必然有人找不到。
+        // 路径向导：车机没有「使用情况访问」页时的出口。
+        // DiLink 各版本把这一项放在不同位置，猜单一路径必然有人找不到。
         if (showForegroundHelp) {
             val steps = stringResource(R.string.fg_help_body)
             val copiedMsg = stringResource(R.string.fg_help_copied)
@@ -408,7 +342,7 @@ internal fun SettingsDiagnosisPage(
                 confirmButton = {
                     TextButton(onClick = {
                         clipboard.setText(AnnotatedString(steps))
-                        postNotice(AppStrings.s(R.string.fg_help_copied))
+                        postNotice(copiedMsg)
                     }) { Text(stringResource(R.string.fg_help_copy)) }
                 },
                 dismissButton = {
@@ -434,7 +368,7 @@ internal fun SettingsDiagnosisPage(
 
         Spacer(Modifier.height(6.dp))
         // v1.1.83：车机息屏后系统会冻结后台，1.5 秒轮询随之停摆 —— 这是「按应用隐藏」
-        // 在车上失效的第二个原因（第一个是没有无障碍页）。白名单申请不需要 adb。
+        // 在车上失效的第二个原因（第一个是没给使用情况访问权限）。白名单申请不需要 adb。
         val ignoringBattery = ForegroundAppDetector.ignoringBatteryOptimizations(context)
         val isCarBattery = remember { ForegroundAppDetector.isCarHeadUnit(context) }
         ActionRow(
@@ -579,7 +513,7 @@ internal fun SettingsDiagnosisPage(
         }
 
         // v1.1.82：车机排障报告。远程看不到车机里有什么，把现场证据一次性取出来，
-        // 用户复制或落盘带回来即可判断「是无障碍被裁、还是授权没给、还是服务被杀」。
+        // 用户复制或落盘带回来即可判断「360 属性是否可读、授权是否给了、后台是否被冻」。
         ActionRow(
             title = stringResource(R.string.diag_probe_title),
             subtitle = stringResource(R.string.diag_probe_subtitle),

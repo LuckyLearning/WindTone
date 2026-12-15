@@ -24,13 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.SettingsDefaults
-import com.luckylearning.windtone.overlay.A11yRuntime
 import com.luckylearning.windtone.overlay.OverlayCollapseHelper
 import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.ui.theme.AppVisual
@@ -120,11 +118,10 @@ private fun overlayHandleOrderTitle(kind: OverlayCollapseHelper.OverlayHandleKin
     OverlayCollapseHelper.OverlayHandleKind.COLLAPSE -> stringResource(R.string.oh_name_collapse)
     OverlayCollapseHelper.OverlayHandleKind.PLAY_PAUSE -> stringResource(R.string.oh_name_play_pause)
     OverlayCollapseHelper.OverlayHandleKind.PLAYER -> stringResource(R.string.oh_name_player)
-    OverlayCollapseHelper.OverlayHandleKind.A11Y -> stringResource(R.string.oh_name_a11y)
 }
 
 /**
- * 侧钮的四颗开关 + 无障碍三档 + 上下顺序（v1.2.0 / v1.3.0，v1.2.54 抽成组件）。
+ * 侧钮的三颗开关 + 上下顺序（v1.2.0 / v1.3.0，v1.2.54 抽成组件）。
  *
  * 从 `SettingsOverlayPage` 里搬出来的原因很直接：它自己就有 80 行，
  * 塞在页面主体里让「侧钮」和「歌词样式」两件事的代码缠在一起。
@@ -134,10 +131,8 @@ private fun overlayHandleOrderTitle(kind: OverlayCollapseHelper.OverlayHandleKin
 internal fun SideHandleRows(
     style: OverlayUiState,
     onOverlayHandle: (Int, Boolean) -> Unit,
-    onOverlayHandleA11yMode: (Int) -> Unit,
     onOverlayHandleOrder: (String) -> Unit,
 ) {
-    val context = LocalContext.current
     SwitchRow(
         title = stringResource(R.string.oh_show_collapse),
         subtitle = stringResource(R.string.oh_show_collapse_sub),
@@ -156,29 +151,7 @@ internal fun SideHandleRows(
         checked = style.overlayHandlePlayer,
         onCheckedChange = { onOverlayHandle(2, it) },
     )
-    // 无障碍钮三档（2026-10-31）：原来只有开/关，而"一直显示"在多一颗钮就少一块屏的
-    // 车机上很快变成噪音，"一直不显示"又丢了入口。
-    //
-    // ⚠️ 顺序从"显示得最多"排到"最少"（常显 → 仅未运行 → 不显示），
-    //    索引与 mode 值**不是**同序（mode: 2 / 1 / 0），换算在 a11yModes。
-    val a11yModes = listOf(2, 1, 0)
-    ChoiceRow(
-        title = stringResource(R.string.oh_a11y_mode),
-        subtitle = stringResource(R.string.oh_a11y_mode_sub),
-        options = listOf(
-            stringResource(R.string.oh_a11y_mode_always),
-            stringResource(R.string.oh_a11y_mode_only_off),
-            stringResource(R.string.oh_a11y_mode_off),
-        ),
-        selectedIndex = a11yModes.indexOf(style.overlayHandleA11yMode).coerceAtLeast(0),
-        onSelect = { onOverlayHandleA11yMode(a11yModes[it]) },
-        onReset = resetAction(
-            style.overlayHandleA11yMode != SettingsDefaults.OVERLAY_HANDLE_A11Y_MODE,
-        ) {
-            onOverlayHandleA11yMode(SettingsDefaults.OVERLAY_HANDLE_A11Y_MODE)
-        },
-    )
-    // 侧钮上下顺序 UI：上移 / 下移（车机大触控友好；四项固定项不必上 LazyColumn
+    // 侧钮上下顺序 UI：上移 / 下移（车机大触控友好；三项固定项不必上 LazyColumn
     // 长按拖，避免与设置页滚动冲突）。
     Text(
         stringResource(R.string.oh_order_title),
@@ -215,20 +188,6 @@ internal fun SideHandleRows(
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                // 顺序里仍占位，但「仅未运行时显示」这一档当前可能正被状态藏起来。
-                // 不标注的话，用户会以为设置没生效（2026-10-31）。
-                if (kind == OverlayCollapseHelper.OverlayHandleKind.A11Y &&
-                    !OverlayCollapseHelper.a11yHandleVisible(
-                        mode = style.overlayHandleA11yMode,
-                        running = A11yRuntime.running(context),
-                    )
-                ) {
-                    Text(
-                        text = stringResource(R.string.oh_order_item_hidden),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
             IconButton(
                 enabled = index > 0,

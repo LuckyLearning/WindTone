@@ -163,27 +163,24 @@ class LayoutContractTest {
     }
 
     /**
-     * v1.1.29 前台应用检测（无障碍服务）必须按规矩声明。
+     * v1.3.51 起不再声明无障碍服务：360 隐藏改读车机系统属性，零权限。
      *
-     * 两个坑防住：
-     *  1. 少了 `BIND_ACCESSIBILITY_SERVICE` 权限 —— 服务根本进不了系统辅助功能列表，
-     *     用户想授权都找不到入口（表现为「开关开了但什么都没记」）；
-     *  2. `canRetrieveWindowContent` 若被谁「顺手打开」—— 服务就开始读屏幕内容，
-     *     那是信任底线，配置里写死 false，测试钉死。
+     * 防两个回归：
+     *  1. 有人把无障碍服务声明加回来（清单里重新出现 `ForegroundAppService`）；
+     *  2. 属性读取的两条路（反射 / getprop）被删掉一条，失去 OEM 兼容兜底。
      */
     @Test
-    fun foregroundAppServiceIsDeclaredProperly() {
+    fun noAccessibilityServiceIsDeclaredAndPanoReaderIsPresent() {
         val manifest = sourceFile("src/main/AndroidManifest.xml").readText()
-        assertTrue(
-            "清单缺少 .overlay.ForegroundAppService 声明（v1.1.29 前台检测服务）",
-            manifest.contains("android:name=\".overlay.ForegroundAppService\""),
+        assertFalse(
+            "v1.3.51 起不应再声明无障碍服务（隐藏 360 无需权限）",
+            manifest.contains("ForegroundAppService") || manifest.contains("BIND_ACCESSIBILITY_SERVICE"),
         )
-        val xml = sourceFile("src/main/res/xml/foreground_app_service.xml").readText()
-        assertTrue("只应订阅窗口状态变化事件", xml.contains("typeWindowStateChanged"))
-        assertTrue(
-            "canRetrieveWindowContent 必须为 false —— 不读屏幕内容是这条通道的信任底线",
-            xml.contains("canRetrieveWindowContent=\"false\""),
-        )
+        val reader = sourceFile(
+            "src/main/java/com/luckylearning/windtone/overlay/PanoStateReader.kt",
+        ).readText()
+        assertTrue("必须读 sys.byd.pano", reader.contains("sys.byd.pano"))
+        assertTrue("getprop 兜底不能被删", reader.contains("/system/bin/getprop"))
     }
 
     /**
@@ -210,9 +207,9 @@ class LayoutContractTest {
             src.contains("ForegroundAppState.currentPkg"),
         )
         assertTrue(
-            "v1.2.43 起前台包名须 debounce 稳定后再进 combine（防 avc 等短闪狂闪）",
+            "前台包名须 debounce 稳定后再进 combine；360 属性通道必须一起订阅",
             src.contains("debounce(foregroundStableMs)") &&
-                src.contains("combine(visuals, stableForegroundPkg)"),
+                src.contains("combine(visuals, stableForegroundPkg, PanoState.open)"),
         )
         assertFalse(
             "判可见性时不要再直接读 ForegroundAppState.currentPkg.value（那是快照，收不到后续变化）",

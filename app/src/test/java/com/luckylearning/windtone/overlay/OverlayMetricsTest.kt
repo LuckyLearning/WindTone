@@ -30,7 +30,7 @@ class OverlayMetricsTest {
         repeat(20) { OverlayMetrics.onVisibilityApply() }
         OverlayMetrics.onVisibilityChanged()
         OverlayMetrics.onHandleRebuild()
-        repeat(3) { OverlayMetrics.onA11yTick(1_000_000L) } // 3 × 1ms
+        repeat(3) { OverlayMetrics.onPanoTick(1_000_000L) } // 3 × 1ms
         OverlayMetrics.onRenderApply()
         repeat(5) { OverlayMetrics.onRenderSkip() }
 
@@ -41,7 +41,7 @@ class OverlayMetricsTest {
         assertTrue(text, text.contains("重算 20 次（实际变化 1 次）"))
         assertTrue(text, text.contains("侧钮重建 1 次"))
         assertTrue(text, text.contains("刷字 1 次（跳过 5 次）"))
-        assertTrue(text, text.contains("无障碍轮询 3 次"))
+        assertTrue(text, text.contains("360 属性轮询 3 次"))
         assertTrue(text, text.contains("累计 3 ms"))
     }
 
@@ -74,7 +74,7 @@ class OverlayMetricsTest {
 
     @Test
     fun `轮询耗时为负数时被夹到零而不是算出负值`() {
-        OverlayMetrics.onA11yTick(-5_000L)
+        OverlayMetrics.onPanoTick(-5_000L)
 
         val text = OverlayMetrics.summary()
 

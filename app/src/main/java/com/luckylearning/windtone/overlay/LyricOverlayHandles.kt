@@ -5,11 +5,6 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.provider.Settings
-import android.os.Looper
-import android.os.Handler
-import android.net.Uri
-import android.database.ContentObserver
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -18,17 +13,15 @@ import android.widget.TextView
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.Prefs
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.isActive
 import com.luckylearning.windtone.ui.AppStrings
 
 /**
- * 悬浮歌词的四颗侧钮：收起 / 打开播放页 / 播放暂停 / 无障碍快捷入口。
+ * 悬浮歌词的三颗侧钮：收起 / 打开播放页 / 播放暂停。
  *
  * 为什么要独立成文件：每颗钮都是**单独的可触摸小悬浮窗**（非编辑态歌词窗是
  * `FLAG_NOT_TOUCHABLE`，窗口内的按钮永远点不到），挂载、定位、显隐、无障碍文案
- * 四件事各写一遍，合起来 500 多行，混在服务里时很难确认「四颗钮的规则是否一致」。
+ * 四件事各写一遍，合起来 400 多行，混在服务里时很难确认「几颗钮的规则是否一致」。
  *
  * 仍然以扩展函数挂在 [LyricOverlayService] 上：视图句柄与窗口参数是服务自己持有的
  * 状态（`collapseHandleView` 等），搬成独立类只会把一份状态拆成两处。
@@ -60,11 +53,6 @@ internal fun LyricOverlayService.desiredHandleMask(): Int {
         collapse = prefs.overlayHandleCollapse,
         playPause = prefs.overlayHandlePlayPause,
         player = prefs.overlayHandlePlayer,
-        // 三档（2026-10-31）：判据是"无障碍真的可用"，不是"系统里勾着"
-        a11y = OverlayCollapseHelper.a11yHandleVisible(
-            mode = prefs.overlayHandleA11yMode,
-            running = A11yRuntime.running(this),
-        ),
     )
 }
 
@@ -220,131 +208,6 @@ internal fun LyricOverlayService.attachPauseHandle() {
     }
 }
 
-/**
- * 第四颗钮：无障碍状态（对齐播放页「前台识别」）。
- *
- * 绿 = 已开，红 = 未开；点击走 [ForegroundAppDetector.openAccessibilitySettings]，
- * **不能**在进程内假开关（系统无障碍必须由用户在系统页确认）。
- */
-internal fun LyricOverlayService.attachA11yHandle() {
-    val service = this
-    if (a11yHandleView != null) return
-    if (desiredHandleMask() and 8 == 0) return
-    val size = dp(48)
-    val view = AccessibilityIconView(this).apply {
-        background = handleDisc(HANDLE_DISC_ALPHA)
-        // 绿色 = 无障碍**真的可用**（开关勾着 + 服务在案）。只看勾选会把
-        // DiLink 掉线那种"看着绿的其实没工作"画成绿钮，误导比不显示更糟。
-        setA11yEnabled(A11yRuntime.running(service))
-        elevation = dp(4).toFloat()
-        setOnClickListener {
-            com.luckylearning.windtone.diag.DiagLog.log("OVERLAY", "无障碍侧钮被点击")
-            openAccessibilityFromHandle()
-        }
-    }
-    val lp = WindowManager.LayoutParams(
-        size,
-        size,
-        overlayWindowType(),
-        // 必须带 FLAG_NOT_TOUCH_MODAL：缺了它这颗钮就是「模态窗口」，
-        // InputDispatcher 会把落点在其矩形之外的触摸当成被遮挡而丢弃 ——
-        // 车机上表现为「侧钮在时整屏点不动」。主窗的 baseFlags() 一直是有的，
-        // 四颗侧钮当初漏了，v1.2.57 之前只在车机会暴露（唯一挂钮的场景）。
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-        PixelFormat.TRANSLUCENT,
-    ).apply {
-        gravity = Gravity.TOP or Gravity.START
-        x = 0
-        y = dp(312)
-    }
-    if (!runCatching { windowManager?.addView(view, lp) }.isSuccess) return
-    a11yHandleView = view
-    a11yHandleParams = lp
-}
-
-/**
- * 侧钮状态轮询（2026-10-31 升级）。
- *
- * 两件事一起做：
- * 1. 颜色 —— 绿 = 真的可用，红 = 未开 / 掉了；
- * 2. 显隐 —— 「仅未运行时显示」这一档要靠它发现状态变了，然后整组重建。
- *
- * **不随无障碍钮一起生灭**：那颗钮被摘掉之后，轮询仍要跑，否则状态恢复时
- * 没人把它挂回来。只有「一颗钮都不该显示」时才停（见 [stopA11yWatch]）。
- */
-internal fun LyricOverlayService.ensureA11ySettingsObserver() {
-    if (a11ySettingsObserver != null) return
-    val obs = object : ContentObserver(Handler(Looper.getMainLooper())) {
-        override fun onChange(selfChange: Boolean) = onChange(selfChange, null)
-        override fun onChange(selfChange: Boolean, uri: Uri?) {
-            // 系统改了无障碍名单：立刻刷灯 + 可能要重建「仅未运行时显示」的侧钮
-            refreshA11yHandleStatus()
-            if (desiredHandleMask() != appliedHandleMask) syncHandlesVisibility()
-        }
-    }
-    runCatching {
-        contentResolver.registerContentObserver(
-            Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
-            /* notifyForDescendants = */ false,
-            obs,
-        )
-        a11ySettingsObserver = obs
-    }
-}
-
-internal fun LyricOverlayService.clearA11ySettingsObserver() {
-    val obs = a11ySettingsObserver ?: return
-    runCatching { contentResolver.unregisterContentObserver(obs) }
-    a11ySettingsObserver = null
-}
-
-internal fun LyricOverlayService.startA11yWatch() {
-    if (a11yWatchJob?.isActive == true) return
-    ensureA11ySettingsObserver()
-    a11yWatchJob = scope.launch {
-        while (isActive) {
-            // 计时回答：慢轮询 + Secure 跨进程到底贵不贵。进 OverlayMetrics。
-            val started = System.nanoTime()
-            refreshA11yHandleStatus()
-            if (desiredHandleMask() != appliedHandleMask) syncHandlesVisibility()
-            OverlayMetrics.onA11yTick(System.nanoTime() - started)
-            // v1.2.40：悬浮窗藏着的时候，这颗状态钮也跟着一起藏 —— 此刻没人看得见它，
-            // 状态就算变了等下次显示时由 applyVisibility() 立刻补刷一次即可。
-            // 车机上悬浮窗被导航挡住是常态，这一段能省掉大部分跨进程调用。
-            delay(if (LyricOverlayService.windowVisible) A11Y_WATCH_INTERVAL_MS else A11Y_WATCH_INTERVAL_HIDDEN_MS)
-        }
-    }
-}
-
-/** 侧钮全关时停掉轮询，别让一个 2s 定时器白转 */
-internal fun LyricOverlayService.stopA11yWatch() {
-    a11yWatchJob?.cancel()
-    a11yWatchJob = null
-    clearA11ySettingsObserver()
-}
-
-internal fun LyricOverlayService.refreshA11yHandleStatus() {
-    val view = a11yHandleView ?: return
-    view.setA11yEnabled(A11yRuntime.running(this))
-}
-
-internal fun LyricOverlayService.openAccessibilityFromHandle() {
-    val ok = ForegroundAppDetector.openAccessibilitySettings(this)
-    if (!ok) {
-        val msg = if (ForegroundAppDetector.canOpenAccessibilityPage(this)) {
-            getString(R.string.player_a11y_open_failed)
-        } else {
-            getString(R.string.player_a11y_no_page)
-        }
-        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
-    } else {
-        // 用户可能马上开完返回：立刻刷一次，轮询会再确认
-        refreshA11yHandleStatus()
-    }
-}
-
 /** 按当前模式与开关，挂上或摘掉侧钮（v1.2.0） */
 internal fun LyricOverlayService.syncHandlesVisibility() {
     val mask = desiredHandleMask()
@@ -358,20 +221,15 @@ internal fun LyricOverlayService.syncHandlesVisibility() {
     appliedHandleOrder = order
     if (mask == 0) {
         appliedHandleMask = 0
-        stopA11yWatch()
         return
     }
     attachCollapseHandle()
     attachPauseHandle()
     attachPlayHandle()
-    attachA11yHandle()
     appliedHandleMask = mask
     updateHandlesPosition()
     // 重建出来的 View 默认是 VISIBLE；灭屏 / 前台不该显示时要按全局开关压回去。
     applyVisibility()
-    // 无障碍钮可能已经被摘掉，但"状态一变就要重新算掩码"的轮询得继续跑
-    // （否则「仅未运行时显示」在修复无障碍后就再也不会自己回来）。
-    startA11yWatch()
 }
 
 /** 摘掉三颗侧钮（不碰歌词窗本身） */
@@ -388,12 +246,6 @@ internal fun LyricOverlayService.detachHandles() {
     // 摘钮就要摘订阅：这条协程挂在 StateFlow 上永不返回，不取消就永远留着
     pauseHandleJob?.cancel()
     pauseHandleJob = null
-    // ⚠️ 这里**不取消** a11yWatch：它已经从"这颗钮的附属品"升级成
-    // "侧钮状态轮询"（2026-10-31），摘钮时取消会让「仅未运行时显示」
-    // 再也等不到状态变回来的那一刻。暂停由 stopA11yWatch() 单独负责。
-    a11yHandleView?.let { runCatching { windowManager?.removeView(it) } }
-    a11yHandleView = null
-    a11yHandleParams = null
     handleAnchorY = -1
     anchorFromWindowY = Int.MIN_VALUE
     // appliedHandleMask / Order 由 syncHandlesVisibility 在重建时重写
@@ -435,7 +287,7 @@ internal fun LyricOverlayService.openPlayerPage() {
  */
 internal fun LyricOverlayService.updateHandlesPosition() {
     val p = layoutParams ?: return
-    val anyView = collapseHandleView ?: pauseHandleView ?: playHandleView ?: a11yHandleView ?: return
+    val anyView = collapseHandleView ?: pauseHandleView ?: playHandleView ?: return
     val size = anyView.height.takeIf { it > 0 }
         ?: dp(OverlayCollapseHelper.DEFAULT_HANDLE_SIZE_DP)
     val gap = dp(OverlayCollapseHelper.HANDLE_GAP_DP)
@@ -481,8 +333,6 @@ internal fun LyricOverlayService.updateHandlesPosition() {
                 pauseHandleView to pauseHandleParams
             OverlayCollapseHelper.OverlayHandleKind.PLAYER ->
                 playHandleView to playHandleParams
-            OverlayCollapseHelper.OverlayHandleKind.A11Y ->
-                a11yHandleView to a11yHandleParams
         }
         if (view == null || params == null) return@forEachIndexed
         params.x = column.x

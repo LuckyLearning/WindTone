@@ -103,11 +103,6 @@ class SettingsRepository(val prefs: Prefs) {
         prefs.overlayHandlePlayer = enabled
     }
 
-    /** 侧钮无障碍三档（0 不显示 / 1 仅未运行时显示 / 2 常显） */
-    fun setOverlayHandleA11yMode(mode: Int) {
-        prefs.overlayHandleA11yMode = mode
-    }
-
     fun setOverlayHandleOrder(orderCsv: String) {
         val merged = OverlayCollapseHelper.mergeHandleOrder(
             orderCsv.split(',').map { it.trim() }.filter { it.isNotEmpty() },
@@ -365,6 +360,11 @@ class SettingsRepository(val prefs: Prefs) {
     /** 清掉空白包名后落盘；`Prefs` setter 会再拷一份集合，防止调用方就地改 */
     fun setOverlayHiddenApps(apps: Set<String>) {
         prefs.lyricOverlayHiddenApps = apps
+    }
+
+    /** 360 全景时隐藏悬浮窗（默认开，零权限属性触发） */
+    fun setOverlayHideWhenPano(enabled: Boolean) {
+        prefs.lyricOverlayHideWhenPano = enabled
     }
 
     // ---------------------------------------------------------------- 前台检测与调试

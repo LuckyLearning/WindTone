@@ -119,9 +119,6 @@ interface PlayerActions : OverlayActions {
     fun clearSearchedLyrics(stableKey: String)
 
     /** 点歌词行是否跳转（默认关） */
-    /** 播放页左侧竖排是否显示「无障碍状态」按钮（v1.1.92） */
-    fun setPlayerA11yAction(enabled: Boolean)
-
     fun setLyricTapSeeks(enabled: Boolean)
 
     /**
