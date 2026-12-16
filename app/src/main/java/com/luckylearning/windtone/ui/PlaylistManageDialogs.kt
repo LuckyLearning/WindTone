@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -44,7 +43,7 @@ internal fun PlaylistMetaDialog(
     var description by remember(info.id) { mutableStateOf(info.description) }
     var tags by remember(info.id) { mutableStateOf(info.tags.joinToString(", ")) }
     var folder by remember(info.id) { mutableStateOf(info.folder) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.pl_meta_edit)) },
         text = {
@@ -115,7 +114,7 @@ internal fun PlaylistCoverDialog(
             }
         }
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (!loading) onDismiss() },
         title = { Text(stringResource(R.string.pl_cover_title)) },
         text = {
@@ -193,7 +192,7 @@ internal fun PlaylistCopyDialog(
     var name by remember(info.id) {
         mutableStateOf(AppStrings.s(R.string.pl_copy_default, info.name))
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.pl_copy_title)) },
         text = {
@@ -226,7 +225,7 @@ internal fun PlaylistMergeDialog(
     onDismiss: () -> Unit,
     onMerge: (PlaylistInfo) -> Unit,
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.pl_merge_title)) },
         text = {
@@ -283,7 +282,7 @@ internal fun PlaylistImportDialog(
             if (!content.isNullOrBlank()) text = content
         }
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (!loading) onDismiss() },
         title = { Text(stringResource(R.string.pl_import)) },
         text = {

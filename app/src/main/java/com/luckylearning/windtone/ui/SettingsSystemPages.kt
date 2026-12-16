@@ -64,7 +64,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -327,7 +326,7 @@ internal fun SettingsDiagnosisPage(
         if (showForegroundHelp) {
             val steps = stringResource(R.string.fg_help_body)
             val copiedMsg = stringResource(R.string.fg_help_copied)
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { showForegroundHelp = false },
                 title = { Text(stringResource(R.string.fg_help_title)) },
                 text = {
@@ -453,7 +452,7 @@ internal fun SettingsDiagnosisPage(
         )
         val script = forensicsText
         if (script != null) {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { forensicsText = null },
                 title = { Text(stringResource(R.string.diag_forensics_dialog_title)) },
                 text = {
@@ -483,7 +482,7 @@ internal fun SettingsDiagnosisPage(
         }
         val packReport = diagReport
         if (packReport != null) {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { diagReport = null },
                 title = { Text(stringResource(R.string.diag_pack_dialog_title)) },
                 text = {
@@ -531,7 +530,7 @@ internal fun SettingsDiagnosisPage(
         }
         val probeText = probeReport
         if (probeText != null) {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { probeReport = null },
                 title = { Text(stringResource(R.string.diag_probe_dialog_title)) },
                 text = {
@@ -704,7 +703,7 @@ internal fun SettingsDiagnosisPage(
             ) { Text(stringResource(R.string.common_clear)) }
         }
         if (confirmClearLog) {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { confirmClearLog = false },
                 title = { Text(stringResource(R.string.clear_foreground_history)) },
                 text = { Text(stringResource(R.string.this_cannot_be_undone_the)) },
@@ -821,7 +820,7 @@ internal fun SettingsDiagnosisPage(
     }
 
     if (showClearCrashConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showClearCrashConfirm = false },
             title = { Text(stringResource(R.string.clear_crash_log)) },
             text = {
@@ -846,7 +845,7 @@ internal fun SettingsDiagnosisPage(
 
     val snap = overlayCheck
     if (showOverlayCheck && snap != null) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showOverlayCheck = false },
             title = { Text(stringResource(R.string.floating_lyrics_self_check)) },
             text = {
@@ -981,7 +980,7 @@ internal fun SettingsUpdatePage(
 
     // 线路选择：检查更新与下载安装包共用，直连不通都会退到镜像
     if (showRouteDialog) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showRouteDialog = false },
             title = { Text(stringResource(R.string.download_route)) },
             text = {

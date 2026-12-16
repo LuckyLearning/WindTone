@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -201,7 +200,7 @@ internal fun BatteryHelpDialog(onDismiss: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val steps = stringResource(R.string.battery_help_body)
     val copiedMsg = stringResource(R.string.battery_help_copied)
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.battery_help_title)) },
         text = {

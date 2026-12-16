@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,7 +85,7 @@ internal fun DeviceSchemeSettingsSection() {
 
     if (showDialog) {
         val connected = remember { DeviceSchemeMonitor.connectedOutputRefs(context) }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showDialog = false },
             title = { Text(stringResource(R.string.device_scheme_bindings)) },
             text = {
@@ -129,7 +128,7 @@ internal fun DeviceSchemeSettingsSection() {
 
     pickingKey?.let { key ->
         var selectedId by remember(key) { mutableStateOf(bindings[key].orEmpty()) }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pickingKey = null },
             title = { Text(stringResource(R.string.device_scheme_choose)) },
             text = {

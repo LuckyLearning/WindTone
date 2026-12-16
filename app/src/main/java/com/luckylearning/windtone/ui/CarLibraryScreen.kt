@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -212,7 +211,7 @@ internal fun CarLibraryHeader(
                         modifier = Modifier.size(24.dp),
                     )
                 }
-                DropdownMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
+                AppMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
                     LibraryViews.forEach { view ->
                         DropdownMenuItem(
                             text = {
@@ -270,7 +269,7 @@ internal fun CarLibraryHeader(
                         tint = scheme.onBackground,
                     )
                 }
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                AppMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                     library.view.sortOptions.forEach { order ->
                         DropdownMenuItem(
                             text = {

@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -141,7 +140,7 @@ fun NewPlaylistDialog(
     onCreate: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    androidx.compose.material3.AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.pl_new_title)) },
         text = {
@@ -183,7 +182,7 @@ fun PlaylistActionsMenu(
     onTogglePin: (() -> Unit)? = null,
     pinned: Boolean = false,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    AppMenu(expanded = expanded, onDismissRequest = onDismiss) {
         if (onSelect != null) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.pl_select)) },

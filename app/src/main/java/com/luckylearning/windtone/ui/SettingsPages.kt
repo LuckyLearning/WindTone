@@ -54,7 +54,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -320,7 +319,7 @@ internal fun SettingsAppearancePage(
 
     // 车载模式的长说明：副标题只留一行摘要（原来 180 字把一条设置项撑成大半屏）
     if (showCarModeInfo) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showCarModeInfo = false },
             title = { Text(stringResource(R.string.car_mode)) },
             text = {
@@ -501,7 +500,7 @@ internal fun SettingsPlaybackPage(
         onClick = { showGaplessInfo = true },
     )
     if (showGaplessInfo) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showGaplessInfo = false },
             title = { Text(stringResource(R.string.gapless_playback)) },
             text = {

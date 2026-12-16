@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -93,7 +92,7 @@ internal fun BoardsList(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                AppMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     groups.forEach { group ->
                         val selected = group.source == current?.source
                         DropdownMenuItem(

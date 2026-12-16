@@ -35,7 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1203,7 +1202,7 @@ fun MainScreen(
             }
 
             deleteConfirmSong?.let { song ->
-                AlertDialog(
+                AppDialog(
                     onDismissRequest = { deleteConfirmSong = null },
                     title = { Text(stringResource(R.string.ms_delete_song_title)) },
                     text = {
@@ -1237,7 +1236,7 @@ fun MainScreen(
 
             if (bulkDeleteConfirm) {
                 val count = library.selection.size
-                AlertDialog(
+                AppDialog(
                     onDismissRequest = { bulkDeleteConfirm = false },
                     title = { Text(stringResource(R.string.ms_bulk_delete_title, count)) },
                     text = {
@@ -1306,7 +1305,7 @@ fun MainScreen(
             }
 
             folderRemoveConfirmGroup?.let { group ->
-                AlertDialog(
+                AppDialog(
                     onDismissRequest = { folderRemoveConfirmGroup = null },
                     title = { Text(stringResource(R.string.ms_remove_folder_title)) },
                     text = {

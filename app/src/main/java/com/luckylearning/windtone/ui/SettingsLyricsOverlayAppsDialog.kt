@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -107,7 +106,7 @@ internal fun OverlayHiddenAppsDialog(
         else q
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.apps_without_the_overlay)) },
         text = {
@@ -254,7 +253,7 @@ internal fun OverlayHiddenAppsDialog(
                 enabled = hiddenApps.isNotEmpty(),
             ) { Text(stringResource(R.string.common_clear)) }
             if (confirmClear) {
-                AlertDialog(
+                AppDialog(
                     onDismissRequest = { confirmClear = false },
                     title = { Text(stringResource(R.string.clear_the_list)) },
                     text = { Text(stringResource(R.string.after_clearing_no_app_hides)) },

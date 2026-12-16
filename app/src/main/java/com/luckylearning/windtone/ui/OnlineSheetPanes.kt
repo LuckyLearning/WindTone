@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
@@ -1595,7 +1594,7 @@ private fun SonglistFilterBar(
                     labelMax = metrics.sourceLabelMax,
                     modifier = Modifier.testTag("sheet-source"),
                 )
-                DropdownMenu(
+                AppMenu(
                     expanded = sourceOpen,
                     onDismissRequest = { sourceOpen = false },
                     shape = RoundedCornerShape(Radius.m),

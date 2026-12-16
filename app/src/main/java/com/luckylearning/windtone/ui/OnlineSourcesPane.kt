@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -270,7 +269,7 @@ internal fun PlatformSourceRow(
                 enabled = choice.options.size > 1,
                 onClick = { expanded = true },
             ) { Text(selectedLabel) }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            AppMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.online_source_auto)) },
                     onClick = {

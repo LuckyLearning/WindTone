@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -165,7 +164,7 @@ internal fun SubscriptionSection(
                         maxLines = 1,
                     )
                 }
-                DropdownMenu(expanded = sourceMenu, onDismissRequest = { sourceMenu = false }) {
+                AppMenu(expanded = sourceMenu, onDismissRequest = { sourceMenu = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.sub_source_all)) },
                         onClick = { sourceFilter = ""; sourceMenu = false },
@@ -182,7 +181,7 @@ internal fun SubscriptionSection(
                 TextButton(onClick = { sortMenu = true }) {
                     Text(stringResource(sort.labelRes), maxLines = 1)
                 }
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                AppMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                     SubscriptionSortOption.entries.forEach { opt ->
                         DropdownMenuItem(
                             text = { Text(stringResource(opt.labelRes)) },

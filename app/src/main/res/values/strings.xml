@@ -475,6 +475,8 @@
     <string name="new_version">" · 新版本 %1$s"</string>
     <string name="download_route_change_it_in">下载线路：%1$s（可在「设置 → 更新 → 下载线路」中更换）</string>
     <string name="no_release_notes_were_provided">该版本没有填写更新说明。</string>
+    <string name="update_notes_expand">展开全部</string>
+    <string name="update_notes_collapse">收起</string>
     <string name="open_the_release_page_in">在浏览器中查看发布页</string>
     <string name="download_and_install">下载并安装</string>
     <string name="skip">忽略</string>

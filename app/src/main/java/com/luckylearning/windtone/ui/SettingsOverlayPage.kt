@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -1229,7 +1228,7 @@ internal fun SettingsOverlayPage(
             OverlayChoice.PAUSE -> style.lyricOverlayPauseMode
             OverlayChoice.TITLE_MODE -> style.lyricOverlayTitleMode
         }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { overlayChoice = null },
             title = { Text(choice.title) },
             text = {
@@ -1411,7 +1410,7 @@ internal fun SettingsOverlayPage(
     // 背景 → 行为」的分组顺序逐项写回出厂值（值都来自 SettingsDefaults，
     // 与各行 ↺ 的默认完全同源，不会出现两处「默认」不一致）。
     if (showResetAll) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showResetAll = false },
             title = { Text(stringResource(R.string.restore_all_defaults_2)) },
             text = {
