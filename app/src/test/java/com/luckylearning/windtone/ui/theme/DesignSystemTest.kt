@@ -183,7 +183,7 @@ class DesignSystemTest {
         for (i in 1 until radii.size) {
             assertTrue(radii[i].value > radii[i - 1].value)
         }
-        assertEquals(6f, Radius.xs.value, 0f)
+        assertEquals(8f, Radius.xs.value, 0f)
         assertEquals(28f, Radius.xl.value, 0f)
     }
 

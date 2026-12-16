@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -1461,7 +1462,12 @@ internal fun OnlinePage(
                     transitionSpec = { SettingsMotion.titleFade() },
                     label = "lx-title",
                 ) { text ->
-                    Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             },
             navigationIcon = {

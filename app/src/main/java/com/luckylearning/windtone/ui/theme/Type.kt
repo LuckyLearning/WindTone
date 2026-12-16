@@ -30,12 +30,12 @@ val AppTypography = Typography(
     headlineMedium = TextStyle(
         fontSize = 28.sp,
         lineHeight = 36.sp,
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.Bold,
     ),
     titleLarge = TextStyle(
         fontSize = 22.sp,
         lineHeight = 28.sp,
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.Bold,
     ),
     titleMedium = TextStyle(
         fontSize = 16.sp,

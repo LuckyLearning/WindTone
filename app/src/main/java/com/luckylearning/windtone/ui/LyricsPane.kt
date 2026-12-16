@@ -4,6 +4,7 @@ import com.luckylearning.windtone.state.PlaybackProgress
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.adaptiveFormFactor
 import com.luckylearning.windtone.ui.theme.motionTweenFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -321,6 +322,7 @@ private fun LyricLineItem(
     onLongClick: ((Int, Long) -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val phonePlayer = !adaptiveFormFactor().isCar
     val alpha by animateFloatAsState(
         targetValue = if (active) 1f else 0.42f,
         animationSpec = motionTweenFloat(AppVisual.Motion.LyricMs),
@@ -340,13 +342,29 @@ private fun LyricLineItem(
     } else {
         Modifier
     }
-    val corner = remember { RoundedCornerShape(12.dp) }
+    val corner = remember { RoundedCornerShape(16.dp) }
+    val lineColor = if (active) {
+        if (phonePlayer) Color.White else scheme.primary
+    } else {
+        scheme.onSurface
+    }
+    val translationColor = if (active) {
+        if (phonePlayer) Color.White.copy(alpha = 0.8f) else scheme.primary.copy(alpha = 0.8f)
+    } else {
+        scheme.onSurfaceVariant
+    }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(corner)
-            .background(if (active) scheme.primary.copy(alpha = 0.10f) else Color.Transparent)
+            .background(
+                when {
+                    !active -> Color.Transparent
+                    phonePlayer -> Color(0xE62C2C2E)
+                    else -> scheme.primary.copy(alpha = 0.10f)
+                },
+            )
             .then(gestureModifier)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
@@ -362,7 +380,7 @@ private fun LyricLineItem(
                 // （320ms 动画 × 60fps ≈ 19 帧，换行时两行同时动）。
                 // `graphicsLayer` 只改图层参数，不重组也不重排。
                 modifier = Modifier.graphicsLayer { this.alpha = alpha },
-                color = if (active) scheme.primary else scheme.onSurface,
+                color = lineColor,
                 fontSize = (if (active) 17.5f * scale else 15.5f * scale).sp,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 lineHeight = (25 * scale).sp,
@@ -374,7 +392,7 @@ private fun LyricLineItem(
                     text = tr,
                     // 同上：走图层快路径，别用 Modifier.alpha
                     modifier = Modifier.graphicsLayer { this.alpha = if (active) 0.85f else alpha * 0.8f },
-                    color = if (active) scheme.primary.copy(alpha = 0.8f) else scheme.onSurfaceVariant,
+                    color = translationColor,
                     fontSize = (13 * scale).sp,
                     lineHeight = (18 * scale).sp,
                     textAlign = TextAlign.Center,

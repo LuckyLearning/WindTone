@@ -256,7 +256,10 @@ fun SongRow(
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .padding(
+                horizontal = if (large) 10.dp else 16.dp,
+                vertical = if (large) 4.dp else 6.dp,
+            )
             .pressScale()
             .clip(MaterialTheme.shapes.medium)
             .onFocusChanged { if (large) focused = it.isFocused }
@@ -413,7 +416,7 @@ fun MiniPlayer(
         border = BorderStroke(1.dp, AppVisual.glassBorder(dark)),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = if (large) 10.dp else 16.dp, vertical = 8.dp)
             // v2：靛蓝投影 —— 不用 Surface 的固定黑色 shadowElevation，改 Modifier.shadow 上色
             .windShadow(level = 2, shape = MaterialTheme.shapes.large)
             .clip(MaterialTheme.shapes.large)
@@ -541,8 +544,9 @@ private fun MiniProgressBar(
                 onCommit = { commitLatest.value(it) },
             ),
     ) {
-        val trackH = 3.dp.toPx() * (if (dragFraction != null) 1.8f else 1f)
-        val cy = size.height / 2f
+        val trackH = 2.5.dp.toPx() * (if (dragFraction != null) 1.6f else 1f)
+        // 贴在浮条上沿，读起来是一条细进度，点按区域仍是整条 16dp。
+        val cy = trackH / 2f
         val radius = trackH / 2f
 
         drawRoundRect(
@@ -561,17 +565,18 @@ private fun MiniProgressBar(
         }
         if (played > 0f) {
             drawRoundRect(
-                // v2：播放进度改风之渐变（对应设计稿 .mini-track i{background:var(--grad-brand)}）
-                brush = AppVisual.WindGradient,
+                color = scheme.primary,
                 topLeft = Offset(0f, cy - radius),
                 size = Size(size.width * played, trackH),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
             )
-            drawCircle(
-                color = scheme.primary,
-                radius = if (dragFraction != null) 7.dp.toPx() else 4.dp.toPx(),
-                center = Offset(size.width * played, cy),
-            )
+            if (dragFraction != null) {
+                drawCircle(
+                    color = scheme.primary,
+                    radius = 6.dp.toPx(),
+                    center = Offset(size.width * played, cy),
+                )
+            }
         }
     }
 }

@@ -1,32 +1,32 @@
 /* ============================================================ 设计令牌（改在这里） */
 :root{
-  --r-xs:6px; --r-s:10px; --r-m:14px; --r-l:20px; --r-xl:28px;
+  --r-xs:8px; --r-s:12px; --r-m:16px; --r-l:22px; --r-xl:28px;
 }
 [data-theme="dark"]{
-  --primary:#C5BFFF; --on-primary:#2B1A87; --primary-container:#4232AD; --on-primary-container:#E4E0FF;
-  --secondary-container:#484458; --on-secondary-container:#E7E0F2;
-  --bg:#0F0E14; --on-bg:#E5E1E9; --surface:#17161D; --surface-variant:#47444F; --on-surface-variant:#C9C4D0;
-  --outline:#938F99; --error:#F2B8B5;
-  --c-low:#131219; --c:#1A1820; --c-high:#24222B; --c-highest:#2F2D36;
-  --inv-surface:#E5E1E9; --inv-on-surface:#302F37;
-  --playing-bg:rgba(197,191,255,.18); --badge-lrc-bg:rgba(197,191,255,.18); --lyr-cur-bg:rgba(197,191,255,.10);
-  --player-top:#49475F; --player-mid:#211F2B;
-  --dim:rgba(0,0,0,.62); --phone-frame:#2C2A33; --fav:#FF7A8A;
-  --board-bg:#08070B; --board-fg:#D9D5E0; --board-dim:#8D8998; --board-line:#26242E; --board-card:#121017;
-  --glass-bg:rgba(28,26,37,.90); --glass-bd:rgba(197,191,255,.22);
+  --primary:#FA2D48; --on-primary:#FFFFFF; --primary-container:#3A1218; --on-primary-container:#FFD6DC;
+  --secondary-container:#2C2C2E; --on-secondary-container:#F5F5F7;
+  --bg:#000000; --on-bg:#F5F5F7; --surface:#1C1C1E; --surface-variant:#2C2C2E; --on-surface-variant:#8E8E93;
+  --outline:#3A3A3C; --error:#FF453A;
+  --c-low:#1C1C1E; --c:#1C1C1E; --c-high:#2C2C2E; --c-highest:#3A3A3C;
+  --inv-surface:#F5F5F7; --inv-on-surface:#1D1D1F;
+  --playing-bg:rgba(250,45,72,.18); --badge-lrc-bg:rgba(250,45,72,.18); --lyr-cur-bg:rgba(44,44,46,.90);
+  --player-top:#1A1A1C; --player-mid:#000000;
+  --dim:rgba(0,0,0,.62); --phone-frame:#2C2A33; --fav:#FA2D48;
+  --board-bg:#000000; --board-fg:#F5F5F7; --board-dim:#8E8E93; --board-line:#2C2C2E; --board-card:#1C1C1E;
+  --glass-bg:rgba(28,28,30,.95); --glass-bd:rgba(255,255,255,.08);
 }
 [data-theme="light"]{
-  --primary:#5B4BE0; --on-primary:#FFFFFF; --primary-container:#E4E0FF; --on-primary-container:#16005C;
-  --secondary-container:#E7E0F2; --on-secondary-container:#1C1730;
-  --bg:#F7F6FB; --on-bg:#1B1B21; --surface:#FFFFFF; --surface-variant:#E6E1EC; --on-surface-variant:#48454E;
-  --outline:#79757F; --error:#B3261E;
-  --c-low:#F2F1F8; --c:#EDECF4; --c-high:#E7E6EF; --c-highest:#E1E0EA;
-  --inv-surface:#302F37; --inv-on-surface:#F3F0F7;
-  --playing-bg:rgba(91,75,224,.14); --badge-lrc-bg:rgba(91,75,224,.14); --lyr-cur-bg:rgba(91,75,224,.10);
-  --player-top:#C5BFF3; --player-mid:#E7E4F8;
-  --dim:rgba(0,0,0,.34); --phone-frame:#C8C5D2; --fav:#D93852;
-  --board-bg:#EFEEF4; --board-fg:#2A2833; --board-dim:#6B6875; --board-line:#DBD8E3; --board-card:#FFFFFF;
-  --glass-bg:rgba(255,255,255,.94); --glass-bd:rgba(91,75,224,.20);
+  --primary:#FA2D48; --on-primary:#FFFFFF; --primary-container:#FFE4E8; --on-primary-container:#3D0A14;
+  --secondary-container:#E5E5EA; --on-secondary-container:#1D1D1F;
+  --bg:#F5F5F7; --on-bg:#1D1D1F; --surface:#FFFFFF; --surface-variant:#E5E5EA; --on-surface-variant:#8E8E93;
+  --outline:#C7C7CC; --error:#B3261E;
+  --c-low:#FFFFFF; --c:#F5F5F7; --c-high:#ECECF0; --c-highest:#E5E5EA;
+  --inv-surface:#1D1D1F; --inv-on-surface:#F5F5F7;
+  --playing-bg:rgba(250,45,72,.12); --badge-lrc-bg:rgba(250,45,72,.12); --lyr-cur-bg:rgba(44,44,46,.90);
+  --player-top:#1A1A1C; --player-mid:#000000;
+  --dim:rgba(0,0,0,.34); --phone-frame:#D2D2D7; --fav:#FA2D48;
+  --board-bg:#F5F5F7; --board-fg:#1D1D1F; --board-dim:#8E8E93; --board-line:#E5E5EA; --board-card:#FFFFFF;
+  --glass-bg:rgba(255,255,255,.96); --glass-bd:rgba(0,0,0,.08);
 }
 
 /* ============================================================ 画板外壳 */
@@ -152,7 +152,7 @@ a{color:inherit;text-decoration:none}
 .song-row{display:flex;align-items:center;gap:10px;margin:4px 10px;padding:8px 4px 8px 10px;
   border-radius:var(--r-m);background:var(--c-low);flex:none}
 .song-row.playing{background:var(--playing-bg)}
-.cov{border-radius:var(--r-s);background:linear-gradient(135deg,var(--cov-a,#7C6BFF),var(--cov-b,#3B2E8F));
+.cov{border-radius:var(--r-s);background:linear-gradient(135deg,var(--cov-a,#FF6B81),var(--cov-b,#FA2D48));
   display:grid;place-items:center;flex:none;color:#fff;overflow:hidden}
 .cov svg{width:42%;height:42%;fill:rgba(255,255,255,.86)}
 .cov-48{width:48px;height:48px}
@@ -500,7 +500,7 @@ a{color:inherit;text-decoration:none}
 .snack{background:var(--inv-surface);color:var(--inv-on-surface);border-radius:var(--r-s);padding:12px 14px;
   font-size:13px;display:flex;align-items:center;gap:12px}
 .snack b{color:var(--primary);font-weight:700;margin-left:auto}
-[data-theme="dark"] .snack b{color:#C5BFFF}
+[data-theme="dark"] .snack b{color:#FA2D48}
 
 /* 非手机类面板 */
 .panel{width:520px;background:var(--board-card);border:1px solid var(--board-line);border-radius:16px;padding:20px}
@@ -508,7 +508,7 @@ a{color:inherit;text-decoration:none}
   flex-direction:column;gap:16px}
 .widget{background:#F2EFF8;border-radius:18px;padding:10px;display:flex;align-items:center;gap:10px;color:#1B1B21;
   box-shadow:0 6px 18px rgba(0,0,0,.3)}
-.widget .w-cov{width:52px;height:52px;border-radius:12px;flex:none;background:linear-gradient(135deg,#7C6BFF,#3B2E8F);
+.widget .w-cov{width:52px;height:52px;border-radius:12px;flex:none;background:linear-gradient(135deg,#FF6B81,#FA2D48);
   display:grid;place-items:center}
 .widget .w-main{flex:1;min-width:0}
 .widget .w-t{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -589,15 +589,15 @@ a{color:inherit;text-decoration:none}
    在既有 M3 / Indigo 令牌之上叠加「风之渐变 + 玻璃拟态 + 靛蓝投影 + 统一动效」。
    仅增强视觉，不改任何布局与颜色令牌（令牌仍与 Theme.kt 一一对应）。 */
 :root{
-  --grad-brand:linear-gradient(135deg,#5B4BE0 0%,#8B5CF6 48%,#22D3EE 100%);
-  --grad-brand-soft:linear-gradient(135deg,#7C6BFF,#22D3EE);
+  --grad-brand:linear-gradient(135deg,#FF4B66 0%,#FA2D48 100%);
+  --grad-brand-soft:linear-gradient(135deg,#FF6B81,#FA2D48);
   --wind-glow:radial-gradient(150% 60% at 50% -8%, color-mix(in srgb,var(--primary) 16%, transparent), transparent 56%);
   --ease:cubic-bezier(.2,.8,.2,1);
   --dur-1:.18s; --dur-2:.26s; --dur-3:.4s;
-  --sh-1:0 4px 14px rgba(76,53,176,.18);
-  --sh-2:0 10px 30px rgba(76,53,176,.22);
-  --sh-3:0 20px 52px rgba(40,26,120,.30);
-  --glow:0 8px 26px rgba(91,75,224,.45);
+  --sh-1:0 4px 14px rgba(0,0,0,.08);
+  --sh-2:0 10px 30px rgba(0,0,0,.14);
+  --sh-3:0 20px 52px rgba(0,0,0,.22);
+  --glow:0 8px 26px rgba(0,0,0,.18);
   --ring:0 0 0 3px color-mix(in srgb,var(--primary) 45%, transparent);
 }
 
@@ -699,7 +699,7 @@ body{
   box-shadow:var(--glow);
   transition:transform var(--dur-1) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
-.play-main:hover{box-shadow:0 12px 34px rgba(91,75,224,.6)}
+.play-main:hover{box-shadow:0 12px 34px rgba(0,0,0,.28)}
 .play-main:active{transform:scale(.94)}
 
 /* 封面与唱片：渐变压暗 + 大封面悬浮放大 */
@@ -708,11 +708,25 @@ body{
 .cov-292:hover{transform:scale(1.02)}
 .vinyl .hub{background:var(--grad-brand);box-shadow:var(--glow)}
 
-/* 播放页顶部融入品牌色 */
+/* 播放页白天黑夜都是深色，背景贴近封面的暗色，播放键是白圆 */
 .player{
-  background:linear-gradient(180deg,
-    color-mix(in srgb,var(--player-top) 92%, var(--primary) 8%) 0%,
-    var(--player-mid) 46%, var(--bg) 100%);
+  --primary:#FFFFFF; --on-primary:#000000;
+  --bg:#000000; --on-bg:#F5F5F7;
+  --surface:#1C1C1E; --surface-variant:#3A3A3C; --on-surface-variant:#8E8E93;
+  --secondary-container:#2C2C2E; --on-secondary-container:#E5E5EA;
+  --c-highest:#2C2C2E;
+  background:#000000;
+  color:#F5F5F7;
+}
+.player .play-main{
+  background:#FFFFFF;
+  color:#111111;
+  box-shadow:0 8px 24px rgba(0,0,0,.35);
+}
+.player .lyr-line.cur{
+  color:#FFFFFF;
+  background:rgba(44,44,46,.92);
+  border-radius:16px;
 }
 
 /* 车机底部常驻条：玻璃 */

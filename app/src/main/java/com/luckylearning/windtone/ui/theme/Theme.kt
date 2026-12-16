@@ -21,8 +21,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val Indigo = Color(0xFF5B4BE0)
-private val IndigoContainer = Color(0xFFE4E0FF)
+/** Apple Music 粉红。只用在选中、主按钮和少量图标上。 */
+internal val AccentPink = Color(0xFFFA2D48)
+private val PinkContainer = Color(0xFFFFE4E8)
 
 /**
  * 统一的圆角规范。
@@ -40,68 +41,103 @@ val AppShapes = Shapes(
 )
 
 private val LightColors = lightColorScheme(
-    primary = Indigo,
+    primary = AccentPink,
     onPrimary = Color.White,
-    primaryContainer = IndigoContainer,
-    onPrimaryContainer = Color(0xFF16005C),
-    secondary = Color(0xFF605A70),
+    primaryContainer = PinkContainer,
+    onPrimaryContainer = Color(0xFF3D0A14),
+    secondary = Color(0xFF6E6E73),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE7E0F2),
-    onSecondaryContainer = Color(0xFF1C1730),
-    tertiary = Color(0xFF7B4E7F),
-    background = Color(0xFFF7F6FB),
-    onBackground = Color(0xFF1B1B21),
+    secondaryContainer = Color(0xFFE5E5EA),
+    onSecondaryContainer = Color(0xFF1D1D1F),
+    tertiary = Color(0xFF8E8E93),
+    background = Color(0xFFF5F5F7),
+    onBackground = Color(0xFF1D1D1F),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1B1B21),
-    surfaceVariant = Color(0xFFE6E1EC),
-    onSurfaceVariant = Color(0xFF48454E),
-    outline = Color(0xFF79757F),
-    outlineVariant = Color(0xFFC9C4D0),
+    onSurface = Color(0xFF1D1D1F),
+    surfaceVariant = Color(0xFFE5E5EA),
+    onSurfaceVariant = Color(0xFF8E8E93),
+    outline = Color(0xFFC7C7CC),
+    outlineVariant = Color(0xFFE5E5EA),
     error = Color(0xFFB3261E),
     onError = Color.White,
-    // M3 surface 层次（不填会走默认值，与自定义背景/主色不协调）
-    surfaceDim = Color(0xFFDCDAE4),
+    surfaceDim = Color(0xFFE5E5EA),
     surfaceBright = Color(0xFFFFFFFF),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF2F1F8),
-    surfaceContainer = Color(0xFFEDECF4),
-    surfaceContainerHigh = Color(0xFFE7E6EF),
-    surfaceContainerHighest = Color(0xFFE1E0EA),
-    inverseSurface = Color(0xFF302F37),
-    inverseOnSurface = Color(0xFFF3F0F7),
-    inversePrimary = Color(0xFFC5BFFF),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFF5F5F7),
+    surfaceContainerHigh = Color(0xFFECECF0),
+    surfaceContainerHighest = Color(0xFFE5E5EA),
+    inverseSurface = Color(0xFF1D1D1F),
+    inverseOnSurface = Color(0xFFF5F5F7),
+    inversePrimary = AccentPink,
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFC5BFFF),
-    onPrimary = Color(0xFF2B1A87),
-    primaryContainer = Color(0xFF4232AD),
-    onPrimaryContainer = Color(0xFFE4E0FF),
-    secondary = Color(0xFFCBC2DB),
-    onSecondary = Color(0xFF322D41),
-    secondaryContainer = Color(0xFF484458),
-    onSecondaryContainer = Color(0xFFE7E0F2),
-    tertiary = Color(0xFFEEB8F0),
-    background = Color(0xFF0F0E14),
-    onBackground = Color(0xFFE5E1E9),
-    surface = Color(0xFF17161D),
-    onSurface = Color(0xFFE5E1E9),
-    surfaceVariant = Color(0xFF47444F),
-    onSurfaceVariant = Color(0xFFC9C4D0),
-    outline = Color(0xFF938F99),
-    outlineVariant = Color(0xFF413E49),
-    error = Color(0xFFF2B8B5),
-    onError = Color(0xFF601410),
-    surfaceDim = Color(0xFF0F0E14),
-    surfaceBright = Color(0xFF3A3841),
-    surfaceContainerLowest = Color(0xFF0A090F),
-    surfaceContainerLow = Color(0xFF131219),
-    surfaceContainer = Color(0xFF1A1820),
-    surfaceContainerHigh = Color(0xFF24222B),
-    surfaceContainerHighest = Color(0xFF2F2D36),
-    inverseSurface = Color(0xFFE5E1E9),
-    inverseOnSurface = Color(0xFF302F37),
-    inversePrimary = Color(0xFF4B3BD8),
+    primary = AccentPink,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF3A1218),
+    onPrimaryContainer = Color(0xFFFFD6DC),
+    secondary = Color(0xFF8E8E93),
+    onSecondary = Color(0xFF1D1D1F),
+    secondaryContainer = Color(0xFF2C2C2E),
+    onSecondaryContainer = Color(0xFFF5F5F7),
+    tertiary = Color(0xFF8E8E93),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFF5F5F7),
+    surface = Color(0xFF1C1C1E),
+    onSurface = Color(0xFFF5F5F7),
+    surfaceVariant = Color(0xFF2C2C2E),
+    onSurfaceVariant = Color(0xFF8E8E93),
+    outline = Color(0xFF3A3A3C),
+    outlineVariant = Color(0xFF2C2C2E),
+    error = Color(0xFFFF453A),
+    onError = Color.Black,
+    surfaceDim = Color(0xFF000000),
+    surfaceBright = Color(0xFF2C2C2E),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF1C1C1E),
+    surfaceContainer = Color(0xFF1C1C1E),
+    surfaceContainerHigh = Color(0xFF2C2C2E),
+    surfaceContainerHighest = Color(0xFF3A3A3C),
+    inverseSurface = Color(0xFFF5F5F7),
+    inverseOnSurface = Color(0xFF1D1D1F),
+    inversePrimary = AccentPink,
+)
+
+/**
+ * 手机播放页专用配色：白天和黑夜都保持深色。
+ * 进度、当前句和主控件走白色，封面模糊层负责氛围，不跟系统浅色底。
+ */
+internal val PhonePlayerColors = darkColorScheme(
+    primary = Color.White,
+    onPrimary = Color.Black,
+    primaryContainer = Color(0x33FFFFFF),
+    onPrimaryContainer = Color.White,
+    secondary = Color(0xFF8E8E93),
+    onSecondary = Color.Black,
+    secondaryContainer = Color(0xFF2C2C2E),
+    onSecondaryContainer = Color(0xFFE5E5EA),
+    tertiary = Color(0xFF8E8E93),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFF5F5F7),
+    surface = Color(0xFF1C1C1E),
+    onSurface = Color(0xFFF5F5F7),
+    surfaceVariant = Color(0xFF3A3A3C),
+    onSurfaceVariant = Color(0xFF8E8E93),
+    outline = Color(0xFF48484A),
+    outlineVariant = Color(0xFF2C2C2E),
+    error = Color(0xFFFF453A),
+    onError = Color.Black,
+    surfaceDim = Color(0xFF000000),
+    surfaceBright = Color(0xFF2C2C2E),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF1C1C1E),
+    surfaceContainer = Color(0xFF1C1C1E),
+    surfaceContainerHigh = Color(0xFF2C2C2E),
+    surfaceContainerHighest = Color(0xFF3A3A3C),
+    inverseSurface = Color(0xFFF5F5F7),
+    inverseOnSurface = Color(0xFF1D1D1F),
+    inversePrimary = AccentPink,
 )
 
 /** 由封面主色派生的配色（跟随取色） */
@@ -195,7 +231,7 @@ fun MusicPlayerTheme(
 ) {
     val context = LocalContext.current
     val seed = seedColor?.let { Color(it) }
-    // 取色优先级：封面取色（种子色非空）> Material You（壁纸）> 手写靛蓝种子色板。
+    // 取色优先级：封面取色（种子色非空）> Material You（壁纸）> 苹果风格中性色板。
     // Material You 只在 Android 12+ 存在（dynamicXxxColorScheme），低版本静默回落。
     val colors = when {
         seed != null -> deriveScheme(seed, darkTheme)
