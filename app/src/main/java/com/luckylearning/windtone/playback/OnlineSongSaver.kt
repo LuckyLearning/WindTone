@@ -196,20 +196,147 @@ object OnlineSongSaver {
         val job = currentCoroutineContext()[Job]
         val cancelled = { job?.isActive == false }
         try {
-            if (!isCacheComplete(app, key)) {
-                ensureFullyCached(app, song, key, onProgress, cancelled, trackGlobal = false)
+            // 播放缓存已经完整时只做磁盘复制，避免重复下载。
+            if (isCacheComplete(app, key)) {
+                onProgress?.invoke(1f)
+                val cover = runCatching {
+                    com.luckylearning.windtone.data.CoverRepository.loadRaw(app, song)
+                }.getOrNull()
+                copyToDirectory(app, song, key, treeUri, null, cover)
+                return@withContext DownloadedIndex.localUriFor(app, song.stableKey) != null
             }
-            onProgress?.invoke(1f)
-            val cover = runCatching {
-                com.luckylearning.windtone.data.CoverRepository.loadRaw(app, song)
-            }.getOrNull()
-            copyToDirectory(app, song, key, treeUri, null, cover)
-            DownloadedIndex.localUriFor(app, song.stableKey) != null
+            // 整单下载是用户显式发起的任务：直接流式下载到临时文件再写入 SAF。
+            // 不再走 ProgressiveDownloader + 播放缓存：预取限速 320KB/s 会让大文件看起来卡死，
+            // 缓存上限 / 锁竞争也会让下载停在原地；直连同时能及时响应取消与进度。
+            downloadDirectToDirectory(app, song, treeUri, onProgress, cancelled)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.d(TAG, "整单下载保存失败: ${song.displayName}", e)
             false
+        }
+    }
+
+    /**
+     * 直接把音频流写入 SAF 下载目录（先写 cacheDir 临时文件，再内嵌标签后复制到目标文档）。
+     * 进度按已下载字节 / Content-Length 汇报；取消通过关闭数据源与协程检查尽快生效。
+     */
+    private suspend fun downloadDirectToDirectory(
+        context: Context,
+        song: Song,
+        treeUri: String,
+        onProgress: ((Float) -> Unit)?,
+        cancelled: () -> Boolean,
+    ): Boolean {
+        if (!hasWritePermission(context, treeUri)) return false
+        val resolver = context.contentResolver
+        val name = outputFileName(song)
+        val tree = Uri.parse(treeUri)
+        val marker = marker(treeUri, name)
+        val meta = metaOf(song, null)
+        val raw = File(context.cacheDir, "wt_dl_${song.stableKey.hashCode()}_${System.nanoTime()}_raw")
+        val tagged = File(context.cacheDir, "wt_dl_${song.stableKey.hashCode()}_${System.nanoTime()}_tag")
+        var docUri: Uri? = null
+        var createdNew = false
+        var ok = false
+        val source = CachePrefetcher.httpFactory(song).createDataSource()
+        val job = currentCoroutineContext()[Job]
+        val closeOnCancel = job?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) runCatching { source.close() }
+        }
+        try {
+            if (cancelled()) throw CancellationException("下载已取消")
+            val uri = song.uri.buildUpon().fragment(null).build()
+            val contentLength = try {
+                source.open(DataSpec(uri))
+            } catch (e: Exception) {
+                if (cancelled()) throw CancellationException("下载已取消")
+                throw e
+            }
+            var bytes = 0L
+            raw.outputStream().buffered(BUFFER_SIZE).use { out ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    if (cancelled()) throw CancellationException("下载已取消")
+                    val n = try {
+                        source.read(buffer, 0, buffer.size)
+                    } catch (e: Exception) {
+                        if (cancelled()) throw CancellationException("下载已取消")
+                        throw e
+                    }
+                    if (n < 0) break
+                    if (n == 0) continue
+                    out.write(buffer, 0, n)
+                    bytes += n
+                    if (contentLength > 0L) {
+                        onProgress?.invoke((bytes.toFloat() / contentLength).coerceIn(0f, 1f))
+                    }
+                }
+            }
+            if (bytes <= 0L) throw IOException("下载内容为空")
+            if (contentLength > 0L && bytes < contentLength) {
+                throw IOException("下载不完整：$bytes/$contentLength")
+            }
+            if (cancelled()) throw CancellationException("下载已取消")
+            val cover = runCatching {
+                com.luckylearning.windtone.data.CoverRepository.loadRaw(context, song)
+            }.getOrNull()
+            val hasTags = AudioTags.writeFile(raw, tagged, meta, cover)
+            val payload = if (hasTags) tagged else raw
+
+            val parentDocId = docIdOf(treeUri) ?: return false
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentDocId)
+            val existing = existingNames(resolver, tree)
+            val existingId = if (name in existing) findDocId(resolver, children, name) else null
+            if (existingId != null) {
+                docUri = DocumentsContract.buildDocumentUriUsingTree(tree, existingId)
+            } else {
+                docUri = runCatching {
+                    DocumentsContract.createDocument(
+                        resolver,
+                        DocumentsContract.buildDocumentUriUsingTree(tree, parentDocId),
+                        mimeTypeOf(name, song.mimeType),
+                        name,
+                    )
+                }.getOrNull() ?: runCatching {
+                    val values = ContentValues().apply {
+                        put(DocumentsContract.Document.COLUMN_DISPLAY_NAME, name)
+                        put(DocumentsContract.Document.COLUMN_MIME_TYPE, mimeTypeOf(name, song.mimeType))
+                    }
+                    resolver.insert(children, values)
+                }.getOrNull()
+                createdNew = docUri != null
+            }
+            val target = docUri ?: return false
+            val out = resolver.openOutputStream(target, "w") ?: return false
+            out.use { sink ->
+                payload.inputStream().buffered(BUFFER_SIZE).use { it.copyTo(sink, BUFFER_SIZE) }
+            }
+            ok = true
+            removeLegacySidecars(resolver, tree, children, existing, name)
+            savedNames += marker
+            val savedUri = DocumentsContract.buildDocumentUriUsingTree(
+                tree, DocumentsContract.getDocumentId(target),
+            )
+            DownloadedIndex.put(context, song.stableKey, treeUri, savedUri.toString(), name)
+            cover?.takeIf { it.isNotEmpty() }?.let { coverBytes ->
+                runCatching {
+                    com.luckylearning.windtone.data.CoverRepository.rememberRaw(
+                        song.copy(uri = savedUri), coverBytes,
+                    )
+                }
+            }
+            DownloadedSongs.invalidate()
+            DownloadsBus.notifyChanged()
+            return true
+        } finally {
+            runCatching { closeOnCancel?.dispose() }
+            runCatching { source.close() }
+            raw.delete()
+            tagged.delete()
+            if (!ok && createdNew) {
+                docUri?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
+            }
         }
     }
 

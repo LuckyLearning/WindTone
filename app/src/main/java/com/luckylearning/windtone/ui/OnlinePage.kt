@@ -68,6 +68,7 @@ import com.luckylearning.windtone.data.online.OnlineCatalog
 import com.luckylearning.windtone.data.online.OnlineBoards
 import com.luckylearning.windtone.data.online.OnlineLibrary
 import com.luckylearning.windtone.data.online.OnlineLists
+import com.luckylearning.windtone.data.online.OnlineTrackStore
 import com.luckylearning.windtone.data.online.OnlineRecent
 import com.luckylearning.windtone.data.online.OnlineArtists
 import com.luckylearning.windtone.data.online.OnlineSonglists
@@ -690,6 +691,12 @@ internal fun OnlinePage(
                         }
                     }
                     val merged = applyDetail(sheet, r)
+                    // 已订阅歌单每次拉取都把完整曲目归档，后续离线快照也能直接取直链播放
+                    if (subscribed && tracks.isNotEmpty()) {
+                        withContext(Dispatchers.IO) {
+                            runCatching { OnlineTrackStore(context.applicationContext).putAll(tracks) }
+                        }
+                    }
                     openSheet = merged
                     sheetTracks = tracks
                     sheetPage = r.page
@@ -740,6 +747,11 @@ internal fun OnlinePage(
                 } else {
                     val before = sheetTracks.size
                     val mergedTracks = (sheetTracks + r.tracks).distinctBy { it.stableKey }
+                    if (sheetSubscribed) {
+                        withContext(Dispatchers.IO) {
+                            runCatching { OnlineTrackStore(context.applicationContext).putAll(r.tracks) }
+                        }
+                    }
                     sheetTracks = mergedTracks
                     sheetPage = next
                     sheetHasMore = r.hasMore && mergedTracks.size > before
@@ -936,6 +948,40 @@ internal fun OnlinePage(
 
     fun openSubscription(sub: SubscriptionEntity) {
         loadSheet(sub.toSheet())
+    }
+
+    /**
+     * 订阅卡片上的直接播放：先拉平台曲目（顺带把 raw 归档到 OnlineTrackStore），
+     * 拉取失败再退回本地快照；随后走与歌单详情一致的整组入队播放。
+     */
+    fun playSubscription(sub: SubscriptionEntity) {
+        val sheet = sub.toSheet()
+        scope.launch {
+            if (OnlineSourceRegistry.isEmpty) {
+                report = LxSourceManager.ensureLoaded(context.applicationContext)
+                sourcesReady = true
+            }
+            val tracks = withContext(Dispatchers.IO) {
+                val detail = runCatchingCancellable {
+                    withTimeoutOrNull(DETAIL_TIMEOUT_MS) {
+                        OnlineSonglists.detail(sheet.source, sheet.id)
+                    }
+                }.getOrNull()
+                val fetched = detail?.tracks.orEmpty()
+                if (fetched.isNotEmpty()) {
+                    runCatching { OnlineTrackStore(context.applicationContext).putAll(fetched) }
+                    fetched
+                } else {
+                    runCatching { SubscriptionStore.tracksAsOnline(context.applicationContext, sub.key) }
+                        .getOrDefault(emptyList())
+                }
+            }
+            if (tracks.isEmpty()) {
+                postNotice(AppStrings.s(R.string.sub_play_failed))
+                return@launch
+            }
+            playTracks(tracks, 0, sub.name)
+        }
     }
 
     fun checkSubscription(sub: SubscriptionEntity) {
@@ -1745,6 +1791,7 @@ internal fun OnlinePage(
                                 subscriptionsChecking = subscriptionsChecking,
                                 subscriptionsProgress = subscriptionsProgress,
                                 onOpenSubscription = { openSubscription(it) },
+                                onPlaySubscription = { playSubscription(it) },
                                 onToggleSubscriptionPin = { sub, pin ->
                                     scope.launch {
                                         withContext(Dispatchers.IO) { SubscriptionStore.setPinned(context, sub.key, pin) }

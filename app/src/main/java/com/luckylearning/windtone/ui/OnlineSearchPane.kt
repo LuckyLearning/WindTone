@@ -3,6 +3,7 @@ package com.luckylearning.windtone.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -68,9 +70,10 @@ import kotlinx.coroutines.withContext
 
 
 /**
- * 发现页头：四个高频入口 + 排行榜。
+ * 发现页头：六个高频入口压成一行紧凑胶囊。
  *
- * 它们都指向「我的」里同一份数据，不再按本地 / 在线各开一个入口。
+ * 旧版四张卡片加一行歌手/排行榜占了近 90dp；这里全部收进单行（可横向滚动），
+ * 高度降到约 40dp，把首屏空间让给歌单网格。每个入口仍保留 40dp 触控高度。
  */
 @Composable
 internal fun DiscoverShortcuts(
@@ -81,58 +84,46 @@ internal fun DiscoverShortcuts(
     onArtists: () -> Unit,
     onBoards: () -> Unit,
 ) {
-    // 四个入口压成一行矮卡片，排行榜用文字链而不是 TextButton。
-    // TextButton 有 40dp 最小高度，和卡片叠在一起会把歌单网格挤到屏外。
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp)
             .testTag("discover-shortcuts"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ShortcutCard(stringResource(R.string.vp_favorites), AppIcons.Favorite, Modifier.weight(1f), onFavorites)
-            ShortcutCard(stringResource(R.string.vp_recent), AppIcons.BarChart, Modifier.weight(1f), onRecent)
-            ShortcutCard(stringResource(R.string.vp_downloads), AppIcons.QueueMusic, Modifier.weight(1f), onDownloads)
-            ShortcutCard(stringResource(R.string.mine_local_music), AppIcons.LibraryMusic, Modifier.weight(1f), onLocal)
-        }
-        // 歌手和排行榜同一行，高度仍是 40dp。再占一行会把歌单筛选和网格往下推。
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 40.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 40.dp)
-                    .testTag("discover-artists")
-                    .clip(RoundedCornerShape(Radius.s))
-                    .clickable(onClick = onArtists)
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    stringResource(R.string.online_tab_artists) + " ›",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 40.dp)
-                    .testTag("discover-boards")
-                    .clip(RoundedCornerShape(Radius.s))
-                    .clickable(onClick = onBoards)
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    stringResource(R.string.online_tab_boards) + " ›",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
+        DiscoverPill(stringResource(R.string.vp_favorites), onClick = onFavorites)
+        DiscoverPill(stringResource(R.string.vp_recent), onClick = onRecent)
+        DiscoverPill(stringResource(R.string.vp_downloads), onClick = onDownloads)
+        DiscoverPill(stringResource(R.string.mine_local_music), onClick = onLocal)
+        DiscoverPill(stringResource(R.string.online_tab_artists), modifier = Modifier.testTag("discover-artists"), onClick = onArtists)
+        DiscoverPill(stringResource(R.string.online_tab_boards), modifier = Modifier.testTag("discover-boards"), onClick = onBoards)
+    }
+}
+
+@Composable
+private fun DiscoverPill(
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(Radius.m))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            softWrap = false,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

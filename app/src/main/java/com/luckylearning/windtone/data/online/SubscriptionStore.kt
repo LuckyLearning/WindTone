@@ -62,7 +62,8 @@ object SubscriptionStore {
 
     /**
      * 用本地订阅快照还原在线曲目（离线查看订阅歌单的兜底）。
-     * 已入库过原始信息的曲目会带回 raw / 封面，可直接播放；否则只供展示。
+     * 订阅 / 更新 / 打开详情时会把完整曲目写入 [OnlineTrackStore]，这里按稳定键取回 raw / 封面，
+     * 可直接播放；旧订阅若缺少 raw 仍返回基础字段供展示。
      */
     suspend fun tracksAsOnline(context: Context, key: String): List<OnlineTrack> = withContext(Dispatchers.IO) {
         val rows = MusicDb.get(context).subscriptionDao().tracksOf(key)
@@ -140,7 +141,13 @@ object SubscriptionStore {
                     syncedOnce = rows != null || old?.syncedOnce == true,
                 ),
             )
-            if (rows != null) dao.replaceTracks(sheet.key, rows)
+            if (rows != null) {
+                dao.replaceTracks(sheet.key, rows)
+                // 快照只存展示字段；取直链依赖完整 raw，订阅时一并归档，离线兜底也能直接播放。
+                if (tracks.isNotEmpty()) {
+                    runCatching { OnlineTrackStore(context.applicationContext).putAll(tracks) }
+                }
+            }
             true
         }.getOrDefault(false)
     }
@@ -219,6 +226,9 @@ object SubscriptionStore {
                 },
             )
             dao.markApplied(sheet.key, now)
+            if (preview.incoming.isNotEmpty()) {
+                runCatching { OnlineTrackStore(context.applicationContext).putAll(preview.incoming) }
+            }
             if (preview.incoming.isNotEmpty() && OnlineLists.isSaved(context, sheet)) {
                 OnlineLists.saveSheet(context, sheet, preview.incoming)
             }

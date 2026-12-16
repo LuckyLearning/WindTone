@@ -70,6 +70,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -894,92 +895,14 @@ internal fun SonglistPane(
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
             Column(Modifier.fillMaxSize()) {
-                if (!state.searchActive && recent.isNotEmpty()) {
-                    Column(Modifier.testTag("sheet-recent")) {
-                    Text(
-                        stringResource(R.string.online_sheet_recent),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 14.dp, top = 2.dp),
+                if (!state.searchActive) {
+                    DiscoverFeeds(
+                        recent = recent,
+                        savedSheets = savedSheets,
+                        onOpen = onOpen,
+                        onOpenSaved = onOpenSaved,
+                        onUnsaveSaved = onUnsaveSaved,
                     )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                    ) {
-                        items(recent, key = { it.key }) { sheet ->
-                            Column(
-                                Modifier
-                                    .width(68.dp)
-                                    .clip(RoundedCornerShape(Radius.m))
-                                    .clickable { onOpen(sheet) },
-                            ) {
-                                LxCover(
-                                    url = sheet.cover,
-                                    cacheKey = sheet.key,
-                                    name = sheet.name,
-                                    targetPx = SHEET_COVER_PX,
-                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                    shape = RoundedCornerShape(Radius.s),
-                                    initialSize = 16.sp,
-                                )
-                                Text(
-                                    sheet.name,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp),
-                                )
-                            }
-                        }
-                    }
-                    }
-                }
-                if (!state.searchActive && savedSheets.isNotEmpty()) {
-                    Column(Modifier.testTag("sheet-saved")) {
-                    Text(
-                        stringResource(R.string.online_sheet_saved_section),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 14.dp, top = 2.dp),
-                    )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                    ) {
-                        items(savedSheets, key = { "saved:${it.key}" }) { sheet ->
-                            Column(
-                                Modifier
-                                    .width(68.dp)
-                                    .clip(RoundedCornerShape(Radius.m))
-                                    .combinedClickable(
-                                        onClick = { onOpenSaved(sheet) },
-                                        onLongClick = if (onUnsaveSaved != null) {
-                                            ({ onUnsaveSaved.invoke(sheet) })
-                                        } else {
-                                            null
-                                        },
-                                    ),
-                            ) {
-                                LxCover(
-                                    url = sheet.cover,
-                                    cacheKey = sheet.key,
-                                    name = sheet.name,
-                                    targetPx = SHEET_COVER_PX,
-                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                    shape = RoundedCornerShape(Radius.s),
-                                    initialSize = 16.sp,
-                                )
-                                Text(
-                                    sheet.name,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp),
-                                )
-                            }
-                        }
-                    }
-                    }
                 }
                 when {
                     state.searchActive && state.searchLoading -> LxGridSkeleton(Modifier.weight(1f))
@@ -1042,6 +965,143 @@ internal fun SonglistPane(
                 }
             }
         }
+    }
+}
+
+/**
+ * 发现页的「最近浏览 / 收藏歌单」紧凑区。
+ *
+ * 旧版两块纵向堆叠，每块都有标题 + 68dp 封面卡片，展开时占掉约 200dp；
+ * 现在合并成一块：顶部两个切换标签 + 收起/展开，展开时只显示当前标签的一排 48dp 小封面。
+ * 收起后只剩一行标签，把首屏空间还给歌单网格。
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun DiscoverFeeds(
+    recent: List<OnlineSonglists.Sheet>,
+    savedSheets: List<OnlineSonglists.Sheet>,
+    onOpen: (OnlineSonglists.Sheet) -> Unit,
+    onOpenSaved: (OnlineSonglists.Sheet) -> Unit,
+    onUnsaveSaved: ((OnlineSonglists.Sheet) -> Unit)?,
+) {
+    if (recent.isEmpty() && savedSheets.isEmpty()) return
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val activeTab = when {
+        tab == 1 && savedSheets.isNotEmpty() -> 1
+        recent.isNotEmpty() -> 0
+        else -> 1
+    }
+    val items = if (activeTab == 1) savedSheets else recent
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp)
+            .testTag(if (activeTab == 0) "sheet-recent" else "sheet-saved"),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .heightIn(min = 32.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (recent.isNotEmpty()) {
+                FeedTab(
+                    label = stringResource(R.string.online_sheet_recent),
+                    selected = activeTab == 0,
+                    onClick = { tab = 0; expanded = true },
+                )
+            }
+            if (savedSheets.isNotEmpty()) {
+                FeedTab(
+                    label = stringResource(R.string.online_sheet_saved_section),
+                    selected = activeTab == 1,
+                    onClick = { tab = 1; expanded = true },
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .heightIn(min = 32.dp)
+                    .clip(RoundedCornerShape(Radius.s))
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(if (expanded) R.string.collapse else R.string.expand),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (expanded) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+            ) {
+                items(items, key = { if (activeTab == 0) it.key else "saved:${it.key}" }) { sheet ->
+                    val longPress = if (activeTab == 1 && onUnsaveSaved != null) {
+                        ({ onUnsaveSaved.invoke(sheet) })
+                    } else {
+                        null
+                    }
+                    Column(
+                        Modifier
+                            .width(48.dp)
+                            .clip(RoundedCornerShape(Radius.s))
+                            .combinedClickable(
+                                onClick = { if (activeTab == 1) onOpenSaved(sheet) else onOpen(sheet) },
+                                onLongClick = longPress,
+                            ),
+                    ) {
+                        LxCover(
+                            url = sheet.cover,
+                            cacheKey = sheet.key,
+                            name = sheet.name,
+                            targetPx = SHEET_COVER_PX,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                            shape = RoundedCornerShape(Radius.s),
+                            initialSize = 12.sp,
+                        )
+                        Text(
+                            sheet.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 1.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 32.dp)
+            .clip(RoundedCornerShape(Radius.m))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerLow,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 

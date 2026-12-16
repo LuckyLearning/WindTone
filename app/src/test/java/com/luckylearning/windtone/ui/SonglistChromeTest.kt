@@ -104,6 +104,43 @@ class SonglistChromeTest {
     }
 
     @Test
+    fun discoverFeedsCollapseExpandAndSwitchTabs() {
+        val state = readyState()
+        var openedSaved: String? = null
+        compose.setContent {
+            val grid = rememberLazyGridState()
+            MusicPlayerTheme {
+                SonglistPane(
+                    state = state,
+                    gridState = grid,
+                    onOpen = {},
+                    recent = listOf(OnlineSonglists.Sheet("kw", "r1", "最近其一")),
+                    savedSheets = listOf(OnlineSonglists.Sheet("kw", "s1", "收藏其一")),
+                    onOpenSaved = { openedSaved = it.name },
+                    gateway = SonglistGateway(
+                        tags = { emptyList() },
+                        list = { _, _, _, _ -> OnlineSonglists.SheetPage(emptyList(), 1, false) },
+                    ),
+                    modifier = Modifier.width(360.dp).height(640.dp),
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("最近其一").assertIsDisplayed()
+        compose.onNodeWithText("收起").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("最近其一").assertDoesNotExist()
+        compose.onNodeWithText("展开").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("最近其一").assertIsDisplayed()
+        compose.onNodeWithText("收藏歌单").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("收藏其一").assertIsDisplayed()
+        compose.onNodeWithText("收藏其一").performClick()
+        assertEquals("收藏其一", openedSaved)
+    }
+
+    @Test
     fun filterRowFitsOnAPhoneAndKeepsSortSearchAndCategory() {
         val state = readyState()
         showPane(360.dp, state)

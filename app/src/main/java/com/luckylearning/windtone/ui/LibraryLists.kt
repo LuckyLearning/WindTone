@@ -72,6 +72,10 @@ import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.data.ScanScope
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.data.online.OnlineKeys
+import com.luckylearning.windtone.data.online.OnlineSonglists
+import com.luckylearning.windtone.data.online.OnlineTrackStore
+import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.discForGrouping
 import com.luckylearning.windtone.data.shouldShowDiscHeaders
 import com.luckylearning.windtone.state.GroupInfo
@@ -586,6 +590,10 @@ internal fun PlaylistDetail(
     var mergeDialog by remember { mutableStateOf(false) }
     var importDialog by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<String?>(null) }
+    // 本地/转存列表的整单离线下载：把可识别的在线曲目从 OnlineTrackStore 恢复成 OnlineTrack 后复用在线下载面板
+    var downloadSheet by remember { mutableStateOf<OnlineSonglists.Sheet?>(null) }
+    var downloadTracks by remember { mutableStateOf<List<OnlineTrack>>(emptyList()) }
+    var downloadPreparing by remember { mutableStateOf(false) }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
@@ -644,6 +652,59 @@ internal fun PlaylistDetail(
     fun stopSelecting() {
         selecting = false
         selectedKeys.clear()
+    }
+
+    fun openDownload(target: List<Song>) {
+        if (downloadPreparing || target.isEmpty()) return
+        val onlineSongs = target.filter { it.isOnline || OnlineKeys.parse(it.stableKey) != null }
+        if (onlineSongs.isEmpty()) {
+            Toast.makeText(context, context.getString(R.string.pl_download_local_only), Toast.LENGTH_SHORT).show()
+            return
+        }
+        downloadPreparing = true
+        detailScope.launch {
+            val resolved = withContext(Dispatchers.IO) {
+                val store = OnlineTrackStore(context.applicationContext)
+                onlineSongs.mapNotNull { song ->
+                    val parsed = OnlineKeys.parse(song.stableKey) ?: return@mapNotNull null
+                    val cached = runCatching { store.get(song.stableKey) }.getOrNull()
+                    if (cached != null && cached.raw.isNotBlank()) {
+                        cached
+                    } else {
+                        // 旧数据可能只留下展示字段：仍按基础信息尝试取址，避免整单直接消失
+                        OnlineTrack(
+                            sourceId = parsed.sourceId,
+                            songId = parsed.songId,
+                            title = song.title,
+                            artist = song.artist.orEmpty(),
+                            album = song.album,
+                            durationMs = song.durationMs,
+                        )
+                    }
+                }
+            }
+            downloadPreparing = false
+            if (resolved.isEmpty()) {
+                Toast.makeText(context, context.getString(R.string.pl_download_unavailable), Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val skipped = onlineSongs.size - resolved.size
+            if (skipped > 0) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.pl_download_skipped, skipped),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            val sheet = OnlineSonglists.Sheet(
+                source = "local",
+                id = "playlist-${info.id}",
+                name = info.name,
+                total = resolved.size,
+            )
+            downloadTracks = resolved
+            downloadSheet = sheet
+        }
     }
 
     // 拖动排序只在「手动顺序 + 无搜索 + 非多选」时成立：其它两种视图是排序后的投影，
@@ -705,6 +766,7 @@ internal fun PlaylistDetail(
                             onSelect = { selecting = true },
                             onPlayNextAll = { playerVm.playNextAll(songs) },
                             onEnqueueAll = { playerVm.enqueue(songs) },
+                            onDownload = { openDownload(songs) },
                             onEditMeta = { metaDialog = true },
                             onPickCover = { coverDialog = true },
                             onCopy = { copyDialog = true },
@@ -866,6 +928,13 @@ internal fun PlaylistDetail(
                     onClick = { moveDialog = true },
                     enabled = selectedKeys.isNotEmpty(),
                 ) { Text(stringResource(R.string.pl_move_to)) }
+                TextButton(
+                    onClick = {
+                        openDownload(chosen())
+                        stopSelecting()
+                    },
+                    enabled = selectedKeys.isNotEmpty(),
+                ) { Text(stringResource(R.string.pl_download_selected)) }
             }
         }
 
@@ -1036,6 +1105,17 @@ internal fun PlaylistDetail(
         PlaylistImportDialog(
             onDismiss = { importDialog = false },
             onImport = { json -> lib.importPlaylistsJson(json) },
+        )
+    }
+    val pendingDownload = downloadSheet
+    if (pendingDownload != null) {
+        PlaylistDownloadSheet(
+            sheet = pendingDownload,
+            tracks = downloadTracks,
+            onDismiss = {
+                downloadSheet = null
+                downloadTracks = emptyList()
+            },
         )
     }
 }

@@ -2230,6 +2230,13 @@
     <string name="sub_all_applied">已更新 %1$d 个订阅</string>
     <string name="sub_subscribed_label">已订阅</string>
     <string name="sub_snapshot_hint">离线快照：未联网，仅显示本地保存的订阅曲目</string>
+    <string name="sub_play">播放</string>
+    <string name="sub_play_failed">无法获取订阅歌单曲目，请检查网络或音源</string>
+    <string name="pl_download_all">整单离线下载</string>
+    <string name="pl_download_selected">下载所选</string>
+    <string name="pl_download_local_only">列表里没有可下载的在线歌曲</string>
+    <string name="pl_download_unavailable">缺少曲目信息，请先在线打开或播放一次后再下载</string>
+    <string name="pl_download_skipped">已跳过 %1$d 首缺少信息的歌曲</string>
     <string name="dl_open">下载</string>
     <string name="dl_title">整单离线下载</string>
     <string name="dl_quality">下载音质</string>

@@ -171,6 +171,8 @@ fun PlaylistActionsMenu(
     onPlayNextAll: (() -> Unit)? = null,
     /** 整份歌单追加到播放队列尾部 */
     onEnqueueAll: (() -> Unit)? = null,
+    /** 整单离线下载（仅含可下载的在线曲目时显示） */
+    onDownload: (() -> Unit)? = null,
     /** 自建歌单增强操作；null 时不显示对应项 */
     onEditMeta: (() -> Unit)? = null,
     onPickCover: (() -> Unit)? = null,
@@ -198,6 +200,12 @@ fun PlaylistActionsMenu(
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.pl_enqueue_all)) },
                 onClick = { onDismiss(); onEnqueueAll() },
+            )
+        }
+        if (onDownload != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.pl_download_all)) },
+                onClick = { onDismiss(); onDownload() },
             )
         }
         DropdownMenuItem(text = { Text(stringResource(R.string.pl_rename_ellipsis)) }, onClick = { onDismiss(); onRename() })

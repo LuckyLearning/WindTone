@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -85,6 +86,8 @@ internal fun SubscriptionSection(
     checking: Boolean = false,
     progress: Pair<Int, Int>? = null,
     onOpen: (SubscriptionEntity) -> Unit,
+    /** 卡片上的播放按钮：直接拉取曲目并开始播放，不必先进入详情 */
+    onPlay: (SubscriptionEntity) -> Unit = {},
     onTogglePin: (SubscriptionEntity, Boolean) -> Unit,
     onCheck: (SubscriptionEntity) -> Unit,
     onUnsubscribe: (SubscriptionEntity) -> Unit,
@@ -202,6 +205,7 @@ internal fun SubscriptionSection(
                 sub = sub,
                 sourceLabel = sourceNames[sub.source] ?: sub.source.uppercase(Locale.ROOT),
                 onOpen = { onOpen(sub) },
+                onPlay = { onPlay(sub) },
                 onTogglePin = { onTogglePin(sub, sub.pinnedAt <= 0L) },
                 onCheck = { onCheck(sub) },
                 onUnsubscribe = { onUnsubscribe(sub) },
@@ -217,6 +221,7 @@ private fun SubscriptionCard(
     sub: SubscriptionEntity,
     sourceLabel: String,
     onOpen: () -> Unit,
+    onPlay: () -> Unit,
     onTogglePin: () -> Unit,
     onCheck: () -> Unit,
     onUnsubscribe: () -> Unit,
@@ -287,6 +292,13 @@ private fun SubscriptionCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = if (hasBadge) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onPlay) {
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(R.string.sub_play),
+                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
         }
