@@ -77,6 +77,11 @@
     <string name="cd_sort">排序</string>
     <string name="cd_format_filter">按格式筛选</string>
     <string name="cd_refresh_library">刷新列表</string>
+    <string name="lib_sort_current">排序：%1$s</string>
+    <string name="lib_refresh_starting">正在刷新列表…</string>
+    <string name="lib_refresh_done">列表已刷新，共 %1$d 首</string>
+    <string name="lib_refresh_busy">正在刷新中，请稍候</string>
+    <string name="lib_refresh_scope_unset">尚未选择扫描范围，请先到「扫描范围」选择</string>
     <string name="cd_switch_view">切换浏览视图</string>
     <string name="queue_origin_from">来自 %1$s</string>
     <string name="lib_format_filter_title">格式筛选</string>
@@ -2282,6 +2287,8 @@
     <string name="online_detail_similar">相似歌单</string>
     <string name="online_detail_similar_empty">暂无相似歌单</string>
     <string name="online_detail_offline">离线</string>
+    <string name="online_detail_download_one">下载这首</string>
+    <string name="online_detail_remove_offline">移除离线</string>
     <string name="online_detail_viplabel">需会员</string>
     <string name="online_detail_meta_checked">检查：%1$s</string>
     <string name="online_detail_views">播放：%1$s</string>

@@ -132,6 +132,7 @@ internal fun AdaptiveHeader(
             granted = granted,
             toolsActions = tools,
             onSelectView = onSelectView,
+            onSort = onSort,
         )
     } else {
         LibraryHeader(

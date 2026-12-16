@@ -55,13 +55,16 @@ class SongIndex {
      */
     @Synchronized
     fun remember(songs: List<Song>) {
-        var sources = sourceById
+        // 旧写法每首歌都 `sources + (id to source)`：一次加一行却复制整张表，
+        // 播放整库 / 随机播放（3000 首）时是 O(N²)，且发生在调用方主线程。
+        // 先收集本批增量，最后只合并一次；重复 dbId 仍由后来者覆盖，语义不变。
+        val additions = HashMap<Long, SongSource>()
         for (s in songs) {
             if (s.dbId == 0L) continue
             idByUri[s.stableKey] = s.dbId
-            sources = sources + (s.dbId to s.source)
+            additions[s.dbId] = s.source
         }
-        sourceById = sources
+        if (additions.isNotEmpty()) sourceById = sourceById + additions
     }
 
     /** 按 mediaId（即 stableKey）补一条映射，供统计在索引未命中时回查数据库后写回。 */

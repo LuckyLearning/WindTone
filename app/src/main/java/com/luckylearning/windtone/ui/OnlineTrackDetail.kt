@@ -488,6 +488,10 @@ internal fun OnlineTrackDetail(
                                         onPlayNext = if (selecting) null else ({ onPlayNext(track) }),
                                         onAddToPlaylist = if (selecting) null else ({ onAddToPlaylist(track) }),
                                         onReplace = if (selecting) null else onReplace?.let { { it(track) } },
+                                        // 单曲下载复用批量下载的同一条管线：传一个只有 1 首的列表，
+                                        // 进度、取消、重试、音质与 Wi-Fi 偏好全部沿用，不另起下载实现。
+                                        onDownload = if (selecting) null else onBatchDownload?.let { cb -> { cb(listOf(track)) } },
+                                        onRemoveOffline = if (selecting) null else onBatchRemoveOffline?.let { cb -> { cb(listOf(track)) } },
                                         staggerMs = (index % 6) * 30L,
                                     )
                                 }

@@ -35,6 +35,8 @@ import com.luckylearning.windtone.data.model.SongSource
 import com.luckylearning.windtone.state.GroupInfo
 import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.state.PlayStats
+import com.luckylearning.windtone.R
+import com.luckylearning.windtone.ui.AppStrings
 import com.luckylearning.windtone.ui.defaultSort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -305,8 +307,15 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
     }
 
     override fun scan(auto: Boolean) {
-        if (_library.value.scanning) return
-        if (_library.value.scanScope == ScanScope.UNSET) return
+        // 手动刷新必须有提示：列表没变化时用户也需要知道“点了、扫过了”。
+        if (_library.value.scanning) {
+            if (!auto) pushMessage(AppStrings.s(R.string.lib_refresh_busy))
+            return
+        }
+        if (_library.value.scanScope == ScanScope.UNSET) {
+            if (!auto) pushMessage(AppStrings.s(R.string.lib_refresh_scope_unset))
+            return
+        }
         // 同一时刻只保留最后一次扫描：范围/目录被改动后，旧扫描的结果必须作废，
         // 否则它会把「已经清空的曲库」重新写回内存与 Room 缓存（见 removeFolder）。
         scanJob?.cancel()
@@ -317,6 +326,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 _library.update { it.copy(libraryLoaded = true) }
                 return@launch
             }
+            if (!auto) pushMessage(AppStrings.s(R.string.lib_refresh_starting))
             val scopeAtStart = prefs.scanScope
             val urisAtStart = session.folders.folderUriList()
             _library.update {
@@ -367,16 +377,20 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             session.folders.rememberScannedFolders()
             rememberScanFingerprint(result.fingerprint)
             playback.restoreQueueIfNeeded()
-            if (!auto && result.songs.isEmpty()) {
-                pushMessage(
-                    when (scopeNow) {
-                        ScanScope.FOLDERS -> UserFacingCopy.withNext(
-                            "所选目录里没有找到音频文件",
-                            "换一个有歌曲的文件夹，或到扫描范围改「扫描全盘」",
-                        )
-                        else -> "没有找到可播放的音频。下一步：授予「所有文件访问权限」后重试，或到扫描范围改导入指定音乐目录"
-                    }
-                )
+            if (!auto) {
+                if (persisted.isEmpty()) {
+                    pushMessage(
+                        when (scopeNow) {
+                            ScanScope.FOLDERS -> UserFacingCopy.withNext(
+                                "所选目录里没有找到音频文件",
+                                "换一个有歌曲的文件夹，或到扫描范围改「扫描全盘」",
+                            )
+                            else -> "没有找到可播放的音频。下一步：授予「所有文件访问权限」后重试，或到扫描范围改导入指定音乐目录"
+                        }
+                    )
+                } else {
+                    pushMessage(AppStrings.s(R.string.lib_refresh_done, persisted.size))
+                }
             }
         }
     }

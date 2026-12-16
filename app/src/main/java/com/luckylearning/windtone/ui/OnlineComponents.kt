@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -206,6 +207,10 @@ internal fun TrackRow(
     offline: Boolean = false,
     /** 长按菜单里的跨平台补歌 / 替换入口 */
     onReplace: (() -> Unit)? = null,
+    /** 单曲下载：复用整单下载面板的进度/取消/重试；非在线曲目不传 */
+    onDownload: (() -> Unit)? = null,
+    /** 已离线保存时可移除本地副本 */
+    onRemoveOffline: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     // 列表标签以「这份音源真能给的最高档」为准；播过之后换成实际档位（补链完成会 +1 计数）
@@ -217,6 +222,7 @@ internal fun TrackRow(
             shape = RoundedCornerShape(Radius.m),
             modifier = Modifier
                 .fillMaxWidth()
+                .testTag("track-row")
                 .pressScale()
                 .clip(RoundedCornerShape(Radius.m))
                 .combinedClickable(
@@ -328,6 +334,18 @@ internal fun TrackRow(
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.ss_add_to_playlist)) },
                     onClick = { menu = false; onAddToPlaylist() },
+                )
+            }
+            if (onDownload != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.online_detail_download_one)) },
+                    onClick = { menu = false; onDownload() },
+                )
+            }
+            if (offline && onRemoveOffline != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.online_detail_remove_offline)) },
+                    onClick = { menu = false; onRemoveOffline() },
                 )
             }
             if (onReplace != null) {

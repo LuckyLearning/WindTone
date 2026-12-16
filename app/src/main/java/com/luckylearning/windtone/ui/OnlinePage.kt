@@ -1212,6 +1212,18 @@ internal fun OnlinePage(
         downloadSheetOpen = true
     }
 
+    /** 单曲下载：包装成只含 1 首的虚拟歌单，和整单下载共用同一套进度/重试/取消面板。 */
+    fun startSingleDownload(track: OnlineTrack) {
+        val virtualSheet = OnlineSonglists.Sheet(
+            source = track.sourceId,
+            id = "single:" + track.stableKey.hashCode(),
+            name = track.title,
+            total = 1,
+        )
+        downloadRequest = virtualSheet to listOf(track)
+        downloadSheetOpen = true
+    }
+
     fun removeOfflineTracks(chosen: List<OnlineTrack>) {
         val keys = chosen.map { it.stableKey }.toSet().intersect(offlineKeys)
         if (keys.isEmpty()) return
@@ -1973,6 +1985,7 @@ internal fun OnlinePage(
                     // 搜索结果的来源就是这次搜的词：队列里显示「搜索「xx」」
                     onPlay = { tracks, index -> playTracks(tracks, index, "搜索「${keyword}」") },
                     onFavorite = { toggleFavorite(it) },
+                    onDownload = { startSingleDownload(it) },
                 )
             }
         }

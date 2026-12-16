@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.luckylearning.windtone.R
+import com.luckylearning.windtone.data.SortOrder
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.state.LibraryView
@@ -125,11 +127,14 @@ internal fun CarLibraryHeader(
     toolsActions: LibraryToolsActions? = null,
     /** 切换浏览视图（歌曲 / 专辑 / 歌手 / 流派 / 年份 / 文件夹）：点标题旁的 ▾ */
     onSelectView: (LibraryView) -> Unit = {},
+    /** 排序（当前视图，偏好按视图保存）：车机此前完全没有入口，v1.3.57 补齐 */
+    onSort: (SortOrder) -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     var searchMode by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var viewMenu by remember { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf(library.query) }
     val focus = remember { FocusRequester() }
 
@@ -245,7 +250,63 @@ internal fun CarLibraryHeader(
                     )
                 }
             }
+            Spacer(Modifier.width(14.dp))
+            Text(
+                text = stringResource(
+                    R.string.lib_sort_current,
+                    library.sortOrder.displayName(library.view),
+                ),
+                style = MaterialTheme.typography.titleMedium,
+                color = scheme.primary,
+                maxLines = 1,
+            )
             Spacer(Modifier.weight(1f))
+            // 车机此前只有搜索 + ⋮，排序与刷新都藏在手机端：v1.3.57 补齐大触控目标。
+            Box {
+                CarIconButton(onClick = { sortMenu = true }) {
+                    Icon(
+                        AppIcons.Sort,
+                        contentDescription = stringResource(R.string.cd_sort),
+                        tint = scheme.onBackground,
+                    )
+                }
+                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    library.view.sortOptions.forEach { order ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    order.displayName(library.view),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = if (order == library.sortOrder) FontWeight.Bold
+                                    else FontWeight.Normal,
+                                    color = if (order == library.sortOrder) scheme.primary
+                                    else scheme.onSurface,
+                                )
+                            },
+                            onClick = {
+                                sortMenu = false
+                                onSort(order)
+                            },
+                        )
+                    }
+                }
+            }
+            if (toolsActions != null) {
+                CarIconButton(onClick = toolsActions.onRescan) {
+                    if (library.scanning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(32.dp),
+                            color = scheme.primary,
+                        )
+                    } else {
+                        Icon(
+                            AppIcons.Reset,
+                            contentDescription = stringResource(R.string.cd_refresh_library),
+                            tint = scheme.primary,
+                        )
+                    }
+                }
+            }
             CarIconButton(onClick = { searchMode = true }) {
                 Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.cd_search), tint = scheme.onBackground)
             }

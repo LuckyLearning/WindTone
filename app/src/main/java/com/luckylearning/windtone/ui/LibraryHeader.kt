@@ -465,11 +465,17 @@ internal fun LibraryHeader(
         ) {
             stringResource(library.view.labelRes()) + " · "
         } else ""
-        val stat = buildString {
-            append(viewPrefix)
-            append(totalText)
-            if (lyricsText.isNotEmpty()) append(" · ").append(lyricsText)
-            if (skippedText.isNotEmpty()) append(" · ").append(skippedText)
+        // 扫描中即使曲库非空也要在顶栏给出就地反馈：路由仍显示列表，
+        // 但这一行切换成 statusText + 进度圈，用户不必等 Snackbar 才知按钮生效。
+        val stat = if (library.scanning) {
+            library.statusText.ifBlank { stringResource(R.string.lib_scanning) }
+        } else {
+            buildString {
+                append(viewPrefix)
+                append(totalText)
+                if (lyricsText.isNotEmpty()) append(" · ").append(lyricsText)
+                if (skippedText.isNotEmpty()) append(" · ").append(skippedText)
+            }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -484,11 +490,33 @@ internal fun LibraryHeader(
             Text(
                 text = stat,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (library.scanning) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (library.scanning) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(2.dp))
+            } else {
+                // 当前排序直接写在顶栏：排序按钮原先只有图标，用户看不出支持哪些排序。
+                // 点这段文字与点排序图标等价，打开同一个当前视图的排序菜单。
+                Text(
+                    text = stringResource(
+                        R.string.lib_sort_current,
+                        library.sortOrder.displayName(library.view),
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    modifier = Modifier.clickable { sortMenu = true },
+                )
+                Spacer(Modifier.width(4.dp))
+            }
             IconButton(
                 onClick = onRescan,
                 enabled = !library.scanning,

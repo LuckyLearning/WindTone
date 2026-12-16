@@ -181,6 +181,8 @@ internal fun SearchBody(
     onFavoriteLocal: (Song) -> Unit = {},
     onPlay: (List<OnlineTrack>, Int) -> Unit,
     onFavorite: (OnlineTrack) -> Unit,
+    /** 搜索结果里的单曲下载；复用整单下载面板 */
+    onDownload: ((OnlineTrack) -> Unit)? = null,
 ) {
     // 本地命中与在线结果同屏；「本地」chip 时只有这一段。
     // 全库过滤在 Default 线程做（万首库是几十毫秒的活），放 remember 里会卡主线程组合；
@@ -313,6 +315,7 @@ internal fun SearchBody(
                                 staggerMs = (index % 8) * 30L,
                                 sourceLabel = (BuiltInSearch.SOURCE_NAMES[group.source] ?: group.source)
                                     .removeSuffix("音乐"),
+                                onDownload = onDownload?.let { cb -> { cb(track) } },
                             )
                         }
                         item(key = "more_${group.source}") {
