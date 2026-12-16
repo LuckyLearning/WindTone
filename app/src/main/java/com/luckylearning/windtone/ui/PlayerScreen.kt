@@ -47,7 +47,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1237,7 +1236,7 @@ fun PlayerScreen(
             interval != null &&
             state.abLoopAMs == interval.first &&
             state.abLoopBMs == interval.second
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { lyricLineMenu = null },
             title = { Text(if (loopingThis) stringResource(R.string.player_line_menu_title_looping) else stringResource(R.string.player_line_menu_title)) },
             text = {
@@ -1292,7 +1291,7 @@ fun PlayerScreen(
     // 两个都是绝对值，一次相减就够，不必让用户按 ±100ms 的按钮试十几次。
     offsetCalibrate?.let { (lineMs, positionMs) ->
         val suggested = (lineMs - positionMs).coerceIn(-20_000L, 20_000L).toInt()
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { offsetCalibrate = null },
             title = { Text(stringResource(R.string.player_calibrate_title)) },
             text = {

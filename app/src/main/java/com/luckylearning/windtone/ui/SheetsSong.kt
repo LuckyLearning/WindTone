@@ -235,7 +235,7 @@ fun EditSongDialog(
     var title by remember { mutableStateOf(song.title) }
     var artist by remember { mutableStateOf(song.artistOrUnknown) }
     var album by remember { mutableStateOf(song.albumOrUnknown) }
-    androidx.compose.material3.AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ss_edit_title)) },
         text = {

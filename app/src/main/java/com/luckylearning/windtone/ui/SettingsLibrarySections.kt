@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -120,7 +119,7 @@ internal fun LocalLibrarySection(
         var input by remember {
             mutableStateOf(if (minSongDurationSec > 0) minSongDurationSec.toString() else "")
         }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showDialog = false },
             title = { Text(stringResource(R.string.short_audio_filter)) },
             text = {
@@ -189,7 +188,7 @@ internal fun ScanBlocklistSection(
         // MutableCollectionMutableState）。这里只做原地增删、从不整体换实例，
         // 所以不需要能重新赋值的 var。
         val working = remember(entries) { entries.sorted().toMutableStateList() }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showDialog = false },
             title = { Text(stringResource(R.string.scan_blocklist)) },
             text = {
@@ -310,7 +309,7 @@ internal fun DataStorageSection(
     )
 
     if (showCleanupConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showCleanupConfirm = false },
             title = { Text(stringResource(R.string.clean_up_missing_songs_2)) },
             text = {
@@ -365,7 +364,7 @@ internal fun LibraryDangerZoneSection(
 
     // 以下三处都会丢数据且不可撤销，统一走二次确认
     if (showClearStatsConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showClearStatsConfirm = false },
             title = { Text(stringResource(R.string.clear_playback_stats)) },
             text = {
@@ -389,7 +388,7 @@ internal fun LibraryDangerZoneSection(
     }
 
     if (showResetDataConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showResetDataConfirm = false },
             title = { Text(stringResource(R.string.clear_all_user_data)) },
             text = {
@@ -415,7 +414,7 @@ internal fun LibraryDangerZoneSection(
     // 清空曲库：与「清空全部用户数据」互为镜像 —— 一个清数据留曲库，一个清曲库留数据。
     // 因为「留数据」这一半很容易被误解成"什么都没删"，文案必须写清双方各自保住了什么。
     if (showResetLibraryConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showResetLibraryConfirm = false },
             title = { Text(stringResource(R.string.clear_library_and_imported_folders_2)) },
             text = {

@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -281,7 +279,7 @@ internal fun SettingsOnlinePage(
     )
 
     if (pickingLimit) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pickingLimit = false },
             title = { Text(stringResource(R.string.cache_limit)) },
             text = {
@@ -431,7 +429,7 @@ private fun <T> PickerField(
             Spacer(Modifier.height(2.dp))
             Text(value, style = MaterialTheme.typography.bodyLarge)
         }
-        DropdownMenu(
+        AppMenu(
             expanded = expanded,
             onDismissRequest = { onExpandChange(false) },
         ) {

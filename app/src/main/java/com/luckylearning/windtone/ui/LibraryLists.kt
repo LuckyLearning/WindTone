@@ -29,8 +29,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -421,7 +419,7 @@ internal fun GroupListView(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            DropdownMenu(
+                            AppMenu(
                                 expanded = showMenu,
                                 onDismissRequest = { showMenu = false },
                             ) {
@@ -737,7 +735,7 @@ internal fun PlaylistDetail(
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
-                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        AppMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                             PlaylistSort.values().forEach { mode ->
                                 DropdownMenuItem(
                                     text = { Text(sortLabel(mode)) },
@@ -1008,7 +1006,7 @@ internal fun PlaylistDetail(
     }
 
     if (renameDialog) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { renameDialog = false },
             title = { Text(stringResource(R.string.pl_rename_title)) },
             text = {
@@ -1033,7 +1031,7 @@ internal fun PlaylistDetail(
     }
 
     if (deleteConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { deleteConfirm = false },
             title = { Text(stringResource(R.string.pl_delete_playlist)) },
             text = { Text(stringResource(R.string.online_list_delete_confirm)) },
@@ -1054,7 +1052,7 @@ internal fun PlaylistDetail(
     if (moveDialog) {
         val targets = library.playlists.filter { it.id != info.id }
         val moving = chosen()
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { moveDialog = false },
             title = { Text(stringResource(R.string.pl_move_title)) },
             text = {

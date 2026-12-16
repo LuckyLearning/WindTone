@@ -35,7 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,7 +101,7 @@ internal fun UpdateDialog(
     if (update.downloading) {
         // 「切换线路」展开的线路列表（下载弹窗内就地展开，不另起一层弹窗）
         var showRoutes by remember { mutableStateOf(false) }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { },
             title = { Text(stringResource(R.string.downloading_the_new_version)) },
             text = {
@@ -170,7 +170,7 @@ internal fun UpdateDialog(
     }
 
     if (update.readyApkPath != null) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.package_ready)) },
             text = {
@@ -196,47 +196,77 @@ internal fun UpdateDialog(
     if (info == null) return
 
     val apkSize = UpdateChecker.formatSize(info.apkSizeBytes)
-    AlertDialog(
+    val noteLines = remember(info.notes) {
+        info.notes.lineSequence().filter { it.isNotBlank() }.toList()
+    }
+    var notesExpanded by rememberSaveable(info.version) { mutableStateOf(false) }
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.version_is_available_2, info.version)) },
         text = {
             Column {
+                // 下载线路是排查下载问题时的技术信息，设置页常驻、下载弹窗也有切换入口，
+                // 不需要在“发现新版本”这一屏占据正文；这里只留版本与大小。
                 Text(
                     stringResource(
-                        R.string.current_version_v,
+                        R.string.current_v_latest_v,
                         update.currentVersion,
-                        if (apkSize.isBlank()) "" else " $apkSize",
-                    )
-                            .takeIf { it.isNotBlank() }
-                            ?.let { stringResource(R.string.new_version, it) }
-                            .orEmpty(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    stringResource(R.string.download_route_change_it_in, update.route.label),
+                        info.version,
+                        if (apkSize.isBlank()) "" else " · $apkSize",
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (info.notes.isNotBlank()) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        info.notes,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier
-                            .heightIn(max = DialogMaxHeight.compact)
-                            .verticalScroll(rememberScrollState()),
-                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (notesExpanded) {
+                        Text(
+                            info.notes,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier
+                                .heightIn(max = DialogMaxHeight.regular)
+                                .verticalScroll(rememberScrollState()),
+                        )
+                    } else {
+                        // 默认只露出标题 + 两条要点；折叠态取消内嵌滚动，避免弹窗里套滚动。
+                        Text(
+                            noteLines.take(3).joinToString("\n"),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (noteLines.size > 3) {
+                        TextButton(onClick = { notesExpanded = !notesExpanded }) {
+                            Text(
+                                stringResource(
+                                    if (notesExpanded) R.string.update_notes_collapse
+                                    else R.string.update_notes_expand,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
                 } else {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(stringResource(R.string.no_release_notes_were_provided), style = MaterialTheme.typography.bodySmall)
                 }
-                Spacer(Modifier.height(6.dp))
-                TextButton(onClick = onOpenReleasePage) { Text(stringResource(R.string.open_the_release_page_in)) }
             }
         },
-        confirmButton = { TextButton(onClick = onDownload) { Text(stringResource(R.string.download_and_install)) } },
-        dismissButton = { TextButton(onClick = onIgnore) { Text(stringResource(R.string.skip)) } },
+        confirmButton = {
+            // 主操作用填充按钮，避免三个文字按钮看起来同样重要。
+            Button(onClick = onDownload) { Text(stringResource(R.string.download_and_install)) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onOpenReleasePage) {
+                    Text(stringResource(R.string.open_the_release_page_in), style = MaterialTheme.typography.labelSmall)
+                }
+                TextButton(onClick = onIgnore) {
+                    Text(stringResource(R.string.skip_this_version))
+                }
+            }
+        },
     )
 }
 

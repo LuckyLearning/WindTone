@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -240,7 +239,7 @@ internal fun OnlineTrackDetail(
                                     softWrap = false,
                                 )
                             }
-                            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            AppMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                                 OnlineDetailSort.entries.forEach { mode ->
                                     DropdownMenuItem(
                                         text = {
@@ -279,7 +278,7 @@ internal fun OnlineTrackDetail(
                                     softWrap = false,
                                 )
                             }
-                            DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
+                            AppMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
                                 OnlineDetailGroup.entries.forEach { mode ->
                                     DropdownMenuItem(
                                         text = {

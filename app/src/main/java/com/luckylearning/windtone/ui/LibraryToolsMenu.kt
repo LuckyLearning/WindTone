@@ -1,6 +1,5 @@
 package com.luckylearning.windtone.ui
 
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +41,7 @@ internal fun LibraryToolsMenu(
     actions: LibraryToolsActions,
     modifier: Modifier = Modifier,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = modifier) {
+    AppMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = modifier) {
         // 只放「就地动作」，不放跳转项：「设置」只有左侧导航一个入口、
         // 「检查更新」只在设置 → 更新里（2026-10-17 收的口子）。
         DropdownMenuItem(

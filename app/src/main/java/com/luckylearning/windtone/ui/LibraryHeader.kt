@@ -40,7 +40,6 @@ import com.luckylearning.windtone.ui.theme.isDarkScheme
 import com.luckylearning.windtone.data.applyLibraryFormatFilter
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -256,7 +255,7 @@ internal fun LibraryHeader(
                         modifier = Modifier.size(16.dp),
                     )
                 }
-                DropdownMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
+                AppMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
                     LibraryViews.forEach { view ->
                         DropdownMenuItem(
                             text = {
@@ -315,7 +314,7 @@ internal fun LibraryHeader(
                 // 排序菜单只列**当前视图**讲得通的项，且选中的排序只作用于当前视图
                 // （v1.1.4 排序下沉：歌曲选按标题、专辑选按专辑名，互不影响）。
                 // 文案也跟着视图变，如文件夹视图下 TITLE 显示成「按文件夹名」。
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                AppMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                     library.view.sortOptions.forEach { order ->
                         DropdownMenuItem(
                             text = {

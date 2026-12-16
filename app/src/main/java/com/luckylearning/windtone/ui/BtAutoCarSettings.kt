@@ -199,7 +199,7 @@ private fun RowSetting(
 
 @Composable
 private fun BtAutoCarInfoDialog(onDismiss: () -> Unit) {
-    androidx.compose.material3.AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.bt_auto_car_enabled)) },
         text = {

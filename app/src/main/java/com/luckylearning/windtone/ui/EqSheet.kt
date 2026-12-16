@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -617,7 +616,7 @@ private fun PresetSection(state: AudioFx.EqState) {
 
     when (val current = editor) {
         null -> Unit
-        is PresetEditor.ConfirmImport -> AlertDialog(
+        is PresetEditor.ConfirmImport -> AppDialog(
             onDismissRequest = { editor = null },
             title = { Text(stringResource(R.string.eq_user_preset_import_title)) },
             text = {
@@ -677,7 +676,7 @@ private fun PresetSection(state: AudioFx.EqState) {
                 }
             },
         )
-        is PresetEditor.ConfirmDelete -> AlertDialog(
+        is PresetEditor.ConfirmDelete -> AppDialog(
             onDismissRequest = { editor = null },
             title = { Text(stringResource(R.string.eq_user_preset_delete)) },
             text = { Text(stringResource(R.string.eq_user_preset_delete_body, current.name)) },
@@ -716,7 +715,7 @@ private fun PresetNameDialog(
     onConfirm: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf(initial) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.eq_user_preset_name)) },
         text = {

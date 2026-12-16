@@ -30,9 +30,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -488,7 +486,7 @@ internal fun AliyunPanPage(
                             tint = MaterialTheme.colorScheme.onBackground,
                         )
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    AppMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.aliyun_menu_open_app)) },
                             onClick = {
@@ -648,7 +646,7 @@ internal fun AliyunPanPage(
         )
     }
     error?.let { msg ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { error = null },
             title = { Text(stringResource(R.string.aliyun_error_title)) },
             text = { Text(msg) },
@@ -658,7 +656,7 @@ internal fun AliyunPanPage(
         )
     }
     probeText?.let { msg ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { probeText = null },
             title = { Text(stringResource(R.string.aliyun_probe_title)) },
             text = { Text(msg) },
@@ -1180,7 +1178,7 @@ private fun LoggedInBody(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        DropdownMenu(expanded = cardMenuOpen, onDismissRequest = { cardMenuOpen = false }) {
+                        AppMenu(expanded = cardMenuOpen, onDismissRequest = { cardMenuOpen = false }) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.aliyun_view_folder)) },
                                 onClick = {

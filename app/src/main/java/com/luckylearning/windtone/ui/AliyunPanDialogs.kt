@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,7 +34,7 @@ internal fun PlaylistFilesDialog(
     onDismiss: () -> Unit,
 ) {
     val files = playlist.files.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(playlist.name) },
         text = {
@@ -65,7 +64,7 @@ internal fun PasteTokenDialog(
     onDismiss: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.aliyun_paste_token_title)) },
         text = {
@@ -102,7 +101,7 @@ internal fun NameScanDialog(
     onDismiss: () -> Unit,
 ) {
     var input by remember { mutableStateOf(defaultName) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.aliyun_save_as_playlist)) },
         text = {
