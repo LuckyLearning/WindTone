@@ -314,6 +314,24 @@ interface PlaylistDao {
     @Query("UPDATE playlists SET name = :name WHERE id = :id")
     suspend fun rename(id: Long, name: String)
 
+    @Query(
+        "UPDATE playlists SET description = :description, tags = :tags, " +
+            "folder = :folder, coverUri = :coverUri WHERE id = :id"
+    )
+    suspend fun updateMetadata(id: Long, description: String, tags: String, folder: String, coverUri: String)
+
+    @Query("UPDATE playlists SET coverUri = :coverUri WHERE id = :id")
+    suspend fun setCover(id: Long, coverUri: String)
+
+    @Query("UPDATE playlists SET pinnedAt = :pinnedAt WHERE id = :id")
+    suspend fun setPinned(id: Long, pinnedAt: Long)
+
+    @Query("UPDATE playlists SET folder = :folder WHERE id IN (:ids)")
+    suspend fun setFolder(ids: List<Long>, folder: String)
+
+    @Query("UPDATE playlists SET lastSyncAt = :at WHERE id = :id")
+    suspend fun touchSync(id: Long, at: Long)
+
     @Query("DELETE FROM playlists WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -414,6 +432,51 @@ interface PlaylistDao {
     suspend fun clearAll() {
         clearAllSongs()
         clearAllPlaylists()
+    }
+}
+
+// ---------------------------------------------------------------- 平台订阅
+
+@Dao
+interface SubscriptionDao {
+
+    @Query("SELECT * FROM subscriptions ORDER BY pinnedAt DESC, addedAt DESC")
+    suspend fun all(): List<SubscriptionEntity>
+
+    @Query("SELECT * FROM subscriptions WHERE key = :key")
+    suspend fun byKey(key: String): SubscriptionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(row: SubscriptionEntity)
+
+    @Query("DELETE FROM subscriptions WHERE key = :key")
+    suspend fun delete(key: String)
+
+    @Query("UPDATE subscriptions SET pinnedAt = :pinnedAt WHERE key = :key")
+    suspend fun setPinned(key: String, pinnedAt: Long)
+
+    @Query("UPDATE subscriptions SET name = :name, cover = :cover, author = :author, playCount = :playCount, total = :total, desc = :desc WHERE key = :key")
+    suspend fun updateMeta(key: String, name: String, cover: String, author: String, playCount: String, total: Int, desc: String)
+
+    @Query("UPDATE subscriptions SET lastCheckedAt = :at, lastAdded = :added, lastRemoved = :removed, syncedOnce = 1 WHERE key = :key")
+    suspend fun markChecked(key: String, at: Long, added: Int, removed: Int)
+
+    @Query("UPDATE subscriptions SET lastSyncAt = :at, lastAdded = 0, lastRemoved = 0, syncedOnce = 1 WHERE key = :key")
+    suspend fun markApplied(key: String, at: Long)
+
+    @Query("SELECT * FROM subscription_tracks WHERE subscriptionKey = :key ORDER BY position ASC")
+    suspend fun tracksOf(key: String): List<SubscriptionTrackEntity>
+
+    @Query("DELETE FROM subscription_tracks WHERE subscriptionKey = :key")
+    suspend fun deleteTracksOf(key: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTracks(rows: List<SubscriptionTrackEntity>)
+
+    @Transaction
+    suspend fun replaceTracks(key: String, rows: List<SubscriptionTrackEntity>) {
+        deleteTracksOf(key)
+        if (rows.isNotEmpty()) insertTracks(rows)
     }
 }
 

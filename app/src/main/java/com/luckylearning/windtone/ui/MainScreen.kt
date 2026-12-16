@@ -80,6 +80,7 @@ import com.luckylearning.windtone.data.applyLibraryFormatFilter
 import com.luckylearning.windtone.data.LibrarySearch
 import com.luckylearning.windtone.data.buildLibraryStats
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.state.GroupInfo
 import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.state.PlaylistInfo
@@ -244,6 +245,8 @@ fun MainScreen(
     val showOnline = !showAliyun && !showLocalLibrary
     /** 智能列表的待打开请求（小组件快捷方式 / 深链用）：在线页消费后清空 */
     var pendingVirtual by remember { mutableStateOf<Long?>(null) }
+    /** 外部分享链接 / 口令识别出的歌单：在线页消费后直接打开详情 */
+    var pendingSheet by remember { mutableStateOf<OnlineSonglists.Sheet?>(null) }
     // 导航方向：改栈时按「压栈 / 退栈」算好，传给在线页驱动左右滑动。
     // 必须在写 lxStack 的同一次调用里更新，动画的 targetState 变化和方向才同帧。
     var navForward by remember { mutableStateOf(true) }
@@ -483,6 +486,17 @@ fun MainScreen(
                 } else {
                     playerVm.playQueue(hits, 0)
                 }
+            }
+
+            is ExternalRequest.OpenSheet -> {
+                ExternalMedia.consumePending()
+                showAliyun = false
+                pendingSheet = OnlineSonglists.Sheet(
+                    source = request.source,
+                    id = request.sheetId,
+                    name = "",
+                )
+                navigate(LxBackStack.open(lxStack, LxSection.SHEETS, LxDetail.SHEET))
             }
         }
     }
@@ -740,6 +754,9 @@ fun MainScreen(
                             playerVm.playQueue(songs, index)
                         },
                         onPlayNext = { playerVm.playNext(it) },
+                        onPlayNextAll = { playerVm.playNextAll(it) },
+                        onEnqueueAll = { playerVm.enqueue(it) },
+                        currentKey = player.current?.stableKey,
                         onOpenDrawer = { drawerOpen = true },
                         playerExpanded = player.playerExpanded,
                         // 详情打开时必须让位给 closePlaylist（见 onlineBackEnabled 注释）
@@ -754,6 +771,9 @@ fun MainScreen(
                         onNewPlaylist = { newPlaylistDialog = true },
                         requestedVirtual = pendingVirtual,
                         onConsumeVirtual = { pendingVirtual = null },
+                        requestedSheet = pendingSheet,
+                        onConsumeRequestedSheet = { pendingSheet = null },
+                        onOpenSettings = { showSettings = true },
                         localSongs = library.songs,
                         onPlayLocal = { songs, index ->
                             playerVm.setQueueOrigin(context.getString(R.string.lib_title_local_music))

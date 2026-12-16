@@ -171,6 +171,15 @@ fun PlaylistActionsMenu(
     onPlayNextAll: (() -> Unit)? = null,
     /** 整份歌单追加到播放队列尾部 */
     onEnqueueAll: (() -> Unit)? = null,
+    /** 自建歌单增强操作；null 时不显示对应项 */
+    onEditMeta: (() -> Unit)? = null,
+    onPickCover: (() -> Unit)? = null,
+    onCopy: (() -> Unit)? = null,
+    onMerge: (() -> Unit)? = null,
+    onExport: (() -> Unit)? = null,
+    onImport: (() -> Unit)? = null,
+    onTogglePin: (() -> Unit)? = null,
+    pinned: Boolean = false,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         if (onSelect != null) {
@@ -192,6 +201,48 @@ fun PlaylistActionsMenu(
             )
         }
         DropdownMenuItem(text = { Text(stringResource(R.string.pl_rename_ellipsis)) }, onClick = { onDismiss(); onRename() })
+        if (onEditMeta != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.pl_meta_edit)) },
+                onClick = { onDismiss(); onEditMeta() },
+            )
+        }
+        if (onPickCover != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.pl_cover_pick)) },
+                onClick = { onDismiss(); onPickCover() },
+            )
+        }
+        if (onTogglePin != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(if (pinned) R.string.pl_unpin_short else R.string.pl_pin_short)) },
+                onClick = { onDismiss(); onTogglePin() },
+            )
+        }
+        if (onCopy != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.pl_copy)) },
+                onClick = { onDismiss(); onCopy() },
+            )
+        }
+        if (onMerge != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.pl_merge)) },
+                onClick = { onDismiss(); onMerge() },
+            )
+        }
+        if (onExport != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.pl_export)) },
+                onClick = { onDismiss(); onExport() },
+            )
+        }
+        if (onImport != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.pl_import)) },
+                onClick = { onDismiss(); onImport() },
+            )
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.pl_remove_duplicates)) },
             onClick = { onDismiss(); onDedupe() },

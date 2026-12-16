@@ -202,6 +202,10 @@ internal fun TrackRow(
     sourceLabel: String? = null,
     onPlayNext: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
+    /** 已离线保存到本地下载目录 */
+    offline: Boolean = false,
+    /** 长按菜单里的跨平台补歌 / 替换入口 */
+    onReplace: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     // 列表标签以「这份音源真能给的最高档」为准；播过之后换成实际档位（补链完成会 +1 计数）
@@ -264,6 +268,25 @@ internal fun TrackRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (offline || track.vip) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (offline) {
+                            Text(
+                                stringResource(R.string.online_detail_offline),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        if (offline && track.vip) Spacer(Modifier.width(6.dp))
+                        if (track.vip) {
+                            Text(
+                                stringResource(R.string.online_detail_viplabel),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
             }
             if (quality != null) {
                 Spacer(Modifier.width(6.dp))
@@ -305,6 +328,12 @@ internal fun TrackRow(
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.ss_add_to_playlist)) },
                     onClick = { menu = false; onAddToPlaylist() },
+                )
+            }
+            if (onReplace != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.online_detail_replace)) },
+                    onClick = { menu = false; onReplace() },
                 )
             }
         }

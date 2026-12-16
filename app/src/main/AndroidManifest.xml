@@ -210,6 +210,13 @@
               小组件（MusicWidgetProvider）与磁贴（PlaybackTileService）走的是
               显式 Intent，不依赖这条 filter，只是复用同一个 action / extra 通道。
             -->
+            <!-- 系统分享文本到本应用：识别歌单链接 / 口令并直接打开歌单 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
             <intent-filter>
                 <action android:name="com.luckylearning.windtone.SHORTCUT" />
                 <category android:name="android.intent.category.DEFAULT" />

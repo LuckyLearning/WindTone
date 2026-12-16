@@ -3,6 +3,7 @@ package com.luckylearning.windtone.ui.library
 import androidx.room.withTransaction
 import com.luckylearning.windtone.data.DownloadedSongs
 import com.luckylearning.windtone.data.DownloadsBus
+import com.luckylearning.windtone.data.PlaylistBackup
 import com.luckylearning.windtone.data.db.PlaylistEntity
 import com.luckylearning.windtone.data.db.PlaylistSongEntity
 import com.luckylearning.windtone.data.db.resolveSongsByIds
@@ -123,9 +124,22 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
         val infos = entities.map { p ->
             val rows = byPlaylist[p.id].orEmpty()
             val songs = songsOfIds(rows.map { it.songId }, songsById)
+            val customCover = p.coverUri.trim()
+            val cover = if (customCover.startsWith("track:")) {
+                songsById.values.filter { it.stableKey == customCover.removePrefix("track:") }.take(1)
+                    .ifEmpty { playlistCoverSongs(songs) }
+            } else {
+                playlistCoverSongs(songs)
+            }
             PlaylistInfo(
-                p.id, p.name, songs.size, playlistCoverSongs(songs),
+                p.id, p.name, songs.size, cover,
                 origin = p.origin.takeIf { it.isNotBlank() },
+                description = p.description,
+                tags = p.tags.split(',').map { it.trim() }.filter { it.isNotEmpty() },
+                folder = p.folder,
+                coverUri = p.coverUri,
+                pinnedAt = p.pinnedAt,
+                lastSyncAt = p.lastSyncAt,
             )
         }
         // 最近播放 / 最常播放：本地曲与在线曲同一份，按播放时间/次数统一排序。
@@ -500,4 +514,165 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
 
     /** 取歌曲的曲库主键；索引里没有（理论不该发生）返回 null */
     private fun idOf(song: Song): Long? = session.idOf(song)
+
+    // ---------------------------------------------------------- 本地歌单元数据 / 复制合并 / 备份
+
+    override fun updatePlaylistMetadata(id: Long, description: String, tags: String, folder: String) {
+        scope.launch {
+            val normTags = normalizeTagCsv(tags)
+            withContext(Dispatchers.IO) {
+                val old = db.playlistDao().byId(id) ?: return@withContext
+                db.playlistDao().updateMetadata(
+                    id,
+                    description.trim().take(500),
+                    normTags,
+                    folder.trim().take(60),
+                    old.coverUri,
+                )
+            }
+            refreshPlaylists()
+            _library.value.selectedPlaylist?.takeIf { it.id == id }?.let { info ->
+                _library.update {
+                    it.copy(
+                        selectedPlaylist = info.copy(
+                            description = description.trim().take(500),
+                            tags = parseTagsCsv(normTags),
+                            folder = folder.trim().take(60),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    override fun movePlaylistsToFolder(ids: List<Long>, folder: String) {
+        if (ids.isEmpty()) return
+        scope.launch {
+            val norm = folder.trim().take(60)
+            withContext(Dispatchers.IO) { db.playlistDao().setFolder(ids, norm) }
+            refreshPlaylists()
+            _library.value.selectedPlaylist?.takeIf { it.id in ids }?.let { info ->
+                _library.update { it.copy(selectedPlaylist = info.copy(folder = norm)) }
+            }
+        }
+    }
+
+    override fun setPlaylistPinned(id: Long, pinned: Boolean) {
+        scope.launch {
+            withContext(Dispatchers.IO) { db.playlistDao().setPinned(id, if (pinned) System.currentTimeMillis() else 0L) }
+            refreshPlaylists()
+            val now = if (pinned) System.currentTimeMillis() else 0L
+            _library.value.selectedPlaylist?.takeIf { it.id == id }?.let { info ->
+                _library.update { it.copy(selectedPlaylist = info.copy(pinnedAt = now)) }
+            }
+        }
+    }
+
+    override fun setPlaylistCover(id: Long, coverUri: String) {
+        scope.launch {
+            withContext(Dispatchers.IO) { db.playlistDao().setCover(id, coverUri.trim()) }
+            refreshPlaylists()
+            _library.value.selectedPlaylist?.takeIf { it.id == id }?.let { info ->
+                _library.update { it.copy(selectedPlaylist = info.copy(coverUri = coverUri.trim())) }
+            }
+        }
+    }
+
+    override fun copyPlaylist(id: Long, newName: String, onCreated: (Long) -> Unit) {
+        scope.launch {
+            val created = withContext(Dispatchers.IO) {
+                val dao = db.playlistDao()
+                val src = dao.byId(id) ?: return@withContext 0L
+                val pid = dao.insert(
+                    src.copy(
+                        id = 0L,
+                        name = newName.trim().ifBlank { src.name + " 副本" }.take(80),
+                        createdAt = System.currentTimeMillis(),
+                        pinnedAt = 0L,
+                    ),
+                )
+                val rows = dao.songsOf(id)
+                if (rows.isNotEmpty()) {
+                    db.withTransaction {
+                        val now = System.currentTimeMillis()
+                        rows.forEachIndexed { i, row ->
+                            dao.insertSong(PlaylistSongEntity(pid, row.songId, i, now))
+                        }
+                    }
+                }
+                pid
+            }
+            if (created == 0L) {
+                pushMessage("复制歌单失败")
+            } else {
+                refreshPlaylists()
+                pushMessage("已复制歌单「$newName」")
+                onCreated(created)
+            }
+        }
+    }
+
+    override fun mergePlaylistInto(sourceId: Long, targetId: Long) {
+        if (sourceId == targetId) return
+        scope.launch {
+            val added = withContext(Dispatchers.IO) {
+                val dao = db.playlistDao()
+                val source = dao.byId(sourceId) ?: return@withContext -1
+                val target = dao.byId(targetId) ?: return@withContext -1
+                var count = 0
+                db.withTransaction {
+                    val existing = dao.songsOf(targetId).mapTo(mutableSetOf()) { it.songId }
+                    var pos = dao.maxPosition(targetId) + 1
+                    val now = System.currentTimeMillis()
+                    dao.songsOf(sourceId).forEach { row ->
+                        if (existing.add(row.songId)) {
+                            dao.insertSong(PlaylistSongEntity(targetId, row.songId, pos++, now))
+                            count++
+                        }
+                    }
+                }
+                count
+            }
+            if (added >= 0) {
+                refreshPlaylists()
+                _library.value.selectedPlaylist?.takeIf { it.id == targetId }?.let { openPlaylist(it) }
+                val targetName = _library.value.playlists.firstOrNull { it.id == targetId }?.name.orEmpty()
+                pushMessage(if (added == 0) "目标歌单已包含源歌单全部曲目" else "已合并并入 $added 首到「$targetName」")
+            } else {
+                pushMessage("合并歌单失败")
+            }
+        }
+    }
+
+    override fun exportPlaylistsJson(onReady: (String?) -> Unit) {
+        scope.launch {
+            val json = withContext(Dispatchers.IO) {
+                runCatching { PlaylistBackup.exportJson(session.app) }.getOrNull()
+            }
+            onReady(json)
+        }
+    }
+
+    override fun importPlaylistsJson(json: String, onDone: (Int, Int) -> Unit) {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { PlaylistBackup.importJson(session.app, json) }.getOrNull()
+            }
+            if (result == null) {
+                pushMessage("备份文件格式无效")
+                onDone(0, 0)
+            } else {
+                refreshPlaylists()
+                pushMessage("已导入 ${result.playlists} 份歌单、${result.songs} 首曲目")
+                onDone(result.playlists, result.songs)
+            }
+        }
+    }
+
+    private fun normalizeTagCsv(raw: String): String =
+        raw.split(',', '，', ';', '；', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(20).joinToString(",")
+
+    private fun parseTagsCsv(raw: String): List<String> =
+        raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
 }

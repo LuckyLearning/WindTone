@@ -34,6 +34,9 @@ sealed interface ExternalRequest {
 
     /** 系统语音点歌（`MEDIA_PLAY_FROM_SEARCH`），[query] 是识别出来的那段话。 */
     data class SearchSong(val query: String) : ExternalRequest
+
+    /** 外部 App 分享的文本里识别出一张在线歌单（`ACTION_SEND` text/plain）。 */
+    data class OpenSheet(val source: String, val sheetId: String) : ExternalRequest
 }
 
 object ExternalMedia {
@@ -51,7 +54,17 @@ object ExternalMedia {
      * 解析外部意图。抽成纯函数（只吃字符串，不吃 Intent）是为了能单测：
      * 这三条判据写错的表现都是「点进来没反应」，真机上很难复现定位。
      */
-    fun parse(action: String?, uri: String?, query: String?): ExternalRequest? = when {
+    fun parse(
+        action: String?,
+        uri: String?,
+        query: String?,
+        text: String? = null,
+    ): ExternalRequest? = when {
+        // 分享文本：只接能从文字里识别出歌单链接 / 口令的情况，普通分享不打扰
+        action == Intent.ACTION_SEND && !text.isNullOrBlank() -> {
+            val ref = com.luckylearning.windtone.data.online.SheetImport.parse(text)
+            if (ref != null) ExternalRequest.OpenSheet(ref.source, ref.id) else null
+        }
         // ACTION_VIEW 必须有 uri；没有 uri 的 VIEW 是别的用途（如通知点击），不接
         action == Intent.ACTION_VIEW && !uri.isNullOrBlank() -> ExternalRequest.OpenUri(uri)
         // 语音搜索：查询词为空时什么都不做（播整库不是用户说的）
@@ -65,7 +78,8 @@ object ExternalMedia {
         val i = intent ?: return null
         val query = i.getStringExtra(android.app.SearchManager.QUERY)
             ?: i.getStringExtra(EXTRA_QUERY_LOWER)
-        return parse(i.action, i.dataString, query)
+        val text = if (i.action == Intent.ACTION_SEND) i.getStringExtra(Intent.EXTRA_TEXT) else null
+        return parse(i.action, i.dataString, query, text)
     }
 
     fun put(request: ExternalRequest?) {

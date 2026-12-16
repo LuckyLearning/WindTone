@@ -6,9 +6,9 @@ nav_order: 12
 parent: 开发文档
 ---
 
-# WindTone 数据库开发文档（MusicDb · v8）
+# WindTone 数据库开发文档（MusicDb · v9）
 
-> 更新：2026-12-09 · 对应代码：`data/db/`（`MusicDb` version **8**）· `data/Prefs.kt`
+> 更新：2026-12-15 · 对应代码：`data/db/`（`MusicDb` version **9**）· `data/Prefs.kt`
 > 回答的问题：**现在哪些数据存在哪、为什么这么分、怎么迁、改的时候别碰什么。**
 
 ---
@@ -29,7 +29,7 @@ parent: 开发文档
 
 ---
 
-## 二、Room v8 结构（9 表 / 8 DAO）
+## 二、Room v9 结构（11 表 / 9 DAO）
 
 文件 `music_player.db`（**勿改名**），`exportSchema = true`，schema 快照在
 `app/schemas/com.luckylearning.windtone.data.db.MusicDb/`（**入库**，改表后必须跟着提交）。
@@ -92,9 +92,18 @@ parent: 开发文档
 ### 2.4 歌单 `playlists` / `playlist_songs`
 
 - `playlists`：`id`（自增）、`name`、`createdAt`、`origin`（来源角标，空串 = 自建，`KW` / `WY` / `KG` / `TX` / `MG` = 从平台收进）。v7 起融合后自建与收进的列表共用一张表，不再分两个入口。
+  v9 起增加自建歌单增强字段：`description`（简介）、`tags`（逗号分隔标签）、`folder`（分组 / 文件夹）、`coverUri`（自定义封面：`track:<stableKey>` 或应用私有目录里的图片路径）、`pinnedAt`（置顶时间，0 = 未置顶）、`lastSyncAt`（最近一次平台同步写回时间）。
 - `playlist_songs`：主键 `(playlistId, songId)`，另有 `position` / `addedAt`；
   两个外键**都是 CASCADE**（歌单没了、歌没了，条目都跟着没）；索引 `songId`。
 - v3 的关联键是 `songUri`（超长字符串），v4 起换成整数 `songId`。
+
+### 2.4.1 平台订阅 `subscriptions` / `subscription_tracks`（v9 新增）
+
+订阅与「转存为本地歌单」完全分离：订阅只保存平台歌单元数据 + 曲目身份快照，不写曲库 / 歌单关联。
+
+- `subscriptions`：主键 `key`（`sheet:source:id`）；`source` / `sheetId`（唯一索引 `(source, sheetId)`）、`name` / `cover` / `author` / `playCount` / `total` / `desc` 元数据；`addedAt` / `lastSyncAt`（确认写回快照时间）/ `lastCheckedAt`（最近检查时间）/ `pinnedAt`；`lastAdded` / `lastRemoved`（最近检查的增删角标）；`syncedOnce`（是否已建立首份曲目快照）。
+- `subscription_tracks`：复合主键 `(subscriptionKey, stableKey)`，外键 `subscriptionKey → subscriptions.key` **ON DELETE CASCADE**，索引 `subscriptionKey`；保存 `title` / `artist` / `album` / `durationMs` / `position` 的轻量快照。
+- 检查更新只更新元数据 / 时间 / 增删计数，不覆盖快照；用户确认后 `applyPreview` 才替换快照，若该歌单此前已转存，再通过既有 `SheetSyncStore` 增量同步，保留用户后来自行加入曲目。`DataMaintenance.resetUserData()` 会一并清空两张订阅表。
 
 ### 2.5 播放队列 `queue_songs` 与播放态 `player_state`
 
@@ -121,7 +130,9 @@ parent: 开发文档
 | v4 | 曲库化：8 张表、整数主键、软删、每曲状态合并、队列入表 |
 | v5 | 新增 `listen_log` 收听日志表 + ListenLogDao |
 | v6 | `listen_log` 加 `source` 列、主键改复合 `(hourEpoch, source)`——收听报告按本地 / 洛雪 / 云盘分类型查看 |
-| **v7** | **`playlists` 加 `origin` 列**（当前版本）——统一播放器：自建与平台收进的列表合并为一份，靠来源角标区分 |
+| v7 | `playlists` 加 `origin` 列——统一播放器：自建与平台收进的列表合并为一份，靠来源角标区分 |
+| v8 | `songs` 加 `genre` / `year` / `albumArtist` / `discNumber` 列 |
+| **v9** | **（当前版本）`playlists` 加简介 / 标签 / 分组 / 自定义封面 / 置顶 / 最近同步字段；新增 `subscriptions` 与 `subscription_tracks` 两张订阅表** |
 
 **不保留任何迁移路径**（2026-10-14 产品口径：**不做跨版本兼容，软件重新手动安装**）：
 代码里**没有** `Migrations.kt`、**没有** `PrefsRoomMigration.kt`，`MusicDb` 只挂 `fallbackToDestructiveMigration()`。
@@ -190,7 +201,7 @@ v4 起全部进 Room。Prefs 里也**没有**任何遗留键搬迁逻辑或 `dat
 4. **改完结构要在真机重装验证一次**：本版没有迁移测试兜底，`LibraryDbTest` 只保证 DAO / CASCADE / 软删语义正确。
 5. **DAO 调用一律在 `Dispatchers.IO`**；跨表写入用 `db.withTransaction { }`。
 6. 手写 DDL 必须与 Room 期望**逐字一致**（列顺序无所谓，类型/约束/默认值有所谓）；
-   权威结构看 `app/schemas/com.luckylearning.windtone.data.db.MusicDb/5.json` 的 `createSql`。
+   权威结构看 `app/schemas/com.luckylearning.windtone.data.db.MusicDb/9.json` 的 `createSql`。
 
 ---
 
@@ -201,7 +212,7 @@ v4 起全部进 Room。Prefs 里也**没有**任何遗留键搬迁逻辑或 `dat
 | 加表 | `Entities.kt` 加 `@Entity` → `Daos.kt` 加 DAO → `MusicDb` 的 `entities` / 抽象方法 / **`version +1`** → 注入需要的 ViewModel |
 | 加列 | 同上；**不写 `ALTER TABLE`**（本版无迁移），改完 `version +1` 让兜底重建即可 |
 | 改索引 | 同上，索引写在 `@Entity(indices = [...])` 上 |
-| 看当前真表结构 | `app/schemas/com.luckylearning.windtone.data.db.MusicDb/5.json` 的 `createSql` |
+| 看当前真表结构 | `app/schemas/com.luckylearning.windtone.data.db.MusicDb/9.json` 的 `createSql` |
 | 真机查库 | `adb shell "run-as com.luckylearning.windtone sqlite3 databases/music_player.db 'SELECT ...'"` |
 | 跑 DAO 回归 | `./gradlew testDebugUnitTest --tests "*LibraryDbTest"`（Robolectric，真实 SQLite） |
 
@@ -218,7 +229,7 @@ v4 起全部进 Room。Prefs 里也**没有**任何遗留键搬迁逻辑或 `dat
 |---|---|
 | `report()` | 一条快照：曲库歌曲数 / 暂不可见数 / 导入目录数 / 歌单数 / 收藏数 / 播放次数 / 累计收听时长 / 搜索历史条数 / 封面缓存占用 / 数据库占用（含 `-wal` / `-shm`） |
 | `cleanupMissingSongs()` | 真删 `missingSince > 0` 的行，CASCADE 会一并清掉它们的收藏、统计、歌单与队列条目（**不可撤销，界面二次确认**） |
-| `resetUserData()` | 清空 `song_state` / `playlist*` / `queue_songs` / `player_state` / `search_history`，**保留曲库与目录** |
+| `resetUserData()` | 清空 `song_state` / `playlist*` / `subscription*` / `queue_songs` / `player_state` / `search_history` / `listen_log`，**保留曲库与目录** |
 | `resetLibrary()` | 连曲库一起清（重新扫描即可恢复） |
 | `clearCoverCache()` | 只删可再生的封面图 |
 

@@ -633,6 +633,36 @@ class Prefs private constructor(context: Context) {
             sp.edit().putString(KEY_ONLINE_SAVE_DIRECTORY_URI, value).apply()
         }
 
+    /** 订阅歌单自动检查更新（默认关） */
+    var onlineAutoUpdateSubscriptions: Boolean
+        get() = sp.getBoolean(
+            KEY_ONLINE_AUTO_UPDATE_SUBSCRIPTIONS,
+            SettingsDefaults.ONLINE_AUTO_UPDATE_SUBSCRIPTIONS,
+        )
+        set(value) {
+            sp.edit().putBoolean(KEY_ONLINE_AUTO_UPDATE_SUBSCRIPTIONS, value).apply()
+        }
+
+    /** 订阅自动更新仅 Wi-Fi（默认开） */
+    var onlineAutoUpdateWifiOnly: Boolean
+        get() = sp.getBoolean(
+            KEY_ONLINE_AUTO_UPDATE_WIFI_ONLY,
+            SettingsDefaults.ONLINE_AUTO_UPDATE_WIFI_ONLY,
+        )
+        set(value) {
+            sp.edit().putBoolean(KEY_ONLINE_AUTO_UPDATE_WIFI_ONLY, value).apply()
+        }
+
+    /** 整单离线下载仅 Wi-Fi（默认关） */
+    var onlinePlaylistDownloadWifiOnly: Boolean
+        get() = sp.getBoolean(
+            KEY_ONLINE_PLAYLIST_DOWNLOAD_WIFI_ONLY,
+            SettingsDefaults.ONLINE_PLAYLIST_DOWNLOAD_WIFI_ONLY,
+        )
+        set(value) {
+            sp.edit().putBoolean(KEY_ONLINE_PLAYLIST_DOWNLOAD_WIFI_ONLY, value).apply()
+        }
+
     var lyricTapSeeks: Boolean
         get() = sp.getBoolean(KEY_LYRIC_TAP_SEEKS, SettingsDefaults.LYRIC_TAP_SEEKS)
         set(value) {

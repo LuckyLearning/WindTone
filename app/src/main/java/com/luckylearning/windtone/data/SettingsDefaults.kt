@@ -109,6 +109,15 @@ object SettingsDefaults {
     /** 下载目录（SAF 树 URI）。空 = 未选择，恢复默认即清空。 */
     const val ONLINE_SAVE_DIRECTORY_URI = ""
 
+    /** 订阅歌单自动检查更新（默认关） */
+    const val ONLINE_AUTO_UPDATE_SUBSCRIPTIONS = false
+
+    /** 订阅自动更新仅在 Wi-Fi 下执行（默认开） */
+    const val ONLINE_AUTO_UPDATE_WIFI_ONLY = true
+
+    /** 整单离线下载仅在 Wi-Fi 下执行（默认关） */
+    const val ONLINE_PLAYLIST_DOWNLOAD_WIFI_ONLY = false
+
 
     /**
      * 在线音质偏好：空串 = 「最高可用」（不限制，由音源能力决定）。

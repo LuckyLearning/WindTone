@@ -1,6 +1,8 @@
 package com.luckylearning.windtone.data.online
 
 import android.content.Context
+import com.luckylearning.windtone.data.online.source.OnlineTrack
+import com.luckylearning.windtone.data.online.source.Quality
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -20,12 +22,14 @@ object OnlineDiscoverCache {
 
     private const val FILE_NAME = "online_discover_cache.json"
     private const val MAX_SHEET_PAGES = 48
+    private const val MAX_DETAILS = 64
 
     private const val KEY_CATALOG_AT = "catalogAt"
     private const val KEY_SOURCES = "sources"
     private const val KEY_BOARDS = "boards"
     private const val KEY_TAGS = "tags"
     private const val KEY_SHEETS = "sheets"
+    private const val KEY_DETAILS = "details"
 
     @Volatile
     private var app: Context? = null
@@ -165,6 +169,125 @@ object OnlineDiscoverCache {
         persist(r)
     }
 
+    // ---------------------------------------------------------------- 歌单详情快照
+
+    fun detailKey(source: String, id: String, page: Int): String = "$source|$id|$page"
+
+    fun loadSheetDetail(key: String): OnlineSonglists.Detail? = synchronized(this) {
+        val entry = root().optJSONObject(KEY_DETAILS)?.optJSONObject(key) ?: return null
+        val tracks = readTracks(entry.optJSONArray("tracks"))
+        val sheet = entry.optJSONObject("sheet")?.let { readSheet(it) }
+        if (tracks.isEmpty() && sheet == null) return null
+        OnlineSonglists.Detail(
+            sheet = sheet,
+            tracks = tracks,
+            error = null,
+            page = entry.optInt("page", 1),
+            hasMore = entry.optBoolean("hasMore", false),
+            partial = entry.optBoolean("partial", false),
+        )
+    }
+
+    fun saveSheetDetail(key: String, detail: OnlineSonglists.Detail) = synchronized(this) {
+        if (detail.error != null) return
+        val r = root()
+        val details = r.optJSONObject(KEY_DETAILS) ?: JSONObject().also { r.put(KEY_DETAILS, it) }
+        if (details.has(key)) {
+            details.remove(key)
+        } else if (details.length() >= MAX_DETAILS) {
+            var oldestKey: String? = null
+            var oldestAt = Long.MAX_VALUE
+            val keys = details.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val at = details.optJSONObject(k)?.optLong("at", 0L) ?: 0L
+                if (at < oldestAt) {
+                    oldestAt = at
+                    oldestKey = k
+                }
+            }
+            oldestKey?.let { details.remove(it) }
+        }
+        details.put(key, JSONObject().apply {
+            put("at", System.currentTimeMillis())
+            put("page", detail.page)
+            put("hasMore", detail.hasMore)
+            put("partial", detail.partial)
+            detail.sheet?.let { put("sheet", writeSheet(it)) }
+            put("tracks", JSONArray().apply { detail.tracks.forEach { put(writeTrack(it)) } })
+        })
+        persist(r)
+    }
+
+    fun removeSheetDetail(source: String, id: String) = synchronized(this) {
+        val details = root().optJSONObject(KEY_DETAILS) ?: return
+        val prefix = "$source|$id|"
+        val remove = details.keys().asSequence().filter { it.startsWith(prefix) }.toList()
+        if (remove.isEmpty()) return
+        remove.forEach { details.remove(it) }
+        persist(root())
+    }
+
+    private fun writeTrack(t: OnlineTrack): JSONObject = JSONObject().apply {
+        put("s", t.sourceId)
+        put("i", t.songId)
+        put("t", t.title)
+        put("a", t.artist)
+        t.album?.let { put("al", it) }
+        put("d", t.durationMs)
+        put("q", JSONArray().apply { t.qualities.forEach { put(it.id) } })
+        put("raw", t.raw)
+        t.coverUrl?.let { put("img", it) }
+        put("vip", t.vip)
+    }
+
+    private fun readTracks(arr: JSONArray?): List<OnlineTrack> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<OnlineTrack>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val s = o.optString("s")
+            val id = o.optString("i")
+            if (s.isBlank() || id.isBlank()) continue
+            val qualities = o.optJSONArray("q")?.let { qa ->
+                (0 until qa.length()).mapNotNull { Quality.of(qa.optString(it)) }
+            }.orEmpty()
+            out += OnlineTrack(
+                sourceId = s,
+                songId = id,
+                title = o.optString("t"),
+                artist = o.optString("a"),
+                album = o.optString("al").takeIf { it.isNotBlank() },
+                durationMs = o.optLong("d"),
+                qualities = qualities,
+                raw = o.optString("raw"),
+                coverUrl = o.optString("img").takeIf { it.isNotBlank() },
+                vip = o.optBoolean("vip", false),
+            )
+        }
+        return out
+    }
+
+    private fun readSheet(o: JSONObject): OnlineSonglists.Sheet? {
+        val source = o.optString("source")
+        val id = o.optString("id")
+        if (source.isBlank() || id.isBlank()) return null
+        return OnlineSonglists.Sheet(
+            source = source,
+            id = id,
+            name = o.optString("name"),
+            cover = o.optString("cover"),
+            author = o.optString("author"),
+            playCount = o.optString("playCount"),
+            total = o.optInt("total", 0),
+            desc = o.optString("desc"),
+            updateTimeMs = o.optLong("updateTimeMs", 0L),
+            tags = o.optJSONArray("tags")?.let { ta ->
+                (0 until ta.length()).mapNotNull { ta.optString(it).takeIf { s -> s.isNotBlank() } }
+            }.orEmpty(),
+        )
+    }
+
     // ---------------------------------------------------------------- 文件 / 解析
 
     private fun root(): JSONObject {
@@ -283,6 +406,8 @@ object OnlineDiscoverCache {
         put("playCount", s.playCount)
         put("total", s.total)
         put("desc", s.desc)
+        if (s.updateTimeMs > 0L) put("updateTimeMs", s.updateTimeMs)
+        if (s.tags.isNotEmpty()) put("tags", JSONArray().apply { s.tags.forEach { put(it) } })
     }
 
     private fun readSheets(arr: JSONArray?): List<OnlineSonglists.Sheet> {
@@ -302,6 +427,10 @@ object OnlineDiscoverCache {
                 playCount = o.optString("playCount"),
                 total = o.optInt("total", 0),
                 desc = o.optString("desc"),
+                updateTimeMs = o.optLong("updateTimeMs", 0L),
+                tags = o.optJSONArray("tags")?.let { ta ->
+                    (0 until ta.length()).mapNotNull { ta.optString(it).takeIf { s -> s.isNotBlank() } }
+                }.orEmpty(),
             )
         }
         return out

@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -188,6 +190,12 @@ internal class SonglistUiState(
     var searchMorePaused by mutableStateOf(false)
     var searchTick by mutableIntStateOf(0)
     var searchRefreshing by mutableStateOf(false)
+    /** 聚合搜索：并发查询全部平台，按平台切换 / 排序 / 去重 */
+    var aggregateMode by mutableStateOf(false)
+    var aggregateFailed by mutableStateOf<Map<String, String>>(emptyMap())
+    var aggregateSourceFilter by mutableStateOf("all")
+    var aggregateSort by mutableStateOf(SheetResultSort.DEFAULT)
+    var aggregateDedupe by mutableStateOf(true)
 
     /**
      * 缓存键：默认排序沿用旧格式 `平台|分类`，非默认排序追一段 `|SORT`。
@@ -243,6 +251,7 @@ internal class SonglistUiState(
         searchLoadingMore = false
         searchMorePaused = false
         searchRefreshing = false
+        aggregateFailed = emptyMap()
     }
 }
 
@@ -267,6 +276,8 @@ internal class SonglistGateway(
     val list: suspend (String, String, Int, OnlineSonglists.Sort) -> OnlineSonglists.SheetPage,
     val search: suspend (String, String, Int) -> OnlineSonglists.SheetPage =
         { source, keyword, page -> OnlineSonglists.search(source, keyword, page) },
+    val aggregate: suspend (String, List<String>, Int) -> OnlineSonglists.AggregatedSearch =
+        { keyword, sources, page -> OnlineSonglists.aggregateSearch(keyword, sources, page) },
 ) {
     companion object {
         val Default = SonglistGateway(
@@ -298,6 +309,11 @@ internal fun SonglistPane(
     onOpen: (OnlineSonglists.Sheet) -> Unit,
     gateway: SonglistGateway = SonglistGateway.Default,
     recent: List<OnlineSonglists.Sheet> = emptyList(),
+    /** 「收藏 / 订阅歌单」区：只存元数据、不写曲库；与最近浏览并排展示 */
+    savedSheets: List<OnlineSonglists.Sheet> = emptyList(),
+    onOpenSaved: (OnlineSonglists.Sheet) -> Unit = onOpen,
+    /** 长按收藏歌单可取消订阅 */
+    onUnsaveSaved: ((OnlineSonglists.Sheet) -> Unit)? = null,
     /** 歌单搜索历史（由页面层持久化后传入） */
     searchHistory: List<String> = emptyList(),
     onSearchSubmitted: (String) -> Unit = {},
@@ -535,34 +551,64 @@ internal fun SonglistPane(
         if (q.isEmpty()) return@LaunchedEffect
         val source = state.source
         val tick = state.searchTick
+        val aggregate = state.aggregateMode
         val keep = state.searchRefreshing && state.searchSheets.isNotEmpty()
         if (!keep) {
             state.searchLoading = true
             state.searchSheets = emptyList()
             state.searchPage = 1
             state.searchHasMore = false
+            state.aggregateFailed = emptyMap()
         }
         state.searchFailed = false
         state.searchError = null
         state.searchMorePaused = false
         state.searchLoadingMore = false
         try {
-            val r = withTimeoutOrNull(LIST_TIMEOUT_MS) { gateway.search(source, q, 1) }
-            if (state.searchTick != tick || state.source != source) return@LaunchedEffect
-            if (r == null || r.error != null) {
-                val errText = onlineErrorMessage(r?.error ?: OnlineSonglists.Errors.TIMEOUT)
-                if (keep) {
-                    postNotice(errText)
+            if (aggregate) {
+                val r = withTimeoutOrNull(LIST_TIMEOUT_MS) {
+                    gateway.aggregate(q, sources, 1)
+                }
+                if (state.searchTick != tick || state.aggregateMode != aggregate) return@LaunchedEffect
+                if (r == null) {
+                    val errText = onlineErrorMessage(OnlineSonglists.Errors.TIMEOUT)
+                    if (keep) {
+                        postNotice(errText)
+                    } else {
+                        state.searchFailed = true
+                        state.searchError = errText
+                        state.searchSheets = emptyList()
+                    }
                 } else {
-                    state.searchFailed = true
-                    state.searchError = errText
-                    state.searchSheets = emptyList()
+                    state.searchSheets = r.items
+                    state.searchPage = 1
+                    state.searchHasMore = false
+                    state.aggregateFailed = r.failedSources
+                    if (r.items.isEmpty() && r.failedSources.isNotEmpty()) {
+                        state.searchFailed = true
+                        state.searchError = AppStrings.s(R.string.search_aggregate_failed, r.failedSources.size)
+                    }
                 }
             } else {
-                state.searchSheets = r.items
-                state.searchPage = r.page
-                state.searchHasMore = r.hasMore
-                state.searchFailed = false
+                val r = withTimeoutOrNull(LIST_TIMEOUT_MS) { gateway.search(source, q, 1) }
+                if (state.searchTick != tick || state.source != source || state.aggregateMode != aggregate) {
+                    return@LaunchedEffect
+                }
+                if (r == null || r.error != null) {
+                    val errText = onlineErrorMessage(r?.error ?: OnlineSonglists.Errors.TIMEOUT)
+                    if (keep) {
+                        postNotice(errText)
+                    } else {
+                        state.searchFailed = true
+                        state.searchError = errText
+                        state.searchSheets = emptyList()
+                    }
+                } else {
+                    state.searchSheets = r.items
+                    state.searchPage = r.page
+                    state.searchHasMore = r.hasMore
+                    state.searchFailed = false
+                }
             }
         } finally {
             if (state.searchTick == tick) {
@@ -573,6 +619,7 @@ internal fun SonglistPane(
     }
 
     fun loadMoreSearch() {
+        if (state.aggregateMode) return
         if (!state.searchActive || state.searchLoading || state.searchLoadingMore ||
             state.searchMorePaused || !state.searchHasMore || state.searchSheets.isEmpty()
         ) return
@@ -659,6 +706,24 @@ internal fun SonglistPane(
     } else {
         emptyList()
     }
+    val displayedSearchSheets = remember(
+        state.searchSheets,
+        state.aggregateMode,
+        state.aggregateSourceFilter,
+        state.aggregateSort,
+        state.aggregateDedupe,
+    ) {
+        if (state.aggregateMode) {
+            filterAggregateSheets(
+                state.searchSheets,
+                state.aggregateSourceFilter,
+                state.aggregateSort,
+                state.aggregateDedupe,
+            )
+        } else {
+            state.searchSheets
+        }
+    }
 
     Column(modifier.fillMaxSize()) {
         // 歌源、分类、搜索、排序收成一行。分类仍点开底部弹层：
@@ -705,6 +770,95 @@ internal fun SonglistPane(
                     if (state.sort != opt) state.sort = opt
                 },
                 onDismiss = { categorySheet = false },
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp),
+        ) {
+            LxFilterChip(
+                selected = state.aggregateMode,
+                onClick = {
+                    val next = !state.aggregateMode
+                    state.aggregateMode = next
+                    state.aggregateFailed = emptyMap()
+                    if (state.searchActive) state.searchTick++
+                },
+                label = {
+                    Text(
+                        stringResource(R.string.search_aggregate),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                },
+            )
+            if (state.aggregateMode) {
+                Spacer(Modifier.width(4.dp))
+                LxFilterChip(
+                    selected = state.aggregateSourceFilter == "all",
+                    onClick = { state.aggregateSourceFilter = "all" },
+                    label = {
+                        Text(
+                            stringResource(R.string.search_aggregate_all_sources),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    },
+                )
+                sources.forEach { id ->
+                    Spacer(Modifier.width(4.dp))
+                    LxFilterChip(
+                        selected = state.aggregateSourceFilter == id,
+                        onClick = { state.aggregateSourceFilter = id },
+                        label = {
+                            Text(
+                                sourceNames[id] ?: id,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        },
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                SheetResultSort.entries.forEach { mode ->
+                    Spacer(Modifier.width(4.dp))
+                    LxFilterChip(
+                        selected = state.aggregateSort == mode,
+                        onClick = { state.aggregateSort = mode },
+                        label = {
+                            Text(
+                                stringResource(
+                                    when (mode) {
+                                        SheetResultSort.DEFAULT -> R.string.search_aggregate_sort_default
+                                        SheetResultSort.HEAT -> R.string.search_aggregate_sort_heat
+                                        SheetResultSort.SONGS -> R.string.search_aggregate_sort_songs
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        },
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+                LxFilterChip(
+                    selected = state.aggregateDedupe,
+                    onClick = { state.aggregateDedupe = !state.aggregateDedupe },
+                    label = {
+                        Text(
+                            stringResource(R.string.search_aggregate_dedupe),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    },
+                )
+            }
+        }
+        if (state.aggregateMode && state.aggregateFailed.isNotEmpty()) {
+            Text(
+                stringResource(R.string.search_aggregate_failed, state.aggregateFailed.size),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 14.dp),
             )
         }
 
@@ -780,13 +934,61 @@ internal fun SonglistPane(
                     }
                     }
                 }
+                if (!state.searchActive && savedSheets.isNotEmpty()) {
+                    Column(Modifier.testTag("sheet-saved")) {
+                    Text(
+                        stringResource(R.string.online_sheet_saved_section),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 14.dp, top = 2.dp),
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                    ) {
+                        items(savedSheets, key = { "saved:${it.key}" }) { sheet ->
+                            Column(
+                                Modifier
+                                    .width(68.dp)
+                                    .clip(RoundedCornerShape(Radius.m))
+                                    .combinedClickable(
+                                        onClick = { onOpenSaved(sheet) },
+                                        onLongClick = if (onUnsaveSaved != null) {
+                                            ({ onUnsaveSaved.invoke(sheet) })
+                                        } else {
+                                            null
+                                        },
+                                    ),
+                            ) {
+                                LxCover(
+                                    url = sheet.cover,
+                                    cacheKey = sheet.key,
+                                    name = sheet.name,
+                                    targetPx = SHEET_COVER_PX,
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                    shape = RoundedCornerShape(Radius.s),
+                                    initialSize = 16.sp,
+                                )
+                                Text(
+                                    sheet.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                    }
+                }
                 when {
                     state.searchActive && state.searchLoading -> LxGridSkeleton(Modifier.weight(1f))
                     state.searchActive && state.searchSheets.isEmpty() -> LxEmptyPane(
-                        title = if (state.searchFailed) {
-                            state.searchError ?: AppStrings.s(R.string.online_sheet_load_failed)
-                        } else {
-                            AppStrings.s(R.string.online_sheet_search_empty)
+                        title = when {
+                            state.searchFailed -> state.searchError
+                                ?: AppStrings.s(R.string.online_sheet_load_failed)
+                            state.aggregateMode -> AppStrings.s(R.string.search_aggregate_empty)
+                            else -> AppStrings.s(R.string.online_sheet_search_empty)
                         },
                         modifier = Modifier.weight(1f),
                         action = if (state.searchFailed) {
@@ -795,8 +997,16 @@ internal fun SonglistPane(
                             null
                         },
                     )
+                    state.searchActive && displayedSearchSheets.isEmpty() -> LxEmptyPane(
+                        title = if (state.aggregateMode) {
+                            AppStrings.s(R.string.search_aggregate_empty)
+                        } else {
+                            AppStrings.s(R.string.online_sheet_search_empty)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                     state.searchActive -> SheetGrid(
-                        sheets = state.searchSheets,
+                        sheets = displayedSearchSheets,
                         gridState = searchGrid,
                         loadingMore = state.searchLoadingMore,
                         morePaused = state.searchMorePaused,
@@ -976,10 +1186,36 @@ internal fun SheetDetailPane(
     onRetry: () -> Unit = {},
     onSaveToList: () -> Unit,
     onUnsave: () -> Unit = {},
+    /** 订阅（只存元信息与快照，不写曲库），与转存列表相互独立 */
+    subscribed: Boolean = false,
+    savingSub: Boolean = false,
+    subCollected: Int = 0,
+    onToggleSubscribe: () -> Unit = {},
+    /** 当前展示的是本地订阅快照（离线兜底） */
+    offlineSnapshot: Boolean = false,
+    /** 打开整单离线下载面板 */
+    onOpenDownload: (() -> Unit)? = null,
+    /** 已离线可用的曲目数 */
+    offlineCount: Int = 0,
+    /** 已离线曲目键（给每行打标记） */
+    offlineKeys: Set<String> = emptySet(),
+    /** 当前播放曲目 stableKey，供「定位当前」 */
+    currentKey: String? = null,
+    onBatchQueue: ((List<OnlineTrack>) -> Unit)? = null,
+    onBatchNext: ((List<OnlineTrack>) -> Unit)? = null,
+    onBatchDownload: ((List<OnlineTrack>) -> Unit)? = null,
+    onBatchRemoveOffline: ((List<OnlineTrack>) -> Unit)? = null,
+    onReplace: ((OnlineTrack) -> Unit)? = null,
+    similarSheets: List<OnlineSonglists.Sheet> = emptyList(),
+    similarLoading: Boolean = false,
+    onOpenSimilar: ((OnlineSonglists.Sheet) -> Unit)? = null,
+    lastCheckedAt: Long = 0L,
+    lastSyncAt: Long = 0L,
 ) {
     var descExpanded by remember(sheet.key, sheet.desc) { mutableStateOf(false) }
     var descOverflow by remember(sheet.key, sheet.desc) { mutableStateOf(false) }
     val count = maxOf(songTotal, sheet.total, tracks.size)
+    val vipCount = tracks.count { it.vip }
     OnlineTrackDetail(
         tracks = tracks,
         loading = loading,
@@ -1003,6 +1239,13 @@ internal fun SheetDetailPane(
         onAddToPlaylist = onAddToPlaylist,
         onBatchFavorite = onBatchFavorite,
         onBatchAdd = onBatchAdd,
+        currentKey = currentKey,
+        offlineKeys = offlineKeys,
+        onBatchQueue = onBatchQueue,
+        onBatchNext = onBatchNext,
+        onBatchDownload = onBatchDownload,
+        onBatchRemoveOffline = onBatchRemoveOffline,
+        onReplace = onReplace,
         header = { playVisible ->
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1033,6 +1276,44 @@ internal fun SheetDetailPane(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            val metaLine = buildList {
+                                if (sheet.playCount.isNotBlank()) {
+                                    add(AppStrings.s(R.string.online_detail_views, sheet.playCount))
+                                }
+                                if (sheet.updateTimeMs > 0L) {
+                                    add(AppStrings.s(R.string.online_detail_updated, formatOnlineTime(sheet.updateTimeMs)))
+                                }
+                                if (saved) add(AppStrings.s(R.string.online_detail_saved_label))
+                                if (count > tracks.size && !hasMore && tracks.isNotEmpty()) {
+                                    add(AppStrings.s(R.string.online_detail_loaded_count, tracks.size, count))
+                                }
+                                if (lastSyncAt > 0L) {
+                                    add(AppStrings.s(R.string.sub_last_sync, formatOnlineTime(lastSyncAt)))
+                                }
+                                if (lastCheckedAt > 0L) {
+                                    add(AppStrings.s(R.string.sub_last_checked, formatOnlineTime(lastCheckedAt)))
+                                }
+                            }
+                            if (sheet.tags.isNotEmpty()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    sheet.tags.take(8).joinToString(" ") { "#$it" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (metaLine.isNotEmpty()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    metaLine.joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                     // 操作放在封面下面的整行。挤在封面右侧时，「取消收进」会被拆成两行。
@@ -1045,7 +1326,21 @@ internal fun SheetDetailPane(
                         onPlay = playVisible,
                         onSave = onSaveToList,
                         onUnsave = onUnsave,
+                        subscribed = subscribed,
+                        savingSub = savingSub,
+                        subCollected = subCollected,
+                        onToggleSubscribe = onToggleSubscribe,
+                        onOpenDownload = onOpenDownload,
+                        offlineCount = offlineCount,
                     )
+                    if (offlineSnapshot) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            stringResource(R.string.sub_snapshot_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (partial) {
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -1053,6 +1348,68 @@ internal fun SheetDetailPane(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
                         )
+                    }
+                    if (vipCount > 0) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            stringResource(R.string.online_detail_missing_hint, vipCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (onOpenSimilar != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.online_detail_similar),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        when {
+                            similarLoading -> Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            ) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    stringResource(R.string.online_detail_replace_searching),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            similarSheets.isEmpty() -> Text(
+                                stringResource(R.string.online_detail_similar_empty),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(similarSheets, key = { it.key }) { item ->
+                                    Column(
+                                        Modifier
+                                            .width(96.dp)
+                                            .clip(RoundedCornerShape(Radius.m))
+                                            .clickable { onOpenSimilar(item) },
+                                    ) {
+                                        LxCover(
+                                            url = item.cover,
+                                            cacheKey = item.key,
+                                            name = item.name,
+                                            targetPx = 160,
+                                            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                            shape = RoundedCornerShape(Radius.m),
+                                        )
+                                        Text(
+                                            item.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(top = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                     if (sheet.desc.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
@@ -1495,8 +1852,15 @@ private fun SheetHeaderActions(
     onPlay: () -> Unit,
     onSave: () -> Unit,
     onUnsave: () -> Unit,
+    subscribed: Boolean = false,
+    savingSub: Boolean = false,
+    subCollected: Int = 0,
+    onToggleSubscribe: () -> Unit = {},
+    onOpenDownload: (() -> Unit)? = null,
+    offlineCount: Int = 0,
 ) {
     val pad = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+    Column(Modifier.fillMaxWidth()) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1539,6 +1903,43 @@ private fun SheetHeaderActions(
                 )
             }
         }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TextButton(
+            onClick = onToggleSubscribe,
+            enabled = !savingSub && (subscribed || canPlay),
+            contentPadding = pad,
+        ) {
+            ActionLabel(
+                when {
+                    subscribed -> stringResource(R.string.sub_subscribed_label)
+                    savingSub && subCollected > 0 -> AppStrings.s(R.string.sub_collecting, subCollected)
+                    savingSub -> stringResource(R.string.sub_subscribing)
+                    else -> stringResource(R.string.sub_subscribe)
+                },
+            )
+        }
+        if (onOpenDownload != null) {
+            TextButton(
+                onClick = onOpenDownload,
+                enabled = canPlay,
+                contentPadding = pad,
+            ) { ActionLabel(stringResource(R.string.dl_open)) }
+        }
+        if (offlineCount > 0) {
+            Text(
+                stringResource(R.string.dl_offline_count, offlineCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
+    }
     }
 }
 

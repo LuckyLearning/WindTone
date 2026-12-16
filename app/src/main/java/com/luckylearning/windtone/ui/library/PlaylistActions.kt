@@ -44,4 +44,21 @@ interface PlaylistActions {
     fun reorderPlaylist(playlistId: Long, orderedSongIds: List<Long>)
     fun dedupePlaylist(playlistId: Long)
     fun createPlaylistFromQueue(name: String, queueKeys: List<String>)
+
+    /** 更新自建歌单的简介 / 标签 / 分组（名称仍走 renamePlaylist） */
+    fun updatePlaylistMetadata(id: Long, description: String, tags: String, folder: String)
+    /** 批量修改多个歌单的分组（folder 为空串 = 取消分组） */
+    fun movePlaylistsToFolder(ids: List<Long>, folder: String)
+    /** 置顶 / 取消置顶 */
+    fun setPlaylistPinned(id: Long, pinned: Boolean)
+    /** 设置自定义封面：`track:<stableKey>` 或本地图片路径；空串恢复默认拼图 */
+    fun setPlaylistCover(id: Long, coverUri: String)
+    /** 复制一份歌单（含全部曲目与元数据） */
+    fun copyPlaylist(id: Long, newName: String, onCreated: (Long) -> Unit = {})
+    /** 把 source 的曲目并入 target（已存在的跳过），保留目标元数据 */
+    fun mergePlaylistInto(sourceId: Long, targetId: Long)
+    /** 导出全部本地歌单为 JSON 文本 */
+    fun exportPlaylistsJson(onReady: (String?) -> Unit)
+    /** 从 JSON 备份导入歌单，返回 (歌单数, 曲目数) */
+    fun importPlaylistsJson(json: String, onDone: (Int, Int) -> Unit = { _, _ -> })
 }

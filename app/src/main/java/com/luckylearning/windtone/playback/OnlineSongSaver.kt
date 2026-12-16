@@ -16,16 +16,21 @@ import androidx.media3.datasource.cache.CacheSpan
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.exoplayer.offline.Downloader
 import androidx.media3.exoplayer.offline.ProgressiveDownloader
+import com.luckylearning.windtone.data.DownloadedIndex
 import com.luckylearning.windtone.data.DownloadedSongs
 import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.docIdOf
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.lyrics.Lyrics
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -169,6 +174,45 @@ object OnlineSongSaver {
         }.onFailure { Log.d(TAG, "释放播放缓存分片失败（忽略）", it) }
     }
 
+    /**
+     * 整单离线下载使用的独立保存入口：允许补齐缓存、汇报进度，并响应协程取消。
+     * 与边播边存共用同一份缓存与 SAF 写入逻辑，但不占用全局 currentKey，也不受
+     * 「边播边存」开关限制（整单下载由调用方显式开启并选择目录）。
+     */
+    suspend fun saveForDownload(
+        context: Context,
+        song: Song,
+        treeUri: String,
+        onProgress: ((Float) -> Unit)? = null,
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!hasWritePermission(context, treeUri)) return@withContext false
+        if (!CachePrefetchPolicy.isRemote(song.uri.scheme)) return@withContext false
+        val key = OnlineMediaCache.stableKey(song.uri) ?: return@withContext false
+        val app = context.applicationContext
+        if (DownloadedIndex.localUriFor(app, song.stableKey) != null) {
+            onProgress?.invoke(1f)
+            return@withContext true
+        }
+        val job = currentCoroutineContext()[Job]
+        val cancelled = { job?.isActive == false }
+        try {
+            if (!isCacheComplete(app, key)) {
+                ensureFullyCached(app, song, key, onProgress, cancelled, trackGlobal = false)
+            }
+            onProgress?.invoke(1f)
+            val cover = runCatching {
+                com.luckylearning.windtone.data.CoverRepository.loadRaw(app, song)
+            }.getOrNull()
+            copyToDirectory(app, song, key, treeUri, null, cover)
+            DownloadedIndex.localUriFor(app, song.stableKey) != null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d(TAG, "整单下载保存失败: ${song.displayName}", e)
+            false
+        }
+    }
+
     /** 设置关闭 / 服务退出时停止后台补齐，避免用户关掉功能后还在下载。 */
     fun cancelAll() {
         synchronized(lock) { cancelLocked() }
@@ -253,7 +297,14 @@ object OnlineSongSaver {
      * 把剩余分片补进同一个 SimpleCache。限速复用预取的令牌桶，且用独立的下载器实例：
      * `CachePrefetcher.cancel()` 是给「后面两首」用的，不能顺手停掉这首的保存任务。
      */
-    private fun ensureFullyCached(context: Context, song: Song, key: String) {
+    private fun ensureFullyCached(
+        context: Context,
+        song: Song,
+        key: String,
+        onProgress: ((Float) -> Unit)? = null,
+        cancelled: () -> Boolean = { false },
+        trackGlobal: Boolean = true,
+    ) {
         val cache = OnlineMediaCache.cacheForPrefetch(context) ?: return
         val uri = song.uri.buildUpon().fragment(null).build()
         val factory = CacheDataSource.Factory()
@@ -266,12 +317,22 @@ object OnlineSongSaver {
             })
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val downloader = ProgressiveDownloader(MediaItem.fromUri(uri), factory)
-        this.downloader = downloader
+        if (trackGlobal) this.downloader = downloader
         try {
-            downloader.download(Downloader.ProgressListener { _, _, _ -> })
+            downloader.download(Downloader.ProgressListener { contentLength, bytesDownloaded, percent ->
+                if (cancelled()) {
+                    runCatching { downloader.cancel() }
+                }
+                if (contentLength > 0L) {
+                    onProgress?.invoke((bytesDownloaded.toFloat() / contentLength).coerceIn(0f, 1f))
+                } else {
+                    onProgress?.invoke((percent / 100f).coerceIn(0f, 1f))
+                }
+            })
         } finally {
-            if (this.downloader === downloader) this.downloader = null
+            if (trackGlobal && this.downloader === downloader) this.downloader = null
         }
+        if (cancelled()) throw CancellationException("下载已取消")
         check(isCacheComplete(context, key)) { "缓存未补齐完整" }
     }
 
@@ -314,6 +375,7 @@ object OnlineSongSaver {
             if (docId != null) {
                 val audioUri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
                 retrofitEmbeddedTags(context, resolver, audioUri, name, meta, cover)
+                DownloadedIndex.put(context, song.stableKey, treeUri, audioUri.toString(), name)
             }
             removeLegacySidecars(resolver, tree, children, existing, name)
             savedNames += marker
@@ -357,11 +419,12 @@ object OnlineSongSaver {
             if (lrc != null) embeddedLyrics += marker
             // 刚落盘的歌立刻把封面放进内存缓存：下载完点开就能看到封面，
             // 不必等列表重扫 + 再从文件解析。stableKey 与下载列表一致（都是文档 uri）。
+            val savedUri = DocumentsContract.buildDocumentUriUsingTree(
+                tree, DocumentsContract.getDocumentId(docUri),
+            )
+            DownloadedIndex.put(context, song.stableKey, treeUri, savedUri.toString(), name)
             cover?.takeIf { it.isNotEmpty() }?.let { coverBytes ->
                 runCatching {
-                    val savedUri = DocumentsContract.buildDocumentUriUsingTree(
-                        tree, DocumentsContract.getDocumentId(docUri),
-                    )
                     com.luckylearning.windtone.data.CoverRepository.rememberRaw(
                         song.copy(uri = savedUri), coverBytes,
                     )

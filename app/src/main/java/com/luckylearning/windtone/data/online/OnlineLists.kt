@@ -164,6 +164,8 @@ object OnlineLists {
             }
             store.put(sheet.key, pid)
             sync.put(sheet.key, songs.map { it.stableKey })
+            // 记下最近一次从平台同步 / 更新的时间，列表页与详情据此展示同步信息
+            dao.touchSync(pid, System.currentTimeMillis())
             // 顺手把同一张歌单的历史重复并进来（用户可能已经点出两条）
             mergeSameNameInto(dao, db, pid, sheet, store)
             if (target != null) SaveResult.Updated(pid) else SaveResult.Created(pid)

@@ -62,6 +62,9 @@ internal fun SettingsOnlinePage(
     var parallel by remember { mutableStateOf(prefs.onlineParallelDownload) }
     var saving by remember { mutableStateOf(prefs.onlineSaveToDirectory) }
     var saveDir by remember { mutableStateOf(prefs.onlineSaveDirectoryUri) }
+    var autoUpdate by remember { mutableStateOf(prefs.onlineAutoUpdateSubscriptions) }
+    var autoUpdateWifi by remember { mutableStateOf(prefs.onlineAutoUpdateWifiOnly) }
+    var downloadWifi by remember { mutableStateOf(prefs.onlinePlaylistDownloadWifiOnly) }
     val saveDirLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
@@ -234,6 +237,46 @@ internal fun SettingsOnlinePage(
         onReset = resetAction(saving != SettingsDefaults.ONLINE_SAVE_TO_DIRECTORY) {
             saving = SettingsDefaults.ONLINE_SAVE_TO_DIRECTORY
             prefs.onlineSaveToDirectory = saving
+        },
+    )
+
+    SwitchRow(
+        title = stringResource(R.string.online_auto_update_title),
+        subtitle = stringResource(R.string.online_auto_update_sub),
+        checked = autoUpdate,
+        onCheckedChange = {
+            autoUpdate = it
+            prefs.onlineAutoUpdateSubscriptions = it
+        },
+        onReset = resetAction(autoUpdate != SettingsDefaults.ONLINE_AUTO_UPDATE_SUBSCRIPTIONS) {
+            autoUpdate = SettingsDefaults.ONLINE_AUTO_UPDATE_SUBSCRIPTIONS
+            prefs.onlineAutoUpdateSubscriptions = autoUpdate
+        },
+    )
+    SwitchRow(
+        title = stringResource(R.string.online_auto_update_wifi_title),
+        subtitle = stringResource(R.string.online_auto_update_wifi_sub),
+        checked = autoUpdateWifi,
+        onCheckedChange = {
+            autoUpdateWifi = it
+            prefs.onlineAutoUpdateWifiOnly = it
+        },
+        onReset = resetAction(autoUpdateWifi != SettingsDefaults.ONLINE_AUTO_UPDATE_WIFI_ONLY) {
+            autoUpdateWifi = SettingsDefaults.ONLINE_AUTO_UPDATE_WIFI_ONLY
+            prefs.onlineAutoUpdateWifiOnly = autoUpdateWifi
+        },
+    )
+    SwitchRow(
+        title = stringResource(R.string.online_download_wifi_title),
+        subtitle = stringResource(R.string.online_download_wifi_sub),
+        checked = downloadWifi,
+        onCheckedChange = {
+            downloadWifi = it
+            prefs.onlinePlaylistDownloadWifiOnly = it
+        },
+        onReset = resetAction(downloadWifi != SettingsDefaults.ONLINE_PLAYLIST_DOWNLOAD_WIFI_ONLY) {
+            downloadWifi = SettingsDefaults.ONLINE_PLAYLIST_DOWNLOAD_WIFI_ONLY
+            prefs.onlinePlaylistDownloadWifiOnly = downloadWifi
         },
     )
 

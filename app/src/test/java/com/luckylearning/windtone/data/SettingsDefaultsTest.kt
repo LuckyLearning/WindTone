@@ -78,6 +78,21 @@ class SettingsDefaultsTest {
         check("onlineParallelDownload", prefs.onlineParallelDownload, SettingsDefaults.ONLINE_PARALLEL_DOWNLOAD)
         check("onlineSaveToDirectory", prefs.onlineSaveToDirectory, SettingsDefaults.ONLINE_SAVE_TO_DIRECTORY)
         check("onlineSaveDirectoryUri", prefs.onlineSaveDirectoryUri, SettingsDefaults.ONLINE_SAVE_DIRECTORY_URI)
+        check(
+            "onlineAutoUpdateSubscriptions",
+            prefs.onlineAutoUpdateSubscriptions,
+            SettingsDefaults.ONLINE_AUTO_UPDATE_SUBSCRIPTIONS,
+        )
+        check(
+            "onlineAutoUpdateWifiOnly",
+            prefs.onlineAutoUpdateWifiOnly,
+            SettingsDefaults.ONLINE_AUTO_UPDATE_WIFI_ONLY,
+        )
+        check(
+            "onlinePlaylistDownloadWifiOnly",
+            prefs.onlinePlaylistDownloadWifiOnly,
+            SettingsDefaults.ONLINE_PLAYLIST_DOWNLOAD_WIFI_ONLY,
+        )
 
         // 播放页歌词
         check("lyricScale", prefs.lyricScale, SettingsDefaults.LYRIC_SCALE)

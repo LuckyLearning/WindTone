@@ -172,6 +172,17 @@ internal suspend fun PlaybackEngine.fillOnlineWindow() {
     for (i in targets) {
         val song = songs[i]
         val key = song.stableKey
+        // 已离线下载：直接换成本地文档 URI，不联网取直链。
+        val local = withContext(Dispatchers.IO) {
+            com.luckylearning.windtone.data.DownloadedIndex.localUriFor(app, key)
+        }
+        if (!local.isNullOrBlank()) {
+            onlineFillFailures.remove(key)
+            filled[key] = song.copy(
+                uri = Uri.parse(local).buildUpon().fragment(key).build(),
+            )
+            continue
+        }
         val resolved = withContext(Dispatchers.IO) {
             OnlineResolver.resolveKey(key, store, preferred)
         }

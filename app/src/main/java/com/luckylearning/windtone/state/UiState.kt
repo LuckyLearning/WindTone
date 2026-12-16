@@ -97,13 +97,17 @@ data class PlaylistInfo(
      */
     val coverSongs: List<Song> = emptyList(),
     val virtual: Boolean = false,
-    /**
-     * 来源角标（`KG` / `WY` / `NETEASE` …），仅用于展示，不入库。
-     *
-     * 融合后自建与从平台收进的列表在同一处展示，靠它区分「这首从哪来」。
-     * 不往 `playlists` 表加列：本项目只有破坏性迁移，加列会清空用户的收藏与歌单。
-     */
+    /** 来源角标（`KW:123` / `WY:456` …），表示从平台转存的列表；自建为空 */
     val origin: String? = null,
+    val description: String = "",
+    val tags: List<String> = emptyList(),
+    val folder: String = "",
+    /** 自定义封面：本地图片文件路径，或 `track:<stableKey>` 表示用某首歌封面 */
+    val coverUri: String = "",
+    /** 置顶时间：0 = 未置顶 */
+    val pinnedAt: Long = 0L,
+    /** 最近一次从平台同步/更新时间 */
+    val lastSyncAt: Long = 0L,
 ) {
     /** 兼容旧调用：拼图第一格 / 单图封面 */
     val coverSong: Song? get() = coverSongs.firstOrNull()

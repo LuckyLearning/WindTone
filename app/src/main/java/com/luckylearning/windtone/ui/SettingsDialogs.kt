@@ -195,13 +195,18 @@ internal fun UpdateDialog(
 
     if (info == null) return
 
+    val apkSize = UpdateChecker.formatSize(info.apkSizeBytes)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.version_is_available_2, info.version)) },
         text = {
             Column {
                 Text(
-                    stringResource(R.string.current_version_v, update.currentVersion, UpdateChecker.formatSize(info.apkSizeBytes))
+                    stringResource(
+                        R.string.current_version_v,
+                        update.currentVersion,
+                        if (apkSize.isBlank()) "" else " $apkSize",
+                    )
                             .takeIf { it.isNotBlank() }
                             ?.let { stringResource(R.string.new_version, it) }
                             .orEmpty(),

@@ -7,6 +7,8 @@ import com.luckylearning.windtone.data.online.source.Quality
 import com.luckylearning.windtone.data.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -187,6 +189,10 @@ object OnlineSonglists {
         val playCount: String = "",
         val total: Int = 0,
         val desc: String = "",
+        /** 平台给出的歌单更新时间（毫秒，0 = 接口未返回） */
+        val updateTimeMs: Long = 0L,
+        /** 平台给出的歌单标签 */
+        val tags: List<String> = emptyList(),
     ) {
         /** 列表 key（与曲目 stableKey 不同域，前缀 `sheet:` 避免撞车） */
         val key: String get() = "sheet:$source:$id"
@@ -285,10 +291,71 @@ object OnlineSonglists {
         }
 
     suspend fun detail(source: String, id: String, page: Int = 1): Detail = withContext(Dispatchers.IO) {
-        runCatchingCancellable { fetchDetail(source, id, page) }
+        val cacheKey = OnlineDiscoverCache.detailKey(source, id, page)
+        val result = runCatchingCancellable { fetchDetail(source, id, page) }
             .onFailure { Log.w(TAG, "歌单详情失败 $source/$id: ${it.message}") }
-            // 失败不能吞成「正常空详情」：界面靠 error 区分「重试」与「暂无歌曲」
-            .getOrElse { Detail(null, emptyList(), error = classifyFailure(it)) }
+        val fresh = result.getOrNull()
+        when {
+            result.isSuccess && fresh != null -> {
+                if (fresh.error == null) OnlineDiscoverCache.saveSheetDetail(cacheKey, fresh)
+                fresh
+            }
+            else -> {
+                // 网络失败时回落到上次成功的详情快照：已打开过的歌单断网也能看、能播缓存。
+                OnlineDiscoverCache.loadSheetDetail(cacheKey)
+                    ?.copy(hasMore = false)
+                    ?: result.exceptionOrNull()?.let { Detail(null, emptyList(), error = classifyFailure(it)) }
+                    ?: Detail(null, emptyList(), error = Errors.UNKNOWN)
+            }
+        }
+    }
+
+    data class AggregatedSearch(
+        val items: List<OnlineSonglists.Sheet>,
+        val failedSources: Map<String, String> = emptyMap(),
+    )
+
+    /**
+     * 全平台聚合歌单搜索：并发请求各平台第一页，按 (平台:id) 去重并保持平台顺序。
+     * 单个平台失败不影响其它平台结果。
+     */
+    suspend fun aggregateSearch(
+        keyword: String,
+        sources: List<String> = SOURCES,
+        page: Int = 1,
+    ): AggregatedSearch = withContext(Dispatchers.IO) {
+        val q = keyword.trim()
+        if (q.isEmpty()) return@withContext AggregatedSearch(emptyList())
+        val results = coroutineScope {
+            sources.map { src ->
+                async { src to runCatchingCancellable { search(src, q, page) } }
+            }.map { it.await() }
+        }
+        val seen = HashSet<String>()
+        val items = ArrayList<Sheet>()
+        val failed = LinkedHashMap<String, String>()
+        results.forEach { (src, res) ->
+            val pageRes = res.getOrNull()
+            if (pageRes == null || pageRes.error != null) {
+                if (pageRes?.error != null) failed[src] = pageRes.error
+                else if (res.isFailure) failed[src] = classifyFailure(res.exceptionOrNull()!!)
+                return@forEach
+            }
+            pageRes.items.forEach { if (seen.add(it.key)) items += it }
+        }
+        AggregatedSearch(items, failed)
+    }
+
+    /** 依据歌手关键词找相似歌单；无结果时回落到同平台默认推荐/热门列表。 */
+    suspend fun similarByArtists(
+        artistKeywords: List<String>,
+        source: String,
+    ): SheetPage {
+        for (kw in artistKeywords.map { it.trim() }.filter { it.isNotEmpty() }.take(3)) {
+            val r = aggregateSearch(kw, listOf(source), 1)
+            if (r.items.isNotEmpty()) return SheetPage(r.items, 1, false)
+        }
+        return list(source, "", 1, defaultSort(source))
     }
 
     /** 按关键词搜当前平台的歌单。空关键词不打网络。 */
@@ -753,6 +820,8 @@ object OnlineSonglists {
             playCount = formatCount(root.optLong("playnum")),
             total = root.optInt("total"),
             desc = BuiltInSearch.decodeName(root.optString("info")),
+            updateTimeMs = firstPositiveLong(root, "update_time", "updateTime", "updatetime", "mtime"),
+            tags = parseSheetTags(root.optJSONArray("tags")),
         )
         val list = rows ?: return Detail(info, emptyList(), page = page, hasMore = false)
         val out = mutableListOf<OnlineTrack>()
@@ -827,6 +896,8 @@ object OnlineSonglists {
             playCount = formatCount(cd.optLong("visitnum")),
             total = cd.optInt("songnum"),
             desc = BuiltInSearch.decodeName(cd.optString("desc")).replace("<br>", "\n"),
+            updateTimeMs = firstPositiveLong(cd, "updatetime", "updateTime", "mtime", "modifyTime"),
+            tags = parseSheetTags(cd.optJSONArray("tags")),
         )
         val list = cd.optJSONArray("songlist") ?: return Detail(info, emptyList())
         val out = mutableListOf<OnlineTrack>()
@@ -1247,6 +1318,7 @@ object OnlineSonglists {
     /** 收进 / 重试前丢掉这一张的全文缓存，避免同步到过期曲目。 */
     internal fun invalidateDetail(source: String, id: String) {
         if (source == "wy") synchronized(wyCache) { wyCache.remove(id) }
+        OnlineDiscoverCache.removeSheetDetail(source, id)
     }
 
     internal fun parseWyDetail(text: String, id: String, page: Int): Detail =
@@ -1265,6 +1337,8 @@ object OnlineSonglists {
             playCount = formatCount(pl.optLong("playCount")),
             total = pl.optInt("trackCount"),
             desc = BuiltInSearch.decodeName(pl.optString("description")),
+            updateTimeMs = firstPositiveLong(pl, "updateTime", "trackUpdateTime"),
+            tags = parseSheetTags(pl.optJSONArray("tags")),
         )
         val arr = pl.optJSONArray("tracks") ?: return Detail(info, emptyList())
         val all = (0 until arr.length()).mapNotNull { i ->
@@ -1620,6 +1694,31 @@ object OnlineSonglists {
         num >= 100_000_000 -> "%.1f亿".format(num / 100_000_000.0).replace(".0亿", "亿")
         num >= 10_000 -> "%.1f万".format(num / 10_000.0).replace(".0万", "万")
         else -> num.toString()
+    }
+
+    private fun firstPositiveLong(o: JSONObject, vararg keys: String): Long {
+        for (k in keys) {
+            val v = o.optLong(k, 0L)
+            if (v > 0L) return v
+        }
+        return 0L
+    }
+
+    /** 平台歌单标签数组：兼容字符串数组与对象数组（取 name/title）。 */
+    internal fun parseSheetTags(arr: JSONArray?): List<String> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<String>()
+        for (i in 0 until arr.length()) {
+            val raw = arr.opt(i)
+            val text = when (raw) {
+                is JSONObject -> raw.optString("name").ifBlank { raw.optString("title") }
+                is String -> raw
+                else -> ""
+            }
+            val v = BuiltInSearch.decodeName(text.trim()).take(20)
+            if (v.isNotEmpty() && v !in out) out += v
+        }
+        return out.take(8)
     }
 
     private fun rootOf(text: String): JSONObject? = runCatching { JSONObject(text) }.getOrNull()

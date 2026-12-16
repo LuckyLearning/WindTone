@@ -1,7 +1,10 @@
 package com.luckylearning.windtone.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.OutlinedTextField
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,18 +12,32 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -32,6 +49,29 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.ui.theme.Spacing
+
+internal enum class MineListSourceFilter { ALL, CREATED, SAVED }
+
+internal enum class MineListSort(val labelRes: Int) {
+    PINNED(R.string.pl_sort_pinned),
+    NAME(R.string.pl_sort_name),
+    SYNCED(R.string.pl_sort_synced),
+}
+
+/** 本地列表排序：置顶 / 名称 / 最近同步，全部为只读投影。 */
+internal fun sortMinePlaylists(list: List<PlaylistInfo>, sort: MineListSort): List<PlaylistInfo> = when (sort) {
+    MineListSort.PINNED -> list.sortedWith(
+        compareByDescending<PlaylistInfo> { it.pinnedAt > 0L }
+            .thenByDescending { it.pinnedAt }
+            .thenBy { it.name.lowercase() },
+    )
+    MineListSort.NAME -> list.sortedBy { it.name.lowercase() }
+    MineListSort.SYNCED -> list.sortedWith(
+        compareByDescending<PlaylistInfo> { it.lastSyncAt }
+            .thenByDescending { it.pinnedAt }
+            .thenBy { it.name.lowercase() },
+    )
+}
 
 /**
  * 「我的」列表里的一行**智能列表**：按规则现算的歌曲集合，不是用户自建歌单。
@@ -67,12 +107,62 @@ internal fun MyListsPane(
     onOpenLocal: () -> Unit = {},
     /** 新建自建列表：融合后的唯一新建入口，复用主界面的 NewPlaylistDialog */
     onNewList: () -> Unit = {},
+    /** 订阅歌单（只存元信息 + 快照，不写曲库）与回调 */
+    subscriptions: List<com.luckylearning.windtone.data.db.SubscriptionEntity> = emptyList(),
+    subscriptionsChecking: Boolean = false,
+    subscriptionsProgress: Pair<Int, Int>? = null,
+    onOpenSubscription: (com.luckylearning.windtone.data.db.SubscriptionEntity) -> Unit = {},
+    onToggleSubscriptionPin: (com.luckylearning.windtone.data.db.SubscriptionEntity, Boolean) -> Unit = { _, _ -> },
+    onCheckSubscription: (com.luckylearning.windtone.data.db.SubscriptionEntity) -> Unit = {},
+    onUnsubscribe: (com.luckylearning.windtone.data.db.SubscriptionEntity) -> Unit = {},
+    onCheckAllSubscriptions: () -> Unit = {},
+    /** 本地列表批量移入分组（folder 为空串 = 取消分组） */
+    onMovePlaylistsToFolder: (List<Long>, String) -> Unit = { _, _ -> },
 ) {
     // 两节分开：自己建的在前、从平台收进的在后。
     // 旧实现的数据源是 `OnlineLists.summaries`（只含在线列表），**纯本地自建列表
     // 根本不会出现在这一页** —— 新建完就「消失」，只能在「加入列表」对话框里再看到。
-    val createdLists = playlists.filter { it.origin == null }
-    val savedLists = playlists.filter { it.origin != null }
+    val realLists = playlists.filter { !it.virtual }
+    val allFolders = realLists.map { it.folder.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+    var folderFilter by remember { mutableStateOf("all") }
+    var listQuery by remember { mutableStateOf("") }
+    var sourceFilter by remember { mutableStateOf(MineListSourceFilter.ALL) }
+    var listSort by remember { mutableStateOf(MineListSort.PINNED) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    val selectedIds = remember { mutableStateListOf<Long>() }
+    var moveGroupDialog by remember { mutableStateOf(false) }
+    fun toggleSelect(id: Long) {
+        if (id in selectedIds) selectedIds.remove(id) else selectedIds.add(id)
+    }
+    fun finishSelecting() {
+        selecting = false
+        selectedIds.clear()
+        moveGroupDialog = false
+    }
+    val q = listQuery.trim()
+    fun matchesFilter(p: PlaylistInfo): Boolean {
+        val sourceOk = when (sourceFilter) {
+            MineListSourceFilter.ALL -> true
+            MineListSourceFilter.CREATED -> p.origin == null
+            MineListSourceFilter.SAVED -> p.origin != null
+        }
+        if (!sourceOk) return false
+        val folderOk = when (folderFilter) {
+            "all" -> true
+            "__none__" -> p.folder.isBlank()
+            else -> p.folder.trim() == folderFilter
+        }
+        if (!folderOk) return false
+        if (q.isEmpty()) return true
+        return p.name.contains(q, ignoreCase = true) ||
+            p.description.contains(q, ignoreCase = true) ||
+            p.folder.contains(q, ignoreCase = true) ||
+            p.tags.any { it.contains(q, ignoreCase = true) }
+    }
+    val filtered = realLists.filter { matchesFilter(it) }
+    val createdLists = sortMinePlaylists(filtered.filter { it.origin == null }, listSort)
+    val savedLists = sortMinePlaylists(filtered.filter { it.origin != null }, listSort)
     when {
         // 骨架保持列表形状：加载完成时行原地出现，不再「空白 → 一堆」跳一下
         loading && playlists.isEmpty() && virtuals.all { it.count == 0 } -> LxListSkeleton(rows = 8)
@@ -119,11 +209,158 @@ internal fun MyListsPane(
                     }
                 }
             }
+            if (realLists.isNotEmpty()) {
+                item(key = "pl_controls") {
+                    Column {
+                        if (realLists.size >= 6) {
+                            OutlinedTextField(
+                                value = listQuery,
+                                onValueChange = { listQuery = it },
+                                placeholder = { Text(stringResource(R.string.sub_search_hint)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            val sourceOptions = listOf(
+                                MineListSourceFilter.ALL to R.string.pl_filter_all,
+                                MineListSourceFilter.CREATED to R.string.pl_filter_created,
+                                MineListSourceFilter.SAVED to R.string.pl_filter_saved,
+                            )
+                            sourceOptions.forEach { (option, labelRes) ->
+                                if (option != MineListSourceFilter.ALL) Spacer(Modifier.width(4.dp))
+                                LxFilterChip(
+                                    selected = sourceFilter == option,
+                                    onClick = { sourceFilter = option },
+                                    label = {
+                                        Text(
+                                            stringResource(labelRes),
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Box {
+                                TextButton(onClick = { sortMenu = true }) {
+                                    Text(
+                                        stringResource(listSort.labelRes),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = sortMenu,
+                                    onDismissRequest = { sortMenu = false },
+                                ) {
+                                    MineListSort.entries.forEach { option ->
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(option.labelRes)) },
+                                            onClick = {
+                                                listSort = option
+                                                sortMenu = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (allFolders.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                            ) {
+                                LxFilterChip(
+                                    selected = folderFilter == "all",
+                                    onClick = { folderFilter = "all" },
+                                    label = {
+                                        Text(
+                                            stringResource(R.string.pl_folder_filter_all),
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                    },
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                LxFilterChip(
+                                    selected = folderFilter == "__none__",
+                                    onClick = { folderFilter = "__none__" },
+                                    label = {
+                                        Text(
+                                            stringResource(R.string.pl_folder_none),
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                    },
+                                )
+                                allFolders.forEach { folder ->
+                                    Spacer(Modifier.width(4.dp))
+                                    LxFilterChip(
+                                        selected = folderFilter == folder,
+                                        onClick = { folderFilter = folder },
+                                        label = {
+                                            Text(folder, style = MaterialTheme.typography.labelMedium)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        if (selecting) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    stringResource(R.string.pl_selected_playlists, selectedIds.size),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { finishSelecting() }) {
+                                    Text(stringResource(R.string.cancel))
+                                }
+                                TextButton(
+                                    onClick = { moveGroupDialog = true },
+                                    enabled = selectedIds.isNotEmpty(),
+                                ) { Text(stringResource(R.string.pl_move_group)) }
+                            }
+                        }
+                    }
+                }
+            }
+            if (realLists.isNotEmpty() && createdLists.isEmpty() && savedLists.isEmpty()) {
+                item(key = "pl_none") {
+                    Text(
+                        stringResource(R.string.lib_lists_empty_search_title),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
+                    )
+                }
+            }
             if (createdLists.isNotEmpty()) {
                 item(key = "h:created") { MineSectionHeader(stringResource(R.string.mine_section_created)) }
                 items(createdLists, key = { "p:${it.id}" }) { list ->
                     Box(Modifier.animateItem()) {
-                        MyListRow(list = list, onClick = { onOpenPlaylist(list) })
+                        MyListRow(
+                            list = list,
+                            selected = if (selecting) list.id in selectedIds else null,
+                            onClick = {
+                                if (selecting) toggleSelect(list.id) else onOpenPlaylist(list)
+                            },
+                            onLongClick = {
+                                if (selecting) {
+                                    toggleSelect(list.id)
+                                } else {
+                                    selecting = true
+                                    selectedIds.add(list.id)
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -131,9 +368,35 @@ internal fun MyListsPane(
                 item(key = "h:saved") { MineSectionHeader(stringResource(R.string.mine_section_saved)) }
                 items(savedLists, key = { "p:${it.id}" }) { list ->
                     Box(Modifier.animateItem()) {
-                        MyListRow(list = list, onClick = { onOpenPlaylist(list) })
+                        MyListRow(
+                            list = list,
+                            selected = if (selecting) list.id in selectedIds else null,
+                            onClick = {
+                                if (selecting) toggleSelect(list.id) else onOpenPlaylist(list)
+                            },
+                            onLongClick = {
+                                if (selecting) {
+                                    toggleSelect(list.id)
+                                } else {
+                                    selecting = true
+                                    selectedIds.add(list.id)
+                                }
+                            },
+                        )
                     }
                 }
+            }
+            item(key = "subscriptions") {
+                SubscriptionSection(
+                    subscriptions = subscriptions,
+                    checking = subscriptionsChecking,
+                    progress = subscriptionsProgress,
+                    onOpen = onOpenSubscription,
+                    onTogglePin = onToggleSubscriptionPin,
+                    onCheck = onCheckSubscription,
+                    onUnsubscribe = onUnsubscribe,
+                    onCheckAll = onCheckAllSubscriptions,
+                )
             }
             // 新建列表：放在自建列表末尾，和下面虚拟列表区分开（虚拟列表不能自建）
             item(key = "new_list") {
@@ -160,6 +423,66 @@ internal fun MyListsPane(
             }
         }
     }
+    if (moveGroupDialog) {
+        MoveGroupDialog(
+            folders = allFolders,
+            onDismiss = { moveGroupDialog = false },
+            onPick = { folder ->
+                onMovePlaylistsToFolder(selectedIds.toList(), folder)
+                finishSelecting()
+            },
+        )
+    }
+}
+
+@Composable
+private fun MoveGroupDialog(
+    folders: List<String>,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    var newFolder by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.pl_folder_pick_title)) },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                TextButton(
+                    onClick = { onPick("") },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.pl_folder_ungrouped))
+                }
+                folders.forEach { folder ->
+                    TextButton(
+                        onClick = { onPick(folder) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(folder, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = newFolder,
+                    onValueChange = { newFolder = it },
+                    label = { Text(stringResource(R.string.pl_folder_new_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = { onPick(newFolder.trim()) },
+                    enabled = newFolder.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.pl_move_group))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 /** 与自建列表同一套卡片：最近播放 / 边播边存只是数据来源不同，样式不另起一套 */
@@ -205,31 +528,74 @@ private fun MineSectionHeader(text: String) {
 }
 
 @Composable
-private fun MyListRow(list: PlaylistInfo, onClick: () -> Unit) {
+private fun MyListRow(
+    list: PlaylistInfo,
+    selected: Boolean?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
     LxCard(
         onClick = onClick,
+        onLongClick = onLongClick,
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PlaylistCoverArt(songs = list.coverSongs, size = 56.dp, cornerRadius = 12.dp)
+            if (selected != null) {
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant,
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            PlaylistCover(
+                coverUri = list.coverUri,
+                songs = list.coverSongs,
+                size = 56.dp,
+                cornerRadius = 12.dp,
+            )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    list.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        list.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (list.pinnedAt > 0L) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(R.string.pl_pin),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                        )
+                    }
+                }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    pluralStringResource(R.plurals.lib_song_count, list.songCount, list.songCount),
+                    listOf(
+                        pluralStringResource(R.plurals.lib_song_count, list.songCount, list.songCount),
+                        list.folder.takeIf { it.isNotBlank() }?.let {
+                            stringResource(R.string.pl_group_folder, it)
+                        }.orEmpty(),
+                        list.tags.take(3).joinToString(" ") { "#$it" },
+                    ).filter { it.isNotBlank() }.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            LxCountPill(list.songCount)
+            if (list.pinnedAt <= 0L) {
+                Spacer(Modifier.width(8.dp))
+                LxCountPill(list.songCount)
+            }
         }
     }
 }

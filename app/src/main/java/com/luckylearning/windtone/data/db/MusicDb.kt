@@ -6,7 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 /**
- * 应用数据库（v8）。
+ * 应用数据库（v9）。
  *
  * 九张表分三类（详见 docs/数据库设计-MusicDb.md）：
  *  - **曲库**：[SongEntity]、[FolderEntity] —— 扫描得来的数据，可由重扫重建；
@@ -29,12 +29,14 @@ import androidx.room.RoomDatabase
         SongStateEntity::class,
         PlaylistEntity::class,
         PlaylistSongEntity::class,
+        SubscriptionEntity::class,
+        SubscriptionTrackEntity::class,
         QueueSongEntity::class,
         PlayerStateEntity::class,
         SearchHistoryEntity::class,
         ListenLogEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class MusicDb : RoomDatabase() {
@@ -43,6 +45,7 @@ abstract class MusicDb : RoomDatabase() {
     abstract fun folderDao(): FolderDao
     abstract fun songStateDao(): SongStateDao
     abstract fun playlistDao(): PlaylistDao
+    abstract fun subscriptionDao(): SubscriptionDao
     abstract fun queueDao(): QueueDao
     abstract fun playerStateDao(): PlayerStateDao
     abstract fun searchHistoryDao(): SearchHistoryDao

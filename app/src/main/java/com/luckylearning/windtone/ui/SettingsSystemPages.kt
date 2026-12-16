@@ -924,7 +924,15 @@ internal fun SettingsUpdatePage(
         subtitle = when {
             update.checking -> stringResource(R.string.checking_for_updates)
             info != null ->
-                stringResource(R.string.current_v_latest_v, update.currentVersion, info.version, UpdateChecker.formatSize(info.apkSizeBytes))
+                stringResource(
+                    R.string.current_v_latest_v,
+                    update.currentVersion,
+                    info.version,
+                    UpdateChecker.formatSize(info.apkSizeBytes)
+                        .takeIf { it.isNotBlank() }
+                        ?.let { " $it" }
+                        .orEmpty(),
+                )
                         .takeIf { it.isNotBlank() }
                         ?.let { " · $it" }
                         .orEmpty()

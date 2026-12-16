@@ -4,11 +4,16 @@ import com.luckylearning.windtone.data.runCatchingCancellable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -19,6 +24,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,6 +32,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +72,12 @@ import com.luckylearning.windtone.data.online.OnlineRecent
 import com.luckylearning.windtone.data.online.OnlineArtists
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.data.online.RecentSheets
+import com.luckylearning.windtone.data.online.SubscriptionStore
+import com.luckylearning.windtone.data.online.SubscriptionStore.toSheet
+import com.luckylearning.windtone.data.db.SubscriptionEntity
+import com.luckylearning.windtone.data.DownloadedIndex
+import com.luckylearning.windtone.playback.PlaylistDownloadManager
+import com.luckylearning.windtone.playback.OnlineSongSaver
 import com.luckylearning.windtone.data.online.source.OnlineSourceRegistry
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.script.LxScript
@@ -139,6 +152,11 @@ internal fun OnlinePage(
      */
     requestedVirtual: Long? = null,
     onConsumeVirtual: () -> Unit = {},
+    /** 外部请求打开某张在线歌单（系统分享导入 / 深链） */
+    requestedSheet: OnlineSonglists.Sheet? = null,
+    onConsumeRequestedSheet: () -> Unit = {},
+    /** 打开设置页（整单下载缺目录时跳转） */
+    onOpenSettings: (() -> Unit)? = null,
     /**
      * 起播一整组：`(曲目, 起始下标, 来源名)`。
      *
@@ -148,6 +166,12 @@ internal fun OnlinePage(
     onPlay: (List<Song>, Int, String) -> Unit,
     /** 在线详情长按「下一首播放」。曲目由本页先入库再交出去。 */
     onPlayNext: (Song) -> Unit = {},
+    /** 批量插到当前曲之后 */
+    onPlayNextAll: (List<Song>) -> Unit = {},
+    /** 批量追加到播放队列尾部 */
+    onEnqueueAll: (List<Song>) -> Unit = {},
+    /** 当前播放曲目的 stableKey，用于详情「定位当前」 */
+    currentKey: String? = null,
     onOpenDrawer: () -> Unit,
     /** 播放页是否展开：展开时本页的返回键必须让位（播放页在最上层） */
     playerExpanded: Boolean = false,
@@ -213,6 +237,29 @@ internal fun OnlinePage(
     var sheetPartial by remember { mutableStateOf(false) }
     var sheetRefreshing by remember { mutableStateOf(false) }
     var sheetSavingCollected by remember { mutableIntStateOf(0) }
+    var sheetSubscribed by remember { mutableStateOf(false) }
+    var sheetSavingSub by remember { mutableStateOf(false) }
+    var sheetSubCollected by remember { mutableIntStateOf(0) }
+    var sheetOfflineSnapshot by remember { mutableStateOf(false) }
+    var subscriptions by remember { mutableStateOf<List<SubscriptionEntity>>(emptyList()) }
+    var subscriptionsChecking by remember { mutableStateOf(false) }
+    var subscriptionsProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var subPreview by remember { mutableStateOf<Pair<SubscriptionEntity, SubscriptionStore.Preview>?>(null) }
+    var subPreviewLoading by remember { mutableStateOf(false) }
+    var subAllPreviews by remember { mutableStateOf<List<Pair<SubscriptionEntity, SubscriptionStore.Preview>>?>(null) }
+    var subApplying by remember { mutableStateOf(false) }
+    var subUnsubscribeTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
+    var downloadSheetOpen by remember { mutableStateOf(false) }
+    /** 批量下载所选曲目时用独立的合成歌单，避免覆盖整单下载任务 */
+    var downloadRequest by remember { mutableStateOf<Pair<OnlineSonglists.Sheet, List<OnlineTrack>>?>(null) }
+    var offlineKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val downloadTasks by PlaylistDownloadManager.tasks.collectAsState()
+    var sheetSimilar by remember { mutableStateOf<List<OnlineSonglists.Sheet>>(emptyList()) }
+    var sheetSimilarLoading by remember { mutableStateOf(false) }
+    var replaceTarget by remember { mutableStateOf<OnlineTrack?>(null) }
+    var replaceLoading by remember { mutableStateOf(false) }
+    var replaceOnline by remember { mutableStateOf<List<OnlineTrack>>(emptyList()) }
+    var replaceLocal by remember { mutableStateOf<List<Song>>(emptyList()) }
     var recentSheets by remember { mutableStateOf<List<OnlineSonglists.Sheet>>(emptyList()) }
     var addTargets by remember { mutableStateOf<List<Song>?>(null) }
     var unsaveConfirm by remember { mutableStateOf(false) }
@@ -486,7 +533,10 @@ internal fun OnlinePage(
                 report = LxSourceManager.ensureLoaded(context.applicationContext)
                 sourcesReady = true
             }
-            if (OnlineSourceRegistry.isEmpty) {
+            val offlineReady = withContext(Dispatchers.IO) {
+                tracks.any { DownloadedIndex.isDownloaded(context, it.stableKey) }
+            }
+            if (OnlineSourceRegistry.isEmpty && !offlineReady) {
                 postNotice(AppStrings.s(R.string.online_need_source_toast))
                 onSelectSection(LxSection.SOURCES)
                 return@launch
@@ -592,6 +642,8 @@ internal fun OnlinePage(
             playCount = base.playCount.ifBlank { extra.playCount },
             total = maxOf(base.total, extra.total),
             desc = base.desc.ifBlank { extra.desc },
+            updateTimeMs = maxOf(base.updateTimeMs, extra.updateTimeMs),
+            tags = if (base.tags.isNotEmpty()) base.tags else extra.tags,
         )
     }
 
@@ -599,9 +651,11 @@ internal fun OnlinePage(
         scope.launch {
             // 收藏状态每次都重查：用户可能刚在「我的列表」里删掉了它
             val saved = withContext(Dispatchers.IO) { OnlineLists.isSaved(context, sheet) }
+            val subscribed = withContext(Dispatchers.IO) { SubscriptionStore.isSubscribed(context, sheet.key) }
             // 用户已经点开别的歌单：收藏状态同样不能盖过去
             if (sheetKey != key) return@launch
             sheetSaved = saved
+            sheetSubscribed = subscribed
             if (cached) return@launch
             try {
                 val r = withTimeoutOrNull(DETAIL_TIMEOUT_MS) {
@@ -609,25 +663,47 @@ internal fun OnlinePage(
                 }
                 if (sheetKey != key) return@launch
                 if (r == null) {
-                    sheetTracks = emptyList()
+                    val snap = if (subscribed) {
+                        withContext(Dispatchers.IO) { SubscriptionStore.tracksAsOnline(context, sheet.key) }
+                    } else emptyList()
+                    if (sheetKey != key) return@launch
+                    sheetTracks = snap
                     sheetHasMore = false
                     sheetPartial = false
-                    sheetError = onlineErrorMessage(OnlineSonglists.Errors.TIMEOUT)
+                    sheetOfflineSnapshot = snap.isNotEmpty()
+                    sheetError = if (snap.isEmpty()) onlineErrorMessage(OnlineSonglists.Errors.TIMEOUT) else null
                 } else {
+                    var tracks = r.tracks
+                    var hasMore = r.hasMore
+                    var partial = r.partial
+                    var errCode = r.error
+                    var snapshot = false
+                    if (tracks.isEmpty() && errCode != null && subscribed) {
+                        val snap = withContext(Dispatchers.IO) { SubscriptionStore.tracksAsOnline(context, sheet.key) }
+                        if (sheetKey != key) return@launch
+                        if (snap.isNotEmpty()) {
+                            tracks = snap
+                            hasMore = false
+                            partial = false
+                            errCode = null
+                            snapshot = true
+                        }
+                    }
                     val merged = applyDetail(sheet, r)
                     openSheet = merged
-                    sheetTracks = r.tracks
+                    sheetTracks = tracks
                     sheetPage = r.page
-                    sheetHasMore = r.hasMore
-                    sheetPartial = r.partial
-                    sheetTotal = maxOf(merged.total, r.tracks.size)
+                    sheetHasMore = hasMore
+                    sheetPartial = partial
+                    sheetOfflineSnapshot = snapshot
+                    sheetTotal = maxOf(merged.total, tracks.size)
                     sheetError = when {
-                        r.error != null -> onlineErrorMessage(r.error)
-                        r.tracks.isEmpty() -> AppStrings.s(R.string.online_sheet_empty)
+                        errCode != null -> onlineErrorMessage(errCode)
+                        tracks.isEmpty() -> AppStrings.s(R.string.online_sheet_empty)
                         else -> null
                     }
                     // 链接/ID 导入时的占位 Sheet 没有名字/封面，取回详情后补写最近浏览
-                    if (r.error == null && merged.name.isNotBlank()) {
+                    if (errCode == null && merged.name.isNotBlank()) {
                         val listed = withContext(Dispatchers.IO) {
                             RecentSheets.remember(context, merged)
                             RecentSheets.list(context)
@@ -703,6 +779,7 @@ internal fun OnlinePage(
             sheetLoadingMore = false
             sheetMorePaused = false
             sheetPartial = false
+            sheetOfflineSnapshot = false
             sheetRefreshing = false
             sheetTotal = sheet.total
         }
@@ -832,6 +909,276 @@ internal fun OnlinePage(
         onConsumeVirtual()
     }
 
+    // 外部分享导入：解析出的歌单直接走正常详情加载（含缓存 / 元信息补全）
+    LaunchedEffect(requestedSheet) {
+        val req = requestedSheet ?: return@LaunchedEffect
+        loadSheet(req)
+        onConsumeRequestedSheet()
+    }
+
+    suspend fun reloadSubscriptions() {
+        subscriptions = withContext(Dispatchers.IO) {
+            runCatching { SubscriptionStore.list(context) }.getOrDefault(emptyList())
+        }
+    }
+
+    LaunchedEffect(place.section) {
+        if (place.section == LxSection.MINE || place.section == LxSection.SHEETS) {
+            reloadSubscriptions()
+        }
+    }
+
+    LaunchedEffect(sheetKey, downloadTasks, place.section) {
+        offlineKeys = withContext(Dispatchers.IO) {
+            runCatching { DownloadedIndex.downloadedKeys(context) }.getOrDefault(emptySet())
+        }
+    }
+
+    fun openSubscription(sub: SubscriptionEntity) {
+        loadSheet(sub.toSheet())
+    }
+
+    fun checkSubscription(sub: SubscriptionEntity) {
+        if (subPreviewLoading) return
+        subPreviewLoading = true
+        scope.launch {
+            val preview = try {
+                withContext(Dispatchers.IO) {
+                    runCatching { SubscriptionStore.preview(context, sub.toSheet()) }.getOrNull()
+                }
+            } finally {
+                subPreviewLoading = false
+            }
+            reloadSubscriptions()
+            if (preview == null) {
+                postNotice(AppStrings.s(R.string.sub_update_failed))
+                return@launch
+            }
+            subPreview = sub to preview
+            if (preview.error != null) {
+                postNotice(AppStrings.s(R.string.sub_error, onlineErrorMessage(preview.error)))
+            }
+        }
+    }
+
+    fun applySubscriptionPreview(pair: Pair<SubscriptionEntity, SubscriptionStore.Preview>) {
+        if (subApplying) return
+        subApplying = true
+        scope.launch {
+            val ok = try {
+                withContext(Dispatchers.IO) {
+                    runCatching { SubscriptionStore.applyPreview(context, pair.second) }.getOrDefault(false)
+                }
+            } finally {
+                subApplying = false
+            }
+            if (ok) {
+                subPreview = null
+                reloadSubscriptions()
+                onReloadPlaylists()
+                postNotice(AppStrings.s(R.string.sub_updated, pair.second.sheet.name))
+            } else {
+                postNotice(AppStrings.s(R.string.sub_update_failed))
+            }
+        }
+    }
+
+    fun checkAllSubscriptions() {
+        if (subscriptionsChecking) return
+        if (subscriptions.isEmpty()) {
+            postNotice(AppStrings.s(R.string.sub_checked_none))
+            return
+        }
+        subscriptionsChecking = true
+        subscriptionsProgress = 0 to subscriptions.size
+        scope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        SubscriptionStore.previewAll(context) { done, total ->
+                            scope.launch { subscriptionsProgress = done to total }
+                        }
+                    }.getOrDefault(emptyList())
+                }
+            } finally {
+                subscriptionsChecking = false
+                subscriptionsProgress = null
+            }
+            subAllPreviews = result
+            reloadSubscriptions()
+        }
+    }
+
+    fun applyAllSubscriptionPreviews(list: List<Pair<SubscriptionEntity, SubscriptionStore.Preview>>) {
+        val valid = list.filter { it.second.error == null && it.second.incoming.isNotEmpty() }
+        if (valid.isEmpty()) {
+            postNotice(AppStrings.s(R.string.sub_all_nothing))
+            return
+        }
+        if (subApplying) return
+        subApplying = true
+        scope.launch {
+            val okCount = try {
+                withContext(Dispatchers.IO) {
+                    valid.count { pair ->
+                        runCatching { SubscriptionStore.applyPreview(context, pair.second) }.getOrDefault(false)
+                    }
+                }
+            } finally {
+                subApplying = false
+            }
+            subAllPreviews = null
+            reloadSubscriptions()
+            onReloadPlaylists()
+            postNotice(AppStrings.s(R.string.sub_all_applied, okCount))
+        }
+    }
+
+    fun toggleSheetSubscription(sheet: OnlineSonglists.Sheet) {
+        if (sheetSavingSub) return
+        val key = "${sheet.source}:${sheet.id}"
+        if (sheetSubscribed) {
+            sheetSavingSub = true
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { SubscriptionStore.unsubscribe(context, sheet.key) }
+                sheetSavingSub = false
+                if (sheetKey == key) sheetSubscribed = !ok
+                reloadSubscriptions()
+                postNotice(AppStrings.s(if (ok) R.string.sub_unsubscribed else R.string.sub_update_failed, sheet.name))
+            }
+            return
+        }
+        sheetSavingSub = true
+        sheetSubCollected = 0
+        scope.launch {
+            try {
+                val tracks = if (sheetHasMore) {
+                    val all = withContext(Dispatchers.IO) {
+                        OnlineSonglists.collect(sheet.source, sheet.id) { collected, _ ->
+                            if (sheetKey == key) sheetSubCollected = collected
+                        }
+                    }
+                    if (sheetKey == key && all.tracks.isNotEmpty()) {
+                        val merged = applyDetail(openSheet ?: sheet, all)
+                        openSheet = merged
+                        sheetTracks = all.tracks
+                        sheetHasMore = false
+                        sheetPage = 1
+                        sheetPartial = all.error != null || all.partial
+                        sheetTotal = maxOf(sheetTotal, merged.total, all.tracks.size)
+                    }
+                    all.tracks
+                } else {
+                    sheetTracks
+                }
+                val target = (openSheet ?: sheet).let { base ->
+                    if (sheetKey == key) base else sheet
+                }
+                val ok = withContext(Dispatchers.IO) {
+                    SubscriptionStore.subscribe(context, target, tracks.takeIf { it.isNotEmpty() })
+                }
+                if (sheetKey == key) sheetSubscribed = ok
+                reloadSubscriptions()
+                postNotice(
+                    AppStrings.s(
+                        if (ok) R.string.sub_subscribed else R.string.sub_update_failed,
+                        target.name,
+                    ),
+                )
+            } finally {
+                sheetSavingSub = false
+                sheetSubCollected = 0
+            }
+        }
+    }
+
+
+    // 相似歌单：按当前歌单曲目的歌手关键词搜索，失败或无歌手时回落到平台默认推荐
+    LaunchedEffect(sheetKey, sheetTracks.size, place.section) {
+        if (place.section != LxSection.SHEETS || openSheet == null || sheetTracks.isEmpty()) {
+            sheetSimilar = emptyList()
+            sheetSimilarLoading = false
+            return@LaunchedEffect
+        }
+        val base = openSheet ?: return@LaunchedEffect
+        val keywords = similarArtistKeywords(sheetTracks)
+        sheetSimilarLoading = true
+        val page = withContext(Dispatchers.IO) {
+            runCatchingCancellable {
+                withTimeoutOrNull(10_000L) {
+                    OnlineSonglists.similarByArtists(keywords, base.source)
+                }
+            }.getOrNull()
+        }
+        sheetSimilarLoading = false
+        if (openSheet?.key != base.key) return@LaunchedEffect
+        sheetSimilar = page?.items.orEmpty()
+            .filter { it.key != base.key }
+            .distinctBy { it.key }
+            .take(10)
+    }
+
+    fun openReplaceDialog(track: OnlineTrack) {
+        replaceTarget = track
+        replaceLocal = replaceCandidatesFromLocal(track, localSongs)
+        replaceOnline = emptyList()
+        replaceLoading = true
+        scope.launch {
+            val keyword = listOf(track.title, track.artist)
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+            val raw = withContext(Dispatchers.IO) {
+                runCatchingCancellable {
+                    withTimeoutOrNull(10_000L) {
+                        BuiltInSearch.search(keyword, limit = 20)
+                    }
+                }.getOrNull().orEmpty()
+                    .flatMap { it.tracks }
+            }
+            if (replaceTarget?.stableKey != track.stableKey) return@launch
+            replaceOnline = replaceCandidatesFromOnline(track, raw)
+            replaceLoading = false
+        }
+    }
+
+    fun playReplacement(candidate: OnlineTrack) {
+        val target = replaceTarget ?: return
+        replaceTarget = null
+        val idx = sheetTracks.indexOfFirst { it.stableKey == target.stableKey }
+        if (idx >= 0) {
+            val updated = sheetTracks.toMutableList().also { it[idx] = candidate }
+            sheetTracks = updated
+            playTracks(updated, idx, openSheet?.name.orEmpty())
+        } else {
+            playTracks(listOf(candidate), 0, openSheet?.name.orEmpty())
+        }
+    }
+
+    fun startBatchDownload(sheet: OnlineSonglists.Sheet, chosen: List<OnlineTrack>) {
+        if (chosen.isEmpty()) return
+        val base = openSheet ?: sheet
+        val label = AppStrings.s(R.string.dl_batch_title, chosen.size)
+        val virtualSheet = base.copy(
+            id = base.id + "#pick:" + chosen.joinToString(",") { it.songId }.hashCode(),
+            name = base.name + " · " + label,
+        )
+        downloadRequest = virtualSheet to chosen
+        downloadSheetOpen = true
+    }
+
+    fun removeOfflineTracks(chosen: List<OnlineTrack>) {
+        val keys = chosen.map { it.stableKey }.toSet().intersect(offlineKeys)
+        if (keys.isEmpty()) return
+        scope.launch {
+            val removed = withContext(Dispatchers.IO) {
+                runCatching { DownloadedIndex.removeDownloaded(context, keys) }.getOrDefault(0)
+            }
+            offlineKeys = withContext(Dispatchers.IO) {
+                runCatching { DownloadedIndex.downloadedKeys(context) }.getOrDefault(emptySet())
+            }
+            postNotice(AppStrings.s(R.string.online_detail_removed_offline, removed))
+        }
+    }
 
     /** 智能列表的标题：与 `docs` / 列表页同一份文案 */
     fun virtualTitleResOf(id: Long): Int = when (id) {
@@ -1253,6 +1600,28 @@ internal fun OnlinePage(
                                         ?: BuiltInSearch.SOURCE_NAMES,
                                     onOpen = { loadSheet(it) },
                                     recent = recentSheets,
+                                    savedSheets = subscriptions
+                                        .sortedWith(
+                                            compareByDescending<SubscriptionEntity> { it.pinnedAt > 0L }
+                                                .thenByDescending { it.pinnedAt }
+                                                .thenByDescending { it.addedAt },
+                                        )
+                                        .map { it.toSheet() },
+                                    onOpenSaved = { loadSheet(it) },
+                                    onUnsaveSaved = { sheet ->
+                                        scope.launch {
+                                            val ok = withContext(Dispatchers.IO) {
+                                                SubscriptionStore.unsubscribe(context, sheet.key)
+                                            }
+                                            reloadSubscriptions()
+                                            postNotice(
+                                                AppStrings.s(
+                                                    if (ok) R.string.sub_unsubscribed else R.string.sub_update_failed,
+                                                    sheet.name,
+                                                ),
+                                            )
+                                        }
+                                    },
                                     searchHistory = sheetSearchHistory,
                                     onSearchSubmitted = { q -> onlineVm.rememberQuery(q) },
                                     onClearSearchHistory = { onlineVm.clearSearchHistory() },
@@ -1316,6 +1685,32 @@ internal fun OnlinePage(
                                 onRetry = { retrySheet() },
                                 onSaveToList = { saveSheetToList(sheet) },
                                 onUnsave = { unsaveConfirm = true },
+                                subscribed = sheetSubscribed,
+                                savingSub = sheetSavingSub,
+                                subCollected = sheetSubCollected,
+                                onToggleSubscribe = { toggleSheetSubscription(sheet) },
+                                offlineSnapshot = sheetOfflineSnapshot,
+                                onOpenDownload = {
+                                    downloadRequest = null
+                                    downloadSheetOpen = true
+                                },
+                                offlineCount = sheetTracks.count { it.stableKey in offlineKeys },
+                                offlineKeys = offlineKeys,
+                                currentKey = currentKey,
+                                onBatchQueue = { chosen ->
+                                    rememberSongs(chosen) { songs -> onEnqueueAll(songs) }
+                                },
+                                onBatchNext = { chosen ->
+                                    rememberSongs(chosen) { songs -> onPlayNextAll(songs) }
+                                },
+                                onBatchDownload = { chosen -> startBatchDownload(sheet, chosen) },
+                                onBatchRemoveOffline = { chosen -> removeOfflineTracks(chosen) },
+                                onReplace = { track -> openReplaceDialog(track) },
+                                similarSheets = sheetSimilar,
+                                similarLoading = sheetSimilarLoading,
+                                onOpenSimilar = { item -> loadSheet(item) },
+                                lastCheckedAt = subscriptions.firstOrNull { it.key == sheet.key }?.lastCheckedAt ?: 0L,
+                                lastSyncAt = subscriptions.firstOrNull { it.key == sheet.key }?.lastSyncAt ?: 0L,
                             )
                         },
                     )
@@ -1346,6 +1741,34 @@ internal fun OnlinePage(
                                 onOpenPlaylist = { onOpenPlaylist(it) },
                                 onOpenLocal = onOpenLocal,
                                 onNewList = onNewPlaylist,
+                                subscriptions = subscriptions,
+                                subscriptionsChecking = subscriptionsChecking,
+                                subscriptionsProgress = subscriptionsProgress,
+                                onOpenSubscription = { openSubscription(it) },
+                                onToggleSubscriptionPin = { sub, pin ->
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { SubscriptionStore.setPinned(context, sub.key, pin) }
+                                        reloadSubscriptions()
+                                    }
+                                },
+                                onCheckSubscription = { checkSubscription(it) },
+                                onUnsubscribe = { subUnsubscribeTarget = it },
+                                onCheckAllSubscriptions = { checkAllSubscriptions() },
+                                onMovePlaylistsToFolder = { ids, folder ->
+                                    scope.launch {
+                                        val moved = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val norm = folder.trim().take(60)
+                                                historyDb.playlistDao().setFolder(ids, norm)
+                                                ids.size
+                                            }.getOrDefault(0)
+                                        }
+                                        if (moved > 0) {
+                                            onReloadPlaylists()
+                                            postNotice(AppStrings.s(R.string.pl_move_group_done, moved))
+                                        }
+                                    }
+                                },
                             )
                         },
                         detail = {
@@ -1527,6 +1950,297 @@ internal fun OnlinePage(
             },
         )
     }
+    if (downloadSheetOpen) {
+        val dr = downloadRequest
+        val ds = dr?.first ?: openSheet
+        if (ds != null) {
+            PlaylistDownloadSheet(
+                sheet = ds,
+                tracks = dr?.second ?: sheetTracks,
+                onDismiss = {
+                    downloadSheetOpen = false
+                    downloadRequest = null
+                },
+                onOpenSettings = onOpenSettings,
+            )
+        } else {
+            downloadSheetOpen = false
+            downloadRequest = null
+        }
+    }
+
+    subPreview?.let { pair ->
+        val preview = pair.second
+        AlertDialog(
+            onDismissRequest = { if (!subApplying) subPreview = null },
+            title = {
+                Text(stringResource(R.string.sub_preview_title, preview.sheet.name.ifBlank { pair.first.name }))
+            },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    if (preview.error != null) {
+                        Text(stringResource(R.string.sub_error, onlineErrorMessage(preview.error)))
+                    } else {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            stringResource(
+                                R.string.sub_preview_body,
+                                preview.added.size.takeIf { pair.first.syncedOnce } ?: preview.incoming.size,
+                                preview.removed.size,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        if (preview.partial) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                stringResource(R.string.sub_partial),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        if (preview.added.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(R.string.sub_added_section) + " (${preview.added.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            preview.added.take(12).forEach { t ->
+                                Text(
+                                    "${t.title} · ${t.displayArtist}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (preview.added.size > 12) {
+                                Text("…", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if (preview.removed.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(R.string.sub_removed_section) + " (${preview.removed.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            preview.removed.take(12).forEach { t ->
+                                Text(
+                                    "${t.title} · ${t.artist.ifBlank { "未知歌手" }}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (preview.removed.size > 12) {
+                                Text("…", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (preview.error == null) {
+                    TextButton(
+                        onClick = { applySubscriptionPreview(pair) },
+                        enabled = !subApplying,
+                    ) {
+                        Text(
+                            if (subApplying) stringResource(R.string.sub_applying)
+                            else stringResource(R.string.sub_apply),
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        subPreview = null
+                        checkSubscription(pair.first)
+                    },
+                    enabled = !subApplying && !subPreviewLoading,
+                ) { Text(stringResource(R.string.online_retry)) }
+            },
+        )
+    }
+
+    subAllPreviews?.let { list ->
+        val failed = list.count { it.second.error != null }
+        AlertDialog(
+            onDismissRequest = { if (!subApplying) subAllPreviews = null },
+            title = { Text(stringResource(R.string.sub_all_title)) },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.sub_all_summary, list.size, failed))
+                    Spacer(Modifier.height(6.dp))
+                    LazyColumn(Modifier.height(260.dp)) {
+                        items(list.size) { index ->
+                            val (sub, preview) = list[index]
+                            Text(
+                                sub.name.ifBlank { "在线歌单" } + " · " + when {
+                                    preview.error != null -> stringResource(R.string.sub_update_failed)
+                                    preview.incoming.isEmpty() -> stringResource(R.string.sub_no_updates)
+                                    else -> stringResource(
+                                        R.string.sub_updates_badge,
+                                        if (sub.syncedOnce) preview.added.size else preview.incoming.size,
+                                        preview.removed.size,
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { applyAllSubscriptionPreviews(list) },
+                    enabled = !subApplying && list.any { it.second.error == null && it.second.incoming.isNotEmpty() },
+                ) {
+                    Text(
+                        if (subApplying) stringResource(R.string.sub_applying)
+                        else stringResource(R.string.sub_apply_all),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { subAllPreviews = null },
+                    enabled = !subApplying,
+                ) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    subUnsubscribeTarget?.let { sub ->
+        AlertDialog(
+            onDismissRequest = { subUnsubscribeTarget = null },
+            title = { Text(stringResource(R.string.sub_remove_title)) },
+            text = { Text(stringResource(R.string.sub_unsubscribe_confirm, sub.name)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        subUnsubscribeTarget = null
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                SubscriptionStore.unsubscribe(context, sub.key)
+                            }
+                            reloadSubscriptions()
+                            if (ok && openSheet?.key == sub.key) sheetSubscribed = false
+                            postNotice(
+                                AppStrings.s(
+                                    if (ok) R.string.sub_unsubscribed else R.string.sub_update_failed,
+                                    sub.name,
+                                ),
+                            )
+                        }
+                    },
+                ) { Text(stringResource(R.string.sub_remove)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { subUnsubscribeTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    replaceTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = {
+                replaceTarget = null
+                replaceLoading = false
+            },
+            title = { Text(stringResource(R.string.online_detail_replace_title, target.title)) },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    Text(
+                        listOf(target.title, target.displayArtist).filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (replaceLoading) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.online_detail_replace_searching),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (replaceLocal.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.online_detail_replace_local),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        replaceLocal.take(6).forEach { song ->
+                            TextButton(
+                                onClick = {
+                                    replaceTarget = null
+                                    onPlayLocal(listOf(song), 0)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    listOf(
+                                        song.title,
+                                        song.artist.orEmpty(),
+                                        song.album.orEmpty(),
+                                    ).filter { it.isNotBlank() }.joinToString(" · "),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                                )
+                            }
+                        }
+                    }
+                    if (!replaceLoading && replaceOnline.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.online_detail_replace),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        replaceOnline.take(8).forEach { candidate ->
+                            TextButton(
+                                onClick = { playReplacement(candidate) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    listOf(
+                                        candidate.title,
+                                        candidate.displayArtist,
+                                        BuiltInSearch.SOURCE_NAMES[candidate.sourceId].orEmpty(),
+                                    ).filter { it.isNotBlank() }.joinToString(" · "),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                                )
+                            }
+                        }
+                    }
+                    if (!replaceLoading && replaceLocal.isEmpty() && replaceOnline.isEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.online_detail_replace_none),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    replaceTarget = null
+                    replaceLoading = false
+                }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
     addTargets?.let { songs ->
         AddToPlaylistSheet(
             playlists = localPlaylists,

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,22 +68,30 @@ import kotlinx.coroutines.delay
  */
 
 /** 统一卡片：14dp（Radius.m）圆角 + 靛蓝轻投影 + `surfaceContainerLow` 底色，可选点击。 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun LxCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(Radius.m)
+    val interaction = when {
+        onClick != null && onLongClick != null ->
+            Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick).pressScale()
+        onClick != null -> Modifier.clickable(onClick = onClick).pressScale()
+        else -> Modifier
+    }
     Column(
         modifier
             .fillMaxWidth()
             .windShadow(level = 1, shape = shape)
             .clip(shape)
             .background(color)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick).pressScale() else Modifier)
+            .then(interaction)
             .padding(contentPadding),
         content = content,
     )

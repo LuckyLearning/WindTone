@@ -187,8 +187,74 @@ data class PlaylistEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val name: String,
     val createdAt: Long,
-    /** 来源角标：空串 = 自建；否则是平台 id（KW / WY / KG / TX / MG） */
+    /** 来源角标：空串 = 自建；否则是平台:歌单 id（KW:123），表示从平台转存进来的列表 */
     val origin: String = "",
+    /** 本地自建歌单的简介 */
+    val description: String = "",
+    /** 逗号分隔的标签（导入/保存时归一化，去重去空） */
+    val tags: String = "",
+    /** 本地自建歌单的分组文件夹（空串 = 未分组） */
+    val folder: String = "",
+    /** 自定义封面：本地复制后的图片 URI/路径；空串 = 使用曲目拼图 */
+    val coverUri: String = "",
+    /** 置顶时间：0 = 未置顶，值越大越靠前 */
+    val pinnedAt: Long = 0L,
+    /** 最近一次从平台同步/更新曲目的时间（仅转存列表有值） */
+    val lastSyncAt: Long = 0L,
+)
+
+/**
+ * 平台歌单订阅（元数据 + 曲目快照），与「转存到我的列表」严格分离。
+ *
+ * 订阅只保存歌单信息与轻量曲目身份快照，不把曲目批量写进 songs / playlist_songs；
+ * 用户真正要离线保存时才走 OnlineLists.saveSheet 转存为普通歌单。
+ */
+@Entity(tableName = "subscriptions", indices = [Index(value = ["source", "sheetId"], unique = true)])
+data class SubscriptionEntity(
+    /** sheet:source:id */
+    @PrimaryKey val key: String,
+    val source: String,
+    val sheetId: String,
+    val name: String,
+    val cover: String = "",
+    val author: String = "",
+    val playCount: String = "",
+    val total: Int = 0,
+    val desc: String = "",
+    val addedAt: Long,
+    /** 最近一次“应用更新”的时间 */
+    val lastSyncAt: Long = 0L,
+    /** 最近一次检查远端的时间 */
+    val lastCheckedAt: Long = 0L,
+    val pinnedAt: Long = 0L,
+    /** 最近一次检查得到的远端新增 / 移除数量，用于列表角标 */
+    val lastAdded: Int = 0,
+    val lastRemoved: Int = 0,
+    /** 是否已建立快照（首次订阅时若详情已加载就写入，否则首次检查时写入） */
+    val syncedOnce: Boolean = false,
+)
+
+@Entity(
+    tableName = "subscription_tracks",
+    primaryKeys = ["subscriptionKey", "stableKey"],
+    indices = [Index(value = ["subscriptionKey"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = SubscriptionEntity::class,
+            parentColumns = ["key"],
+            childColumns = ["subscriptionKey"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class SubscriptionTrackEntity(
+    val subscriptionKey: String,
+    val stableKey: String,
+    val title: String,
+    val artist: String = "",
+    val album: String? = null,
+    val durationMs: Long = 0L,
+    val position: Int = 0,
 )
 
 @Entity(

@@ -85,6 +85,21 @@ class MusicApp : Application() {
                 com.luckylearning.windtone.data.online.script.LxSourceManager.reload(this@MusicApp)
             }
         }
+        // 订阅歌单自动更新检查（仅做预览式检查，不自动覆盖快照、不写入曲库）。
+        step("subscriptions-auto") {
+            kotlinx.coroutines.CoroutineScope(
+                kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+            ).launch {
+                runCatching {
+                    val p = com.luckylearning.windtone.data.Prefs(this@MusicApp)
+                    com.luckylearning.windtone.data.online.SubscriptionStore.refreshStaleIfAllowed(
+                        context = this@MusicApp,
+                        enabled = p.onlineAutoUpdateSubscriptions,
+                        wifiOnly = p.onlineAutoUpdateWifiOnly,
+                    )
+                }
+            }
+        }
         BootTrace.mark(this, "app:onCreate-done")
     }
 

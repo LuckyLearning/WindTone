@@ -122,6 +122,9 @@ class PlaybackService : MediaLibraryService() {
             LibraryBrowseStore((application as MusicApp).container.db),
             cloudUrlResolver,
             onlineUrlResolver,
+            offlineLocalResolver = { key ->
+                com.luckylearning.windtone.data.DownloadedIndex.localUriFor(applicationContext, key)
+            },
         )
     }
 

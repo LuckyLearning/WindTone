@@ -65,4 +65,38 @@ class ExternalMediaTest {
         // 取走即清空：同一次点击不该被两个 LaunchedEffect 各播一遍
         assertNull(ExternalMedia.consumePending())
     }
+
+    @Test
+    fun `分享文本中的歌单链接解析为打开歌单`() {
+        val req = ExternalMedia.parse(
+            action = Intent.ACTION_SEND,
+            uri = null,
+            query = null,
+            text = "分享网易云歌单 https://music.163.com/playlist?id=987654321 快听听",
+        )
+        assertEquals(ExternalRequest.OpenSheet("wy", "987654321"), req)
+    }
+
+    @Test
+    fun `普通分享文本不拦截`() {
+        assertNull(
+            ExternalMedia.parse(
+                action = Intent.ACTION_SEND,
+                uri = null,
+                query = null,
+                text = "只是一段普通聊天内容",
+            ),
+        )
+    }
+
+    @Test
+    fun `分享文本解析支持平台与编号口令`() {
+        val req = ExternalMedia.parse(
+            action = Intent.ACTION_SEND,
+            uri = null,
+            query = null,
+            text = "酷我歌单：kw:123456",
+        )
+        assertEquals(ExternalRequest.OpenSheet("kw", "123456"), req)
+    }
 }

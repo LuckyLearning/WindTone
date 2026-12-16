@@ -151,6 +151,8 @@ internal class LibraryBrowser(
      * 合并只能靠字符串再解析一次，反而容易错。
      */
     private val onlineUrlResolver: (suspend (stableKey: String) -> ResolvedUrl?)? = null,
+    /** 已离线保存的在线曲目：稳定键 → 本地 SAF 文档 URI */
+    private val offlineLocalResolver: ((stableKey: String) -> String?)? = null,
 ) {
 
     /**
@@ -283,6 +285,12 @@ internal class LibraryBrowser(
             // `lx` 恰好是一串「字母」，会被当成协议名直接塞给播放器，报
             // MalformedURLException: unknown protocol: lx —— 与 v1.1.71 云盘那次同因。
             OnlineKeys.isOnlineKey(mediaId) -> {
+                // 离线已下载：优先本地文件，断网也能播放。
+                val local = offlineLocalResolver?.invoke(mediaId)
+                if (!local.isNullOrBlank()) {
+                    val localUri = Uri.parse(local).buildUpon().fragment(mediaId).build()
+                    return listOf(item.buildUpon().setUri(localUri).build())
+                }
                 val memo = OnlineUrlMemo.peek(mediaId)
                 val url = memo?.url
                     ?: if (isStart) onlineUrlResolver?.invoke(mediaId)?.url else null

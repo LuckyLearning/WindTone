@@ -58,6 +58,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.Toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -572,6 +578,39 @@ internal fun PlaylistDetail(
     // 删除列表仍要过一次确认：菜单里点错一下就把整份列表（含几百首关联）删掉，
     // 而本工程不提供撤销。
     var deleteConfirm by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val detailScope = rememberCoroutineScope()
+    var metaDialog by remember { mutableStateOf(false) }
+    var coverDialog by remember { mutableStateOf(false) }
+    var copyDialog by remember { mutableStateOf(false) }
+    var mergeDialog by remember { mutableStateOf(false) }
+    var importDialog by remember { mutableStateOf(false) }
+    var pendingExport by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val json = pendingExport
+        pendingExport = null
+        if (uri != null && json != null) {
+            detailScope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(json.toByteArray(Charsets.UTF_8))
+                        } != null
+                    }.getOrDefault(false)
+                }
+                Toast.makeText(
+                    context,
+                    context.getString(if (ok) R.string.pl_export_ready else R.string.pl_backup_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+    LaunchedEffect(pendingExport) {
+        if (pendingExport != null) exportLauncher.launch("windtone-playlists.json")
+    }
 
     val canEdit = !info.virtual
     // 长列表才给搜索框：三四十首以下，滚动比调键盘更快
@@ -666,6 +705,26 @@ internal fun PlaylistDetail(
                             onSelect = { selecting = true },
                             onPlayNextAll = { playerVm.playNextAll(songs) },
                             onEnqueueAll = { playerVm.enqueue(songs) },
+                            onEditMeta = { metaDialog = true },
+                            onPickCover = { coverDialog = true },
+                            onCopy = { copyDialog = true },
+                            onMerge = { mergeDialog = true },
+                            onExport = {
+                                lib.exportPlaylistsJson { json ->
+                                    if (json != null) {
+                                        pendingExport = json
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.pl_backup_failed),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                }
+                            },
+                            onImport = { importDialog = true },
+                            onTogglePin = { lib.setPlaylistPinned(info.id, info.pinnedAt == 0L) },
+                            pinned = info.pinnedAt > 0L,
                         )
                     }
                 }
@@ -694,6 +753,61 @@ internal fun PlaylistDetail(
             playAllEnabled = visible.isNotEmpty(),
             trailing = trailing,
         )
+
+        if (canEdit && (
+                info.coverUri.isNotBlank() || info.description.isNotBlank() ||
+                    info.tags.isNotEmpty() || info.folder.isNotBlank()
+                )
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+            ) {
+                PlaylistCover(
+                    coverUri = info.coverUri,
+                    songs = info.coverSongs,
+                    size = 64.dp,
+                    cornerRadius = 14.dp,
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    if (info.description.isNotBlank()) {
+                        Text(
+                            info.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (info.tags.isNotEmpty()) {
+                        Text(
+                            info.tags.joinToString(" · ") { "#$it" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (info.folder.isNotBlank()) {
+                        Text(
+                            stringResource(R.string.pl_group_folder, info.folder),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (info.lastSyncAt > 0L) {
+                        Text(
+                            stringResource(R.string.sub_last_sync, formatOnlineTime(info.lastSyncAt)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
 
         if (searchable) {
             OutlinedTextField(
@@ -883,6 +997,45 @@ internal fun PlaylistDetail(
             confirmButton = {
                 TextButton(onClick = { moveDialog = false }) { Text(stringResource(R.string.cancel)) }
             },
+        )
+    }
+
+    if (metaDialog) {
+        PlaylistMetaDialog(
+            info = info,
+            onDismiss = { metaDialog = false },
+            onSave = { description, tags, folder ->
+                lib.updatePlaylistMetadata(info.id, description, tags, folder)
+            },
+        )
+    }
+    if (coverDialog) {
+        PlaylistCoverDialog(
+            info = info,
+            songs = songs,
+            onDismiss = { coverDialog = false },
+            onPick = { cover -> lib.setPlaylistCover(info.id, cover) },
+        )
+    }
+    if (copyDialog) {
+        PlaylistCopyDialog(
+            info = info,
+            onDismiss = { copyDialog = false },
+            onCopy = { name -> lib.copyPlaylist(info.id, name) },
+        )
+    }
+    if (mergeDialog) {
+        PlaylistMergeDialog(
+            sourceId = info.id,
+            targets = library.playlists,
+            onDismiss = { mergeDialog = false },
+            onMerge = { target -> lib.mergePlaylistInto(info.id, target.id) },
+        )
+    }
+    if (importDialog) {
+        PlaylistImportDialog(
+            onDismiss = { importDialog = false },
+            onImport = { json -> lib.importPlaylistsJson(json) },
         )
     }
 }
