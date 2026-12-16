@@ -156,6 +156,12 @@ internal fun SongsList(
                 onOpenScanScope = onOpenScanScope,
                 modifier = Modifier.fillMaxSize(),
             )
+        } else if (library.query.isBlank() && library.formatFilter.isActive) {
+            EmptyHint(
+                title = stringResource(R.string.lib_lists_empty_format_title),
+                subtitle = stringResource(R.string.lib_lists_empty_format_body),
+                modifier = Modifier.fillMaxSize(),
+            )
         } else {
             EmptyHint(
                 title = stringResource(R.string.lib_lists_empty_search_title),
@@ -343,6 +349,12 @@ internal fun GroupListView(
                 onImportFolder = onImportFolder,
                 onFullScan = onFullScan,
                 onOpenScanScope = onOpenScanScope,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (library.formatFilter.isActive && library.query.isBlank()) {
+            EmptyHint(
+                stringResource(R.string.lib_lists_empty_format_title),
+                stringResource(R.string.lib_lists_empty_format_body),
                 modifier = Modifier.fillMaxSize(),
             )
         } else {

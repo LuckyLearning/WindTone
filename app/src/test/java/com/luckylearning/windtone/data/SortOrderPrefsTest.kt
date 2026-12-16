@@ -1,8 +1,10 @@
 package com.luckylearning.windtone.data
 
 import android.content.Context
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.luckylearning.windtone.R
+import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.ui.defaultSort
 import com.luckylearning.windtone.ui.labelRes
@@ -174,6 +176,33 @@ class SortOrderPrefsTest {
         LibraryView.entries.forEach { view ->
             assertTrue("${view.name} 的排序项多得不合理", view.sortOptions.size <= 6)
         }
+    }
+
+    /** 本地歌曲排序必须覆盖时间 / 文件名 / 大小 / 歌手，大小按降序 */
+    @Test
+    fun songsViewOffersRequestedSortsAndSizeSortsLargestFirst() {
+        val options = LibraryView.SONGS.sortOptions
+        assertTrue(options.contains(SortOrder.DATE_ADDED))
+        assertTrue(options.contains(SortOrder.FILE_NAME))
+        assertTrue(options.contains(SortOrder.SIZE))
+        assertTrue(options.contains(SortOrder.ARTIST))
+        assertEquals(R.string.sort_size, SortOrder.SIZE.labelRes(LibraryView.SONGS))
+
+        fun song(name: String, size: Long) = Song(
+            id = name.hashCode().toLong(),
+            uri = Uri.parse("file:///music/$name"),
+            title = name,
+            artist = "a",
+            album = "b",
+            sizeBytes = size,
+            displayName = name,
+        )
+        val repo = MusicRepository(context, prefs)
+        val sorted = repo.sort(
+            listOf(song("small.mp3", 1_000), song("big.flac", 9_000), song("mid.mp3", 5_000)),
+            SortOrder.SIZE,
+        )
+        assertEquals(listOf("big.flac", "mid.mp3", "small.mp3"), sorted.map { it.displayName })
     }
 
     private fun rawPreferences() =

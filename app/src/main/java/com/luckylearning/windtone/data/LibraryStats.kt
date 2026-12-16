@@ -95,6 +95,7 @@ private val EXT_ALIASES = mapOf(
     "oga" to "ogg",
     "m4b" to "m4a",
     "mpga" to "mp3",
+    "aif" to "aiff",
     "aifc" to "aiff",
     "mpeg" to "mp3",
 )
@@ -125,10 +126,19 @@ fun normalizeAudioExtension(raw: String): String {
  * `audio/mpeg`（连 .m4a 都可能这么报），先信 MIME 会把一半 FLAC 写成 MP3。
  * 文件名才是最贴近用户认知的那个（"我看到的是 .flac"）。
  */
+/** 文件名/路径末尾的片段是否像音频扩展名（纯字母数字、长度 1..6）；用于排除「爱.你」「1.5」这类标题里的点 */
+private fun looksLikeAudioExtension(raw: String): Boolean {
+    val e = raw.lowercase()
+    if (e.isEmpty() || e.length > 6) return false
+    return e[0] in 'a'..'z' && e.all { it in 'a'..'z' || it in '0'..'9' }
+}
+
 fun formatOf(song: Song): String {
-    normalizeAudioExtension(song.displayName.substringAfterLast('.', "")).let { if (it.isNotEmpty()) return it }
+    looksLikeAudioExtension(song.displayName.substringAfterLast('.', ""))
+        .let { if (it) return normalizeAudioExtension(song.displayName.substringAfterLast('.', "")) }
     song.path?.let { p ->
-        normalizeAudioExtension(p.substringAfterLast('.', "")).let { if (it.isNotEmpty()) return it }
+        val raw = p.substringAfterLast('.', "")
+        if (looksLikeAudioExtension(raw)) return normalizeAudioExtension(raw)
     }
     val mime = song.mimeType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
     return MIME_EXT[mime].orEmpty()

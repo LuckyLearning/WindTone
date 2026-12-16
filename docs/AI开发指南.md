@@ -1117,6 +1117,7 @@ bash scripts/release.sh patch --dry      # 先看它要干什么
 
 > **发版说明按版本实际改动编写**（2026-11-24 起，废止原「固定模板、禁止 AI 写」）：
 > 每版发版前新建 `.github/release-notes/v{版本}.md`，写本版真实改动（参考 `git log <上个 tag>..HEAD`）。
+> **只放更新内容**：不要写应用简介、版本标题、安装包表格、适用系统、升级方式、隐私说明或页脚。
 > `scripts/render-release-notes.sh` 只替换 `{version}` / `{version_code}` / `{date}` 三个占位符。
 > 本地 `release.sh` 缺该文件会**直接报错**（不再悄悄用兜底模板）；确需兜底加 `--allow-template`。
 > 本地预览：`bash scripts/render-release-notes.sh`（跑 `release.sh` 时也会自动打印一份）。
@@ -1273,7 +1274,7 @@ WindTone-v{版本}-x86_64.apk         # 64 位 x86 模拟器 / 设备
 `scripts/render-release-notes.sh`（CI 调它、本地 `release.sh` 也调它，同一份逻辑，不会漂移）。
 发版前按本版真实改动写该文件，脚本只替换 `{version}` / `{version_code}` / `{date}`；
 本地缺文件会报错，CI 缺失才回退 `.github/release-notes/template.md` 兜底。
-说明里的安装包名必须与上面的命名契约一致，否则用户照着下会 404。
+发版说明/应用内更新日志**只写更新内容**，不写简介、安装包表格、系统要求、隐私与页脚。
 
 ### 9.2 `android-ci.yml`（Android CI）
 

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.LIBRARY_FORMAT_FILTER_EXT_CHIPS
 import com.luckylearning.windtone.data.LibraryFormatFilter
+import com.luckylearning.windtone.data.isLosslessAudioExt
 import com.luckylearning.windtone.data.normalizeAudioExtension
 
 /**
@@ -50,7 +51,16 @@ internal fun LibraryFormatFilterSheet(
             )
             FilterChip(
                 selected = filter.losslessOnly,
-                onClick = { onChange(filter.copy(losslessOnly = !filter.losslessOnly)) },
+                onClick = {
+                    if (filter.losslessOnly) {
+                        onChange(filter.copy(losslessOnly = false))
+                    } else {
+                        // 开启「仅无损」时清掉与无损互斥的有损扩展名选中，避免出现
+                        // 交集恒为空却说不清原因的状态。
+                        val kept = filter.extensions.filterTo(LinkedHashSet()) { isLosslessAudioExt(it) }
+                        onChange(filter.copy(losslessOnly = true, extensions = kept))
+                    }
+                },
                 label = { Text(stringResource(R.string.lib_format_filter_lossless)) },
             )
             Text(
@@ -63,11 +73,13 @@ internal fun LibraryFormatFilterSheet(
             ) {
                 LIBRARY_FORMAT_FILTER_EXT_CHIPS.forEach { raw ->
                     val ext = normalizeAudioExtension(raw)
-                    val selected = ext in filter.extensions
+                    val lossyConflict = filter.losslessOnly && !isLosslessAudioExt(ext)
+                    val selected = !lossyConflict && ext in filter.extensions
                     FilterChip(
                         selected = selected,
+                        enabled = !lossyConflict,
                         onClick = {
-                            val next = if (selected) filter.extensions - ext else filter.extensions + ext
+                            val next = if (ext in filter.extensions) filter.extensions - ext else filter.extensions + ext
                             onChange(filter.copy(extensions = next))
                         },
                         label = { Text(ext.uppercase()) },

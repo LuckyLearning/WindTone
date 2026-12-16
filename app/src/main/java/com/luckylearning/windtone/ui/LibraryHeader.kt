@@ -124,12 +124,11 @@ internal val LibraryView.defaultSort: SortOrder
 internal val LibraryView.sortOptions: List<SortOrder>
     get() = when (this) {
         LibraryView.SONGS -> listOf(
-            SortOrder.TITLE,
-            SortOrder.ARTIST,
-            SortOrder.ALBUM,
-            SortOrder.DURATION,
             SortOrder.DATE_ADDED,
             SortOrder.FILE_NAME,
+            SortOrder.SIZE,
+            SortOrder.ARTIST,
+            SortOrder.TITLE,
         )
         LibraryView.ALBUM -> listOf(SortOrder.ALBUM, SortOrder.ARTIST, SortOrder.DATE_ADDED)
         LibraryView.ARTIST -> listOf(SortOrder.ARTIST, SortOrder.DATE_ADDED)
@@ -215,7 +214,7 @@ internal fun LibraryHeader(
                     strokeWidth = 1.dp.toPx(),
                 )
             }
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 汉堡按钮：抽屉的唯一入口，放在标题之前（效果图 ①C 的 `.tb-row` 顺序
@@ -230,9 +229,9 @@ internal fun LibraryHeader(
                 )
             }
             // 标题本身就是视图切换入口（点标题 → 选歌曲 / 专辑 / 歌手 / 流派 / 年份 / 文件夹）。
-            // 顶栏已经有搜索 / 格式筛选 / 排序 / 更多四个按钮，再塞第五个图标会挤到点不准；
-            // 「标题 + ▾」既省位置，也比藏进 ⋮ 菜单好找。
-            Box {
+            // 给标题让出剩余宽度（weight）并去掉多余的曲数胶囊，保证窄屏上搜索 / 筛选 /
+            // 排序 / 更多四个按钮都在屏内，不会被挤出右边界。
+            Box(Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -242,25 +241,19 @@ internal fun LibraryHeader(
                 ) {
                     Text(
                         text = stringResource(R.string.lib_title_local_music),
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                    // 停在歌曲以外的视图时把当前视图名字露出来，否则标题永远是「本地音乐」，
-                    // 用户看不出自己正在看专辑还是文件夹
-                    if (library.view != LibraryView.SONGS) {
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(library.view.labelRes()),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
                     Icon(
                         imageVector = Icons.Filled.KeyboardArrowDown,
                         contentDescription = stringResource(R.string.cd_switch_view),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                     )
                 }
                 DropdownMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
@@ -283,20 +276,6 @@ internal fun LibraryHeader(
                     }
                 }
             }
-            run {
-                val shown = applyLibraryFormatFilter(library.songs, library.formatFilter)
-                if (shown.isNotEmpty() || library.songs.isNotEmpty()) {
-                    Spacer(Modifier.width(10.dp))
-                    CountPill(
-                        pluralStringResource(
-                            R.plurals.lib_song_count,
-                            shown.size,
-                            shown.size,
-                        )
-                    )
-                }
-            }
-            Spacer(Modifier.weight(1f))
 
             IconButton(onClick = { searchMode = !searchMode }) {
                 Icon(
@@ -464,13 +443,15 @@ internal fun LibraryHeader(
 
         // stringResource / pluralStringResource 都是 @Composable，不能放进 buildString 的
         // 非组合 lambda 里，先在此处求值再拼接。
+        val shownSongs = applyLibraryFormatFilter(library.songs, library.formatFilter)
         val totalText = pluralStringResource(
             R.plurals.lib_stat_total,
-            library.songs.size,
-            library.songs.size,
+            shownSongs.size,
+            shownSongs.size,
         )
-        val lyricsText = if (library.lyricsCount > 0) {
-            pluralStringResource(R.plurals.lib_stat_lyrics, library.lyricsCount, library.lyricsCount)
+        val shownLyrics = shownSongs.count { s -> s.lrcUri != null }
+        val lyricsText = if (shownLyrics > 0) {
+            pluralStringResource(R.plurals.lib_stat_lyrics, shownLyrics, shownLyrics)
         } else ""
         val skippedText = if (library.skippedUnsupported > 0) {
             pluralStringResource(
@@ -479,14 +460,20 @@ internal fun LibraryHeader(
                 library.skippedUnsupported,
             )
         } else ""
+        val viewPrefix = if (
+            library.view != LibraryView.SONGS && library.view != LibraryView.PLAYLIST
+        ) {
+            stringResource(library.view.labelRes()) + " · "
+        } else ""
         val stat = buildString {
+            append(viewPrefix)
             append(totalText)
             if (lyricsText.isNotEmpty()) append(" · ").append(lyricsText)
             if (skippedText.isNotEmpty()) append(" · ").append(skippedText)
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
         ) {
             ScanScopeChip(
                 scope = library.scanScope,
@@ -502,6 +489,19 @@ internal fun LibraryHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            IconButton(
+                onClick = onRescan,
+                enabled = !library.scanning,
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(
+                    imageVector = AppIcons.Reset,
+                    contentDescription = stringResource(R.string.cd_refresh_library),
+                    tint = if (library.scanning) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
         }
 
         if (library.formatFilter.isActive) {

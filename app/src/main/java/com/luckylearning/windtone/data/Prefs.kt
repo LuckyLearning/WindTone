@@ -21,6 +21,7 @@ enum class SortOrder {
     DURATION,
     DATE_ADDED,
     FILE_NAME,
+    SIZE,
 
     /** 文件夹视图专用：按目录完整路径排（同名目录靠它才能稳定区分） */
     FOLDER_PATH,
@@ -42,6 +43,7 @@ enum class SortOrder {
                 DURATION -> R.string.sort_duration
                 DATE_ADDED -> R.string.sort_date_added
                 FILE_NAME -> R.string.sort_file_name
+                SIZE -> R.string.sort_size
                 FOLDER_PATH -> R.string.sort_folder_path
                 PLAYLIST_ORDER -> R.string.sort_playlist_order
             }
@@ -52,8 +54,9 @@ enum class SortOrder {
                     ARTIST -> "按歌手"
                     ALBUM -> "按专辑"
                     DURATION -> "按时长"
-                    DATE_ADDED -> "按添加时间"
+                    DATE_ADDED -> "按时间"
                     FILE_NAME -> "按文件名"
+                    SIZE -> "按大小"
                     FOLDER_PATH -> "按路径"
                     PLAYLIST_ORDER -> "按歌单内顺序"
                 }
@@ -263,17 +266,22 @@ class Prefs private constructor(context: Context) {
                 .map { normalizeAudioExtension(it.trim()) }
                 .filter { it.isNotEmpty() }
                 .toSet()
-            return LibraryFormatFilter(losslessOnly = lossless, extensions = exts)
+            // 旧版本允许「仅无损 + MP3」这类交集恒为空的组合；读出来时丢掉有损扩展名，
+            // 让筛选状态自洽（界面上有损芯片在仅无损下也会禁用）。
+            val effective = if (lossless) exts.filterTo(LinkedHashSet()) { isLosslessAudioExt(it) } else exts
+            return LibraryFormatFilter(losslessOnly = lossless, extensions = effective)
         }
         set(value) {
+            val lossless = value.losslessOnly
             val exts = value.extensions
                 .map { normalizeAudioExtension(it) }
                 .filter { it.isNotEmpty() }
+                .filter { !lossless || isLosslessAudioExt(it) }
                 .distinct()
                 .sorted()
                 .joinToString(",")
             sp.edit()
-                .putBoolean(KEY_LIB_LOSSLESS_ONLY, value.losslessOnly)
+                .putBoolean(KEY_LIB_LOSSLESS_ONLY, lossless)
                 .putString(KEY_LIB_FORMAT_EXTS, exts)
                 .apply()
         }

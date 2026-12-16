@@ -182,6 +182,11 @@ class MusicRepository(
             SortOrder.DURATION -> Comparator { a, b -> b.durationMs.compareTo(a.durationMs) }
             SortOrder.DATE_ADDED -> Comparator { a, b -> b.dateAdded.compareTo(a.dateAdded) }
             SortOrder.FILE_NAME -> Comparator { a, b -> text(a.displayName).compareTo(text(b.displayName)) }
+            SortOrder.SIZE -> Comparator { a, b ->
+                var r = b.sizeBytes.compareTo(a.sizeBytes)
+                if (r == 0) r = text(a.displayName).compareTo(text(b.displayName))
+                r
+            }
             // 同目录的排在一起，目录内再按文件名 —— 适合「按文件夹找歌」的习惯
             SortOrder.FOLDER_PATH -> Comparator { a, b ->
                 var r = text(a.folderPath).compareTo(text(b.folderPath))

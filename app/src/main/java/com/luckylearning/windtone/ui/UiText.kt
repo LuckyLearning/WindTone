@@ -65,6 +65,7 @@ internal fun SortOrder.labelRes(view: LibraryView): Int = when {
         SortOrder.DURATION -> R.string.sort_duration
         SortOrder.DATE_ADDED -> R.string.sort_date_added
         SortOrder.FILE_NAME -> R.string.sort_file_name
+        SortOrder.SIZE -> R.string.sort_size
         SortOrder.FOLDER_PATH -> R.string.sort_folder_path
         SortOrder.PLAYLIST_ORDER -> R.string.sort_playlist_order
     }

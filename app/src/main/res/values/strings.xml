@@ -45,8 +45,9 @@
     <string name="sort_artist">按歌手</string>
     <string name="sort_album">按专辑</string>
     <string name="sort_duration">按时长</string>
-    <string name="sort_date_added">按添加时间</string>
+    <string name="sort_date_added">按时间</string>
     <string name="sort_file_name">按文件名</string>
+    <string name="sort_size">按大小</string>
     <string name="sort_folder_path">按路径</string>
     <string name="sort_playlist_order">按列表内顺序</string>
     <string name="sort_folder_name">按文件夹名</string>
@@ -75,10 +76,11 @@
     <string name="cd_voice_search">语音搜索</string>
     <string name="cd_sort">排序</string>
     <string name="cd_format_filter">按格式筛选</string>
+    <string name="cd_refresh_library">刷新列表</string>
     <string name="cd_switch_view">切换浏览视图</string>
     <string name="queue_origin_from">来自 %1$s</string>
     <string name="lib_format_filter_title">格式筛选</string>
-    <string name="lib_format_filter_hint">「仅无损」与扩展名芯片可叠加（取交集）。清除后显示全部。</string>
+    <string name="lib_format_filter_hint">「仅无损」与扩展名芯片可叠加（取交集）；开启仅无损后只能再选无损格式。清除后显示全部。</string>
     <string name="lib_format_filter_lossless">仅无损</string>
     <string name="lib_format_filter_ext_section">按扩展名</string>
     <string name="lib_format_filter_clear">清除</string>
@@ -914,6 +916,8 @@
     <string name="lib_lists_empty_full_need_perm_body">全盘扫描缺少读取权限。下一步：点下方授予权限，或改为只导入某个音乐目录。</string>
     <string name="lib_lists_empty_full_body">全盘未找到音频。下一步：授予「所有文件访问权限」再扫，或改为只导入指定音乐目录。</string>
     <string name="lib_lists_empty_search_body">换个关键词试试，支持歌名、歌手、专辑、文件名，也支持拼音首字母（如 zjl）</string>
+    <string name="lib_lists_empty_format_title">当前格式筛选下没有歌曲</string>
+    <string name="lib_lists_empty_format_body">试试放宽「仅无损」或扩展名条件，或点上方「清除」显示全部</string>
     <string name="lib_lists_action_add_folder">添加文件夹</string>
     <string name="lib_lists_action_scan_music">扫描音乐</string>
     <string name="lib_lists_action_grant_scan">授予权限并扫描全盘</string>

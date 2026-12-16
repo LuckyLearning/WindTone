@@ -4,6 +4,7 @@ import com.luckylearning.windtone.data.UserFacingCopy
 import android.util.Log
 import androidx.room.withTransaction
 import com.luckylearning.windtone.data.CoverRepository
+import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.albumArtistOrUnknown
 import com.luckylearning.windtone.data.buildAlbumArtistGroups
 import com.luckylearning.windtone.data.sortAlbumSongs
@@ -39,6 +40,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,6 +124,19 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                     return@collect
                 }
                 Log.i(TAG, "热插拔触发重扫 path=${it.ifEmpty { "(未知)" }}")
+                scan(auto = false)
+            }
+        }
+        // 下载目录变化（边播边存 / 整单下载落盘）后自动重扫当前范围：
+        // 本地曲库（尤其是「指定目录」模式下的 SAF 目录）不会自己发现新文件，
+        // 以前只能靠用户进 ⋮ 菜单里找「重新扫描」，新下载的歌要等下次冷启动或手动刷新。
+        scope.launch {
+            DownloadsBus.changes.drop(1).collectLatest {
+                delay(1_200L)
+                if (_library.value.scanScope == ScanScope.UNSET) return@collectLatest
+                // 正在扫就等这一轮结束，别把新文件漏在下一轮之外
+                _library.first { !it.scanning }
+                if (_library.value.scanScope == ScanScope.UNSET) return@collectLatest
                 scan(auto = false)
             }
         }
@@ -552,10 +569,19 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         // update 的 lambda 走 CAS 重试，若在里面做全量搜索会被重复执行。
         val query = _library.value.query
         val filter = _library.value.formatFilter
-        val visible = withContext(Dispatchers.Default) {
-            searchSongs(applyLibraryFormatFilter(sorted, filter), query)
+        val currentGroup = _library.value.selectedGroup
+        val (visible, filtered) = withContext(Dispatchers.Default) {
+            val filteredSongs = applyLibraryFormatFilter(sorted, filter)
+            searchSongs(filteredSongs, query) to filteredSongs
         }
         val letters = withContext(Dispatchers.Default) { buildLetterIndex(visible) }
+        // 重扫完成时若用户正停在某个分组详情（例如文件夹详情），详情列表也要跟着刷新，
+        // 否则列表页数字变了、点进去还是旧清单。
+        val detail = if (currentGroup != null) {
+            withContext(Dispatchers.Default) { detailSongsFor(view, currentGroup, filtered) }
+        } else {
+            _library.value.detailSongs
+        }
 
         _library.update {
             it.copy(
@@ -564,6 +590,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 sortOrder = currentSort,
                 visible = visible,
                 letterIndex = letters,
+                detailSongs = if (currentGroup != null) detail else it.detailSongs,
                 scanning = false,
                 skippedUnsupported = skipped,
                 lyricsCount = sorted.count { s -> s.lrcUri != null },
@@ -625,12 +652,14 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         // 重计算（全库过滤 + 字母索引）移到 Default，主线程只立即写入轻量状态。
         val generation = ++browseGeneration
         browseJob?.cancel()
-        browseJob = scope.launch(Dispatchers.Default) {
+        browseJob = scope.launch {
             val songs = _library.value.songs
             val query = _library.value.query
             // 尚未写入 StateFlow，不能走 browseSongs（它读的是旧 filter）
-            val visible = searchSongs(applyLibraryFormatFilter(songs, filter), query)
-            val letters = buildLetterIndex(visible)
+            val (visible, letters) = withContext(Dispatchers.Default) {
+                val v = searchSongs(applyLibraryFormatFilter(songs, filter), query)
+                v to buildLetterIndex(v)
+            }
             if (generation != browseGeneration) return@launch
             _library.update {
                 it.copy(
@@ -641,8 +670,10 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                     detailSongs = emptyList(),
                 )
             }
+            // 必须在状态写入之后刷新分组：refreshGroups 读取的是当前 formatFilter，
+            // 以前在异步过滤前就调用，分组计数一直按旧筛选（或未筛选）算。
+            refreshGroups()
         }
-        refreshGroups()
     }
 
     override fun setSort(order: SortOrder) {
@@ -652,10 +683,15 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         // 全库排序 + 过滤 + 字母索引移到 Default，避免主线程卡顿（万首库几十毫秒）。
         val generation = ++browseGeneration
         browseJob?.cancel()
-        browseJob = scope.launch(Dispatchers.Default) {
-            val sorted = repository.sort(_library.value.songs, order)
-            val visible = visibleOf(sorted, _library.value.query)
-            val letters = buildLetterIndex(visible)
+        browseJob = scope.launch {
+            val source = _library.value.songs
+            val query = _library.value.query
+            val filter = _library.value.formatFilter
+            val (sorted, visible, letters) = withContext(Dispatchers.Default) {
+                val s = repository.sort(source, order)
+                val v = searchSongs(applyLibraryFormatFilter(s, filter), query)
+                Triple(s, v, buildLetterIndex(v))
+            }
             if (generation != browseGeneration) return@launch
             _library.update {
                 it.copy(
@@ -666,8 +702,8 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 )
             }
             playback.setLibrarySongs(sorted)
+            refreshGroups()
         }
-        refreshGroups()
     }
 
     // ---------------------------------------------------------- 视图切换
@@ -691,18 +727,23 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         groupReturnView = null
         val generation = ++browseGeneration
         browseJob?.cancel()
-        browseJob = scope.launch(Dispatchers.Default) {
-            val sorted = repository.sort(_library.value.songs, order)
-            val visible = visibleOf(sorted, _library.value.query)
-            val letters = buildLetterIndex(visible)
+        browseJob = scope.launch {
+            val source = _library.value.songs
+            val query = _library.value.query
+            val filter = _library.value.formatFilter
+            val result = withContext(Dispatchers.Default) {
+                val sorted = repository.sort(source, order)
+                val v = searchSongs(applyLibraryFormatFilter(sorted, filter), query)
+                Triple(sorted, v, buildLetterIndex(v))
+            }
             if (generation != browseGeneration) return@launch
-            _library.update { it.copy(songs = sorted, visible = visible, letterIndex = letters) }
-            playback.setLibrarySongs(sorted)
+            _library.update { it.copy(songs = result.first, visible = result.second, letterIndex = result.third) }
+            playback.setLibrarySongs(result.first)
+            if (view == LibraryView.ALBUM || view == LibraryView.ARTIST || view == LibraryView.ALBUM_ARTIST || view == LibraryView.GENRE || view == LibraryView.YEAR || view == LibraryView.FOLDER) {
+                refreshGroups()
+            }
+            if (view == LibraryView.PLAYLIST) session.playlists.refreshPlaylists()
         }
-        if (view == LibraryView.ALBUM || view == LibraryView.ARTIST || view == LibraryView.ALBUM_ARTIST || view == LibraryView.GENRE || view == LibraryView.YEAR || view == LibraryView.FOLDER) {
-            refreshGroups()
-        }
-        if (view == LibraryView.PLAYLIST) session.playlists.refreshPlaylists()
     }
 
     internal fun refreshGroups() {
@@ -769,7 +810,13 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
 
     override fun openGroup(group: GroupInfo) {
         val pool = browseSongs()
-        val songs = when (_library.value.view) {
+        val songs = detailSongsFor(_library.value.view, group, pool)
+        _library.update { it.copy(selectedGroup = group, detailSongs = songs) }
+    }
+
+    /** 某个分组在当前视图 + 当前格式筛选下的曲目列表（openGroup 与重扫刷新详情共用） */
+    private fun detailSongsFor(view: LibraryView, group: GroupInfo, pool: List<Song>): List<Song> =
+        when (view) {
             LibraryView.ALBUM -> sortAlbumSongs(
                 pool.filter { it.albumOrUnknown == group.key },
             )
@@ -789,8 +836,6 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 .filter { it.folderLabel == group.key }
                 .sortedWith(compareBy { it.displayName.lowercase() })
         }
-        _library.update { it.copy(selectedGroup = group, detailSongs = songs) }
-    }
 
     /** 「查看专辑 / 查看歌手」进来之前停在哪个视图；null = 正常从同一视图点开 */
     private var groupReturnView: LibraryView? = null

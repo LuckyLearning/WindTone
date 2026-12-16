@@ -61,6 +61,28 @@ class LibraryFormatFilterTest {
     }
 
     @Test
+    fun aif_file_matches_aiff_chip_after_alias_normalization() {
+        val songs = listOf(song("a.aif"), song("b.flac"))
+        val out = applyLibraryFormatFilter(songs, LibraryFormatFilter(extensions = setOf("aiff")))
+        assertEquals(listOf("a.aif"), out.map { it.displayName })
+    }
+
+    @Test
+    fun dot_inside_title_is_not_treated_as_extension() {
+        val online = Song(
+            id = 1L,
+            uri = Uri.parse("lx:kw:1"),
+            title = "爱.你",
+            artist = "a",
+            album = null,
+            displayName = "爱.你",
+        )
+        assertEquals("", formatOf(online))
+        val withMime = online.copy(mimeType = "audio/flac")
+        assertEquals("flac", formatOf(withMime))
+    }
+
+    @Test
     fun isLosslessAudioExt_matches_stats_set() {
         assertTrue(isLosslessAudioExt("FLAC"))
         assertTrue(isLosslessAudioExt("wav"))
