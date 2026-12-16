@@ -1425,6 +1425,13 @@ internal fun OnlinePage(
     // 抽屉手势状态由 MainScreen 在根处统一提供：三页共享同一实例，
     // 右滑进度才能一路传到抽屉面板做逐帧跟手位移。单测单独渲染本页时走默认实例。
     val drawerOpener = LocalDrawerOpener.current
+    // 手机根页：顶栏只留按钮，大标题放在下面。详情页仍把名字留在顶栏。
+    // 车机有侧栏，标题继续放在顶栏里，不改那套布局。
+    val phoneLargeTitle = !sideNav && when (place.section) {
+        LxSection.SEARCH, LxSection.SOURCES -> true
+        LxSection.LOCAL -> false
+        else -> place.detail == LxDetail.NONE
+    }
 
     Column(
         modifier
@@ -1447,26 +1454,30 @@ internal fun OnlinePage(
             // 它自己的 containerColor 会把 drawBehind 画的东西整块盖掉。
             modifier = Modifier.drawWithContent {
                 drawContent()
-                val y = size.height - 0.5.dp.toPx()
-                drawLine(
-                    color = AppVisual.glassBorder(topBarDark),
-                    start = Offset(0f, y),
-                    end = Offset(size.width, y),
-                    strokeWidth = 1.dp.toPx(),
-                )
+                if (!phoneLargeTitle) {
+                    val y = size.height - 0.5.dp.toPx()
+                    drawLine(
+                        color = AppVisual.glassBorder(topBarDark),
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
             },
             title = {
-                AnimatedContent(
-                    targetState = title,
-                    transitionSpec = { SettingsMotion.titleFade() },
-                    label = "lx-title",
-                ) { text ->
-                    Text(
-                        text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.Bold,
-                    )
+                if (!phoneLargeTitle) {
+                    AnimatedContent(
+                        targetState = title,
+                        transitionSpec = { SettingsMotion.titleFade() },
+                        label = "lx-title",
+                    ) { text ->
+                        Text(
+                            text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             },
             navigationIcon = {
@@ -1491,6 +1502,10 @@ internal fun OnlinePage(
                 }
             },
         )
+
+        if (phoneLargeTitle) {
+            PhoneLargeTitle(stringResource(place.section.labelRes))
+        }
 
         if (place.section != LxSection.SOURCES) {
             SourceStatusBanner(

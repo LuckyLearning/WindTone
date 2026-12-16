@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.ui
 
 import androidx.compose.ui.res.stringResource
+import com.luckylearning.windtone.ui.theme.adaptiveFormFactor
 import com.luckylearning.windtone.ui.theme.windGlow
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.overlay.LyricOverlayBridge
@@ -407,6 +408,7 @@ fun SettingsScreen(
                 // 之前只在顶部做了 statusBarsPadding，滚动到底时「关于」说明会被挡。
                 .navigationBarsPadding()
         ) {
+            val phoneSettings = !adaptiveFormFactor().isCar
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -424,17 +426,28 @@ fun SettingsScreen(
                         tint = MaterialTheme.colorScheme.onBackground,
                     )
                 }
-                // 标题跟着页面走，但只淡入淡出 —— 见 SettingsMotion.titleFade() 的说明。
+                // 车机标题留在返回键旁边。手机把大标题放到这一行下面。
+                if (!phoneSettings) {
+                    AnimatedContent(
+                        targetState = page,
+                        transitionSpec = { SettingsMotion.titleFade() },
+                        label = "settings-title",
+                    ) { target ->
+                        Text(
+                            target.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            if (phoneSettings) {
                 AnimatedContent(
                     targetState = page,
                     transitionSpec = { SettingsMotion.titleFade() },
-                    label = "settings-title",
+                    label = "settings-large-title",
                 ) { target ->
-                    Text(
-                        target.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    PhoneLargeTitle(target.title)
                 }
             }
 

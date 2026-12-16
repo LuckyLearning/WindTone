@@ -88,6 +88,25 @@ internal fun LxStackedDetail(
     }
 }
 
+/** 手机根页的大标题，放在只有按钮的顶栏下面。 */
+@Composable
+internal fun PhoneLargeTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 2.dp),
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 2,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+    )
+}
+
 @Composable
 internal fun SourceStatusBanner(
     ready: Boolean,
@@ -138,7 +157,7 @@ internal fun SourceStatusBanner(
             Modifier
                 .size(6.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary),
+                .background(Color(0xFF34C759)),
         )
         Spacer(Modifier.width(6.dp))
         Text(

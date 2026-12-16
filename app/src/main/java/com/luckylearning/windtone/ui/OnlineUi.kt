@@ -387,21 +387,13 @@ internal fun LxEmptyPane(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier
-                .size(72.dp)
-                .clip(CircleShape)
-                .background(AppVisual.WindGradient),
-            contentAlignment = Alignment.Center,
-        ) {
-            androidx.compose.material3.Icon(
-                AppIcons.MusicNote,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(32.dp),
-            )
-        }
-        Spacer(Modifier.height(16.dp))
+        androidx.compose.material3.Icon(
+            AppIcons.MusicNote,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(36.dp),
+        )
+        Spacer(Modifier.height(12.dp))
         Text(
             title,
             style = MaterialTheme.typography.bodyLarge,

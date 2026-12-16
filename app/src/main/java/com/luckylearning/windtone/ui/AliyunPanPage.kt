@@ -76,6 +76,7 @@ import com.luckylearning.windtone.data.aliyun.AliyunTrackStore
 import com.luckylearning.windtone.data.formatByteSize
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.adaptiveFormFactor
 import com.luckylearning.windtone.ui.theme.windShadow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -434,6 +435,12 @@ internal fun AliyunPanPage(
             .drawerSwipe(enabled = backEnabled, opener = LocalDrawerOpener.current),
     ) {
         // ------------------------------------------------ 固定顶栏
+        val phoneAliyun = !adaptiveFormFactor().isCar
+        val aliyunStatus = when {
+            !loggedIn -> stringResource(R.string.aliyun_status_not_signed_in)
+            nickname.isNotBlank() -> stringResource(R.string.aliyun_status_signed_in_as, nickname)
+            else -> stringResource(R.string.aliyun_status_signed_in)
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -451,24 +458,24 @@ internal fun AliyunPanPage(
                     tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
-            Spacer(Modifier.width(4.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.drawer_aliyun),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                )
-                Text(
-                    when {
-                        !loggedIn -> stringResource(R.string.aliyun_status_not_signed_in)
-                        nickname.isNotBlank() -> stringResource(R.string.aliyun_status_signed_in_as, nickname)
-                        else -> stringResource(R.string.aliyun_status_signed_in)
-                    },
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (!phoneAliyun) {
+                Spacer(Modifier.width(4.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.drawer_aliyun),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                    )
+                    Text(
+                        aliyunStatus,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
             }
             if (loggedIn) {
                 IconButton(onClick = { onOpenDrawer() }) {
@@ -520,6 +527,15 @@ internal fun AliyunPanPage(
                     }
                 }
             }
+        }
+        if (phoneAliyun) {
+            PhoneLargeTitle(stringResource(R.string.drawer_aliyun))
+            Text(
+                aliyunStatus,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+            )
         }
 
         // ------------------------------------------------ 可滚动正文
