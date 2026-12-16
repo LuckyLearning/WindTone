@@ -2,13 +2,19 @@ package com.luckylearning.windtone.ui
 
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,8 +30,10 @@ import com.luckylearning.windtone.data.ScanScope
 import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.model.SongSource
+import com.luckylearning.windtone.data.online.OnlineArtists
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.data.online.script.LxLoadReport
+import com.luckylearning.windtone.data.online.script.LxScript
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.lyrics.LyricLine
 import com.luckylearning.windtone.lyrics.LyricSource
@@ -75,11 +83,9 @@ class AppleStyleScreenshotTest {
         val library = folderLibrary()
         compose.setContent {
             MusicPlayerTheme(darkTheme = dark) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background),
-                ) {
+                // 与 MainScreen 相同：Surface 会按背景亮度设置 LocalContentColor。
+                // 只铺 Box.background 时，没写 color 的文字会停在默认黑色。
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     when (page) {
                         0 -> LibraryDrawer(
                             open = true,
@@ -99,8 +105,14 @@ class AppleStyleScreenshotTest {
                         4 -> SearchPage()
                         5 -> LocalPage(library)
                         6 -> PlayerPage()
-                        7 -> SettingsPage()
-                        else -> DialogPage()
+                        7 -> SettingsShot()
+                        8 -> DialogPage()
+                        9 -> BoardsPage()
+                        10 -> ArtistsPage()
+                        11 -> SourcesPage()
+                        12 -> AliyunPage()
+                        13 -> SettingsShot(com.luckylearning.windtone.ui.SettingsPage.APPEARANCE)
+                        else -> MenuPage(library)
                     }
                 }
             }
@@ -113,7 +125,7 @@ class AppleStyleScreenshotTest {
             pages.forEachIndexed { index, name ->
                 page = index
                 compose.waitForIdle()
-                saveWindow(File(out, "$name-$suffix.png"), dialog = name == "dialog")
+                saveWindow(File(out, "$name-$suffix.png"), dialog = name == "dialog", menu = name == "menu")
             }
             page = 1
             compose.waitForIdle()
@@ -138,18 +150,43 @@ class AppleStyleScreenshotTest {
         }
     }
 
-    private fun saveWindow(file: File, dialog: Boolean) {
-        val view = if (dialog) {
+    private fun saveWindow(file: File, dialog: Boolean, menu: Boolean = false) {
+        val decor = if (dialog) {
             org.robolectric.shadows.ShadowDialog.getLatestDialog()?.window?.decorView
                 ?: compose.activity.window.decorView
         } else {
             compose.activity.window.decorView
         }
-        val width = view.width.coerceAtLeast(1)
-        val height = view.height.coerceAtLeast(1)
+        val width = decor.width.coerceAtLeast(1)
+        val height = decor.height.coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        view.draw(android.graphics.Canvas(bitmap))
+        val canvas = android.graphics.Canvas(bitmap)
+        decor.draw(canvas)
+        if (menu) {
+            extraWindows().forEach { view ->
+                if (view !== decor && view.width > 0 && view.height > 0) {
+                    val loc = IntArray(2)
+                    view.getLocationOnScreen(loc)
+                    canvas.save()
+                    canvas.translate(loc[0].toFloat(), loc[1].toFloat())
+                    view.draw(canvas)
+                    canvas.restore()
+                }
+            }
+        }
         bitmap.save(file)
+    }
+
+    private fun extraWindows(): List<android.view.View> = try {
+        val global = Class.forName("android.view.WindowManagerGlobal")
+            .getMethod("getInstance")
+            .invoke(null)
+        val field = global.javaClass.getDeclaredField("mViews")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (field.get(global) as List<android.view.View>)
+    } catch (_: Throwable) {
+        emptyList()
     }
 
     private fun Bitmap.save(file: File) {
@@ -167,12 +204,50 @@ private val pages = listOf(
     "player",
     "settings",
     "dialog",
+    "boards",
+    "artists",
+    "sources",
+    "aliyun",
+    "settings-appearance",
+    "menu",
 )
+
+@androidx.compose.runtime.Composable
+private fun PhoneShell(
+    toolbar: Boolean = true,
+    mini: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val song = fakeSong(7, "萱草花")
+    Column(Modifier.fillMaxSize()) {
+        if (toolbar) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = {}) {
+                    Icon(AppIcons.Menu, contentDescription = "菜单")
+                }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxWidth(), content = content)
+        if (mini) {
+            MiniPlayer(
+                song = song,
+                isPlaying = true,
+                progressFlow = MutableStateFlow(PlaybackProgress(90_000, 210_000, 120_000)),
+                onExpand = {},
+                onToggle = {},
+                onNext = {},
+                onPrevious = {},
+                onSeek = {},
+                onToggleFavorite = {},
+            )
+        }
+    }
+}
 
 @androidx.compose.runtime.Composable
 private fun PlaylistPage(state: SonglistUiState) {
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    Column(Modifier.fillMaxSize()) {
+    PhoneShell {
         PhoneLargeTitle("歌单")
         SourceStatusBanner(
             ready = true,
@@ -232,7 +307,7 @@ private fun DetailPage() {
 @androidx.compose.runtime.Composable
 private fun ListsPage() {
     val song = fakeSong(1, "最初的记忆")
-    Column(Modifier.fillMaxSize()) {
+    PhoneShell {
         PhoneLargeTitle("我的列表")
         MyListsPane(
             playlists = listOf(PlaylistInfo(8, "助眠AsMr", 10, listOf(song))),
@@ -251,7 +326,7 @@ private fun ListsPage() {
 @androidx.compose.runtime.Composable
 private fun SearchPage() {
     val listState = rememberLazyListState()
-    Column(Modifier.fillMaxSize()) {
+    PhoneShell {
         PhoneLargeTitle("搜索")
         SourceStatusBanner(
             ready = true,
@@ -278,7 +353,7 @@ private fun SearchPage() {
 
 @androidx.compose.runtime.Composable
 private fun LocalPage(library: LibraryUiState) {
-    Column(Modifier.fillMaxSize()) {
+    PhoneShell(toolbar = false) {
         LibraryHeader(
             library = library,
             granted = true,
@@ -347,8 +422,9 @@ private fun PlayerPage() {
 }
 
 @androidx.compose.runtime.Composable
-private fun SettingsPage() {
+private fun SettingsShot(initial: com.luckylearning.windtone.ui.SettingsPage = com.luckylearning.windtone.ui.SettingsPage.ROOT) {
     SettingsScreen(
+        initialPage = initial,
         library = LibraryUiState(),
         player = PlayerUiState(),
         update = UpdateUiState(),
@@ -435,6 +511,107 @@ private fun SettingsPage() {
         onIgnoreUpdate = {},
         onDismissUpdateDialog = {},
     )
+}
+
+@androidx.compose.runtime.Composable
+private fun BoardsPage() {
+    val listState = rememberLazyListState()
+    PhoneShell {
+        PhoneLargeTitle("排行榜")
+        com.luckylearning.windtone.ui.BoardsList(
+            listState = listState,
+            source = "kw",
+            onSelectSource = {},
+            onOpen = {},
+        )
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun ArtistsPage() {
+    val state = ArtistUiState().apply {
+        artists = listOf(
+            OnlineArtists.Artist("kw", "1", "周杰伦", songCount = 800),
+            OnlineArtists.Artist("kw", "2", "林俊杰", songCount = 420),
+        )
+        loadedKey = filterKey()
+        loading = false
+    }
+    val listState = rememberLazyListState()
+    PhoneShell {
+        PhoneLargeTitle("歌手")
+        ArtistSection(
+            showDetail = false,
+            state = state,
+            listState = listState,
+            sources = listOf(state.source),
+            sourceNames = mapOf(state.source to "酷我"),
+            onOpen = {},
+            favoriteKeys = emptySet(),
+            onPlay = { _, _, _ -> },
+            onFavorite = {},
+            onPlayNext = {},
+            onAddToPlaylist = {},
+            onBatchFavorite = {},
+            onBatchAdd = {},
+            gateway = ArtistGateway(
+                artists = { _, _, _, _ -> OnlineArtists.ArtistPage(state.artists, 1, false) },
+            ),
+        )
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun SourcesPage() {
+    PhoneShell {
+        PhoneLargeTitle("音源管理")
+        SourceManagerPage(
+            scripts = listOf(LxScript(id = "custom:1", name = "示例源", code = "function(){}", enabled = true)),
+            report = LxLoadReport(1, listOf("kw"), emptyList()),
+            choices = listOf(
+                PlatformChoice(
+                    platform = "kw",
+                    title = "酷我音乐",
+                    selected = null,
+                    options = listOf("custom:1" to "示例源"),
+                ),
+            ),
+            onChooseSource = { _, _ -> },
+            onMove = { _, _ -> },
+            onImport = { _, _ -> },
+            onToggle = {},
+            onDelete = {},
+            onReload = {},
+        )
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun AliyunPage() {
+    AliyunPanPage(onPlay = { _, _ -> }, onClose = {}, onOpenDrawer = {})
+}
+
+@androidx.compose.runtime.Composable
+private fun MenuPage(library: LibraryUiState) {
+    Box(Modifier.fillMaxSize()) {
+        PhoneLargeTitle("本地音乐")
+        LibraryToolsMenu(
+            expanded = true,
+            onDismiss = {},
+            library = library,
+            granted = true,
+            actions = LibraryToolsActions(
+                onOpenScanScope = {},
+                onRescan = {},
+                onFullScan = {},
+                onImportFolder = {},
+                onRequestPermission = {},
+                onRefreshLyrics = {},
+                onDeepScan = {},
+                onOpenReport = {},
+            ),
+        )
+    }
 }
 
 @androidx.compose.runtime.Composable
