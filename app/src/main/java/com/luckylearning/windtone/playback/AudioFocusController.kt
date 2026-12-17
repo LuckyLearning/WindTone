@@ -17,11 +17,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * 音频焦点的**服务端执行者**：进程内唯一，持有 [ExoPlayer] 与 `AudioFocusRequest`，
  * 把系统焦点事件翻译成状态机输入，再把 [FocusAction] 落到播放器上。
  *
- * 为什么所有档位都自己管焦点（含默认的 STANDARD）：
- * - 需求要求 can-duck 也「优先暂停」，而 Media3 内建对音乐是降到 0.2 音量继续播；
- * - 需求要求「用户主动暂停后绝不自动恢复」且「只有因焦点丢失的暂停才能恢复」——
- *   需要一个明确、可单测的状态位，而不是散落在 Media3  suppression 机制里。
- * 因此 [PlaybackService] 建播放器时统一 `handleAudioFocus = false`，全部交给这里。
+ * 默认档（STANDARD）不走这里，和 v1.3.58 一样交给 Media3。
+ * v1.3.65 / v1.3.66 把默认档改成自管之后，申请失败、永久丢失，以及申请返回后才到的
+ * 焦点回声，都会把歌单停在暂停，缓冲还在跑。这两次修复都没能在真机上让歌单出声。
+ * 降音量 / 继续播放仍由这里自管，建播放器后 [attach] 会按档位改 `handleAudioFocus`。
  *
  * 「用户主动暂停」与「因焦点自动暂停」如何区分（关键）：
  * - 用户的所有播放/暂停/切歌都经 MediaController → MediaSession 的 player 命令，
@@ -50,6 +49,7 @@ object AudioFocusController {
 
     /** 播放器真正开始出声时（onIsPlayingChanged(true)）调用：确保已持焦点，否则不硬播。 */
     fun onPlaybackStarted() {
+        if (!selfManaged()) return
         main.post {
             driver?.onPlaybackStarted()
             // 出声之后再撤起播保护。不能在申请焦点后立刻撤：真机的瞬时丢失回声
@@ -64,28 +64,36 @@ object AudioFocusController {
      * 焦点先到、曲目后到时，在这里把暂缓的恢复真正播出去。
      */
     fun onContentReady() {
+        if (!selfManaged()) return
         main.post { driver?.onContentReady() }
     }
 
     /** 用户主动暂停（含 STOP）：清除自动恢复标记。 */
     fun onUserPause() {
+        if (!selfManaged()) return
         main.post { driver?.onUserPause() }
     }
 
     /** 用户主动播放：全新播放意图，撤销旧标记并在未持焦点时申请。 */
     fun onUserPlay() {
+        if (!selfManaged()) return
         main.post { driver?.onUserPlay() }
     }
 
     /** 用户切歌：绝不恢复「之前那首」。 */
     fun onUserTrackChange() {
+        if (!selfManaged()) return
         main.post { driver?.onUserTrackChange() }
     }
 
     /** 播放结束 / 队列清空 / 服务销毁：归还焦点并复位。 */
     fun onPlaybackEnded() {
+        if (!selfManaged()) return
         main.post { driver?.onPlaybackEnded() }
     }
+
+    /** 默认档不自管。v1.3.65 / v1.3.66 的自管暂停在真机上没有让歌单出声。 */
+    private fun selfManaged(): Boolean = _mode.value != FocusLossMode.STANDARD
 
     // ------------------------------------------------------------ 生命周期
 
@@ -95,15 +103,8 @@ object AudioFocusController {
         this.player = player
         val stored = runCatching { Prefs(context).focusLossMode }.getOrDefault("")
         val mode = runCatching { FocusLossMode.valueOf(stored) }.getOrDefault(FocusLossMode.STANDARD)
-
-        // 统一关掉 Media3 内建焦点管理，避免「内建 + 自管」同时抢焦点。
-        player.setAudioAttributes(
-            androidx.media3.common.AudioAttributes.Builder()
-                .setUsage(androidx.media3.common.C.USAGE_MEDIA)
-                .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
-                .build(),
-            /* handleAudioFocus = */ false,
-        )
+        // 标准档沿用 Media3，和 v1.3.58 一致。只有降音量 / 继续播放才关掉内建，避免两套一起抢。
+        applyHandleAudioFocus(player, mode)
 
         driver = AudioFocusDriver(
             player = object : FocusPlayerView {
@@ -141,7 +142,22 @@ object AudioFocusController {
             Prefs(ctx).focusLossMode = newMode.name
             driver?.setMode(newMode)
             _mode.value = newMode
+            player?.let { applyHandleAudioFocus(it, newMode) }
+            if (newMode == FocusLossMode.STANDARD) {
+                abandonFocus()
+                TrackVolume.setDucked(false)
+            }
         }
+    }
+
+    private fun applyHandleAudioFocus(player: ExoPlayer, mode: FocusLossMode) {
+        player.setAudioAttributes(
+            androidx.media3.common.AudioAttributes.Builder()
+                .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(),
+            /* handleAudioFocus = */ mode == FocusLossMode.STANDARD,
+        )
     }
 
     // ------------------------------------------------------------ 焦点监听

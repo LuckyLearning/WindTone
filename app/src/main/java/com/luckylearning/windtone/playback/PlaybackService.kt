@@ -167,14 +167,14 @@ class PlaybackService : MediaLibraryService() {
             // 放在这里而不是 PlaybackEngine，是因为 ExoPlayer 只在这个服务里创建 ——
             // 换实例就得跟着换缓存源，否则缓存只对创建它的那个实例有效。
             .setMediaSourceFactory(OnlineMediaCache.mediaSourceFactory(this))
-            // handleAudioFocus=false：焦点统一由 AudioFocusController 自管（can-duck 优先暂停、
-            // 用户主动暂停后绝不自动恢复）。见 AudioFocusController 类注释。
+            // 默认档与 v1.3.58 一样交给 Media3。自管焦点（含申请失败、永久丢失）会把
+            // 刚按下的歌单停在暂停，缓冲还在跑。降音量 / 继续播放两档由 attach 再关掉内建。
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .setUsage(C.USAGE_MEDIA)
                     .build(),
-                /* handleAudioFocus = */ false,
+                /* handleAudioFocus = */ true,
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
