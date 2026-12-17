@@ -216,6 +216,8 @@ private val pages = listOf(
 private fun PhoneShell(
     toolbar: Boolean = true,
     mini: Boolean = true,
+    title: String? = null,
+    sourceCount: Int? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val song = fakeSong(7, "萱草花")
@@ -224,6 +226,11 @@ private fun PhoneShell(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = {}) {
                     Icon(AppIcons.Menu, contentDescription = "菜单")
+                }
+                if (title != null) {
+                    Box(Modifier.weight(1f)) {
+                        PhonePinnedTitle(title, sourceCount)
+                    }
                 }
             }
         }
@@ -247,26 +254,24 @@ private fun PhoneShell(
 @androidx.compose.runtime.Composable
 private fun PlaylistPage(state: SonglistUiState) {
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    PhoneShell {
-        PhoneLargeTitle("歌单")
-        SourceStatusBanner(
-            ready = true,
-            report = LxLoadReport(6, List(6) { "s$it" }, emptyList()),
-            onManage = {},
-        )
-        DiscoverShortcuts(
-            onFavorites = {},
-            onRecent = {},
-            onDownloads = {},
-            onLocal = {},
-            onArtists = {},
-            onBoards = {},
-        )
+    PhoneShell(title = "歌单", sourceCount = 6) {
         SonglistPane(
             state = state,
             gridState = grid,
             onOpen = {},
             recent = listOf(OnlineSonglists.Sheet("kw", "r1", "开口即惊艳")),
+            collapseChrome = true,
+            chromeHeader = {
+                DiscoverShortcuts(
+                    onFavorites = {},
+                    onRecent = {},
+                    onDownloads = {},
+                    onLocal = {},
+                    onArtists = {},
+                    onBoards = {},
+                    compact = true,
+                )
+            },
             gateway = SonglistGateway(
                 tags = { emptyList() },
                 list = { _, _, _, _ -> OnlineSonglists.SheetPage(emptyList(), 1, false) },

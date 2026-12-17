@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,7 +89,56 @@ internal fun LxStackedDetail(
     }
 }
 
-/** 手机根页的大标题，放在只有按钮的顶栏下面。 */
+/**
+ * 顶栏里的标题，跟菜单 / 返回按钮同一行。
+ *
+ * [sourceCount] 非空时把「已加载 N 个音源」放在这一行右侧，不再单独占一行。
+ * 歌单页用它当钉住的标题；其它页不传数量，看起来仍是原来的顶栏标题。
+ */
+@Composable
+internal fun PhonePinnedTitle(
+    title: String,
+    sourceCount: Int? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AnimatedContent(
+            targetState = title,
+            modifier = Modifier.weight(1f),
+            transitionSpec = { SettingsMotion.titleFade() },
+            label = "lx-title",
+        ) { text ->
+            Text(
+                text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge,
+            )
+        }
+        if (sourceCount != null) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF34C759)),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                stringResource(R.string.online_loaded_sources, sourceCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+/** 手机根页的大标题，放在只有按钮的顶栏下面。歌单页不用这个，标题在顶栏里。 */
 @Composable
 internal fun PhoneLargeTitle(
     text: String,

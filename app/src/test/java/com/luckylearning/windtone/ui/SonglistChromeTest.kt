@@ -3,11 +3,19 @@ package com.luckylearning.windtone.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -359,6 +367,114 @@ class SonglistChromeTest {
         assertTrue(onlineErrorMessage(OnlineSonglists.Errors.PARSE).contains("解析"))
         assertTrue(onlineErrorMessage(OnlineSonglists.Errors.PLATFORM).contains("平台"))
         assertTrue(onlineErrorMessage(null).contains("歌单"))
+    }
+
+    @Test
+    fun compactShortcutsStayShortAndKeepEveryEntry() {
+        var boards = 0
+        compose.setContent {
+            MusicPlayerTheme {
+                DiscoverShortcuts(
+                    onFavorites = {},
+                    onRecent = {},
+                    onDownloads = {},
+                    onLocal = {},
+                    onArtists = {},
+                    onBoards = { boards++ },
+                    compact = true,
+                )
+            }
+        }
+        compose.waitForIdle()
+        listOf("我的收藏", "最近播放", "边播边存", "本地音乐", "歌手", "排行榜").forEach {
+            compose.onNodeWithText(it, substring = true).assertIsDisplayed()
+        }
+        compose.onNodeWithText("排行榜", substring = true).performClick()
+        assertTrue(boards == 1)
+        val shortcutsPx = compose.onNodeWithTag("discover-shortcuts").fetchSemanticsNode().size.height
+        val boardsPx = compose.onNodeWithTag("discover-boards").fetchSemanticsNode().size.height
+        assertTrue("紧凑快捷入口过高 ${shortcutsPx / 2f}dp", shortcutsPx < 120.dp.value * 2)
+        assertTrue("排行榜点击区域过小 ${boardsPx / 2f}dp", boardsPx >= 40.dp.value * 2)
+    }
+
+    @Test
+    fun scrollingTheGridCollapsesTheUpperBlockAndRestoresItAtTheTop() {
+        val state = readyState()
+        state.sheets = List(8) { index ->
+            OnlineSonglists.Sheet("kw", "s$index", "歌单$index", author = "听风")
+        }
+        var scrollTo by mutableIntStateOf(-1)
+        var gridRef: LazyGridState? = null
+        compose.setContent {
+            val grid = rememberLazyGridState()
+            SideEffect { gridRef = grid }
+            LaunchedEffect(scrollTo) {
+                if (scrollTo >= 0) grid.scrollToItem(scrollTo)
+            }
+            MusicPlayerTheme {
+                SonglistPane(
+                    state = state,
+                    gridState = grid,
+                    onOpen = {},
+                    recent = listOf(OnlineSonglists.Sheet("kw", "r1", "最近其一")),
+                    collapseChrome = true,
+                    chromeHeader = {
+                        DiscoverShortcuts(
+                            onFavorites = {},
+                            onRecent = {},
+                            onDownloads = {},
+                            onLocal = {},
+                            onArtists = {},
+                            onBoards = {},
+                            compact = true,
+                        )
+                    },
+                    gateway = SonglistGateway(
+                        tags = { emptyList() },
+                        list = { _, _, _, _ -> OnlineSonglists.SheetPage(emptyList(), 1, false) },
+                    ),
+                    modifier = Modifier.width(360.dp).height(640.dp),
+                )
+            }
+        }
+        compose.waitForIdle()
+        listOf("我的收藏", "排行榜", "搜索歌单", "全平台聚合", "最近其一", "歌单0").forEach {
+            compose.onNodeWithText(it, substring = true).assertIsDisplayed()
+        }
+        assertFitsOneRow(
+            360.dp,
+            listOf("sheet-source", "sheet-category", "sheet-search", "sheet-sorts"),
+        )
+        val grid = checkNotNull(gridRef)
+        assertTrue(grid.firstVisibleItemIndex == 0)
+
+        scrollTo = 1
+        compose.waitForIdle()
+        assertTrue(
+            "滚到歌单后顶栏还占着第一项 index=${grid.firstVisibleItemIndex}",
+            grid.firstVisibleItemIndex >= 1,
+        )
+        assertOffScreen("排行榜")
+        assertOffScreen("全平台聚合")
+        compose.onNodeWithText("歌单0", substring = true).assertIsDisplayed()
+
+        scrollTo = 0
+        compose.waitForIdle()
+        assertTrue(grid.firstVisibleItemIndex == 0)
+        compose.onNodeWithText("排行榜", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("搜索歌单", substring = true).assertIsDisplayed()
+    }
+
+    private fun assertOffScreen(text: String) {
+        val rootHeight = compose.onRoot().fetchSemanticsNode().size.height
+        compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().forEach { node ->
+            val top = node.positionInRoot.y
+            val bottom = top + node.size.height
+            assertTrue(
+                "$text 还露在屏幕上 top=$top bottom=$bottom",
+                bottom <= 1f || top >= rootHeight,
+            )
+        }
     }
 
     private fun showPane(width: Dp, state: SonglistUiState) {

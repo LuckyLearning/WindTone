@@ -73,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -292,6 +293,10 @@ internal class SonglistGateway(
  * 这里只做**浏览与选歌**，播放交给父级（`OnlinePage.playTracks`）—— 与搜索结果、
  * 榜单走同一条「整组入队」实现，否则三处各写一份，早晚会出现「这个入口能连播、
  * 那个入口只播一首」的不一致。
+ *
+ * 手机传 [collapseChrome]：快捷入口、筛选、聚合和最近浏览是网格的第一项，
+ * 跟歌单同一条滚动。往下滚它们从顶上离开，滚回第一项再出现，中间不另做一段动画。
+ * 车机不传，这些仍固定在网格上面。
  */
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -321,6 +326,13 @@ internal fun SonglistPane(
     onImportSheet: (source: String, id: String) -> Unit = { source, id ->
         onOpen(OnlineSonglists.Sheet(source = source, id = id, name = ""))
     },
+    /**
+     * 手机歌单列表：快捷入口和筛选放进网格顶部，随歌单滚走。
+     * 搜索态仍把筛选钉在结果上面，否则搜索框会跟着结果滑出屏幕。
+     */
+    collapseChrome: Boolean = false,
+    /** 仅 [collapseChrome] 为 true 时画在筛选上面，一般是手机的快捷入口。 */
+    chromeHeader: @Composable () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val searchGrid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -724,7 +736,8 @@ internal fun SonglistPane(
         }
     }
 
-    Column(modifier.fillMaxSize()) {
+    @Composable
+    fun SonglistChrome(showFeeds: Boolean) {
         // 歌源、分类、搜索、排序收成一行。分类仍点开底部弹层：
         // 就地展开时标签能铺满大半个屏幕，歌单被挤出屏外（2026-12-08 真机反馈）。
         SonglistFilterBar(
@@ -877,8 +890,71 @@ internal fun SonglistPane(
                 onClear = onClearSearchHistory,
             )
         }
+        if (showFeeds) {
+            DiscoverFeeds(
+                recent = recent,
+                savedSheets = savedSheets,
+                onOpen = onOpen,
+                onOpenSaved = onOpenSaved,
+                onUnsaveSaved = onUnsaveSaved,
+            )
+        }
+    }
 
+    if (collapseChrome && !state.searchActive) {
+        // 快捷入口、筛选、最近浏览是网格第一项，和封面同一条滚动。
+        // 手指带动整页上移，滚回第一项时上面整块回来，不另做收起动画，避免和列表抢滚动。
+        val placeholder: (@Composable () -> Unit)? = if (state.loading || state.sheets.isEmpty()) {
+            {
+                if (state.loading) {
+                    LxGridSkeleton(Modifier.fillMaxWidth())
+                } else {
+                    Box(Modifier.fillMaxWidth().height(320.dp)) {
+                        LxEmptyPane(
+                            title = state.error ?: AppStrings.s(R.string.online_sheet_empty_list),
+                            action = if (state.failed) {
+                                {
+                                    Button(onClick = { state.retry() }) {
+                                        Text(AppStrings.s(R.string.online_retry))
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
+        } else {
+            null
+        }
         PullToRefreshBox(
+            isRefreshing = state.refreshing,
+            onRefresh = { state.refresh() },
+            modifier = modifier.fillMaxSize(),
+        ) {
+            SheetGrid(
+                sheets = state.sheets,
+                gridState = gridState,
+                loadingMore = state.loadingMore,
+                morePaused = state.morePaused,
+                onOpen = onOpen,
+                tag = "sheet-grid",
+                header = {
+                    Column(Modifier.fillMaxWidth().testTag("sheet-browse-header")) {
+                        chromeHeader()
+                        SonglistChrome(showFeeds = true)
+                    }
+                },
+                placeholder = placeholder,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    } else {
+        Column(modifier.fillMaxSize()) {
+            if (collapseChrome) chromeHeader()
+            SonglistChrome(showFeeds = false)
+            PullToRefreshBox(
             isRefreshing = if (state.searchActive) state.searchRefreshing else state.refreshing,
             onRefresh = {
                 if (state.searchActive) {
@@ -962,6 +1038,7 @@ internal fun SonglistPane(
                     )
                 }
             }
+        }
         }
     }
 }
@@ -1103,6 +1180,23 @@ private fun FeedTab(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** 抵消网格左右留白，让整行项回到屏幕边缘。入口自己的 padding 才是边距。 */
+private fun Modifier.bleedHorizontal(extra: Dp): Modifier = layout { measurable, constraints ->
+    if (extra.value <= 0f) {
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    } else {
+        val px = extra.roundToPx()
+        val widened = (constraints.maxWidth.toLong() + px * 2)
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+        val placeable = measurable.measure(
+            constraints.copy(maxWidth = widened),
+        )
+        layout(constraints.maxWidth, placeable.height) { placeable.place(-px, 0) }
+    }
+}
+
 @Composable
 private fun SheetGrid(
     sheets: List<OnlineSonglists.Sheet>,
@@ -1112,36 +1206,65 @@ private fun SheetGrid(
     onOpen: (OnlineSonglists.Sheet) -> Unit,
     tag: String,
     modifier: Modifier = Modifier,
+    /** 手机歌单页：快捷入口和筛选。网格左右留白，这一项再铺满整行。 */
+    header: (@Composable () -> Unit)? = null,
+    /** 加载中或空列表时占住网格，避免把上面的入口拆出滚动。 */
+    placeholder: (@Composable () -> Unit)? = null,
 ) {
+    val withHeader = header != null
     Box(modifier) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(150.dp),
         state = gridState,
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp)
+            .then(if (withHeader) Modifier else Modifier.padding(horizontal = 12.dp))
             .testTag(tag),
         horizontalArrangement = Arrangement.spacedBy(Spacing.m),
         verticalArrangement = Arrangement.spacedBy(Spacing.m),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+        contentPadding = if (withHeader) {
+            PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp)
+        } else {
+            PaddingValues(top = 4.dp, bottom = 24.dp)
+        },
     ) {
-        itemsIndexed(sheets, key = { _, sheet -> sheet.key }) { index, sheet ->
-            Box(Modifier.animateItem()) {
-                SheetCard(sheet, index, onClick = { onOpen(sheet) })
+        if (header != null) {
+            item(
+                key = "sheet-browse-header",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "header",
+            ) {
+                // 网格给封面留了左右 12dp。入口自己有边距，铺回整行才和原来对齐。
+                Box(Modifier.bleedHorizontal(12.dp)) { header() }
             }
         }
-        if (loadingMore) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(
-                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        if (placeholder != null) {
+            item(
+                key = "sheet-grid-placeholder",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "placeholder",
+            ) {
+                Box(Modifier.bleedHorizontal(if (withHeader) 12.dp else 0.dp)) { placeholder() }
+            }
+        } else {
+            itemsIndexed(sheets, key = { _, sheet -> sheet.key }) { index, sheet ->
+                Box(Modifier.animateItem()) {
+                    SheetCard(sheet, index, onClick = { onOpen(sheet) })
+                }
+            }
+            if (loadingMore) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    }
                 }
             }
         }
     }
-    if (morePaused && !loadingMore) {
+    if (morePaused && !loadingMore && placeholder == null) {
         Text(
             stringResource(R.string.online_more_failed),
             style = MaterialTheme.typography.labelMedium,
