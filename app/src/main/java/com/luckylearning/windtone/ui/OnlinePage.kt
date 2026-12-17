@@ -43,7 +43,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -1426,12 +1425,21 @@ internal fun OnlinePage(
     // 右滑进度才能一路传到抽屉面板做逐帧跟手位移。单测单独渲染本页时走默认实例。
     val drawerOpener = LocalDrawerOpener.current
     // 手机根页：顶栏只留按钮，大标题放在下面。详情页仍把名字留在顶栏。
+    // 歌单列表例外：标题跟菜单按钮同一行，音源数量也放在这一行，不再单独占两行。
     // 车机有侧栏，标题继续放在顶栏里，不改那套布局。
     val phoneLargeTitle = !sideNav && when (place.section) {
         LxSection.SEARCH, LxSection.SOURCES -> true
-        LxSection.LOCAL -> false
+        LxSection.LOCAL, LxSection.SHEETS -> false
         else -> place.detail == LxDetail.NONE
     }
+    // 音源正常时把数量收到标题行。还在加载、一个源都没有、或有脚本错误时仍用下面的横幅，
+    // 那几态需要整行文案或点进去管理，塞不进标题旁边。
+    val foldStatusIntoTitle = !phoneLargeTitle && !sideNav &&
+        place.section == LxSection.SHEETS &&
+        place.detail == LxDetail.NONE &&
+        sourcesReady &&
+        report.sources.isNotEmpty() &&
+        report.errors.isEmpty()
 
     Column(
         modifier
@@ -1466,18 +1474,10 @@ internal fun OnlinePage(
             },
             title = {
                 if (!phoneLargeTitle) {
-                    AnimatedContent(
-                        targetState = title,
-                        transitionSpec = { SettingsMotion.titleFade() },
-                        label = "lx-title",
-                    ) { text ->
-                        Text(
-                            text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                    PhonePinnedTitle(
+                        title = title,
+                        sourceCount = if (foldStatusIntoTitle) report.sources.size else null,
+                    )
                 }
             },
             navigationIcon = {
@@ -1507,7 +1507,7 @@ internal fun OnlinePage(
             PhoneLargeTitle(stringResource(place.section.labelRes))
         }
 
-        if (place.section != LxSection.SOURCES) {
+        if (place.section != LxSection.SOURCES && !foldStatusIntoTitle) {
             SourceStatusBanner(
                 ready = sourcesReady,
                 report = report,
@@ -1659,16 +1659,20 @@ internal fun OnlinePage(
                             Column(Modifier.fillMaxSize()) {
                                 // 发现页头：常用入口 + 去排行榜。它们都指向「我的」里同一份数据，
                                 // 不再按本地 / 在线各开一个入口。
-                                DiscoverShortcuts(
-                                    // 这四个都是「下钻到「我的」里的某一页」，不是切分区：
-                                    // 压一帧 `MINE + VIRTUAL`，返回直接回到这个歌单页。
-                                    onFavorites = { openVirtualDeep(VirtualPlaylist.FAVORITES) },
-                                    onRecent = { openVirtualDeep(VirtualPlaylist.RECENT) },
-                                    onDownloads = { openVirtualDeep(VirtualPlaylist.DOWNLOADS) },
-                                    onLocal = onOpenLocal,
-                                    onArtists = { onDeepLink(LxSection.ARTISTS, LxDetail.NONE) },
-                                    onBoards = { onSelectSection(LxSection.BOARDS) },
-                                )
+                                // 手机把这排放进网格顶部，跟筛选一起随歌单滚动收起；
+                                // 车机 / 平板侧栏布局不动，入口仍固定在网格上面。
+                                if (sideNav) {
+                                    DiscoverShortcuts(
+                                        // 这四个都是「下钻到「我的」里的某一页」，不是切分区：
+                                        // 压一帧 `MINE + VIRTUAL`，返回直接回到这个歌单页。
+                                        onFavorites = { openVirtualDeep(VirtualPlaylist.FAVORITES) },
+                                        onRecent = { openVirtualDeep(VirtualPlaylist.RECENT) },
+                                        onDownloads = { openVirtualDeep(VirtualPlaylist.DOWNLOADS) },
+                                        onLocal = onOpenLocal,
+                                        onArtists = { onDeepLink(LxSection.ARTISTS, LxDetail.NONE) },
+                                        onBoards = { onSelectSection(LxSection.BOARDS) },
+                                    )
+                                }
                                 SonglistPane(
                                     state = songlistState,
                                     gridState = sheetGridState,
@@ -1705,6 +1709,18 @@ internal fun OnlinePage(
                                     onClearSearchHistory = { onlineVm.clearSearchHistory() },
                                     onImportSheet = { source, id ->
                                         loadSheet(OnlineSonglists.Sheet(source = source, id = id, name = ""))
+                                    },
+                                    collapseChrome = !sideNav,
+                                    chromeHeader = {
+                                        DiscoverShortcuts(
+                                            onFavorites = { openVirtualDeep(VirtualPlaylist.FAVORITES) },
+                                            onRecent = { openVirtualDeep(VirtualPlaylist.RECENT) },
+                                            onDownloads = { openVirtualDeep(VirtualPlaylist.DOWNLOADS) },
+                                            onLocal = onOpenLocal,
+                                            onArtists = { onDeepLink(LxSection.ARTISTS, LxDetail.NONE) },
+                                            onBoards = { onSelectSection(LxSection.BOARDS) },
+                                            compact = true,
+                                        )
                                     },
                                     modifier = Modifier.weight(1f),
                                 )

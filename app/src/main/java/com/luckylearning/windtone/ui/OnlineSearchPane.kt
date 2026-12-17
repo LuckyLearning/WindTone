@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.Radius
@@ -72,6 +73,9 @@ import kotlinx.coroutines.withContext
  *
  * 附图是四块（收藏 / 最近 / 边播边存 / 本地）。歌手是后来加上的入口，留在同一行，
  * 不删。排行榜单独成一行，点整行仍进入榜单。
+ *
+ * [compact] 只给手机歌单页：内边距和图标收一档，排行榜不再用大标题字号。
+ * 车机 / 平板不传，尺寸与原来一致。
  */
 @Composable
 internal fun DiscoverShortcuts(
@@ -81,33 +85,40 @@ internal fun DiscoverShortcuts(
     onLocal: () -> Unit,
     onArtists: () -> Unit,
     onBoards: () -> Unit,
+    compact: Boolean = false,
 ) {
+    val tileVertical = if (compact) 8.dp else 12.dp
+    val iconSize = if (compact) 20.dp else 22.dp
+    val labelGap = if (compact) 2.dp else 6.dp
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 4.dp)
             .testTag("discover-shortcuts"),
     ) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            DiscoverTile(stringResource(R.string.vp_favorites), AppIcons.Favorite, Modifier.weight(1f), onFavorites)
-            DiscoverTile(stringResource(R.string.vp_recent), AppIcons.History, Modifier.weight(1f), onRecent)
-            DiscoverTile(stringResource(R.string.vp_downloads), AppIcons.Download, Modifier.weight(1f), onDownloads)
-            DiscoverTile(stringResource(R.string.mine_local_music), AppIcons.MusicNote, Modifier.weight(1f), onLocal)
+            DiscoverTile(stringResource(R.string.vp_favorites), AppIcons.Favorite, Modifier.weight(1f), tileVertical, iconSize, labelGap, onFavorites)
+            DiscoverTile(stringResource(R.string.vp_recent), AppIcons.History, Modifier.weight(1f), tileVertical, iconSize, labelGap, onRecent)
+            DiscoverTile(stringResource(R.string.vp_downloads), AppIcons.Download, Modifier.weight(1f), tileVertical, iconSize, labelGap, onDownloads)
+            DiscoverTile(stringResource(R.string.mine_local_music), AppIcons.MusicNote, Modifier.weight(1f), tileVertical, iconSize, labelGap, onLocal)
             DiscoverTile(
                 stringResource(R.string.online_tab_artists),
                 AppIcons.Person,
                 Modifier.weight(1f).testTag("discover-artists"),
+                tileVertical,
+                iconSize,
+                labelGap,
                 onArtists,
             )
         }
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(top = 14.dp)
-                .heightIn(min = 44.dp)
+                .padding(top = if (compact) 6.dp else 14.dp)
+                .heightIn(min = if (compact) 40.dp else 44.dp)
                 .clip(RoundedCornerShape(Radius.s))
                 .clickable(onClick = onBoards)
                 .testTag("discover-boards"),
@@ -115,7 +126,7 @@ internal fun DiscoverShortcuts(
         ) {
             Text(
                 stringResource(R.string.online_tab_boards),
-                style = MaterialTheme.typography.titleLarge,
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
@@ -123,7 +134,7 @@ internal fun DiscoverShortcuts(
                 AppIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(if (compact) 20.dp else 22.dp),
             )
         }
     }
@@ -134,6 +145,9 @@ private fun DiscoverTile(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
+    verticalPadding: Dp = 12.dp,
+    iconSize: Dp = 22.dp,
+    labelGap: Dp = 6.dp,
     onClick: () -> Unit,
 ) {
     Column(
@@ -141,13 +155,13 @@ private fun DiscoverTile(
             .clip(RoundedCornerShape(Radius.m))
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 2.dp),
+            .padding(vertical = verticalPadding, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
             icon,
             contentDescription = null,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(iconSize),
             tint = MaterialTheme.colorScheme.primary,
         )
         Text(
@@ -156,7 +170,7 @@ private fun DiscoverTile(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = labelGap),
         )
     }
 }
