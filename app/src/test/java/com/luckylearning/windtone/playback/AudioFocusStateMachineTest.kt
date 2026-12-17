@@ -276,7 +276,8 @@ class AudioFocusStateMachineTest {
         assertTrue(player.pauseCalls.isEmpty())
         assertTrue(d.focusGranted)
         d.closeEchoWindow()
-        // 窗口关上之后的 can-duck 才是真的抢焦点：暂停，GAIN 再续。
+        d.endStartupGuard()
+        // 起播保护结束后的 can-duck 才是真的抢焦点：暂停，GAIN 再续。
         player.isPlaying = true
         player.playWhenReady = true
         d.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
@@ -287,14 +288,44 @@ class AudioFocusStateMachineTest {
     }
 
     @Test
-    fun bufferingDuckPausesEvenBeforeAudible() {
-        val player = FakePlayer(isPlaying = false, playWhenReady = true, hasItem = true, currentItemId = "song:1")
-        val (d, _) = driver(player, AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+    fun playlistBuffersThroughDuckEchoThatArrivesAfterGrant() {
+        // 歌单起播的真实顺序：play() 已经把 playWhenReady 设为 true，直链还在下，
+        // isPlaying 仍是 false。GRANTED 之后回声窗先关，CAN_DUCK 才到。
+        // v1.3.65 会在这里 pause()，进度停在 --:--，网速只是缓冲。
+        val player = FakePlayer(
+            isPlaying = false,
+            playWhenReady = true,
+            hasItem = true,
+            currentItemId = "lx:kw:一念",
+        )
+        var requests = 0
+        val ducks = mutableListOf<Boolean>()
+        val d = AudioFocusDriver(
+            player = player,
+            requestFocus = {
+                requests += 1
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            },
+            abandonFocus = {},
+            setDucked = { ducks += it },
+        )
         d.onUserPlay()
+        d.closeEchoWindow()
         d.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
-        assertEquals(1, player.pauseCalls.size)
+        assertTrue("起播回声不能把歌单暂停", player.pauseCalls.isEmpty())
+        assertTrue(player.playWhenReady)
+        assertTrue(d.focusGranted)
+        // 缓冲结束，真正出声。不能因为回声清掉了焦点而再申请一次。
+        player.isPlaying = true
+        d.onPlaybackStarted()
+        assertEquals(1, requests)
+        assertTrue(player.playWhenReady)
+        // 保护结束后，真正的 can-duck 仍然暂停，GAIN 再续上这一首。
+        d.endStartupGuard()
+        d.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
         assertFalse(player.playWhenReady)
         d.onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(listOf("lx:kw:一念"), player.playCalls)
         assertTrue(player.isPlaying)
     }
 

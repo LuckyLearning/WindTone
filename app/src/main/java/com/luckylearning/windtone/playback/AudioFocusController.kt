@@ -50,7 +50,13 @@ object AudioFocusController {
 
     /** 播放器真正开始出声时（onIsPlayingChanged(true)）调用：确保已持焦点，否则不硬播。 */
     fun onPlaybackStarted() {
-        main.post { driver?.onPlaybackStarted() }
+        main.post {
+            driver?.onPlaybackStarted()
+            // 出声之后再撤起播保护。不能在申请焦点后立刻撤：真机的瞬时丢失回声
+            // 往往晚于 requestAudioFocus 返回几百毫秒，那时候歌单还在缓冲。
+            val current = driver
+            main.post { current?.endStartupGuard() }
+        }
     }
 
     /**
@@ -165,10 +171,10 @@ object AudioFocusController {
                     )
                     // 音频焦点回调必须在主线程；这里直接指定，省去手动 post 的竞态。
                     .setOnAudioFocusChangeListener(focusListener, main)
-                    // 不把 willPauseWhenDucked 设为 true：那会让部分系统在 GRANTED 之后立刻回一条
-                    // CAN_DUCK。音乐的 can-duck 由状态机收到回调再暂停，和 Media3 对音乐的申请方式一致。
-                    // 延迟焦点仍接受：暂时拿不到就等 GAIN，而不是直接失败。
-                    .setAcceptsDelayedFocusGain(true)
+                    // 不设 willPauseWhenDucked，也不接受延迟焦点。这两项都和 v1.3.64 之前
+                    // Media3 对音乐的申请方式不同：打开之后，部分系统会在 GRANTED 之后补一条
+                    // 瞬时丢失，或直接返回 DELAYED。歌单还在缓冲时状态机据此暂停，后面又没有
+                    // GAIN，播放就停住，只剩直链和缓冲在占网速。
                     .build()
                 request26 = req
             }

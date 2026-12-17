@@ -282,17 +282,23 @@ class AudioFocusDriver(
 
     /**
      * `requestAudioFocus` 返回 GRANTED 的同一轮里，部分系统会紧接着丢一个
-     * CAN_DUCK / LOSS_TRANSIENT（自己这次申请的回声，并不是别的应用来抢）。
-     * 窗口只盖住「申请返回前已经排进主线程」的那一条，关窗之后的丢失照常暂停。
+     * CAN_DUCK / LOSS_TRANSIENT。这不是别的应用来抢，后面也不会再跟一个 GAIN。
+     *
+     * v1.3.65 只用 [echoWindow] 盖住「申请返回前已经入队」的回调。真机上这条回声
+     * 经常在 `requestAudioFocus` 返回之后才 post 到主线程，关窗消息排在它前面，
+     * 窗已经关了。歌单还在缓冲（playWhenReady 已是 true、isPlaying 仍是 false），
+     * 状态机把它当成要暂停，playWhenReady 被打回 false，只剩下载在跑。
+     * [startupGuard] 从 GRANTED 一直留到控制器排空这两轮主线程消息，盖住这种迟到回声。
      */
     private var echoWindow = false
+    private var startupGuard = false
 
     fun setMode(mode: FocusLossMode) {
         state.setMode(mode)
     }
 
     fun onFocusChange(change: Int) {
-        if (echoWindow && isTransientLoss(change)) return
+        if ((echoWindow || startupGuard) && isTransientLoss(change)) return
         val wantsAudio = player.isPlaying || player.playWhenReady
         apply(state.onFocusChange(change, wantsAudio))
     }
@@ -307,8 +313,17 @@ class AudioFocusDriver(
         echoWindow = false
     }
 
+    /**
+     * 播放器已经真正出声之后再关。起播保护要盖住「申请返回之后几百毫秒才到」的回声，
+     * 不能在 GRANTED 的下一轮主线程消息里就撤，否则歌单还在缓冲就会被暂停。
+     */
+    internal fun endStartupGuard() {
+        startupGuard = false
+    }
+
     fun onUserPause() {
         acceptAnyItem = false
+        startupGuard = false
         armedItemId = null
         apply(state.onUserPause())
     }
@@ -328,13 +343,16 @@ class AudioFocusDriver(
 
     fun onPlaybackEnded() {
         acceptAnyItem = false
+        startupGuard = false
         armedItemId = null
         apply(state.onPlaybackEnded())
     }
 
     /** 播放器真正开始出声时调用：确保已持焦点；没拿到就别硬播。 */
     fun onPlaybackStarted() {
-        if (!state.focusGranted) {
+        // 这次播放已经 GRANTED 时不要再申请。回声若把 focusGranted 清掉再申请一次，
+        // 第二次会赶在已经出声时暂停，而回声不会再送 GAIN。
+        if (!state.focusGranted && !startupGuard) {
             onRequestResult(requestFocus())
         }
         // 已经出声：之后的焦点暂停要记住「这一首」，不能再把任何新 id 都当成这次播放。
@@ -407,6 +425,7 @@ class AudioFocusDriver(
     }
 
     private fun onRequestResult(result: Int) {
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) startupGuard = true
         apply(state.onFocusRequestResult(result))
     }
 

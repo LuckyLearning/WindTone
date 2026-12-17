@@ -393,6 +393,43 @@ class LibraryBrowserTest {
         assertEquals(fresh, out.localConfiguration?.uri?.toString())
     }
 
+    /**
+     * 从歌单起播：100 首在线曲只有按下的那一首现取直链，其余是占位。
+     * 占位地址不能落到正在播的那一首上，否则播放器只反复补链（网速在跑）却不出声。
+     */
+    @Test
+    fun playlistStartResolvesOnlyThePressedSong() = runBlocking {
+        val keys = (0 until 100).map { OnlineKeys.of("kw", "song$it") }
+        val resolved = mutableListOf<String>()
+        val b = LibraryBrowser(
+            LibraryBrowseStore(db),
+            onlineUrlResolver = { key ->
+                resolved += key
+                ResolvedUrl(
+                    url = "https://cdn.example/audio.mp3",
+                    quality = Quality.Q320,
+                    sourceId = "kw",
+                )
+            },
+            // 播放器里只有「上一首」，mediaId 对不上新歌单。不能把这个地址套到新歌上。
+            currentUriOf = { key ->
+                if (key == OnlineKeys.of("kw", "previous")) "https://cdn.example/previous.mp3" else null
+            },
+        )
+        val items = keys.map { MediaItem.Builder().setMediaId(it).build() }
+        val out = b.resolve(items, startIndex = 0)
+
+        assertEquals(100, out.size)
+        assertEquals(listOf(keys[0]), resolved)
+        val start = out[0].localConfiguration?.uri
+        assertEquals("https", start?.scheme)
+        assertTrue(start.toString().startsWith("https://cdn.example/audio.mp3"))
+        assertEquals(keys[0], start?.fragment)
+        assertFalse(PendingUrls.isPending(start?.scheme))
+        val rest = out[1].localConfiguration?.uri
+        assertEquals(OnlineKeys.PENDING_SCHEME, rest?.scheme)
+    }
+
     /** isStart=true（起播/切歌）本地文件仍然优先——离线可播的承诺不能丢。 */
     @Test
     fun startResolveStillPrefersDownloadedLocalFile() = runBlocking {
