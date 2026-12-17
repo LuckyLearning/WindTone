@@ -1,5 +1,8 @@
 package com.luckylearning.windtone.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +22,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -68,7 +75,9 @@ internal class ArtistUiState {
     var submittedQuery by mutableStateOf("")
     var open by mutableStateOf<OnlineArtists.Artist?>(null)
 
-    fun filterKey(): String = "$source|$region|$gender|$submittedQuery"
+    /** 搜索是全平台的：一旦提交关键词，音源/地区/性别都不参与 key，避免筛选变化重复触发。 */
+    fun filterKey(): String =
+        if (submittedQuery.isNotBlank()) "search|$submittedQuery" else "browse|$source|$region|$gender"
 
     fun selectSource(id: String) {
         if (source == id) return
@@ -112,8 +121,7 @@ internal fun ArtistSection(
 ) {
     LaunchedEffect(state.source, state.region, state.gender, state.submittedQuery, state.reloadTick) {
         val searching = state.submittedQuery.isNotBlank()
-        // 咪咕没有地区/性别目录：不搜索时只给「输入名字」提示，不空跑接口。
-        // 其余音源不搜索时照旧按地区/性别翻热门名单；一旦提交关键词，所有音源统一走搜索。
+        // 咪咕没有地区/性别目录：不搜索时只给「点搜索图标输入名字」提示，不空跑接口。
         if (!searching && !OnlineArtists.supportsBrowse(state.source)) {
             state.artists = emptyList()
             state.loading = false
@@ -128,9 +136,10 @@ internal fun ArtistSection(
         state.error = null
         state.page = 1
         state.morePaused = false
+        // 提交关键词 → 一次搜全部音源、不带任何筛选；否则按地区/性别翻当前音源热门名单。
         val page = withTimeoutOrNull(12_000L) {
             if (searching) {
-                gateway.search(state.source, state.submittedQuery, 1)
+                gateway.searchAll(state.submittedQuery)
             } else {
                 gateway.artists(state.source, state.region, state.gender, 1)
             }
@@ -197,6 +206,23 @@ private fun ArtistListPane(
     val regions = OnlineArtists.regions(state.source)
     val genders = OnlineArtists.genders(state.source, state.region)
     var loadingMore by remember { mutableStateOf(false) }
+    // 搜索框默认收起成图标，点开才显示悬浮输入层；草稿与已提交分开，取消不留痕。
+    var searchDialog by remember { mutableStateOf(false) }
+    var searchDraft by remember { mutableStateOf("") }
+
+    fun submitSearch() {
+        val q = searchDraft.trim()
+        state.submittedQuery = q
+        state.loadedKey = null
+        searchDialog = false
+    }
+
+    fun clearSearch() {
+        state.submittedQuery = ""
+        state.query = ""
+        searchDraft = ""
+        state.loadedKey = null
+    }
 
     LaunchedEffect(listState, state.loadedKey) {
         snapshotFlow {
@@ -209,13 +235,10 @@ private fun ArtistListPane(
                 loadingMore = true
                 val key = state.filterKey()
                 val next = state.page + 1
+                // 全平台搜索一次性给全（hasMore=false），到这里只可能是 browse 翻页。
                 val page = try {
                     withTimeoutOrNull(12_000L) {
-                        if (state.submittedQuery.isNotBlank()) {
-                            gateway.search(state.source, state.submittedQuery, next)
-                        } else {
-                            gateway.artists(state.source, state.region, state.gender, next)
-                        }
+                        gateway.artists(state.source, state.region, state.gender, next)
                     }
                 } finally {
                     loadingMore = false
@@ -238,24 +261,28 @@ private fun ArtistListPane(
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().testTag("artist-browse")) {
-        LazyRow(
-            state = rememberSmoothLazyListState(nestedPrefetchItemCount = 8),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth().testTag("artist-sources"),
-        ) {
-            items(sources, key = { it }) { id ->
-                LxFilterChip(
-                    selected = state.source == id,
-                    onClick = { state.selectSource(id) },
-                    label = {
-                        Text(
-                            sourceNames[id]?.removeSuffix("音乐") ?: id,
-                            maxLines = 1,
-                        )
-                    },
-                )
+        // 搜索态一次查全部音源、不带任何筛选：音源 chip 也一起隐藏。
+        if (state.submittedQuery.isBlank()) {
+            LazyRow(
+                state = rememberSmoothLazyListState(nestedPrefetchItemCount = 8),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().testTag("artist-sources"),
+            ) {
+                items(sources, key = { it }) { id ->
+                    LxFilterChip(
+                        selected = state.source == id,
+                        onClick = { state.selectSource(id) },
+                        label = {
+                            Text(
+                                sourceNames[id]?.removeSuffix("音乐") ?: id,
+                                maxLines = 1,
+                            )
+                        },
+                    )
+                }
             }
         }
         if (regions.isNotEmpty() && state.submittedQuery.isBlank()) {
@@ -290,42 +317,42 @@ private fun ArtistListPane(
                 }
             }
         }
-        // 所有音源都支持按名字搜歌手：各家 browse 只能翻热门名单，找具体人必须走搜索。
+        // 搜索默认只露一个图标，点开才弹悬浮输入框（不占列表高度）。
+        // 有关键词时显示当前词 + 清除按钮；点图标可改词。
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = { state.query = it },
-                placeholder = { Text(stringResource(R.string.online_artist_search_hint)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    state.submittedQuery = state.query.trim()
-                    state.loadedKey = null
-                }),
-                modifier = Modifier.weight(1f).testTag("artist-search"),
-            )
-            Spacer(Modifier.width(8.dp))
-            Button(
-                onClick = {
-                    state.submittedQuery = state.query.trim()
-                    state.loadedKey = null
-                },
-                modifier = Modifier.heightIn(min = 40.dp),
-            ) {
-                Text(stringResource(R.string.online_search))
+            if (state.submittedQuery.isBlank()) {
+                Text(
+                    stringResource(R.string.online_artist_hot),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                )
+            } else {
+                LxFilterChip(
+                    selected = true,
+                    onClick = { searchDialog = true },
+                    label = { Text(state.submittedQuery, maxLines = 1) },
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                TextButton(onClick = { clearSearch() }) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
-        }
-        // browse 音源在未搜索时补一句「热门」提示：此时下方是地区/性别翻出来的名单。
-        if (OnlineArtists.supportsBrowse(state.source) && state.submittedQuery.isBlank()) {
-            Text(
-                stringResource(R.string.online_artist_hot),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+            IconButton(
+                onClick = {
+                    searchDraft = state.submittedQuery
+                    searchDialog = true
+                },
+                modifier = Modifier.testTag("artist-search"),
+            ) {
+                Icon(
+                    Icons.Filled.Search,
+                    contentDescription = stringResource(R.string.online_artist_search_hint),
+                )
+            }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -368,6 +395,59 @@ private fun ArtistListPane(
                                 Text(stringResource(R.string.online_retry))
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+    } // Box
+
+    // 悬浮搜索输入层：不是模态 Dialog（那个在 Robolectric 下永远等不到 idle），
+    // 而是在内容之上盖一层半透明 scrim + 顶部卡片，点遮罩即收起，默认只露搜索图标。
+    if (searchDialog) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { searchDialog = false },
+                )
+                .testTag("artist-search-overlay"),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            LxCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+                contentPadding = PaddingValues(12.dp),
+            ) {
+                Text(
+                    stringResource(R.string.online_artist_search_hint),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = searchDraft,
+                    onValueChange = { searchDraft = it },
+                    placeholder = { Text(stringResource(R.string.online_artist_search_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
+                    modifier = Modifier.fillMaxWidth().testTag("artist-search-input"),
+                )
+                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { searchDialog = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    TextButton(onClick = { submitSearch() }) {
+                        Text(stringResource(R.string.online_search))
                     }
                 }
             }
@@ -746,6 +826,9 @@ internal class ArtistGateway(
         { source, region, gender, page -> OnlineArtists.artists(source, region, gender, page) },
     val search: suspend (String, String, Int) -> OnlineArtists.ArtistPage =
         { source, keyword, page -> OnlineArtists.search(source, keyword, page) },
+    /** 全平台聚合搜索：并发查所有音源、合并去重，歌手页搜索框走这条。 */
+    val searchAll: suspend (String) -> OnlineArtists.ArtistPage =
+        { keyword -> OnlineArtists.searchAll(keyword) },
     val songs: suspend (String, String, Int) -> OnlineArtists.TrackPage =
         { source, id, page -> OnlineArtists.songs(source, id, page) },
     val albums: suspend (String, String, Int) -> OnlineArtists.AlbumPage =

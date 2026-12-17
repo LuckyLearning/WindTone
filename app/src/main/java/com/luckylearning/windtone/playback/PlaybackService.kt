@@ -166,12 +166,14 @@ class PlaybackService : MediaLibraryService() {
             // 放在这里而不是 PlaybackEngine，是因为 ExoPlayer 只在这个服务里创建 ——
             // 换实例就得跟着换缓存源，否则缓存只对创建它的那个实例有效。
             .setMediaSourceFactory(OnlineMediaCache.mediaSourceFactory(this))
+            // handleAudioFocus=false：焦点统一由 AudioFocusController 自管（can-duck 优先暂停、
+            // 用户主动暂停后绝不自动恢复）。见 AudioFocusController 类注释。
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .setUsage(C.USAGE_MEDIA)
                     .build(),
-                /* handleAudioFocus = */ true,
+                /* handleAudioFocus = */ false,
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -195,9 +197,10 @@ class PlaybackService : MediaLibraryService() {
                 // audioSessionId。此前只在 onAudioSessionIdChanged 里绑一次，
                 // 「先开 App 后放歌」的用户会一直停在「不可用」，只能杀进程重来。
                 if (isPlaying) AudioFx.retryIfUnavailable(player.audioSessionId)
-                // 音频焦点丢失策略（DUCK / KEEP_PLAYING 档）：起播要焦点、停播归还。
-                // STANDARD 档内部直接短路，零开销。
-                AudioFocusController.onIsPlayingChanged(isPlaying)
+                // 音频焦点：真正开始出声时确保已持焦点（没拿到就不硬播，见状态机
+                // onPlaybackStarted）。用户主动暂停由 LibraryCallback.onPlayerCommandRequest
+                // 打标，不在这里——因为焦点导致的 pause 也会走到本回调。
+                if (isPlaying) AudioFocusController.onPlaybackStarted()
                 pushWidget()
             }
 
@@ -270,6 +273,38 @@ class PlaybackService : MediaLibraryService() {
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
                 .build()
+        }
+
+        /**
+         * 用户意图打标（音频焦点「用户主动暂停后不自动恢复」的关键）。
+         *
+         * 所有播放/暂停/切歌都经 MediaController → 这里，包括通知栏、耳机线控、车机、磁贴；
+         * 焦点驱动的 pause/play 是服务端直接调 ExoPlayer，不会经过本回调，因此不会被误标。
+         * 只观察、不拦截：返回默认 RESULT_SUCCESS，命令照常下发。
+         */
+        override fun onPlayerCommandRequest(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            playerCommand: Int,
+        ): Int {
+            when (playerCommand) {
+                Player.COMMAND_PLAY_PAUSE ->
+                    // toggle：请求到来时 playWhenReady 为 true 说明这一下是「暂停」。
+                    if (session.player.playWhenReady) AudioFocusController.onUserPause()
+                    else AudioFocusController.onUserPlay()
+                Player.COMMAND_STOP -> AudioFocusController.onUserPause()
+                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_NEXT,
+                Player.COMMAND_SEEK_TO_NEXT_WINDOW,
+                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_PREVIOUS,
+                Player.COMMAND_SEEK_TO_PREVIOUS_WINDOW,
+                Player.COMMAND_SEEK_TO_MEDIA_ITEM,
+                Player.COMMAND_SET_MEDIA_ITEM,
+                Player.COMMAND_CHANGE_MEDIA_ITEMS,
+                -> AudioFocusController.onUserTrackChange()
+            }
+            return super.onPlayerCommandRequest(session, controller, playerCommand)
         }
 
         override fun onCustomCommand(

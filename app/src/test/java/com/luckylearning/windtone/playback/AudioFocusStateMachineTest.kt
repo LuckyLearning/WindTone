@@ -1,0 +1,222 @@
+package com.luckylearning.windtone.playback
+
+import android.media.AudioManager
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 音频焦点自动暂停 / 自动恢复状态机单测，覆盖需求里的 7 个场景。
+ *
+ * 纯 JVM 测试：AudioManager 的 AUDIOFOCUS_* 是编译期内联的 int 常量，无需真实 Android。
+ */
+class AudioFocusStateMachineTest {
+
+    // ------------------------------------------------------------ 纯状态机
+
+    @Test
+    fun scenario1_transientLossPausesAndGainResumes() {
+        val sm = AudioFocusStateMachine()
+        // 抖音抢焦点：瞬时丢失 → 暂停并武装恢复
+        assertEquals(listOf(FocusAction.PAUSE_FOR_FOCUS), sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, true))
+        assertTrue(sm.resumeOnGain)
+        assertFalse(sm.focusGranted)
+        // 抖音停播、焦点归还 → 恢复
+        assertEquals(listOf(FocusAction.RESUME), sm.onFocusChange(AudioManager.AUDIOFOCUS_GAIN, false))
+        assertFalse("恢复标记只能消费一次", sm.resumeOnGain)
+        assertTrue(sm.focusGranted)
+    }
+
+    @Test
+    fun scenario2_canDuckPrefersPauseInStandardMode() {
+        val sm = AudioFocusStateMachine()
+        // 微信语音属 can-duck：STANDARD 档按「优先暂停」而非降音量
+        assertEquals(
+            listOf(FocusAction.PAUSE_FOR_FOCUS),
+            sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, true),
+        )
+        assertEquals(listOf(FocusAction.RESUME), sm.onFocusChange(AudioManager.AUDIOFOCUS_GAIN, false))
+    }
+
+    @Test
+    fun scenario3_userPauseAfterAutoPauseNeverResumes() {
+        val sm = AudioFocusStateMachine()
+        assertEquals(listOf(FocusAction.PAUSE_FOR_FOCUS), sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, true))
+        // 用户主动暂停：清除自动恢复标记
+        assertTrue(sm.onUserPause().isEmpty())
+        assertFalse(sm.resumeOnGain)
+        // 别的应用释放焦点 → 不恢复
+        assertTrue(sm.onFocusChange(AudioManager.AUDIOFOCUS_GAIN, false).isEmpty())
+    }
+
+    @Test
+    fun scenario4_trackChangeClearsResume() {
+        val sm = AudioFocusStateMachine()
+        assertEquals(listOf(FocusAction.PAUSE_FOR_FOCUS), sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, true))
+        assertTrue(sm.onUserTrackChange().isEmpty())
+        assertFalse(sm.resumeOnGain)
+        assertTrue(sm.onFocusChange(AudioManager.AUDIOFOCUS_GAIN, false).isEmpty())
+    }
+
+    @Test
+    fun scenario5_backgroundDoesNotClearResume() {
+        val sm = AudioFocusStateMachine()
+        assertEquals(listOf(FocusAction.PAUSE_FOR_FOCUS), sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, true))
+        // 切页面 / 退后台不会产生「用户暂停」打标，恢复标记必须保留。
+        assertTrue(sm.resumeOnGain)
+        // 期间反复的瞬时丢失（别的媒体键）也不该把标记弄丢。
+        sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, false)
+        assertTrue(sm.resumeOnGain)
+        // 焦点最终归还 → 仍能恢复
+        assertEquals(listOf(FocusAction.RESUME), sm.onFocusChange(AudioManager.AUDIOFOCUS_GAIN, false))
+    }
+
+    @Test
+    fun scenario6_phoneCallPermanentLossNeverAutoResumes() {
+        val sm = AudioFocusStateMachine()
+        // 来电常触发永久丢失：暂停、不武装、随后 GAIN 也不恢复
+        assertEquals(listOf(FocusAction.PAUSE_FINAL), sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS, true))
+        assertFalse(sm.resumeOnGain)
+        assertTrue(sm.onFocusChange(AudioManager.AUDIOFOCUS_GAIN, false).isEmpty())
+    }
+
+    @Test
+    fun scenario7_alternatingFocusNoDuplicateResume() {
+        val sm = AudioFocusStateMachine()
+        repeat(3) {
+            assertEquals(listOf(FocusAction.PAUSE_FOR_FOCUS), sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, true))
+            assertEquals(listOf(FocusAction.RESUME), sm.onFocusChange(AudioManager.AUDIOFOCUS_GAIN, false))
+        }
+        // 重复 GAIN 幂等，不再产生 RESUME
+        assertTrue(sm.onFocusChange(AudioManager.AUDIOFOCUS_GAIN, false).isEmpty())
+    }
+
+    @Test
+    fun focusRequestFailureNeverForcesPlay() {
+        val sm = AudioFocusStateMachine()
+        assertEquals(
+            listOf(FocusAction.PAUSE_FINAL),
+            sm.onFocusRequestResult(AudioManager.AUDIOFOCUS_REQUEST_FAILED),
+        )
+        assertFalse(sm.focusGranted)
+        assertFalse(sm.resumeOnGain)
+    }
+
+    @Test
+    fun delayedFocusPausesThenResumesOnGain() {
+        val sm = AudioFocusStateMachine()
+        assertEquals(
+            listOf(FocusAction.PAUSE_FOR_FOCUS),
+            sm.onFocusRequestResult(AudioFocusStateMachine.AUDIOFOCUS_REQUEST_DELAYED),
+        )
+        assertTrue(sm.resumeOnGain)
+        assertEquals(listOf(FocusAction.RESUME), sm.onFocusChange(AudioManager.AUDIOFOCUS_GAIN, false))
+    }
+
+    @Test
+    fun duckModeDucksAndRestoresVolume() {
+        val sm = AudioFocusStateMachine()
+        sm.setMode(FocusLossMode.DUCK)
+        assertEquals(listOf(FocusAction.DUCK), sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, true))
+        assertTrue(sm.ducked)
+        assertEquals(listOf(FocusAction.UNDUCK), sm.onFocusChange(AudioManager.AUDIOFOCUS_GAIN, false))
+        assertFalse(sm.ducked)
+        // 永久丢失：恢复音量并暂停
+        sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, true)
+        assertEquals(
+            listOf(FocusAction.UNDUCK, FocusAction.PAUSE_FINAL),
+            sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS, true),
+        )
+    }
+
+    @Test
+    fun keepPlayingModeIgnoresEveryLoss() {
+        val sm = AudioFocusStateMachine()
+        sm.setMode(FocusLossMode.KEEP_PLAYING)
+        assertTrue(sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, true).isEmpty())
+        assertTrue(sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, true).isEmpty())
+        assertTrue(sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS, true).isEmpty())
+    }
+
+    @Test
+    fun transientLossWhilePausedDoesNotArmResume() {
+        val sm = AudioFocusStateMachine()
+        // 没在出声时丢失焦点：不暂停、也不武装（避免恢复一首本就没播的歌）
+        assertTrue(sm.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, false).isEmpty())
+        assertFalse(sm.resumeOnGain)
+    }
+
+    // ------------------------------------------------------------ Driver（含播放器副作用）
+
+    private class FakePlayer(
+        override var isPlaying: Boolean = false,
+        override var hasItem: Boolean = true,
+        override var currentItemId: String? = "song:1",
+    ) : FocusPlayerView {
+        val playCalls = mutableListOf<String?>()
+        val pauseCalls = mutableListOf<String?>()
+        override fun play() { playCalls += currentItemId; isPlaying = true }
+        override fun pause() { pauseCalls += currentItemId; isPlaying = false }
+    }
+
+    private fun driver(player: FakePlayer): Pair<AudioFocusDriver, MutableList<Boolean>> {
+        val ducks = mutableListOf<Boolean>()
+        val d = AudioFocusDriver(
+            player = player,
+            requestFocus = { AudioManager.AUDIOFOCUS_REQUEST_GRANTED },
+            abandonFocus = {},
+            setDucked = { ducks += it },
+        )
+        return d to ducks
+    }
+
+    @Test
+    fun driverResumesSameTrackWithoutResettingProgress() {
+        val player = FakePlayer(isPlaying = true)
+        val (d, _) = driver(player)
+        d.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(player.isPlaying)
+        assertEquals(1, player.pauseCalls.size)
+        // 焦点归还：同一首恢复，从不 seek（进度不重置）
+        d.onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(player.isPlaying)
+        assertEquals(1, player.playCalls.size)
+        assertEquals("song:1", player.playCalls.single())
+    }
+
+    @Test
+    fun driverDoesNotResumeSwitchedTrack() {
+        val player = FakePlayer(isPlaying = true)
+        val (d, _) = driver(player)
+        d.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        // 用户切歌：命令层打标，armedItemId 被清；这里再切到另一首
+        d.onUserTrackChange()
+        player.currentItemId = "song:2"
+        d.onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse("切歌后不得自动恢复", player.isPlaying)
+        assertTrue(player.playCalls.isEmpty())
+    }
+
+    @Test
+    fun driverUserPauseBlocksResume() {
+        val player = FakePlayer(isPlaying = true)
+        val (d, _) = driver(player)
+        d.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        d.onUserPause()
+        d.onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse(player.isPlaying)
+        assertTrue(player.playCalls.isEmpty())
+    }
+
+    @Test
+    fun driverNoDuplicatePlayOnRepeatedGain() {
+        val player = FakePlayer(isPlaying = true)
+        val (d, _) = driver(player)
+        d.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        d.onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        d.onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        d.onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals("重复 GAIN 只恢复一次", 1, player.playCalls.size)
+    }
+}

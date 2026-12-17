@@ -5,6 +5,8 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.source.Quality
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONArray
@@ -161,6 +163,50 @@ object OnlineArtists {
                 .onFailure { Log.w(TAG, "歌手搜索失败 $source $q#$page: ${it.message}") }
                 .getOrElse { ArtistPage(emptyList(), page, false, error = it.message ?: "failed") }
         }
+
+    /**
+     * 一次搜全部音源：并发请求 [SOURCES]，按 [Artist.key] 去重后合并，任意一家成功即算成功。
+     *
+     * 歌手页的全局搜索不带音源/地区/性别过滤——各家热门名单只能翻本地榜单，
+     * 「张韶涵」这种要一次看全平台的必须并发查完再并。某家超时/报错不影响其余结果；
+     * 全军覆没才把错误抛回给界面（由调用方 runCatching 兜住显示「加载失败」）。
+     */
+    suspend fun searchAll(keyword: String): ArtistPage = withContext(Dispatchers.IO) {
+        val q = keyword.trim()
+        if (q.isEmpty()) return@withContext ArtistPage(emptyList(), 1, false)
+        val pages = SOURCES.map { source ->
+            async {
+                runCatching { search(source, q, 1) }.getOrElse {
+                    Log.w(TAG, "全平台歌手搜索失败 $source $q: ${it.message}")
+                    null
+                }
+            }
+        }.awaitAll()
+        mergeSearchPages(pages, SOURCES.size)
+    }
+
+    /**
+     * 纯合并逻辑，从 [searchAll] 中抽出以便不打网络就能覆盖去重/部分失败/全失败。
+     * 按 [Artist.key]（source:id）去重、保持首次出现的顺序；任意一家成功即算成功，
+     * 全军覆没才回 error。一次性给全不分页：跨源翻页会打乱顺序。
+     */
+    internal fun mergeSearchPages(pages: List<ArtistPage?>, sourceCount: Int): ArtistPage {
+        val merged = LinkedHashMap<String, Artist>()
+        var failed = 0
+        pages.forEach { page ->
+            if (page == null || page.error != null) {
+                failed++
+                return@forEach
+            }
+            page.items.forEach { merged.putIfAbsent(it.key, it) }
+        }
+        val items = merged.values.toList()
+        return if (items.isEmpty() && failed == sourceCount) {
+            ArtistPage(emptyList(), 1, false, error = "failed")
+        } else {
+            ArtistPage(items, 1, false)
+        }
+    }
 
     suspend fun songs(source: String, artistId: String, page: Int): TrackPage =
         withContext(Dispatchers.IO) {

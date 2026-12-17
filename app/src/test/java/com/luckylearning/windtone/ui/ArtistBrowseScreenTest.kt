@@ -152,22 +152,35 @@ class ArtistBrowseScreenTest {
     }
 
     /**
-     * 每个音源（含可 browse 的网易云）都显示搜索框；提交关键词后走 search 而不是 browse，
-     * 并且地区/性别 chip 在搜索态隐藏（它们只对热门名单有意义）。
+     * 搜索默认收起成图标；点击弹悬浮输入框，提交后走全平台 searchAll（不带任何过滤），
+     * 音源/地区/性别 chip 在搜索态全部隐藏（它们只对热门名单有意义）。
      */
     @Test
     fun searchWorksOnBrowseCapableSource() {
         val state = ArtistUiState().apply { source = "wy" }
         var browseCalls = 0
         var searchKeyword = ""
+        var searchSourceCalls = 0
         val gateway = ArtistGateway(
             artists = { _, _, _, _ ->
                 browseCalls++
                 OnlineArtists.ArtistPage(listOf(OnlineArtists.Artist("wy", "1", "热门歌手")), 1, false)
             },
-            search = { _, keyword, _ ->
+            search = { _, _, _ ->
+                searchSourceCalls++
+                OnlineArtists.ArtistPage(emptyList(), 1, false)
+            },
+            searchAll = { keyword ->
                 searchKeyword = keyword
-                OnlineArtists.ArtistPage(listOf(OnlineArtists.Artist("wy", "2", "周杰伦")), 1, false)
+                // 全平台聚合：合并多个音源的同名歌手
+                OnlineArtists.ArtistPage(
+                    listOf(
+                        OnlineArtists.Artist("wy", "2", "周杰伦"),
+                        OnlineArtists.Artist("mg", "3", "周杰伦"),
+                    ),
+                    1,
+                    false,
+                )
             },
         )
         compose.setContent {
@@ -191,25 +204,41 @@ class ArtistBrowseScreenTest {
                 )
             }
         }
-        // browse 音源也有搜索框
+        // 默认只有一个搜索图标，没有内联输入框
         compose.onNodeWithTag("artist-search").assertIsDisplayed()
+        compose.onNodeWithTag("artist-search-input").assertDoesNotExist()
+        compose.onNodeWithTag("artist-search-overlay").assertDoesNotExist()
         compose.waitUntil(timeoutMillis = 5_000) { state.artists.isNotEmpty() }
         assertTrue("未搜索时应走 browse", browseCalls > 0 && searchKeyword.isEmpty())
         compose.onNodeWithText("华语").assertIsDisplayed()
 
-        // 提交关键词 → 走 search，地区 chip 消失
-        compose.onNodeWithTag("artist-search").performTextInput("周杰伦")
+        // 点图标 → 悬浮输入框出现（内联浮层，非模态 Dialog）
+        compose.onNodeWithTag("artist-search").performClick()
+        compose.onNodeWithTag("artist-search-overlay").assertIsDisplayed()
+        compose.onNodeWithTag("artist-search-input").assertIsDisplayed()
+        compose.onNodeWithTag("artist-search-input").performTextInput("周杰伦")
         compose.onNodeWithText("搜索").performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
             searchKeyword == "周杰伦" && state.artists.any { it.name == "周杰伦" }
         }
-        // 搜索框和结果行都会带「周杰伦」：搜索框里是我输入的文本，结果行在 artist-list 里。
-        // 用 waitUntil 已确认 state.artists 含「周杰伦」，这里再确认列表确实渲染了它。
+        // 悬浮层收起
+        compose.onNodeWithTag("artist-search-input").assertDoesNotExist()
+
+        // 走的是全平台 searchAll，不是单音源 search，也不是 browse
+        assertTrue("应走全平台 searchAll", searchSourceCalls == 0)
+        // 搜索态两个音源的同名歌手都合并进来了
         assertTrue(
             compose.onAllNodes(hasText("周杰伦")).fetchSemanticsNodes().size >= 2,
         )
         compose.onNodeWithTag("artist-list").assertIsDisplayed()
+        // 搜索态音源/地区/性别 chip 全部隐藏
         compose.onNodeWithText("华语").assertDoesNotExist()
+        compose.onNodeWithText("网易云").assertDoesNotExist()
+
+        // 取消搜索 → 恢复 browse 态，输入框收起
+        compose.onNodeWithText("取消").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { browseCalls > 1 }
+        compose.onNodeWithText("华语").assertIsDisplayed()
     }
 
     @Test

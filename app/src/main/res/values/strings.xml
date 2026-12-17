@@ -2100,7 +2100,7 @@
     <string name="online_artist_search_hint">搜索歌手</string>
     <string name="online_artist_empty">这个分类下暂时没有歌手</string>
     <string name="online_artist_search_empty">没有找到这个歌手</string>
-    <string name="online_artist_need_query">输入歌手名，在咪咕里查找</string>
+    <string name="online_artist_need_query">点右上角搜索图标，搜索全平台歌手</string>
     <string name="online_artist_load_failed">歌手没有加载出来，可能是网络或接口暂时不通。</string>
     <string name="online_artist_songs">歌曲</string>
     <string name="online_artist_albums">专辑</string>

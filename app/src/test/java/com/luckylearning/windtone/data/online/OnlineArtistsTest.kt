@@ -330,6 +330,72 @@ class OnlineArtistsTest {
     }
 
     @Test
+    fun mergeSearchPagesDedupsAndKeepsFirstOrder() {
+        // 五个音源的返回里，wy 的「周杰伦」出现两次（同 key）应只留一条；顺序按首次出现。
+        val pages = listOf(
+            OnlineArtists.ArtistPage(
+                listOf(
+                    OnlineArtists.Artist("wy", "1", "林俊杰"),
+                    OnlineArtists.Artist("wy", "2", "周杰伦"),
+                ),
+                1, false,
+            ),
+            OnlineArtists.ArtistPage(
+                listOf(OnlineArtists.Artist("wy", "2", "周杰伦")), // 重复 key
+                1, false,
+            ),
+            OnlineArtists.ArtistPage(
+                listOf(OnlineArtists.Artist("mg", "3", "周杰伦")), // 不同源同名的要保留
+                1, false,
+            ),
+        )
+        val merged = OnlineArtists.mergeSearchPages(pages, sourceCount = 5)
+        assertNull(merged.error)
+        assertFalse(merged.hasMore) // 一次性给全，不分页
+        assertEquals(3, merged.items.size)
+        assertEquals(
+            listOf("wy:1", "wy:2", "mg:3"),
+            merged.items.map { it.key },
+        )
+        // 相同 key 保留第一次出现的那条
+        assertEquals("周杰伦", merged.items[1].name)
+    }
+
+    @Test
+    fun mergeSearchPagesPartialFailureStillSucceeds() {
+        // 部分音源失败（null 或带 error）不影响其余结果。
+        val pages = listOf(
+            null,
+            OnlineArtists.ArtistPage(emptyList(), 1, false, error = "timeout"),
+            OnlineArtists.ArtistPage(
+                listOf(OnlineArtists.Artist("tx", "9", "陈奕迅")),
+                1, false,
+            ),
+        )
+        val merged = OnlineArtists.mergeSearchPages(pages, sourceCount = 5)
+        assertNull(merged.error)
+        assertEquals(1, merged.items.size)
+        assertEquals("陈奕迅", merged.items.single().name)
+    }
+
+    @Test
+    fun mergeSearchPagesAllFailedReturnsError() {
+        val pages = listOf(
+            null,
+            OnlineArtists.ArtistPage(emptyList(), 1, false, error = "failed"),
+            OnlineArtists.ArtistPage(emptyList(), 1, false), // 成功但空结果也算没全军覆没
+        )
+        // 第三个虽空但成功 → 不报错
+        assertNull(OnlineArtists.mergeSearchPages(pages, sourceCount = 5).error)
+
+        val allFailed = listOf(
+            null,
+            OnlineArtists.ArtistPage(emptyList(), 1, false, error = "failed"),
+        )
+        assertEquals("failed", OnlineArtists.mergeSearchPages(allFailed, sourceCount = 2).error)
+    }
+
+    @Test
     fun badPayloadIsAnErrorNotAnEmptySuccess() {
         assertEquals("bad", OnlineArtists.parseWyArtists("not-json", 1).error)
         assertEquals("code", OnlineArtists.parseKwArtists("""{"code":500}""", 1).error)
