@@ -194,8 +194,13 @@ object OnlineMediaCache {
             SchemeRoutingFactory(cached, DefaultDataSource.Factory(context), aliyunCached)
         }
         // 最外层再套一层并行分片路由（v1.1.47）：只有「当前正在播放的那一首」会被认领，
-        // 其余请求原样落到上面这套缓存 / 单连接链路上
-        return DefaultMediaSourceFactory(ParallelRoutingFactory(context.applicationContext, dataSource))
+        // 其余请求原样落到上面这套缓存 / 单连接链路上。
+        // 解封装走 [PlaybackExtractors]：坏掉的 MP4 edit list 会让进度在两个时间之间来回跳，
+        // 然后停在那一首上不再往前播。
+        return DefaultMediaSourceFactory(
+            ParallelRoutingFactory(context.applicationContext, dataSource),
+            PlaybackExtractors.newFactory(),
+        )
     }
 
     @androidx.annotation.OptIn(UnstableApi::class)
