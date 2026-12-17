@@ -15,6 +15,8 @@ import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.MotionPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -235,8 +237,21 @@ internal fun Modifier.playerSwipePages(
         var pendingCommit: (() -> Unit)? = null
         var pendingPane: PlayerPane? = null
 
+        // 跟手位移只保留最新一帧。以前每个 move 都 launch 一个 snapTo，
+        // 高刷新率下每秒上百个协程在抢 Animatable 的锁，手指已经走了，
+        // 页面还在消化队列里的旧位置。
+        val follow = Channel<Float>(Channel.CONFLATED)
+        var tracking = false
+        coroutineScope {
+        launch {
+            for (target in follow) {
+                if (!tracking) continue
+                offset.snapTo(target)
+            }
+        }
         detectHorizontalDragGestures(
             onDragStart = {
+                tracking = false
                 val unfinished = pendingCommit
                 if (unfinished != null) {
                     unfinished()
@@ -254,18 +269,22 @@ internal fun Modifier.playerSwipePages(
                 // 上一段归位动画可能还没跑完：让它停下，否则 snapTo 会和
                 // animateTo 抢同一个 Animatable。
                 scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.stop() }
+                tracking = true
             },
             onHorizontalDrag = { change, dragAmount ->
                 accum += dragAmount
                 tracker.addPosition(change.uptimeMillis, change.position)
                 change.consume()
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    offset.snapTo(
+                if (tracking) {
+                    follow.trySend(
                         PlayerSwipe.followPx(accum, size.width.toFloat(), paneAtStart),
                     )
                 }
             },
             onDragEnd = {
+                // 先停掉跟手通道，再开始落位动画。否则通道里还留着最后一帧，
+                // 会在 animateTo 之后再 snap 回去，翻页看起来往回弹一下。
+                tracking = false
                 val vx = tracker.calculateVelocity().x
                 val width = size.width.toFloat()
                 // 阈值上限按 dp 换算：宽屏（车机）上不能让用户划 300dp 才算翻页
@@ -326,7 +345,11 @@ internal fun Modifier.playerSwipePages(
                     }
                 }
             },
-            onDragCancel = { scope.launch { offset.animateTo(0f, settle) } },
+            onDragCancel = {
+                tracking = false
+                scope.launch { offset.animateTo(0f, settle) }
+            },
         )
+        }
     }
 }

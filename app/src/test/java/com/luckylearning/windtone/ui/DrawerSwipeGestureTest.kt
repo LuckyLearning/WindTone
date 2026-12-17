@@ -1,14 +1,24 @@
 package com.luckylearning.windtone.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.ScrollState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,5 +80,47 @@ class DrawerSwipeGestureTest {
         }
         compose.waitForIdle()
         assertEquals("明显右滑应当开抽屉", 1, opened)
+    }
+
+    @Test
+    fun rightSwipeOnScrolledChipRowDoesNotOpenDrawer() {
+        opened = 0
+        lateinit var chips: ScrollState
+        compose.setContent {
+            val opener = remember {
+                DrawerOpener().also { it.onOpen = { opened++ } }
+            }
+            chips = rememberScrollState(initial = 600)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawerSwipe(enabled = true, opener = opener),
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(chips)
+                        .testTag("chips"),
+                ) {
+                    repeat(12) {
+                        Box(Modifier.size(120.dp))
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val before = chips.value
+        compose.onNodeWithTag("chips").performTouchInput {
+            down(center)
+            // 向右：横向行已经离开起点，这一下是把它滑回去，不是开抽屉。
+            moveBy(Offset(280f, 0f))
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals("横向子滚动接住的右滑不能开抽屉", 0, opened)
+        assertTrue(
+            "横向行应该跟着手指往回走，之前 $before 之后 ${chips.value}",
+            chips.value < before,
+        )
     }
 }

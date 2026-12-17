@@ -17,11 +17,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -550,11 +550,24 @@ internal fun AliyunPanPage(
         }
 
         // ------------------------------------------------ 可滚动正文
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+        // 目录可能有几百条。整列 verticalScroll 会把每一行都组合、测量完再滚动，
+        // 甩动时显示列表很长，帧预算不够。头（账号 / 搜索 / 歌单）仍是一项，
+        // 文件行按需组合。版式和原来的一列从上到下一致。
+        val directoryState = rememberSmoothLazyListState()
+        val directoryKey = stack.joinToString("\u0000") + "|" + driveId
+        LaunchedEffect(directoryKey) {
+            if (directoryState.firstVisibleItemIndex != 0 || directoryState.firstVisibleItemScrollOffset != 0) {
+                directoryState.scrollToItem(0)
+            }
+        }
+        val shownEntries = remember(entries, query) {
+            if (query.isBlank()) entries else entries.filter { it.name.contains(query, ignoreCase = true) }
+        }
+        LazyColumn(
+            state = directoryState,
+            modifier = Modifier.fillMaxSize(),
         ) {
+            item(key = "chrome", contentType = "chrome") {
             if (!loggedIn) {
                 NotLoggedInBody(
                     auth = auth,
@@ -608,18 +621,44 @@ internal fun AliyunPanPage(
                         savedPlaylists.remove(it)
                         playlists = savedPlaylists.all()
                     },
-                    onLoadMore = { load(stack.last(), nextMarker, append = true) },
-                    canLoadMore = nextMarker.isNotBlank() && !loading,
                     entries = entries,
-                    onOpenDir = { entry ->
-                        stack = stack + entry.fileId
-                        dirNames = dirNames + entry.name
-                        entries = emptyList()
-                        nextMarker = ""
-                        load(entry.fileId)
-                    },
-                    onPlayFile = { playFrom(it.fileId) },
                 )
+            }
+            }
+            if (loggedIn) {
+                items(
+                    items = shownEntries,
+                    key = { "file:${it.fileId}" },
+                    contentType = { if (it.isDir) "dir" else "file" },
+                ) { entry ->
+                    AliyunEntryRow(
+                        entry = entry,
+                        onOpenDir = {
+                            stack = stack + entry.fileId
+                            dirNames = dirNames + entry.name
+                            entries = emptyList()
+                            nextMarker = ""
+                            load(entry.fileId)
+                        },
+                        onPlayFile = { playFrom(entry.fileId) },
+                    )
+                }
+                if (nextMarker.isNotBlank() && !loading) {
+                    item(key = "more", contentType = "more") {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                        ) {
+                            TonalPill(
+                                label = stringResource(R.string.aliyun_load_more),
+                                onClick = { load(stack.last(), nextMarker, append = true) },
+                            )
+                        }
+                    }
+                }
+                item(key = "pad", contentType = "pad") { Spacer(Modifier.height(12.dp)) }
             }
         }
     }
@@ -854,11 +893,7 @@ private fun LoggedInBody(
     onPlayPlaylist: (com.luckylearning.windtone.data.aliyun.AliyunPlaylist) -> Unit,
     onManagePlaylist: (String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
-    onLoadMore: () -> Unit,
-    canLoadMore: Boolean,
     entries: List<AliyunEntry>,
-    onOpenDir: (AliyunEntry) -> Unit,
-    onPlayFile: (AliyunEntry) -> Unit,
 ) {
     val audioEntries = entries.filter { it.isPlayableAudio }
     val defaultAccountName = stringResource(R.string.aliyun_account_default)
@@ -1250,26 +1285,6 @@ private fun LoggedInBody(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         )
     }
-    shownEntries.forEach { entry ->
-        AliyunEntryRow(
-            entry = entry,
-            onOpenDir = { onOpenDir(entry) },
-            onPlayFile = { onPlayFile(entry) },
-        )
-    }
-
-    if (canLoadMore) {
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-        ) {
-            TonalPill(label = stringResource(R.string.aliyun_load_more), onClick = onLoadMore)
-        }
-    }
-
-    Spacer(Modifier.height(12.dp))
 }
 
 /** 小型 tonal 胶囊按钮（工具行用：上级 / 加载更多） */

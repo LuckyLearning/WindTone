@@ -16,6 +16,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import com.luckylearning.windtone.ui.theme.LocalMotionScale
+import kotlin.math.hypot
 
 /**
  * 轻按压回弹：按下缩到 [pressedScale]，抬起用 spring 弹回 1f。
@@ -33,9 +34,12 @@ import com.luckylearning.windtone.ui.theme.LocalMotionScale
 internal fun Modifier.pressScale(pressedScale: Float = 0.97f): Modifier = composed {
     val motionScale = LocalMotionScale.current
     var pressed by remember { mutableStateOf(false) }
+    // 滚动取消按压时用 snap 回到 1，不能再走 spring：spring 会在手指已经滑走之后
+    // 继续把这一行的图层缩放好几帧，列表开头就像粘在手指上。
+    var snapBack by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = if (motionScale <= 0f) {
+        animationSpec = if (motionScale <= 0f || snapBack) {
             snap<Float>()
         } else {
             spring(dampingRatio = 0.6f, stiffness = 420f)
@@ -47,17 +51,22 @@ internal fun Modifier.pressScale(pressedScale: Float = 0.97f): Modifier = compos
             val slop = viewConfiguration.touchSlop
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                var totalY = 0f
+                var path = 0f
                 pressed = true
+                snapBack = false
                 try {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
-                        // 一旦判定为纵向滚动，立刻取消按压态：滚列表时整行缩小会像「粘手」。
+                        // 横竖任一方向越过 slop 都算滑动：横向 chip 行同样不能缩着跟手。
                         // 手势循环仍留到手指抬起（与 DrawerSwipe 同理，中途退出会卡住后续滑动）。
-                        totalY += kotlin.math.abs(change.positionChange().y)
-                        if (totalY > slop) pressed = false
+                        val delta = change.positionChange()
+                        path += hypot(delta.x.toDouble(), delta.y.toDouble()).toFloat()
+                        if (path > slop) {
+                            snapBack = true
+                            pressed = false
+                        }
                     }
                 } finally {
                     pressed = false

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -93,7 +92,7 @@ internal fun CommentSheet(
     var error by remember { mutableStateOf<String?>(null) }
     // 代际号：切歌 / 切 tab 后，旧请求的回包一律丢弃，否则会混进新列表
     var generation by remember { mutableIntStateOf(0) }
-    val listState = rememberLazyListState()
+    val listState = rememberSmoothLazyListState()
     val scope = rememberCoroutineScope()
     val trackKey = track?.stableKey
 
@@ -280,7 +279,7 @@ internal fun CommentSheet(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(comments, key = { it.id }) { comment ->
+                        items(comments, key = { it.id }, contentType = { "comment" }) { comment ->
                             CommentItem(comment = comment, carMode = carMode)
                         }
                         item {
