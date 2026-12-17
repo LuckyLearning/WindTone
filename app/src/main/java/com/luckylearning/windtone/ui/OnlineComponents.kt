@@ -93,7 +93,11 @@ internal fun LxStackedDetail(
  * 顶栏里的标题，跟菜单 / 返回按钮同一行。
  *
  * [sourceCount] 非空时把「已加载 N 个音源」放在这一行右侧，不再单独占一行。
- * 歌单页用它当钉住的标题；其它页不传数量，看起来仍是原来的顶栏标题。
+ * 手机各分区根页都走这里。加载中、零音源、脚本错误仍用 [SourceStatusBanner]，
+ * 那几态要整行文案或能点进去管理，塞不进标题旁边。
+ *
+ * 标题用 [Modifier.weight] 先让位：左右都有按钮、再加上音源数量时，
+ * 长标题省略，数量保持一行不换行。
  */
 @Composable
 internal fun PhonePinnedTitle(
@@ -133,12 +137,16 @@ internal fun PhonePinnedTitle(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Clip,
             )
         }
     }
 }
 
-/** 手机根页的大标题，放在只有按钮的顶栏下面。歌单页不用这个，标题在顶栏里。 */
+/**
+ * 平板（有侧栏、但不是车机那套顶栏）仍把大标题放在按钮行下面。
+ * 手机各页已经改到 [PhonePinnedTitle]，跟歌单同一行。
+ */
 @Composable
 internal fun PhoneLargeTitle(
     text: String,

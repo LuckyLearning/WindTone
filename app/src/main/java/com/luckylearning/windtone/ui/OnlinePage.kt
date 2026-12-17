@@ -1424,19 +1424,14 @@ internal fun OnlinePage(
     // 抽屉手势状态由 MainScreen 在根处统一提供：三页共享同一实例，
     // 右滑进度才能一路传到抽屉面板做逐帧跟手位移。单测单独渲染本页时走默认实例。
     val drawerOpener = LocalDrawerOpener.current
-    // 手机根页：顶栏只留按钮，大标题放在下面。详情页仍把名字留在顶栏。
-    // 歌单列表例外：标题跟菜单按钮同一行，音源数量也放在这一行，不再单独占两行。
-    // 车机有侧栏，标题继续放在顶栏里，不改那套布局。
-    val phoneLargeTitle = !sideNav && when (place.section) {
-        LxSection.SEARCH, LxSection.SOURCES -> true
-        LxSection.LOCAL, LxSection.SHEETS -> false
-        else -> place.detail == LxDetail.NONE
-    }
-    // 音源正常时把数量收到标题行。还在加载、一个源都没有、或有脚本错误时仍用下面的横幅，
-    // 那几态需要整行文案或点进去管理，塞不进标题旁边。
-    val foldStatusIntoTitle = !phoneLargeTitle && !sideNav &&
-        place.section == LxSection.SHEETS &&
+    // 手机各页标题都钉在顶栏，跟菜单 / 返回同一行（与歌单页同一套）。
+    // 车机 / 平板有侧栏，标题本来就在顶栏里，下面不改那套布局。
+    // 音源正常时把「已加载 N 个音源」收到标题行。还在加载、一个源都没有、或有脚本错误时
+    // 仍用下面的横幅：那几态要整行文案或点进去管理，塞不进标题旁边。
+    // 详情页标题是歌单 / 榜单 / 歌手名，往往很长，数量继续留在横幅，避免和左右按钮挤在一起。
+    val foldStatusIntoTitle = !sideNav &&
         place.detail == LxDetail.NONE &&
+        place.section != LxSection.SOURCES &&
         sourcesReady &&
         report.sources.isNotEmpty() &&
         report.errors.isEmpty()
@@ -1462,23 +1457,19 @@ internal fun OnlinePage(
             // 它自己的 containerColor 会把 drawBehind 画的东西整块盖掉。
             modifier = Modifier.drawWithContent {
                 drawContent()
-                if (!phoneLargeTitle) {
-                    val y = size.height - 0.5.dp.toPx()
-                    drawLine(
-                        color = AppVisual.glassBorder(topBarDark),
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                }
+                val y = size.height - 0.5.dp.toPx()
+                drawLine(
+                    color = AppVisual.glassBorder(topBarDark),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1.dp.toPx(),
+                )
             },
             title = {
-                if (!phoneLargeTitle) {
-                    PhonePinnedTitle(
-                        title = title,
-                        sourceCount = if (foldStatusIntoTitle) report.sources.size else null,
-                    )
-                }
+                PhonePinnedTitle(
+                    title = title,
+                    sourceCount = if (foldStatusIntoTitle) report.sources.size else null,
+                )
             },
             navigationIcon = {
                 // 子页 / 上一个分区：返回。根上手机给汉堡，车机左导航已经常驻，不再放一个打不开的抽屉按钮。
@@ -1502,10 +1493,6 @@ internal fun OnlinePage(
                 }
             },
         )
-
-        if (phoneLargeTitle) {
-            PhoneLargeTitle(stringResource(place.section.labelRes))
-        }
 
         if (place.section != LxSection.SOURCES && !foldStatusIntoTitle) {
             SourceStatusBanner(

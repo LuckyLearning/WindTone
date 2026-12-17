@@ -408,7 +408,10 @@ fun SettingsScreen(
                 // 之前只在顶部做了 statusBarsPadding，滚动到底时「关于」说明会被挡。
                 .navigationBarsPadding()
         ) {
-            val phoneSettings = !adaptiveFormFactor().isCar
+            // 手机：标题跟返回键同一行（与歌单顶栏同一套）。
+            // 车机标题本来就在返回键旁边，不改。
+            // 平板有侧栏，大标题仍放在这一行下面。
+            val form = adaptiveFormFactor()
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -426,8 +429,7 @@ fun SettingsScreen(
                         tint = MaterialTheme.colorScheme.onBackground,
                     )
                 }
-                // 车机标题留在返回键旁边。手机把大标题放到这一行下面。
-                if (!phoneSettings) {
+                if (form.isCar) {
                     AnimatedContent(
                         targetState = page,
                         transitionSpec = { SettingsMotion.titleFade() },
@@ -439,9 +441,13 @@ fun SettingsScreen(
                             fontWeight = FontWeight.Bold,
                         )
                     }
+                } else if (!form.hasSideNav) {
+                    Box(Modifier.weight(1f)) {
+                        PhonePinnedTitle(page.title)
+                    }
                 }
             }
-            if (phoneSettings) {
+            if (form.hasSideNav && !form.isCar) {
                 AnimatedContent(
                     targetState = page,
                     transitionSpec = { SettingsMotion.titleFade() },
