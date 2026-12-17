@@ -126,18 +126,19 @@ class PlaybackService : MediaLibraryService() {
             offlineLocalResolver = { key ->
                 com.luckylearning.windtone.data.DownloadedIndex.localUriFor(applicationContext, key)
             },
-            // 服务端进程内读当前 timeline：metadata-only 的 replaceMediaItem（锁屏歌词 /
-            // 封面 / 内嵌图）跨 Binder 丢了 LocalConfiguration，resolveOne 重算 URI 时
-            // 用它在 re-resolve 下保住正在播的真实地址，避免换源重建导致播放头归零。
-            currentUriOf = { key ->
-                PlayerHandle.player?.let { p ->
-                    val index = (0 until p.mediaItemCount)
-                        .firstOrNull { p.getMediaItemAt(it).mediaId == key }
-                    index?.let { p.getMediaItemAt(it) }
-                        ?.localConfiguration?.uri?.toString()
-                }
-            },
+            // 不在这里读 ExoPlayer。resolve 跑在 IO 线程，v1.3.64 的 currentUriOf
+            // 会在第二首触发 wrong-thread，整单 setMediaItems 失败、歌单起播不出声。
+            // 正在播的 URI 改由 onAdd/onSetMediaItems 在应用线程拍快照后传入。
         )
+    }
+
+    /**
+     * 应用线程上的播放地址快照。必须在 [browseValue] 把解析丢到 IO 之前调用，
+     * 否则 [androidx.media3.exoplayer.ExoPlayer.getCurrentTimeline] 会抛 wrong-thread。
+     */
+    private fun snapshotPlayableUris(): Map<String, String> {
+        val player = PlayerHandle.player ?: return emptyMap()
+        return playableUrisByMediaId(player.mediaItemCount) { player.getMediaItemAt(it) }
     }
 
     override fun onCreate() {
@@ -386,7 +387,12 @@ class PlaybackService : MediaLibraryService() {
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
             mediaItems: List<MediaItem>,
-        ): ListenableFuture<List<MediaItem>> = browseValue { it.resolve(mediaItems) }
+        ): ListenableFuture<List<MediaItem>> {
+            // 先在应用线程拍快照。replaceMediaItem（歌词 / 封面）走这里，
+            // 快照里的 https 会原样复用，避免播放头归零。
+            val uris = snapshotPlayableUris()
+            return browseValue { it.resolve(mediaItems, currentUris = uris) }
+        }
 
         override fun onSetMediaItems(
             session: MediaSession,
@@ -394,15 +400,18 @@ class PlaybackService : MediaLibraryService() {
             mediaItems: List<MediaItem>,
             startIndex: Int,
             startPositionMs: Long,
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = browseValue { b ->
-            val resolved = b.resolve(mediaItems, startIndex)
-            // 「点了一个歌单」会把 1 项展开成 N 项，原来的 startIndex / 起播位置随之失效
-            val expanded = resolved.size != mediaItems.size
-            MediaSession.MediaItemsWithStartPosition(
-                resolved,
-                if (expanded) 0 else startIndex,
-                if (expanded) C.TIME_UNSET else startPositionMs,
-            )
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val uris = snapshotPlayableUris()
+            return browseValue { b ->
+                val resolved = b.resolve(mediaItems, startIndex, uris)
+                // 「点了一个歌单」会把 1 项展开成 N 项，原来的 startIndex / 起播位置随之失效
+                val expanded = resolved.size != mediaItems.size
+                MediaSession.MediaItemsWithStartPosition(
+                    resolved,
+                    if (expanded) 0 else startIndex,
+                    if (expanded) C.TIME_UNSET else startPositionMs,
+                )
+            }
         }
     }
 

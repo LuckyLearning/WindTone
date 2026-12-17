@@ -15,7 +15,9 @@ import com.luckylearning.windtone.data.online.OnlineKeys
 import com.luckylearning.windtone.data.online.OnlineUrlMemo
 import com.luckylearning.windtone.data.online.ResolvedUrl
 import com.luckylearning.windtone.data.online.source.Quality
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -428,6 +430,81 @@ class LibraryBrowserTest {
         assertFalse(PendingUrls.isPending(start?.scheme))
         val rest = out[1].localConfiguration?.uri
         assertEquals(OnlineKeys.PENDING_SCHEME, rest?.scheme)
+    }
+
+    /**
+     * v1.3.64 回归：歌单起播的 resolve 跑在 [Dispatchers.IO]，
+     * 非起播项却去读 ExoPlayer（`mediaItemCount` / `getMediaItemAt`）。
+     * Media3 1.4.1 在非应用线程上抛
+     * `IllegalStateException: Player is accessed on the wrong thread`，
+     * 第二首就把整次 `onSetMediaItems` 的 Future 打失败。
+     * 界面已经按歌单元数据写上队列和时长，播放器没接到任何一项：
+     * 进度停在 0（`--:--`），按钮停在播放三角；第一首的取链请求已经发出，网速在跑。
+     *
+     * 修复口径：主线程先拍下「mediaId → 当前 URI」快照，IO 上的 resolve 只查这张表。
+     * 新歌单的快照对不上这些 mediaId，按下的那一首仍现取 https，其余仍是 pending。
+     */
+    @Test
+    fun playlistStartOnIoThreadSurvivesWhenReadingPlayerWouldThrow() = runBlocking {
+        var playerReads = 0
+        val resolved = mutableListOf<String>()
+        val b = LibraryBrowser(
+            LibraryBrowseStore(db),
+            onlineUrlResolver = { key ->
+                resolved += key
+                ResolvedUrl(
+                    url = "https://cdn.example/audio.mp3",
+                    quality = Quality.Q320,
+                    sourceId = "kw",
+                )
+            },
+            currentUriOf = {
+                playerReads++
+                throw IllegalStateException("Player is accessed on the wrong thread.")
+            },
+        )
+        val keys = (0 until 100).map { OnlineKeys.of("kw", "song$it") }
+        val items = keys.map { MediaItem.Builder().setMediaId(it).build() }
+        // 新歌单还没进播放器，主线程拍到的快照是空的。
+        val snapshot = emptyMap<String, String>()
+
+        val out = withContext(Dispatchers.IO) {
+            b.resolve(items, startIndex = 0, currentUris = snapshot)
+        }
+
+        assertEquals(0, playerReads)
+        assertEquals(100, out.size)
+        assertEquals(listOf(keys[0]), resolved)
+        assertEquals("https", out[0].localConfiguration?.uri?.scheme)
+        assertEquals(keys[0], out[0].localConfiguration?.uri?.fragment)
+        assertFalse(PendingUrls.isPending(out[0].localConfiguration?.uri?.scheme))
+        assertEquals(OnlineKeys.PENDING_SCHEME, out[1].localConfiguration?.uri?.scheme)
+    }
+
+    /**
+     * metadata-only 替换（歌词 / 封面）仍要原样复用正在播的 https，
+     * 但不能在 IO 线程上再去问播放器。快照在主线程拍好后传进来。
+     */
+    @Test
+    fun reResolveReusesSnapshottedUriWithoutReadingPlayer() = runBlocking {
+        val key = OnlineKeys.of("kw", "123")
+        val current = withFragment("https://cdn.example/audio.mp3", key)
+        var playerReads = 0
+        val b = LibraryBrowser(
+            LibraryBrowseStore(db),
+            currentUriOf = {
+                playerReads++
+                throw IllegalStateException("Player is accessed on the wrong thread.")
+            },
+        )
+        val stripped = MediaItem.Builder().setMediaId(key).build()
+
+        val out = withContext(Dispatchers.IO) {
+            b.resolve(listOf(stripped), currentUris = mapOf(key to current))
+        }
+
+        assertEquals(0, playerReads)
+        assertEquals(current, out.single().localConfiguration?.uri?.toString())
     }
 
     /** isStart=true（起播/切歌）本地文件仍然优先——离线可播的承诺不能丢。 */

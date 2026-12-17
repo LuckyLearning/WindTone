@@ -72,6 +72,30 @@ object BrowseIds {
 /** 虚拟歌单（收藏 / 最近播放 / 最近添加 / 最常）在车机上最多列出多少首，与 App 内的口径一致 */
 private const val VIRTUAL_LIMIT = 100
 
+/**
+ * 在 ExoPlayer 的应用线程上拍下「mediaId → 当前播放 URI」。
+ *
+ * [LibraryBrowser.resolve] 在 [kotlinx.coroutines.Dispatchers.IO] 上跑。
+ * v1.3.64 在那条线程里直接读 `mediaItemCount` / `getMediaItemAt`，
+ * Media3 1.4.1 的 `getCurrentTimeline()` 会验应用线程并抛
+ * `IllegalStateException: Player is accessed on the wrong thread`。
+ * 歌单从第二首起整次 `onSetMediaItems` 失败：界面已经按歌单元数据写上队列和时长，
+ * 播放器没接到任何一项，进度停在 0（`--:--`），按钮停在播放三角；
+ * 按下那一首的取链请求已经发出，所以网速在跑。
+ *
+ * 调用方必须在应用线程拍这张表，再把表传进 [LibraryBrowser.resolve]。
+ */
+internal fun playableUrisByMediaId(count: Int, itemAt: (Int) -> MediaItem): Map<String, String> {
+    if (count <= 0) return emptyMap()
+    return buildMap {
+        for (index in 0 until count) {
+            val item = itemAt(index)
+            val uri = item.localConfiguration?.uri?.toString() ?: continue
+            if (item.mediaId.isNotEmpty()) put(item.mediaId, uri)
+        }
+    }
+}
+
 /** 浏览树根节点：只可下钻，不可直接播放 */
 internal fun browseRootItem(): MediaItem = MediaItem.Builder()
     .setMediaId(BrowseIds.ROOT)
@@ -154,14 +178,18 @@ internal class LibraryBrowser(
     /** 已离线保存的在线曲目：稳定键 → 本地 SAF 文档 URI */
     private val offlineLocalResolver: ((stableKey: String) -> String?)? = null,
     /**
-     * 服务端进程内 ExoPlayer 里 mediaId 对应的当前 URI，纯测试构造可为 null。
+     * 仅供同线程测试使用。生产路径不要传这个回调。
      *
-     * 只服务 [resolveOne] 的 re-resolve（[isStart]=false）：锁屏歌词 / 封面 /
-     * 内嵌图这类 metadata-only 的 `replaceMediaItem` 跨 Binder 后丢了 LocalConfiguration，
-     * 服务端会重算 URI。若此刻把正在播的 https 换成 content://（播放中落盘）或
-     * `*-pending://`（备忘录被清），Media3 因 URI 变化重建 MediaSource、播放头归零 ——
-     * 听感就是「卡一下然后从头开始」。memо 缺失时复用本回调给出的真实 URI 可避开；
-     * 补链时当前项仍是 pending，不会命中 [reusableCurrentUri] 的 scheme 白名单，补链照常。
+     * v1.3.64 把「读 ExoPlayer 当前 URI」放进了本回调，而 [resolve] 跑在 IO 线程，
+     * 歌单第二首就会因 wrong-thread 把整单 `setMediaItems` 打失败。
+     * 生产在应用线程用 [playableUrisByMediaId] 拍快照，经 [resolve] 的 `currentUris` 传入。
+     * 传入快照（包括空表）时本回调不会被调用。
+     *
+     * 快照 / 本回调都只服务 re-resolve（isStart=false）：锁屏歌词 / 封面 /
+     * 内嵌图这类 metadata-only 的 `replaceMediaItem` 跨 Binder 后丢了 LocalConfiguration。
+     * 若此刻把正在播的 https 换成 content://（播放中落盘）或 `*-pending://`（备忘录被清），
+     * Media3 因 URI 变化重建 MediaSource、播放头归零。备忘录缺失时复用快照里的真实 URI；
+     * 补链时当前项仍是 pending，不会命中 [reusableCurrentUri] 的 scheme 白名单。
      */
     private val currentUriOf: ((mediaId: String) -> String?)? = null,
 ) {
@@ -250,8 +278,12 @@ internal class LibraryBrowser(
      * 认不出 uri 形态的项**原样返回**，交给 Media3 去报错——
      * 这里不猜、也不伪造一个播放地址。
      */
-    suspend fun resolve(items: List<MediaItem>, startIndex: Int? = null): List<MediaItem> = items
-        .mapIndexed { index, item -> resolveOne(item, index == startIndex) }
+    suspend fun resolve(
+        items: List<MediaItem>,
+        startIndex: Int? = null,
+        currentUris: Map<String, String>? = null,
+    ): List<MediaItem> = items
+        .mapIndexed { index, item -> resolveOne(item, index == startIndex, currentUris) }
         .flatMap { it }
 
     /**
@@ -269,7 +301,11 @@ internal class LibraryBrowser(
      * （[isStart]）：给它现取一条真直链，让「按下播放」不用先吃一次
      * 占位错误再等窗口补链。
      */
-    private suspend fun resolveOne(item: MediaItem, isStart: Boolean): List<MediaItem> {
+    private suspend fun resolveOne(
+        item: MediaItem,
+        isStart: Boolean,
+        currentUris: Map<String, String>? = null,
+    ): List<MediaItem> {
         val mediaId = item.mediaId
         return when {
             BrowseIds.isLibraryId(mediaId) -> playableItemsUnder(mediaId)
@@ -286,7 +322,7 @@ internal class LibraryBrowser(
                 // re-resolve 保 URI：metadata-only 替换不该换掉正在播的地址（详见
                 // [reusableCurrentUri]）。复用时整条 URI 原样用，不再过 fragment()
                 // 重编码——那会把 `#ay=d1/f1` 变成 `#ay%3Dd1%2Ff1`，Media3 视作换源。
-                val reused = reusableCurrentUri(mediaId, isStart, memo != null)
+                val reused = reusableCurrentUri(mediaId, isStart, memo != null, currentUris)
                 val uri = if (reused != null) {
                     reused
                 } else {
@@ -319,7 +355,7 @@ internal class LibraryBrowser(
                 // 远程直链仅备忘录缺失时复用；备忘录在就用它（401 刷新 / 补链的新链）。
                 // 复用时整条 URI 原样用，不再过 fragment() 重编码——那会把
                 // `#lx:kw:123` 变成 `#lx%3Akw%3A123`，Media3 视作换源、播放头归零。
-                val reused = reusableCurrentUri(mediaId, isStart, memo != null)
+                val reused = reusableCurrentUri(mediaId, isStart, memo != null, currentUris)
                 val uri = if (reused != null) {
                     reused
                 } else {
@@ -356,9 +392,18 @@ internal class LibraryBrowser(
      *
      * @param memoPresent 当前是否已有可用的直链备忘录
      */
-    private fun reusableCurrentUri(mediaId: String, isStart: Boolean, memoPresent: Boolean): Uri? {
+    private fun reusableCurrentUri(
+        mediaId: String,
+        isStart: Boolean,
+        memoPresent: Boolean,
+        currentUris: Map<String, String>?,
+    ): Uri? {
         if (isStart) return null
-        val raw = currentUriOf?.invoke(mediaId) ?: return null
+        // v1.3.64 在这里直接 currentUriOf()。resolve 跑在 Dispatchers.IO，
+        // 回调里的 ExoPlayer.getCurrentTimeline() 会验应用线程并抛错，
+        // 歌单从第二首起整单 setMediaItems 失败。传入快照时绝不再调用回调。
+        val raw = (if (currentUris != null) currentUris[mediaId] else currentUriOf?.invoke(mediaId))
+            ?: return null
         val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         if (PendingUrls.isPending(scheme)) return null

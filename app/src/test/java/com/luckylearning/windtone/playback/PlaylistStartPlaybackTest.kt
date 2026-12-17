@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
@@ -19,6 +20,7 @@ import androidx.media3.exoplayer.source.SilenceMediaSource
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -129,6 +131,39 @@ class PlaylistStartPlaybackTest {
             "进度应往前走（起播 ${positionAtReady}ms，之后 ${exo.currentPosition}ms），而不是停在暂停",
             exo.isPlaying && exo.currentPosition > positionAtReady,
         )
+    }
+
+    /**
+     * v1.3.64 的 `currentUriOf` 在 IO 上读 ExoPlayer。Media3 1.4.1 默认
+     * `throwsWhenUsingWrongThread = true`，`getMediaItemAt` → `getCurrentTimeline`
+     * 抛 wrong-thread。歌单 resolve 从第二首起整单失败。
+     * 主线程上的 [playableUrisByMediaId] 可以读，并且 URI 字节原样保留。
+     */
+    @Test
+    fun playerReadOffApplicationThreadThrowsAndMainThreadSnapshotKeepsUri() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val exo = ExoPlayer.Builder(context).build()
+        player = exo
+        val key = "lx:kw:song0"
+        val playing = "https://cdn.example/audio.mp3#$key"
+        exo.setMediaItem(MediaItem.Builder().setMediaId(key).setUri(playing).build())
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val error = java.util.concurrent.Executors.newSingleThreadExecutor().submit<Throwable?> {
+            runCatching {
+                val index = (0 until exo.mediaItemCount).firstOrNull {
+                    exo.getMediaItemAt(it).mediaId == key
+                }
+                index?.let { exo.getMediaItemAt(it) }?.localConfiguration?.uri?.toString()
+            }.exceptionOrNull()
+        }.get(5, TimeUnit.SECONDS)
+
+        assertNotNull(error)
+        assertTrue(error is IllegalStateException)
+        assertTrue(error!!.message.orEmpty().contains("wrong thread"))
+
+        val snapshot = playableUrisByMediaId(exo.mediaItemCount) { exo.getMediaItemAt(it) }
+        assertEquals(playing, snapshot[key])
     }
 
     /** 不碰 AudioTrack，读到流就报就绪，让播放器的媒体时钟往前走。 */
