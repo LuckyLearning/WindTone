@@ -2,6 +2,7 @@ package com.luckylearning.windtone.data
 
 import android.net.Uri
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.state.GroupInfo
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,6 +162,51 @@ class LibrarySearchTest {
         val songs = listOf(song("海阔天空", artist = "信乐团"))
         PinyinIndex.build(songs)
         assertTrue(LibrarySearch.search(songs, "完全不相关的词").isEmpty())
+    }
+
+    // ------------------------------------------------------------ searchGroups（分组视图）
+
+    private fun group(title: String) = GroupInfo(title, title, "1 首", 1, null)
+
+    @Test
+    fun `searchGroups 空查询原样返回`() {
+        val groups = listOf(group("周杰伦"), group("林俊杰"))
+        assertSame(groups, LibrarySearch.searchGroups(groups, ""))
+        assertSame(groups, LibrarySearch.searchGroups(groups, "  "))
+    }
+
+    @Test
+    fun `searchGroups 命中标题文本`() {
+        val groups = listOf(group("周杰伦"), group("林俊杰"))
+        assertEquals(listOf(groups[0]), LibrarySearch.searchGroups(groups, "杰伦"))
+        assertEquals(listOf(groups[1]), LibrarySearch.searchGroups(groups, "俊杰"))
+    }
+
+    @Test
+    fun `searchGroups 命中全拼`() {
+        val groups = listOf(group("周杰伦"), group("林俊杰"))
+        assertEquals(listOf(groups[0]), LibrarySearch.searchGroups(groups, "zhoujielun"))
+        assertEquals(listOf(groups[1]), LibrarySearch.searchGroups(groups, "linjunjie"))
+    }
+
+    @Test
+    fun `searchGroups 命中首字母`() {
+        val groups = listOf(group("周杰伦"), group("林俊杰"))
+        assertEquals(listOf(groups[0]), LibrarySearch.searchGroups(groups, "zjl"))
+        assertEquals(listOf(groups[1]), LibrarySearch.searchGroups(groups, "ljj"))
+    }
+
+    @Test
+    fun `searchGroups 分组标题与副标题消歧路径分开`() {
+        // 副标题带父路径（如 "Music · 12 首"），它不参与匹配；只按显示的标题搜
+        val groups = listOf(group("华语"), group("欧美"))
+        assertEquals(listOf(groups[0]), LibrarySearch.searchGroups(groups, "huayu"))
+        assertEquals(listOf(groups[1]), LibrarySearch.searchGroups(groups, "oumei"))
+    }
+
+    @Test
+    fun `searchGroups 全不命中返回空`() {
+        assertTrue(LibrarySearch.searchGroups(listOf(group("周杰伦")), "不存在的人").isEmpty())
     }
 
     // ------------------------------------------------------------ letterIndex

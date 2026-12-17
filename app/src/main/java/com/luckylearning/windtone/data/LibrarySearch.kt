@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.data
 
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.state.GroupInfo
 
 /**
  * 曲库浏览的「搜索过滤」与「字母索引」（v1.1.37 抽出）。
@@ -48,6 +49,28 @@ object LibrarySearch {
             matches(song, q) ||
                 PinyinIndex.full(song.stableKey).contains(q) ||
                 PinyinIndex.initials(song.stableKey).contains(q)
+        }
+    }
+
+    /**
+     * 分组视图（歌手 / 合辑艺人 / 专辑 / 流派 / 年代 / 文件夹）按标题过滤。
+     *
+     * 与 [search] 同口径的文本 / 全拼 / 首字母三路并集，只是匹配对象从一首歌
+     * 换成分组标题（[GroupInfo.title]，文件夹视图用它显示叶名）。副标题里的
+     * 消歧路径（父目录）不参与匹配——用户照着看到的标题搜即可。
+     * 空查询原样返回整个列表（同样不拷贝）。
+     *
+     * 拼音现场转换而非查 [PinyinIndex.full] / [initials]：分组标题没有 stableKey，
+     * 查不到按歌建的索引；分组数量是曲库的十几分之一，convert 走 charCache，成本可忽略。
+     */
+    fun searchGroups(groups: List<GroupInfo>, query: String): List<GroupInfo> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return groups
+        return groups.filter { group ->
+            val title = group.title.lowercase()
+            if (title.contains(q)) return@filter true
+            val (full, initials) = PinyinIndex.convertText(group.title)
+            full.contains(q) || initials.contains(q)
         }
     }
 

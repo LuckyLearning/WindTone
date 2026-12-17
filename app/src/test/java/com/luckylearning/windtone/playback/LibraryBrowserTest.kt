@@ -11,6 +11,10 @@ import com.luckylearning.windtone.data.db.PlaylistEntity
 import com.luckylearning.windtone.data.db.PlaylistSongEntity
 import com.luckylearning.windtone.data.db.SongEntity
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.data.online.OnlineKeys
+import com.luckylearning.windtone.data.online.OnlineUrlMemo
+import com.luckylearning.windtone.data.online.ResolvedUrl
+import com.luckylearning.windtone.data.online.source.Quality
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -54,6 +58,7 @@ class LibraryBrowserTest {
     @After
     fun tearDown() {
         db.close()
+        OnlineUrlMemo.clear()
     }
 
     // ------------------------------------------------------------ ① id 方案
@@ -311,6 +316,110 @@ class LibraryBrowserTest {
         // ③ 既不是分类节点、也不像 uri 的项原样返回（交给 Media3 自己报错，这里不猜）
         val weird = MediaItem.Builder().setMediaId("怪东西").build()
         assertEquals("怪东西", browser.resolve(listOf(weird)).single().mediaId)
+    }
+
+    // ------------------------------------------------------------ re-resolve 保 URI
+    //
+    // 锁屏歌词 / 封面 / 内嵌图的 metadata-only replaceMediaItem 跨 Binder 会丢
+    // LocalConfiguration，服务端 resolveOne 重算 URI。若此刻把正在播的 https 换成
+    // content://（播放中落盘）或 pending（备忘录清空），Media3 会重建 MediaSource、
+    // 播放头归零 —— 症状就是「卡一下然后从头开始」。下面钉死三种口径。
+
+    /**
+     * 生产里所有播放 URI 都是 `Uri.Builder.fragment()` 造的：fragment 在字符串里是
+     * 百分号编码（`lx%3Akw%3A123`），`.fragment` getter 才解回 `lx:kw:123`。
+     * 测试用同一套编码，才能验证「整条 URI 原样复用」确实字节一致。
+     */
+    private fun withFragment(base: String, fragment: String): String =
+        Uri.parse(base).buildUpon().fragment(fragment).build().toString()
+
+    /** re-resolve（非起播）且当前是真实直链、备忘录已清：必须复用当前 URI，不回退占位。 */
+    @Test
+    fun reResolveKeepsCurrentOnlineUriWhenMemoGone() = runBlocking {
+        val key = OnlineKeys.of("kw", "123")
+        val current = withFragment("https://cdn.example/audio.mp3", key)
+        val b = LibraryBrowser(LibraryBrowseStore(db), currentUriOf = { current })
+        val stripped = MediaItem.Builder().setMediaId(key).build() // 跨 Binder 后只剩 mediaId
+
+        // resolve 不带 startIndex → isStart=false（re-resolve）
+        val out = b.resolve(listOf(stripped)).single()
+        assertEquals(current, out.localConfiguration?.uri?.toString())
+    }
+
+    /** 当前仍是 pending（补链未完成）：不能复用，照常回退 pending，补链才能继续。 */
+    @Test
+    fun reResolveDoesNotReusePendingUri() = runBlocking {
+        val key = OnlineKeys.of("wy", "456")
+        val pending = OnlineKeys.pendingUri(key).toString()
+        val b = LibraryBrowser(LibraryBrowseStore(db), currentUriOf = { pending })
+        val stripped = MediaItem.Builder().setMediaId(key).build()
+
+        val out = b.resolve(listOf(stripped)).single()
+        assertEquals(pending, out.localConfiguration?.uri?.toString())
+    }
+
+    /** 起播走了本地文件、备忘录残留旧 https：re-resolve 仍复用本地 content://，不切回在线。 */
+    @Test
+    fun reResolveKeepsLocalFileEvenWhenStaleMemoExists() = runBlocking {
+        val key = OnlineKeys.of("kw", "321")
+        val local = withFragment("content://com.android.providers/downloads/77", key)
+        OnlineUrlMemo.remember(
+            key,
+            ResolvedUrl(url = "https://cdn.example/stale.mp3", quality = Quality.Q128, sourceId = "kw"),
+        )
+        val b = LibraryBrowser(LibraryBrowseStore(db), currentUriOf = { local })
+        val stripped = MediaItem.Builder().setMediaId(key).build()
+
+        val out = b.resolve(listOf(stripped)).single()
+        assertEquals(local, out.localConfiguration?.uri?.toString())
+    }
+
+    /** 备忘录在且当前是远程直链：交回备忘录的新链——401 刷新 / 补链靠它生效。 */
+    @Test
+    fun reResolveUsesMemoForRemoteWhenPresent() = runBlocking {
+        val key = OnlineKeys.of("tx", "654")
+        val fresh = withFragment("https://cdn.example/fresh.mp3", key)
+        OnlineUrlMemo.remember(
+            key,
+            ResolvedUrl(url = "https://cdn.example/fresh.mp3", quality = Quality.Q320, sourceId = "tx"),
+        )
+        val b = LibraryBrowser(
+            LibraryBrowseStore(db),
+            currentUriOf = { withFragment("https://cdn.example/old.mp3", key) },
+        )
+        val stripped = MediaItem.Builder().setMediaId(key).build()
+
+        val out = b.resolve(listOf(stripped)).single()
+        assertEquals(fresh, out.localConfiguration?.uri?.toString())
+    }
+
+    /** isStart=true（起播/切歌）本地文件仍然优先——离线可播的承诺不能丢。 */
+    @Test
+    fun startResolveStillPrefersDownloadedLocalFile() = runBlocking {
+        val key = OnlineKeys.of("kg", "789")
+        val local = "content://com.android.providers/downloads/42"
+        val b = LibraryBrowser(
+            LibraryBrowseStore(db),
+            offlineLocalResolver = { local },
+            currentUriOf = { withFragment("https://cdn.example/other.mp3", key) },
+        )
+        val stripped = MediaItem.Builder().setMediaId(key).build()
+
+        // startIndex=0 → 第 0 项 isStart=true
+        val out = b.resolve(listOf(stripped), startIndex = 0).single()
+        assertEquals(withFragment(local, key), out.localConfiguration?.uri?.toString())
+    }
+
+    /** 云盘同构：re-resolve 且当前真实直链、备忘录已清，复用当前而非回退 pending。 */
+    @Test
+    fun reResolveKeepsCurrentCloudUriWhenMemoGone() = runBlocking {
+        val cloudKey = "aliyun:ay=d1/f1"
+        val current = withFragment("https://cdn.example/cloud.flac", "ay=d1/f1")
+        val b = LibraryBrowser(LibraryBrowseStore(db), currentUriOf = { current })
+        val stripped = MediaItem.Builder().setMediaId(cloudKey).build()
+
+        val out = b.resolve(listOf(stripped)).single()
+        assertEquals(current, out.localConfiguration?.uri?.toString())
     }
 
     // ------------------------------------------------------------ 造数

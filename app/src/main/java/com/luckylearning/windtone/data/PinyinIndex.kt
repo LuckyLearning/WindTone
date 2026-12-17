@@ -64,6 +64,14 @@ object PinyinIndex {
     fun initials(key: String): String = synchronized(index) { index[key]?.second }.orEmpty()
 
     /**
+     * 任意文本 → (全拼, 首字母串)，与 [build] 用的同一套转换口径。
+     *
+     * 供分组视图搜索用：歌手 / 专辑 / 流派这类分组标题不是某首歌的 stableKey，
+     * 查不到 [index]，但用户照样 expect 输入「zjl」能搜到「周杰伦」分组。
+     */
+    fun convertText(text: String): Pair<String, String> = convert(text)
+
+    /**
      * 取文本里第一个能当索引字母的字符（A–Z）。
      *
      * 书名号、引号、括号不算：`《海阔天空》` 要进 H，而不是和纯符号一起堆在 `#`。

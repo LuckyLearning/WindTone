@@ -241,10 +241,100 @@ class OnlineArtistsTest {
         assertTrue(tx.hasMore)
     }
 
+    // ------------------------------------------------------------ 按名搜索歌手
+
+    @Test
+    fun wyArtistSearchReadsArtistCountAndAvatar() {
+        val page = OnlineArtists.parseWyArtistSearch(
+            """{"code":200,"result":{"artistCount":36,"artists":[
+                {"id":3684,"name":"林俊杰","picUrl":"http://p2.music.126.net/a.jpg","albumSize":13},
+                {"id":0,"name":""}
+            ]}}""",
+            1,
+        )
+        assertNull(page.error)
+        assertEquals("3684", page.items.single().id)
+        assertEquals("林俊杰", page.items.single().name)
+        assertEquals(13, page.items.single().albumCount)
+        assertTrue(page.items.single().avatar.startsWith("https://"))
+        assertTrue(page.hasMore)
+    }
+
+    @Test
+    fun kwArtistSearchReadsListWithCounts() {
+        val page = OnlineArtists.parseKwArtistSearch(
+            """{"code":200,"data":{"total":90,"list":[
+                {"id":336,"name":"周杰伦","pic300":"http://img1.kuwo.cn/a.jpg","songCount":407,"albumCount":41}
+            ]}}""",
+            1,
+        )
+        assertNull(page.error)
+        assertEquals("336", page.items.single().id)
+        assertEquals(407, page.items.single().songCount)
+        assertEquals(41, page.items.single().albumCount)
+        assertTrue(page.items.single().avatar.startsWith("https://"))
+        assertTrue(page.hasMore)
+    }
+
+    @Test
+    fun kgArtistSearchReplacesSizeInAvatar() {
+        val page = OnlineArtists.parseKgArtistSearch(
+            """{"status":1,"errcode":0,"data":{"total":50,"info":[
+                {"singerid":3520,"singername":"周杰伦","imgurl":"http://singerimg.kugou.com/uploadpic/softhead/{size}/a.jpg"}
+            ]}}""",
+            1,
+        )
+        assertNull(page.error)
+        assertEquals("3520", page.items.single().id)
+        assertFalse(page.items.single().avatar.contains("{size}"))
+        assertTrue(page.hasMore)
+    }
+
+    @Test
+    fun txArtistSearchAcceptsBothSingerListShapes() {
+        val snake = OnlineArtists.parseTxArtistSearch(
+            """{"req":{"code":0,"data":{"total":60,"singer_list":[
+                {"singer_mid":"002J4UUk29y8BY","singer_name":"薛之谦"}
+            ]}}}""",
+            1,
+        )
+        assertEquals("002J4UUk29y8BY", snake.items.single().id)
+        assertEquals("薛之谦", snake.items.single().name)
+        assertTrue(snake.hasMore)
+
+        // browse 名单用的 Fsinger_* 字段也要认（与 parseTxArtists 同构）
+        val camel = OnlineArtists.parseTxArtistSearch(
+            """{"req":{"code":0,"data":{"list":[
+                {"Fsinger_mid":"005MpNQy2eZS1e","Fsinger_name":"陈奕迅"}
+            ]}}}""",
+            1,
+        )
+        assertEquals("005MpNQy2eZS1e", camel.items.single().id)
+        assertEquals("陈奕迅", camel.items.single().name)
+    }
+
+    @Test
+    fun searchAllSourcesAreWired() {
+        // 五个音源都进了 search 的分发表：supportsBrowse 只管 browse，不影响搜索。
+        assertTrue(OnlineArtists.SOURCES.containsAll(listOf("wy", "kw", "kg", "tx", "mg")))
+        assertFalse(OnlineArtists.supportsBrowse("mg"))
+        // 咪咕也一样能搜（走 fetchMgSearch → parseMgArtists）
+        val page = OnlineArtists.parseMgArtists(
+            """{"code":"000000","end":true,"singerResultData":{"result":[
+                {"id":"112","name":"周杰伦"}
+            ]}}""",
+            1,
+        )
+        assertEquals("周杰伦", page.items.single().name)
+        assertFalse(page.hasMore)
+    }
+
     @Test
     fun badPayloadIsAnErrorNotAnEmptySuccess() {
         assertEquals("bad", OnlineArtists.parseWyArtists("not-json", 1).error)
         assertEquals("code", OnlineArtists.parseKwArtists("""{"code":500}""", 1).error)
         assertEquals("code", OnlineArtists.parseWySongs("""{"code":-460}""", 1).error)
+        assertEquals("bad", OnlineArtists.parseWyArtistSearch("not-json", 1).error)
+        assertEquals("code", OnlineArtists.parseTxArtistSearch("""{"req":{"code":1}}""", 1).error)
     }
 }

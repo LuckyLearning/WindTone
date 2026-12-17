@@ -153,6 +153,17 @@ internal class LibraryBrowser(
     private val onlineUrlResolver: (suspend (stableKey: String) -> ResolvedUrl?)? = null,
     /** 已离线保存的在线曲目：稳定键 → 本地 SAF 文档 URI */
     private val offlineLocalResolver: ((stableKey: String) -> String?)? = null,
+    /**
+     * 服务端进程内 ExoPlayer 里 mediaId 对应的当前 URI，纯测试构造可为 null。
+     *
+     * 只服务 [resolveOne] 的 re-resolve（[isStart]=false）：锁屏歌词 / 封面 /
+     * 内嵌图这类 metadata-only 的 `replaceMediaItem` 跨 Binder 后丢了 LocalConfiguration，
+     * 服务端会重算 URI。若此刻把正在播的 https 换成 content://（播放中落盘）或
+     * `*-pending://`（备忘录被清），Media3 因 URI 变化重建 MediaSource、播放头归零 ——
+     * 听感就是「卡一下然后从头开始」。memо 缺失时复用本回调给出的真实 URI 可避开；
+     * 补链时当前项仍是 pending，不会命中 [reusableCurrentUri] 的 scheme 白名单，补链照常。
+     */
+    private val currentUriOf: ((mediaId: String) -> String?)? = null,
 ) {
 
     /**
@@ -263,21 +274,31 @@ internal class LibraryBrowser(
         return when {
             BrowseIds.isLibraryId(mediaId) -> playableItemsUnder(mediaId)
             TrackFragment.cacheKeyOfMediaId(mediaId) -> {
-                val id = TrackFragment.parse(mediaId.removePrefix(TrackFragment.PREFIX))
+                // mediaId 形如 `aliyun:ay=盘/文件`，parse 要的是 `ay=…` 片段，
+                // 去掉的是 `aliyun:` 前缀（与其它调用点一致），不是 `ay=` 本身。
+                val id = TrackFragment.parse(mediaId.removePrefix("aliyun:"))
                     ?: return listOf(item)
                 val (driveId, fileId) = id
                 val fragment = TrackFragment.of(driveId, fileId)
                 // 优先用引擎刚取到的直链（窗口补链 / 401 重试后 replaceMediaItem 会
                 // 再过一次 resolve，不查备忘录的话地址会被剥掉、补链白做）
                 val memo = CloudUrlMemo.peek(mediaId)
-                val url = memo
-                    ?: if (isStart) cloudUrlResolver?.invoke(driveId, fileId)?.also {
-                        CloudUrlMemo.remember(mediaId, Uri.parse(it).buildUpon().fragment(fragment).build().toString())
-                    } else null
-                val uri = if (url != null) {
-                    Uri.parse(url).buildUpon().fragment(fragment).build()
+                // re-resolve 保 URI：metadata-only 替换不该换掉正在播的地址（详见
+                // [reusableCurrentUri]）。复用时整条 URI 原样用，不再过 fragment()
+                // 重编码——那会把 `#ay=d1/f1` 变成 `#ay%3Dd1%2Ff1`，Media3 视作换源。
+                val reused = reusableCurrentUri(mediaId, isStart, memo != null)
+                val uri = if (reused != null) {
+                    reused
                 } else {
-                    AliyunPlaybackWindow.pendingUri(fragment)
+                    val url = memo
+                        ?: if (isStart) cloudUrlResolver?.invoke(driveId, fileId)?.also {
+                            CloudUrlMemo.remember(
+                                mediaId,
+                                Uri.parse(it).buildUpon().fragment(fragment).build().toString(),
+                            )
+                        } else null
+                    if (url != null) Uri.parse(url).buildUpon().fragment(fragment).build()
+                    else AliyunPlaybackWindow.pendingUri(fragment)
                 }
                 listOf(item.buildUpon().setUri(uri).build())
             }
@@ -285,21 +306,29 @@ internal class LibraryBrowser(
             // `lx` 恰好是一串「字母」，会被当成协议名直接塞给播放器，报
             // MalformedURLException: unknown protocol: lx —— 与 v1.1.71 云盘那次同因。
             OnlineKeys.isOnlineKey(mediaId) -> {
-                // 离线已下载：优先本地文件，断网也能播放。
-                val local = offlineLocalResolver?.invoke(mediaId)
+                // 离线已下载：只在起播 / 切歌（isStart）时优先本地文件，断网也能播。
+                // 播放途中的 re-resolve 不走这里——正在播 https 时若突然换成 content://，
+                // Media3 会当成换源重建、播放头归零（「卡一下从头」）。本地文件留到下次起播。
+                val local = if (isStart) offlineLocalResolver?.invoke(mediaId) else null
                 if (!local.isNullOrBlank()) {
                     val localUri = Uri.parse(local).buildUpon().fragment(mediaId).build()
                     return listOf(item.buildUpon().setUri(localUri).build())
                 }
                 val memo = OnlineUrlMemo.peek(mediaId)
-                val url = memo?.url
-                    ?: if (isStart) onlineUrlResolver?.invoke(mediaId)?.url else null
-                // 直链必须挂 #lx:源:id，否则 Song.stableKey 会退化成整条 URL，
-                // 补链后的 replace / 缓存键 / 车机 mediaId 三处一起对不上。
-                val uri = if (url != null) {
-                    Uri.parse(url).buildUpon().fragment(mediaId).build()
+                // re-resolve 保 URI（详见 [reusableCurrentUri]）：本地文件一律复用，
+                // 远程直链仅备忘录缺失时复用；备忘录在就用它（401 刷新 / 补链的新链）。
+                // 复用时整条 URI 原样用，不再过 fragment() 重编码——那会把
+                // `#lx:kw:123` 变成 `#lx%3Akw%3A123`，Media3 视作换源、播放头归零。
+                val reused = reusableCurrentUri(mediaId, isStart, memo != null)
+                val uri = if (reused != null) {
+                    reused
                 } else {
-                    OnlineKeys.pendingUri(mediaId)
+                    // 非复用的直链必须挂 #lx:源:id，否则 Song.stableKey 会退化成整条 URL，
+                    // 补链后的 replace / 缓存键 / 车机 mediaId 三处一起对不上。
+                    val url = memo?.url
+                        ?: if (isStart) onlineUrlResolver?.invoke(mediaId)?.url else null
+                    if (url != null) Uri.parse(url).buildUpon().fragment(mediaId).build()
+                    else OnlineKeys.pendingUri(mediaId)
                 }
                 listOf(item.buildUpon().setUri(uri).build())
             }
@@ -309,6 +338,37 @@ internal class LibraryBrowser(
     }
 
     // ---------------------------------------------------------------- 内部
+
+    /**
+     * re-resolve（[isStart]=false，即 replace / add）时可复用的「当前播放地址」。
+     *
+     * 锁屏歌词 / 封面 / 内嵌图的 metadata-only `replaceMediaItem` 跨 Binder 丢了
+     * LocalConfiguration，服务端只能重算 URI。若重算结果与当前不同（落盘切到
+     * content://、备忘录被清回退 pending），Media3 会重建 MediaSource、播放头归零
+     * ——「卡一下然后从头开始」。据此按当前地址的 scheme 分流：
+     *
+     *  - **本地文件**（content / file）：一律复用当前。它不会再被刷新，且能覆盖
+     *    「起播走本地、备忘录残留旧 https」时歌词替换又切回在线地址的边界；
+     *  - **远程直链**（http / https）：仅当备忘录缺失时复用当前，避免备忘录被清
+     *    （切源 / LRU / 401 forget）后回退 pending 导致归零；备忘录还在就交回它 ——
+     *    401 刷新 / 补链必须先写备忘录再 replace，交回备忘录才能拿到新链；
+     *  - **pending / 身份形态 / 起播项**：不复用，交回原逻辑（补链照常、起播现取）。
+     *
+     * @param memoPresent 当前是否已有可用的直链备忘录
+     */
+    private fun reusableCurrentUri(mediaId: String, isStart: Boolean, memoPresent: Boolean): Uri? {
+        if (isStart) return null
+        val raw = currentUriOf?.invoke(mediaId) ?: return null
+        val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        if (PendingUrls.isPending(scheme)) return null
+        return when (scheme) {
+            // 整条 URI 原样返回：调用方直接 setUri，绝不再过 fragment() 重编码。
+            "content", "file" -> uri
+            "http", "https" -> if (memoPresent) null else uri
+            else -> null
+        }
+    }
 
     /**
      * 是不是一个可以当 uri 用的字符串。

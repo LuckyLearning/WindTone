@@ -111,7 +111,10 @@ internal fun ArtistSection(
     gateway: ArtistGateway = ArtistGateway(),
 ) {
     LaunchedEffect(state.source, state.region, state.gender, state.submittedQuery, state.reloadTick) {
-        if (!OnlineArtists.supportsBrowse(state.source) && state.submittedQuery.isBlank()) {
+        val searching = state.submittedQuery.isNotBlank()
+        // 咪咕没有地区/性别目录：不搜索时只给「输入名字」提示，不空跑接口。
+        // 其余音源不搜索时照旧按地区/性别翻热门名单；一旦提交关键词，所有音源统一走搜索。
+        if (!searching && !OnlineArtists.supportsBrowse(state.source)) {
             state.artists = emptyList()
             state.loading = false
             state.error = null
@@ -126,10 +129,10 @@ internal fun ArtistSection(
         state.page = 1
         state.morePaused = false
         val page = withTimeoutOrNull(12_000L) {
-            if (OnlineArtists.supportsBrowse(state.source)) {
-                gateway.artists(state.source, state.region, state.gender, 1)
-            } else {
+            if (searching) {
                 gateway.search(state.source, state.submittedQuery, 1)
+            } else {
+                gateway.artists(state.source, state.region, state.gender, 1)
             }
         }
         if (state.filterKey() != key) return@LaunchedEffect
@@ -208,10 +211,10 @@ private fun ArtistListPane(
                 val next = state.page + 1
                 val page = try {
                     withTimeoutOrNull(12_000L) {
-                        if (OnlineArtists.supportsBrowse(state.source)) {
-                            gateway.artists(state.source, state.region, state.gender, next)
-                        } else {
+                        if (state.submittedQuery.isNotBlank()) {
                             gateway.search(state.source, state.submittedQuery, next)
+                        } else {
+                            gateway.artists(state.source, state.region, state.gender, next)
                         }
                     }
                 } finally {
@@ -255,7 +258,7 @@ private fun ArtistListPane(
                 )
             }
         }
-        if (regions.isNotEmpty()) {
+        if (regions.isNotEmpty() && state.submittedQuery.isBlank()) {
             LazyRow(
                 state = rememberSmoothLazyListState(nestedPrefetchItemCount = 8),
                 contentPadding = PaddingValues(horizontal = 12.dp),
@@ -271,7 +274,7 @@ private fun ArtistListPane(
                 }
             }
         }
-        if (genders.isNotEmpty()) {
+        if (genders.isNotEmpty() && state.submittedQuery.isBlank()) {
             LazyRow(
                 state = rememberSmoothLazyListState(nestedPrefetchItemCount = 8),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
@@ -287,35 +290,36 @@ private fun ArtistListPane(
                 }
             }
         }
-        if (!OnlineArtists.supportsBrowse(state.source)) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        // 所有音源都支持按名字搜歌手：各家 browse 只能翻热门名单，找具体人必须走搜索。
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = { state.query = it },
+                placeholder = { Text(stringResource(R.string.online_artist_search_hint)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    state.submittedQuery = state.query.trim()
+                    state.loadedKey = null
+                }),
+                modifier = Modifier.weight(1f).testTag("artist-search"),
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = {
+                    state.submittedQuery = state.query.trim()
+                    state.loadedKey = null
+                },
+                modifier = Modifier.heightIn(min = 40.dp),
             ) {
-                OutlinedTextField(
-                    value = state.query,
-                    onValueChange = { state.query = it },
-                    placeholder = { Text(stringResource(R.string.online_artist_search_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        state.submittedQuery = state.query.trim()
-                        state.loadedKey = null
-                    }),
-                    modifier = Modifier.weight(1f).testTag("artist-search"),
-                )
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = {
-                        state.submittedQuery = state.query.trim()
-                        state.loadedKey = null
-                    },
-                    modifier = Modifier.heightIn(min = 40.dp),
-                ) {
-                    Text(stringResource(R.string.online_search))
-                }
+                Text(stringResource(R.string.online_search))
             }
-        } else {
+        }
+        // browse 音源在未搜索时补一句「热门」提示：此时下方是地区/性别翻出来的名单。
+        if (OnlineArtists.supportsBrowse(state.source) && state.submittedQuery.isBlank()) {
             Text(
                 stringResource(R.string.online_artist_hot),
                 style = MaterialTheme.typography.labelLarge,

@@ -139,15 +139,26 @@ object OnlineArtists {
                 .getOrElse { ArtistPage(emptyList(), page, false, error = it.message ?: "failed") }
         }
 
+    /**
+     * 按名字搜索歌手。所有音源都支持——各家 browse（地区/性别）只能翻热门名单，
+     * 想直接找某个歌手必须走搜索。接口形态与同文件的 browse / 歌曲搜索同域名、同请求头，
+     * 解析逐家钉在单测里；真机负责验证接口本身的可用性。
+     */
     suspend fun search(source: String, keyword: String, page: Int): ArtistPage =
         withContext(Dispatchers.IO) {
             val q = keyword.trim()
             if (q.isEmpty()) return@withContext ArtistPage(emptyList(), page, false)
-            if (source != "mg") {
-                return@withContext ArtistPage(emptyList(), page, false, error = "unsupported")
+            runCatching {
+                when (source) {
+                    "wy" -> fetchWyArtistSearch(q, page)
+                    "kw" -> fetchKwArtistSearch(q, page)
+                    "kg" -> fetchKgArtistSearch(q, page)
+                    "tx" -> fetchTxArtistSearch(q, page)
+                    "mg" -> fetchMgSearch(q, page)
+                    else -> ArtistPage(emptyList(), page, false, error = "unsupported")
+                }
             }
-            runCatching { fetchMgSearch(q, page) }
-                .onFailure { Log.w(TAG, "歌手搜索失败 $q#$page: ${it.message}") }
+                .onFailure { Log.w(TAG, "歌手搜索失败 $source $q#$page: ${it.message}") }
                 .getOrElse { ArtistPage(emptyList(), page, false, error = it.message ?: "failed") }
         }
 
@@ -864,6 +875,158 @@ object OnlineArtists {
             page,
         )
         else -> TrackPage(emptyList(), page, false, error = "unsupported")
+    }
+
+    // ---------------------------------------------------------------- 按名搜索歌手
+
+    /** 网易云：明文 /api/search/get，type=100=歌手，结果在 result.artists（与歌单 type=1000 同构）。 */
+    private fun fetchWyArtistSearch(keyword: String, page: Int): ArtistPage = parseWyArtistSearch(
+        httpGet(
+            "https://music.163.com/api/search/get?s=${enc(keyword)}&type=100" +
+                "&limit=$PAGE&offset=${PAGE * (page - 1)}",
+            WY_HEADERS,
+        ),
+        page,
+    )
+
+    internal fun parseWyArtistSearch(text: String, page: Int): ArtistPage {
+        val root = rootOf(text) ?: return failedArtists(page, "bad")
+        if (root.optInt("code", -1) != 200) return failedArtists(page, "code")
+        val result = root.optJSONObject("result") ?: return ArtistPage(emptyList(), page, false)
+        val arr = result.optJSONArray("artists") ?: return ArtistPage(emptyList(), page, false)
+        val total = jsonInt(result, "artistCount")
+        val items = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = jsonId(o, "id")
+            val name = o.optString("name")
+            if (id.isBlank() || name.isBlank()) return@mapNotNull null
+            Artist(
+                source = "wy", id = id, name = name,
+                avatar = https(o.optString("picUrl").ifBlank { o.optString("img1v1Url") }),
+                albumCount = jsonInt(o, "albumSize"),
+            )
+        }
+        val hasMore = if (total > 0) page * PAGE < total else items.size >= PAGE
+        return ArtistPage(items, page, hasMore && items.isNotEmpty())
+    }
+
+    /** 酷我：wapi 的 searchArtistByKeyWord，data.list[]，字段与 browse 的 artistList 一致。 */
+    private fun fetchKwArtistSearch(keyword: String, page: Int): ArtistPage {
+        val reqId = UUID.randomUUID().toString().replace("-", "")
+        return parseKwArtistSearch(
+            httpGet(
+                "http://wapi.kuwo.cn/api/www/search/searchArtistByKeyWord?keyWord=${enc(keyword)}" +
+                    "&pn=$page&rn=$PAGE&httpsStatus=1&plat=web_www&from=&reqId=$reqId",
+                mapOf("Referer" to "http://www.kuwo.cn/"),
+            ),
+            page,
+        )
+    }
+
+    internal fun parseKwArtistSearch(text: String, page: Int): ArtistPage {
+        val root = rootOf(text) ?: return failedArtists(page, "bad")
+        if (root.optInt("code", -1) != 200) return failedArtists(page, "code")
+        val data = root.optJSONObject("data") ?: return failedArtists(page, "bad")
+        val arr = data.optJSONArray("list") ?: return ArtistPage(emptyList(), page, false)
+        val total = jsonInt(data, "total")
+        val items = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = jsonId(o, "id")
+            val name = o.optString("name")
+            if (id.isBlank() || name.isBlank()) return@mapNotNull null
+            Artist(
+                source = "kw", id = id, name = name,
+                avatar = https(o.optString("pic300").ifBlank { o.optString("pic") }),
+                songCount = jsonInt(o, "songCount"),
+                albumCount = jsonInt(o, "albumCount"),
+            )
+        }
+        val hasMore = if (total > 0) page * PAGE < total else items.size >= PAGE
+        return ArtistPage(items, page, hasMore && items.isNotEmpty())
+    }
+
+    /** 酷狗：v5 search/singer，data.info[]，字段与 browse 的 singer/list 一致。 */
+    private fun fetchKgArtistSearch(keyword: String, page: Int): ArtistPage = parseKgArtistSearch(
+        httpGet(
+            "http://mobilecdnbj.kugou.com/api/v5/search/singer?keyword=${enc(keyword)}" +
+                "&page=$page&pagesize=$PAGE&showtype=1&plat=0&version=9108",
+        ),
+        page,
+    )
+
+    internal fun parseKgArtistSearch(text: String, page: Int): ArtistPage {
+        val root = rootOf(text) ?: return failedArtists(page, "bad")
+        if (root.optInt("status", 0) != 1 && root.optInt("errcode", 0) != 0) return failedArtists(page, "code")
+        val data = root.optJSONObject("data") ?: return failedArtists(page, "bad")
+        val arr = data.optJSONArray("info") ?: return ArtistPage(emptyList(), page, false)
+        val total = jsonInt(data, "total")
+        val items = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = jsonId(o, "singerid")
+            val name = o.optString("singername")
+            if (id.isBlank() || name.isBlank()) return@mapNotNull null
+            Artist(
+                source = "kg", id = id, name = name,
+                avatar = BuiltInSearch.kgCover(o.optString("imgurl")).orEmpty(),
+            )
+        }
+        val hasMore = if (total > 0) page * PAGE < total else items.size >= PAGE
+        return ArtistPage(items, page, hasMore && items.isNotEmpty())
+    }
+
+    /** QQ：musicu.fcg 的 search.singer，req.data.singer_list[]（Fsinger_mid / Fsinger_name）。 */
+    private fun fetchTxArtistSearch(keyword: String, page: Int): ArtistPage {
+        val start = (page - 1) * PAGE
+        // 关键词是用户输入，可能带引号 / 反斜杠，交给 JSONObject 转义后再 URL 编码，
+        // 不能直接拼进字符串模板，否则 JSON 会被截断。
+        val body = JSONObject().apply {
+            put(
+                "req",
+                JSONObject().apply {
+                    put("module", "music.search.SearchSinger")
+                    put("method", "SearchSinger")
+                    put(
+                        "param",
+                        JSONObject().apply {
+                            put("query", keyword)
+                            put("page", page)
+                            put("num", PAGE)
+                            put("start", start)
+                        },
+                    )
+                },
+            )
+            put("comm", JSONObject().apply {
+                put("ct", 24)
+                put("cv", 0)
+            })
+        }
+        return parseTxArtistSearch(
+            httpGet(txMusicu(body.toString()), TX_HEADERS),
+            page,
+        )
+    }
+
+    internal fun parseTxArtistSearch(text: String, page: Int): ArtistPage {
+        val root = rootOf(text) ?: return failedArtists(page, "bad")
+        val req = root.optJSONObject("req") ?: return failedArtists(page, "bad")
+        if (req.optInt("code", -1) != 0) return failedArtists(page, "code")
+        val data = req.optJSONObject("data") ?: return ArtistPage(emptyList(), page, false)
+        val arr = data.optJSONArray("singer_list") ?: data.optJSONArray("list")
+            ?: return ArtistPage(emptyList(), page, false)
+        val total = jsonInt(data, "total")
+        val items = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val mid = o.optString("singer_mid").ifBlank { o.optString("Fsinger_mid") }
+            val name = o.optString("singer_name").ifBlank { o.optString("Fsinger_name") }
+            if (mid.isBlank() || name.isBlank()) return@mapNotNull null
+            Artist(
+                source = "tx", id = mid, name = name,
+                avatar = "https://y.gtimg.cn/music/photo_new/T001R300x300M000$mid.jpg",
+            )
+        }
+        val hasMore = if (total > 0) page * PAGE < total else items.size >= PAGE
+        return ArtistPage(items, page, hasMore && items.isNotEmpty())
     }
 
     // ---------------------------------------------------------------- 咪咕搜索

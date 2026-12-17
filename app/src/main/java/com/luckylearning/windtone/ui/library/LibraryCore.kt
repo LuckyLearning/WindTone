@@ -652,11 +652,15 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             delay(140L)
             val songs = _library.value.songs
             val filter = _library.value.formatFilter
+            val groupView = _library.value.view.isGroupView()
             val (visible, letters) = withContext(Dispatchers.Default) {
                 val v = searchSongs(applyLibraryFormatFilter(songs, filter), q)
                 v to buildLetterIndex(v)
             }
             _library.update { it.copy(visible = visible, letterIndex = letters) }
+            // 分组视图显示的是 groups 而非 visible：同步按标题过滤分组，
+            // 否则输入关键词时分组列表没有反应。
+            if (groupView) refreshGroups()
         }
     }
 
@@ -753,9 +757,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             if (generation != browseGeneration) return@launch
             _library.update { it.copy(songs = result.first, visible = result.second, letterIndex = result.third) }
             playback.setLibrarySongs(result.first)
-            if (view == LibraryView.ALBUM || view == LibraryView.ARTIST || view == LibraryView.ALBUM_ARTIST || view == LibraryView.GENRE || view == LibraryView.YEAR || view == LibraryView.FOLDER) {
-                refreshGroups()
-            }
+            if (view.isGroupView()) refreshGroups()
             if (view == LibraryView.PLAYLIST) session.playlists.refreshPlaylists()
         }
     }
@@ -817,8 +819,11 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         
             }
         }
+        // 搜索框在分组视图下按「分组标题」过滤（文本 / 全拼 / 首字母），与歌曲视图的
+        // visible 过滤各管各的——分组视图显示的是 groups，不叠加这一层就会「搜了没反应」。
+        val shown = LibrarySearch.searchGroups(ordered, snapshot.query)
         if (generation != groupGeneration) return@launch
-        _library.update { if (it.groups == ordered) it else it.copy(groups = ordered) }
+        _library.update { if (it.groups == shown) it else it.copy(groups = shown) }
         }
     }
 
@@ -1184,6 +1189,13 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
 
 /** 文件夹维度缺失时的兜底标签，只用于内部分组，不在 UI 中展示 */
 private const val UNKNOWN_FOLDER_LABEL = "未知目录"
+
+/** 按 [GroupInfo] 列表展示（而非逐首歌曲）的视图。搜索需按分组标题过滤 groups。 */
+internal fun LibraryView.isGroupView(): Boolean = when (this) {
+    LibraryView.ALBUM, LibraryView.ARTIST, LibraryView.ALBUM_ARTIST,
+    LibraryView.GENRE, LibraryView.YEAR, LibraryView.FOLDER -> true
+    else -> false
+}
 
 // internal 而非 private：视图切换（本文件的 refreshGroups / openGroup）与「移除分组扫描结果」
 // （FolderController.removeFolderScanResults）要用同一个口径分组，不能各写一份——两处口径一旦

@@ -125,6 +125,17 @@ class PlaybackService : MediaLibraryService() {
             offlineLocalResolver = { key ->
                 com.luckylearning.windtone.data.DownloadedIndex.localUriFor(applicationContext, key)
             },
+            // 服务端进程内读当前 timeline：metadata-only 的 replaceMediaItem（锁屏歌词 /
+            // 封面 / 内嵌图）跨 Binder 丢了 LocalConfiguration，resolveOne 重算 URI 时
+            // 用它在 re-resolve 下保住正在播的真实地址，避免换源重建导致播放头归零。
+            currentUriOf = { key ->
+                PlayerHandle.player?.let { p ->
+                    val index = (0 until p.mediaItemCount)
+                        .firstOrNull { p.getMediaItemAt(it).mediaId == key }
+                    index?.let { p.getMediaItemAt(it) }
+                        ?.localConfiguration?.uri?.toString()
+                }
+            },
         )
     }
 
