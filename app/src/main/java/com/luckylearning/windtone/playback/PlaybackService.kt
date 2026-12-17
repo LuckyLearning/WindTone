@@ -12,7 +12,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -126,19 +125,7 @@ class PlaybackService : MediaLibraryService() {
             offlineLocalResolver = { key ->
                 com.luckylearning.windtone.data.DownloadedIndex.localUriFor(applicationContext, key)
             },
-            // 不在这里读 ExoPlayer。resolve 跑在 IO 线程，v1.3.64 的 currentUriOf
-            // 会在第二首触发 wrong-thread，整单 setMediaItems 失败、歌单起播不出声。
-            // 正在播的 URI 改由 onAdd/onSetMediaItems 在应用线程拍快照后传入。
         )
-    }
-
-    /**
-     * 应用线程上的播放地址快照。必须在 [browseValue] 把解析丢到 IO 之前调用，
-     * 否则 [androidx.media3.exoplayer.ExoPlayer.getCurrentTimeline] 会抛 wrong-thread。
-     */
-    private fun snapshotPlayableUris(): Map<String, String> {
-        val player = PlayerHandle.player ?: return emptyMap()
-        return playableUrisByMediaId(player.mediaItemCount) { player.getMediaItemAt(it) }
     }
 
     override fun onCreate() {
@@ -168,14 +155,12 @@ class PlaybackService : MediaLibraryService() {
             // 放在这里而不是 PlaybackEngine，是因为 ExoPlayer 只在这个服务里创建 ——
             // 换实例就得跟着换缓存源，否则缓存只对创建它的那个实例有效。
             .setMediaSourceFactory(OnlineMediaCache.mediaSourceFactory(this))
-            // handleAudioFocus=false：焦点统一由 AudioFocusController 自管（can-duck 优先暂停、
-            // 用户主动暂停后绝不自动恢复）。见 AudioFocusController 类注释。
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .setUsage(C.USAGE_MEDIA)
                     .build(),
-                /* handleAudioFocus = */ false,
+                /* handleAudioFocus = */ true,
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -199,22 +184,10 @@ class PlaybackService : MediaLibraryService() {
                 // audioSessionId。此前只在 onAudioSessionIdChanged 里绑一次，
                 // 「先开 App 后放歌」的用户会一直停在「不可用」，只能杀进程重来。
                 if (isPlaying) AudioFx.retryIfUnavailable(player.audioSessionId)
-                // 音频焦点：真正开始出声时确保已持焦点（没拿到就不硬播，见状态机
-                // onPlaybackStarted）。用户主动暂停由 LibraryCallback.onPlayerCommandRequest
-                // 打标，不在这里——因为焦点导致的 pause 也会走到本回调。
-                if (isPlaying) AudioFocusController.onPlaybackStarted()
+                // 音频焦点丢失策略（DUCK / KEEP_PLAYING 档）：起播要焦点、停播归还。
+                // STANDARD 档内部直接短路，零开销。
+                AudioFocusController.onIsPlayingChanged(isPlaying)
                 pushWidget()
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                // 歌单起播：直链解析完才会进入缓冲。焦点若先到，在这里把暂缓的播放补上。
-                if (playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_READY) {
-                    AudioFocusController.onContentReady()
-                }
-            }
-
-            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-                if (player.mediaItemCount > 0) AudioFocusController.onContentReady()
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -257,7 +230,8 @@ class PlaybackService : MediaLibraryService() {
         AudioFx.attach(player.audioSessionId)
         // 切歌淡入淡出 + 曲间响度平衡（v1.1.52）：挂自己的 Player.Listener 管理 player.volume
         TrackVolume.attach(player, this)
-        // 音频焦点三档都由 AudioFocusController 自管（播放器已 handleAudioFocus=false）。
+        // 音频焦点丢失策略（竞品借鉴：Salt Player）：STANDARD 档走 Media3 内建，
+        // 另两档由此接管焦点（内部会改 handleAudioFocus）。
         AudioFocusController.attach(player, this)
         pushWidget()
     }
@@ -285,39 +259,6 @@ class PlaybackService : MediaLibraryService() {
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
                 .build()
-        }
-
-        /**
-         * 用户意图打标（音频焦点「用户主动暂停后不自动恢复」的关键）。
-         *
-         * 所有播放/暂停/切歌都经 MediaController → 这里，包括通知栏、耳机线控、车机、磁贴；
-         * 焦点驱动的 pause/play 是服务端直接调 ExoPlayer，不会经过本回调，因此不会被误标。
-         * 只观察、不拦截：返回默认 RESULT_SUCCESS，命令照常下发。
-         */
-        override fun onPlayerCommandRequest(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            playerCommand: Int,
-        ): Int {
-            when (playerCommand) {
-                Player.COMMAND_PLAY_PAUSE ->
-                    // toggle：请求到来时 playWhenReady 为 true 说明这一下是「暂停」。
-                    if (session.player.playWhenReady) AudioFocusController.onUserPause()
-                    else AudioFocusController.onUserPlay()
-                Player.COMMAND_STOP -> AudioFocusController.onUserPause()
-                // 只把「用户切歌」算进去。SET / CHANGE_MEDIA_ITEMS 在歌单起播和在线补链时也会来
-                // （直链解析、replaceMediaItem），那时 mediaId 必然变化；若当成切歌清掉恢复标记，
-                // 焦点一归还就不会再 play()，表现就是网速在跑、进度停在 --:--。
-                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-                Player.COMMAND_SEEK_TO_NEXT,
-                Player.COMMAND_SEEK_TO_NEXT_WINDOW,
-                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
-                Player.COMMAND_SEEK_TO_PREVIOUS,
-                Player.COMMAND_SEEK_TO_PREVIOUS_WINDOW,
-                Player.COMMAND_SEEK_TO_MEDIA_ITEM,
-                -> AudioFocusController.onUserTrackChange()
-            }
-            return super.onPlayerCommandRequest(session, controller, playerCommand)
         }
 
         override fun onCustomCommand(
@@ -387,12 +328,7 @@ class PlaybackService : MediaLibraryService() {
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
             mediaItems: List<MediaItem>,
-        ): ListenableFuture<List<MediaItem>> {
-            // 先在应用线程拍快照。replaceMediaItem（歌词 / 封面）走这里，
-            // 快照里的 https 会原样复用，避免播放头归零。
-            val uris = snapshotPlayableUris()
-            return browseValue { it.resolve(mediaItems, currentUris = uris) }
-        }
+        ): ListenableFuture<List<MediaItem>> = browseValue { it.resolve(mediaItems) }
 
         override fun onSetMediaItems(
             session: MediaSession,
@@ -400,18 +336,15 @@ class PlaybackService : MediaLibraryService() {
             mediaItems: List<MediaItem>,
             startIndex: Int,
             startPositionMs: Long,
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            val uris = snapshotPlayableUris()
-            return browseValue { b ->
-                val resolved = b.resolve(mediaItems, startIndex, uris)
-                // 「点了一个歌单」会把 1 项展开成 N 项，原来的 startIndex / 起播位置随之失效
-                val expanded = resolved.size != mediaItems.size
-                MediaSession.MediaItemsWithStartPosition(
-                    resolved,
-                    if (expanded) 0 else startIndex,
-                    if (expanded) C.TIME_UNSET else startPositionMs,
-                )
-            }
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = browseValue { b ->
+            val resolved = b.resolve(mediaItems, startIndex)
+            // 「点了一个歌单」会把 1 项展开成 N 项，原来的 startIndex / 起播位置随之失效
+            val expanded = resolved.size != mediaItems.size
+            MediaSession.MediaItemsWithStartPosition(
+                resolved,
+                if (expanded) 0 else startIndex,
+                if (expanded) C.TIME_UNSET else startPositionMs,
+            )
         }
     }
 

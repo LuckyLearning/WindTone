@@ -5,201 +5,125 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import androidx.media3.exoplayer.ExoPlayer
 import com.luckylearning.windtone.data.Prefs
+import com.luckylearning.windtone.data.SettingsDefaults
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 音频焦点的**服务端执行者**：进程内唯一，持有 [ExoPlayer] 与 `AudioFocusRequest`，
- * 把系统焦点事件翻译成状态机输入，再把 [FocusAction] 落到播放器上。
+ * 音频焦点丢失策略的**服务端执行者**（竞品借鉴：Salt Player）。
  *
- * 为什么所有档位都自己管焦点（含默认的 STANDARD）：
- * - 需求要求 can-duck 也「优先暂停」，而 Media3 内建对音乐是降到 0.2 音量继续播；
- * - 需求要求「用户主动暂停后绝不自动恢复」且「只有因焦点丢失的暂停才能恢复」——
- *   需要一个明确、可单测的状态位，而不是散落在 Media3  suppression 机制里。
- * 因此 [PlaybackService] 建播放器时统一 `handleAudioFocus = false`，全部交给这里。
+ * 职责边界：
+ * - **STANDARD 档**：什么都不做 —— `handleAudioFocus = true` 交给 Media3 内建，
+ *   行为与历史版本完全一致；
+ * - **DUCK / KEEP_PLAYING 档**：接管焦点 —— 把播放器的 `handleAudioFocus` 关掉，
+ *   自己持有 `AudioFocusRequest`，按 [AudioFocusPolicy.react] 的决策落动作
+ *   （降音量走 [TrackVolume.setDucked]，暂停走 `player.pause()`）。
  *
- * 「用户主动暂停」与「因焦点自动暂停」如何区分（关键）：
- * - 用户的所有播放/暂停/切歌都经 MediaController → MediaSession 的 player 命令，
- *   由 [PlaybackService.LibraryCallback.onPlayerCommandRequest] 转发到这里打标；
- * - 焦点驱动的 pause/play 是服务端直接调 ExoPlayer，不经过 session 命令，因此不会被误标。
- * 这样即使通知栏 / 耳机 / 车机 / 磁贴绕过应用层，也能可靠识别用户意图。
+ * 与 [TrackVolume] / [AudioFx] 同一套「UI 与服务同进程、单例共享」思路：
+ * 设置页直接 `AudioFocusController.mode` + `setMode()`，不必穿透
+ * `PlayerUiState` → `SettingsScreen` 的整条参数链。
  *
- * 线程：焦点回调来自 AudioManager Binder 线程、命令回调来自 session 线程；
- * 二者都 post 到主线程再碰 ExoPlayer（非线程安全）。
+ * 线程：attach / setMode / 焦点回调都必须在主线程（`ExoPlayer` 非线程安全）。
  */
 object AudioFocusController {
 
     private var appContext: Context? = null
     private var player: ExoPlayer? = null
-    private var driver: AudioFocusDriver? = null
     private var request26: AudioFocusRequest? = null
-    private val main = Handler(Looper.getMainLooper())
 
     private val _mode = MutableStateFlow(FocusLossMode.STANDARD)
 
-    /** 当前档位（设置页展示用）。 */
+    /** 当前档位（设置页展示用；STANDARD 时控制器实际上是旁路） */
     val mode: StateFlow<FocusLossMode> = _mode.asStateFlow()
 
     private val audioManager: AudioManager?
         get() = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
-    /** 播放器真正开始出声时（onIsPlayingChanged(true)）调用：确保已持焦点，否则不硬播。 */
-    fun onPlaybackStarted() {
-        main.post {
-            driver?.onPlaybackStarted()
-            // 出声之后再撤起播保护。不能在申请焦点后立刻撤：真机的瞬时丢失回声
-            // 往往晚于 requestAudioFocus 返回几百毫秒，那时候歌单还在缓冲。
-            val current = driver
-            main.post { current?.endStartupGuard() }
-        }
-    }
-
-    /**
-     * 歌单直链解析完成、或播放器进入缓冲/可播时调用。
-     * 焦点先到、曲目后到时，在这里把暂缓的恢复真正播出去。
-     */
-    fun onContentReady() {
-        main.post { driver?.onContentReady() }
-    }
-
-    /** 用户主动暂停（含 STOP）：清除自动恢复标记。 */
-    fun onUserPause() {
-        main.post { driver?.onUserPause() }
-    }
-
-    /** 用户主动播放：全新播放意图，撤销旧标记并在未持焦点时申请。 */
-    fun onUserPlay() {
-        main.post { driver?.onUserPlay() }
-    }
-
-    /** 用户切歌：绝不恢复「之前那首」。 */
-    fun onUserTrackChange() {
-        main.post { driver?.onUserTrackChange() }
-    }
-
-    /** 播放结束 / 队列清空 / 服务销毁：归还焦点并复位。 */
-    fun onPlaybackEnded() {
-        main.post { driver?.onPlaybackEnded() }
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        applyReaction(AudioFocusPolicy.react(change, _mode.value))
     }
 
     // ------------------------------------------------------------ 生命周期
 
-    /** [PlaybackService.onCreate] 调用：读 prefs 初始化，接管焦点并套到播放器上。 */
+    /** [PlaybackService.onCreate] 调用：读 prefs 初始化，并把档位套到播放器上 */
     fun attach(player: ExoPlayer, context: Context) {
         this.appContext = context.applicationContext
         this.player = player
         val stored = runCatching { Prefs(context).focusLossMode }.getOrDefault("")
-        val mode = runCatching { FocusLossMode.valueOf(stored) }.getOrDefault(FocusLossMode.STANDARD)
-
-        // 统一关掉 Media3 内建焦点管理，避免「内建 + 自管」同时抢焦点。
-        player.setAudioAttributes(
-            androidx.media3.common.AudioAttributes.Builder()
-                .setUsage(androidx.media3.common.C.USAGE_MEDIA)
-                .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
-                .build(),
-            /* handleAudioFocus = */ false,
+        apply(
+            runCatching { FocusLossMode.valueOf(stored) }.getOrDefault(FocusLossMode.STANDARD),
         )
-
-        driver = AudioFocusDriver(
-            player = object : FocusPlayerView {
-                override val isPlaying: Boolean get() = player.isPlaying
-                override val playWhenReady: Boolean get() = player.playWhenReady
-                override val hasItem: Boolean get() = player.mediaItemCount > 0
-                override val currentItemId: String? get() = player.currentMediaItem?.mediaId
-                override fun play() { player.play() }
-                override fun pause() { player.pause() }
-            },
-            requestFocus = { requestFocus() },
-            abandonFocus = { abandonFocus() },
-            setDucked = { ducked -> TrackVolume.setDucked(ducked) },
-        ).also { it.setMode(mode) }
-        _mode.value = mode
     }
 
-    /** [PlaybackService.onDestroy] 调用：归还焦点、撤请求、清引用（防泄漏 / 重复注册）。 */
+    /** [PlaybackService.onDestroy] 调用：归还焦点、撤请求 */
     fun release() {
-        main.removeCallbacksAndMessages(null)
         abandonFocus()
-        TrackVolume.setDucked(false)
-        driver = null
         player = null
-        request26 = null
-        appContext = null
     }
 
     // ------------------------------------------------------------ 设置入口
 
-    /** 切换档位并立即生效（设置页调用；写 prefs + 重套状态机）。 */
+    /** 切换档位并立即生效（设置页调用；写 prefs + 重套播放器） */
     fun setMode(newMode: FocusLossMode) {
         val ctx = appContext ?: return
-        main.post {
-            Prefs(ctx).focusLossMode = newMode.name
-            driver?.setMode(newMode)
+        Prefs(ctx).focusLossMode = newMode.name
+        apply(newMode)
+    }
+
+    // ------------------------------------------------------------ 内部实现
+
+    private fun apply(newMode: FocusLossMode) {
+        val p = player ?: run {
             _mode.value = newMode
+            return
         }
+        // 先撤掉旧档的请求，再换档 —— 反过来会出现「Media3 与自管同时持焦点」
+        abandonFocus()
+
+        val custom = newMode != FocusLossMode.STANDARD
+        p.setAudioAttributes(
+            androidx.media3.common.AudioAttributes.Builder()
+                .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(),
+            /* handleAudioFocus = */ !custom,
+        )
+
+        _mode.value = newMode
+        TrackVolume.setDucked(false)
+        if (custom && p.isPlaying) requestFocus()
     }
 
-    // ------------------------------------------------------------ 焦点监听
-
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        // API 26+ 的监听器已经绑在主线程 Handler 上；再 post 一次会把「申请期间入队的回声」
-        // 排到关窗之后，回声就会被当成别的应用来抢，把刚按下的播放暂停掉。
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            driver?.onFocusChange(change)
-        } else {
-            main.post { driver?.onFocusChange(change) }
-        }
+    /** [PlaybackService] 的 `onIsPlayingChanged` 挂钩：自定义档位下起播要 / 停播不要焦点 */
+    fun onIsPlayingChanged(isPlaying: Boolean) {
+        if (_mode.value == FocusLossMode.STANDARD) return
+        if (isPlaying) requestFocus() else abandonFocus()
     }
 
-    /** 返回 `AudioManager.AUDIOFOCUS_REQUEST_*`。失败 / 延迟由状态机决定暂停，不在这里强行出声。 */
-    private fun requestFocus(): Int {
-        val am = audioManager ?: return AudioManager.AUDIOFOCUS_REQUEST_FAILED
-        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            var req = request26
-            if (req == null) {
-                req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .build(),
-                    )
-                    // 音频焦点回调必须在主线程；这里直接指定，省去手动 post 的竞态。
-                    .setOnAudioFocusChangeListener(focusListener, main)
-                    // 不设 willPauseWhenDucked，也不接受延迟焦点。这两项都和 v1.3.64 之前
-                    // Media3 对音乐的申请方式不同：打开之后，部分系统会在 GRANTED 之后补一条
-                    // 瞬时丢失，或直接返回 DELAYED。歌单还在缓冲时状态机据此暂停，后面又没有
-                    // GAIN，播放就停住，只剩直链和缓冲在占网速。
-                    .build()
-                request26 = req
-            }
-            requestWithEchoWindow { am.requestAudioFocus(req) }
+    private fun requestFocus() {
+        val am = audioManager ?: return
+        // ⚠️ 必须直接写 `Build.VERSION.SDK_INT >= O`：先取到局部变量再比，lint 的
+        // NewApi 检查认不出来，会误报下面几行（项目 lint 要求 Error = 0）。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val req = request26 ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .build(),
+                )
+                .setOnAudioFocusChangeListener(focusListener)
+                .build()
+                .also { request26 = it }
+            runCatching { am.requestAudioFocus(req) }
         } else {
             @Suppress("DEPRECATION")
-            requestWithEchoWindow {
+            runCatching {
                 am.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
             }
-        }
-        return result
-    }
-
-    /**
-     * 申请期间打开回声窗，返回后把关窗排进主线程。
-     * 同步回调或在这次 binder 调用里已经入队的瞬时丢失会先于关窗被丢掉；
-     * 之后真正的抢焦点照常暂停。
-     */
-    private fun requestWithEchoWindow(block: () -> Int): Int {
-        val current = driver
-        current?.openEchoWindow()
-        return try {
-            block()
-        } finally {
-            main.post { current?.closeEchoWindow() }
         }
     }
 
@@ -210,6 +134,20 @@ object AudioFocusController {
         } else {
             @Suppress("DEPRECATION")
             runCatching { am.abandonAudioFocus(focusListener) }
+        }
+        applyReaction(AudioFocusPolicy.Reaction.UNDUCK)
+    }
+
+    private fun applyReaction(reaction: AudioFocusPolicy.Reaction) {
+        val p = player ?: return
+        when (reaction) {
+            AudioFocusPolicy.Reaction.DUCK -> TrackVolume.setDucked(true)
+            AudioFocusPolicy.Reaction.UNDUCK -> TrackVolume.setDucked(false)
+            AudioFocusPolicy.Reaction.PAUSE -> {
+                TrackVolume.setDucked(false)
+                runCatching { p.pause() }
+            }
+            AudioFocusPolicy.Reaction.NONE -> Unit
         }
     }
 }
