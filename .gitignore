@@ -4,6 +4,8 @@
 .github-token
 .github-token.local
 local.properties
+__pycache__/
+*.pyc
 
 # 签名密钥与口令 —— 任何形式的本地签名配置都不许入库
 *.jks
