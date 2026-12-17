@@ -46,26 +46,50 @@ class AudioFocusStateMachine {
     }
 
     /**
+     * 把已经发出去、但当时还不能执行的恢复重新武装。
+     *
+     * 歌单起播会先异步解析直链，GAIN 到来时播放器里可能还没有目标曲目；
+     * 这时不能把恢复标记清掉，否则曲目落地后会停在暂停、只剩缓冲在跑网速。
+     */
+    fun armResume() {
+        _resumeOnGain = true
+    }
+
+    /**
      * 焦点变化 → 动作列表。可返回多个动作（如 GAIN 先 UNDUCK 再 RESUME 不会发生，
      * 但 DUCK 档切回 STANDARD 时可能 UNDUCK + PAUSE），Driver 按序执行。
      *
      * @param change `AudioManager.AUDIOFOCUS_*` 常量
      * @param isPlaying 事件到来时播放器是否真在出声；没在播就不必暂停、也不该武装恢复。
      */
-    fun onFocusChange(change: Int, isPlaying: Boolean): List<FocusAction> = when (change) {
+    fun onFocusChange(change: Int, isPlaying: Boolean): List<FocusAction> {
+        // 「继续播放」忽略一切丢失（含永久丢失）。提前返回，避免把 focusGranted 清掉后再
+        // 在下一次出声时重新申请、申请失败又把用户暂停。
+        if (mode == FocusLossMode.KEEP_PLAYING && !isGain(change)) return emptyList()
+        return when (change) {
+            AudioManager.AUDIOFOCUS_GAIN,
+            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
+            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
+            AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE,
+            -> onGain()
+
+            AudioManager.AUDIOFOCUS_LOSS -> onPermanentLoss()
+
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
+            -> onTransientLoss(isPlaying)
+
+            else -> emptyList()
+        }
+    }
+
+    private fun isGain(change: Int): Boolean = when (change) {
         AudioManager.AUDIOFOCUS_GAIN,
         AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
         AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
         AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE,
-        -> onGain()
-
-        AudioManager.AUDIOFOCUS_LOSS -> onPermanentLoss()
-
-        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
-        -> onTransientLoss(isPlaying)
-
-        else -> emptyList()
+        -> true
+        else -> false
     }
 
     private fun onGain(): List<FocusAction> {
@@ -219,6 +243,14 @@ enum class FocusAction {
 /** [AudioFocusDriver] 眼中的播放器视图，便于单测注入假对象。 */
 interface FocusPlayerView {
     val isPlaying: Boolean
+
+    /**
+     * 用户是否要求出声。缓冲中 [isPlaying] 仍是 false，但 playWhenReady 已经是 true——
+     * 这时丢焦点也必须暂停并武装恢复，不能等真正出声后再补申请。
+     */
+    val playWhenReady: Boolean
+        get() = isPlaying
+
     val hasItem: Boolean
     val currentItemId: String?
     fun play()
@@ -242,28 +274,60 @@ class AudioFocusDriver(
     /** 自动暂停那一刻的曲目 id；恢复前必须仍是这一首（场景 4：切歌后不续播旧曲）。 */
     private var armedItemId: String? = null
 
+    /**
+     * 用户刚刚主动按下播放。恢复时不跟「暂停那一刻的旧 id」比——
+     * 歌单解析会把队列换成另一批 mediaId，比中了就会拒绝出声。
+     */
+    private var acceptAnyItem = false
+
+    /**
+     * `requestAudioFocus` 返回 GRANTED 的同一轮里，部分系统会紧接着丢一个
+     * CAN_DUCK / LOSS_TRANSIENT（自己这次申请的回声，并不是别的应用来抢）。
+     * 窗口只盖住「申请返回前已经排进主线程」的那一条，关窗之后的丢失照常暂停。
+     */
+    private var echoWindow = false
+
     fun setMode(mode: FocusLossMode) {
         state.setMode(mode)
     }
 
     fun onFocusChange(change: Int) {
-        apply(state.onFocusChange(change, player.isPlaying))
+        if (echoWindow && isTransientLoss(change)) return
+        val wantsAudio = player.isPlaying || player.playWhenReady
+        apply(state.onFocusChange(change, wantsAudio))
+    }
+
+    /** 在调用 `requestAudioFocus` 之前打开，让同步/已入队的瞬时丢失回声被丢掉。 */
+    internal fun openEchoWindow() {
+        echoWindow = true
+    }
+
+    /** 申请返回之后 post 到主线程再关：排在回声后面，不会把回声本身放过去。 */
+    internal fun closeEchoWindow() {
+        echoWindow = false
     }
 
     fun onUserPause() {
+        acceptAnyItem = false
+        armedItemId = null
         apply(state.onUserPause())
     }
 
     fun onUserPlay() {
+        // 这是一次新的播放意图，不是「把刚才因焦点暂停的那首续上」。
+        armedItemId = null
+        acceptAnyItem = true
         apply(state.onUserPlay())
     }
 
     fun onUserTrackChange() {
+        acceptAnyItem = false
         armedItemId = null
         apply(state.onUserTrackChange())
     }
 
     fun onPlaybackEnded() {
+        acceptAnyItem = false
         armedItemId = null
         apply(state.onPlaybackEnded())
     }
@@ -271,8 +335,20 @@ class AudioFocusDriver(
     /** 播放器真正开始出声时调用：确保已持焦点；没拿到就别硬播。 */
     fun onPlaybackStarted() {
         if (!state.focusGranted) {
-            apply(state.onFocusRequestResult(requestFocus()))
+            onRequestResult(requestFocus())
         }
+        // 已经出声：之后的焦点暂停要记住「这一首」，不能再把任何新 id 都当成这次播放。
+        if (state.focusGranted) acceptAnyItem = false
+    }
+
+    /**
+     * 曲目落地或进入缓冲/可播时调用。
+     * GAIN 先到、歌单还没解析完时，恢复被暂缓；这里补上那一次 play()。
+     */
+    fun onContentReady() {
+        if (!player.hasItem || player.isPlaying) return
+        if (!state.focusGranted || !state.resumeOnGain) return
+        apply(listOf(FocusAction.RESUME))
     }
 
     /** 供外部（如延迟授权结果）直接喂申请结果。 */
@@ -287,38 +363,54 @@ class AudioFocusDriver(
         for (action in actions) {
             when (action) {
                 FocusAction.PAUSE_FOR_FOCUS -> {
-                    armedItemId = player.currentItemId
+                    // 用户主动播放被延迟焦点按住时，不要记下「还没换上的旧队列 id」。
+                    if (!acceptAnyItem) armedItemId = player.currentItemId
                     setDucked(false)
                     player.pause()
                 }
                 FocusAction.PAUSE_FINAL -> {
+                    acceptAnyItem = false
                     armedItemId = null
                     setDucked(false)
                     player.pause()
                 }
                 FocusAction.RESUME -> {
-                    // 恢复前的三道校验：播放器为空 / 没在播待恢复态 / 曲目已换 / 无播放项，都不续播。
-                    if (player.isPlaying || !player.hasItem) {
+                    if (player.isPlaying) {
                         state.clearResumeFlag()
                         armedItemId = null
+                        acceptAnyItem = false
+                        continue
+                    }
+                    if (!player.hasItem) {
+                        // 歌单直链还在解析：标记已被 onGain 消费，这里重新武装，等曲目落地再播。
+                        state.armResume()
                         continue
                     }
                     val current = player.currentItemId
-                    if (armedItemId != null && current != armedItemId) {
+                    if (!acceptAnyItem && armedItemId != null && current != armedItemId) {
                         state.clearResumeFlag()
                         armedItemId = null
                         continue
                     }
                     armedItemId = null
+                    acceptAnyItem = false
+                    state.clearResumeFlag()
                     player.play()
                 }
                 FocusAction.DUCK -> setDucked(true)
                 FocusAction.UNDUCK -> setDucked(false)
-                FocusAction.REQUEST_FOCUS ->
-                    apply(state.onFocusRequestResult(requestFocus()))
+                FocusAction.REQUEST_FOCUS -> onRequestResult(requestFocus())
                 FocusAction.ABANDON_FOCUS -> abandonFocus()
                 FocusAction.NONE -> Unit
             }
         }
     }
+
+    private fun onRequestResult(result: Int) {
+        apply(state.onFocusRequestResult(result))
+    }
+
+    private fun isTransientLoss(change: Int): Boolean =
+        change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
+            change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
 }

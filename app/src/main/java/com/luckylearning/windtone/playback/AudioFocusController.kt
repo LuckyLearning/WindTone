@@ -53,6 +53,14 @@ object AudioFocusController {
         main.post { driver?.onPlaybackStarted() }
     }
 
+    /**
+     * 歌单直链解析完成、或播放器进入缓冲/可播时调用。
+     * 焦点先到、曲目后到时，在这里把暂缓的恢复真正播出去。
+     */
+    fun onContentReady() {
+        main.post { driver?.onContentReady() }
+    }
+
     /** 用户主动暂停（含 STOP）：清除自动恢复标记。 */
     fun onUserPause() {
         main.post { driver?.onUserPause() }
@@ -94,6 +102,7 @@ object AudioFocusController {
         driver = AudioFocusDriver(
             player = object : FocusPlayerView {
                 override val isPlaying: Boolean get() = player.isPlaying
+                override val playWhenReady: Boolean get() = player.playWhenReady
                 override val hasItem: Boolean get() = player.mediaItemCount > 0
                 override val currentItemId: String? get() = player.currentMediaItem?.mediaId
                 override fun play() { player.play() }
@@ -132,10 +141,16 @@ object AudioFocusController {
     // ------------------------------------------------------------ 焦点监听
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        main.post { driver?.onFocusChange(change) }
+        // API 26+ 的监听器已经绑在主线程 Handler 上；再 post 一次会把「申请期间入队的回声」
+        // 排到关窗之后，回声就会被当成别的应用来抢，把刚按下的播放暂停掉。
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            driver?.onFocusChange(change)
+        } else {
+            main.post { driver?.onFocusChange(change) }
+        }
     }
 
-    /** true 表示确实拿到了焦点；失败 / 延迟都返回 false，调用方据此决定是否出声。 */
+    /** 返回 `AudioManager.AUDIOFOCUS_REQUEST_*`。失败 / 延迟由状态机决定暂停，不在这里强行出声。 */
     private fun requestFocus(): Int {
         val am = audioManager ?: return AudioManager.AUDIOFOCUS_REQUEST_FAILED
         val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -150,19 +165,36 @@ object AudioFocusController {
                     )
                     // 音频焦点回调必须在主线程；这里直接指定，省去手动 post 的竞态。
                     .setOnAudioFocusChangeListener(focusListener, main)
-                    // 不依赖系统的自动 duck（我们自己在 DUCK 档用 TrackVolume 控制）。
-                    .setWillPauseWhenDucked(true)
-                    // 兼容 Android 12+ 的「延迟焦点」：拿不到就等 GAIN，而不是直接失败。
+                    // 不把 willPauseWhenDucked 设为 true：那会让部分系统在 GRANTED 之后立刻回一条
+                    // CAN_DUCK。音乐的 can-duck 由状态机收到回调再暂停，和 Media3 对音乐的申请方式一致。
+                    // 延迟焦点仍接受：暂时拿不到就等 GAIN，而不是直接失败。
                     .setAcceptsDelayedFocusGain(true)
                     .build()
                 request26 = req
             }
-            am.requestAudioFocus(req)
+            requestWithEchoWindow { am.requestAudioFocus(req) }
         } else {
             @Suppress("DEPRECATION")
-            am.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+            requestWithEchoWindow {
+                am.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+            }
         }
         return result
+    }
+
+    /**
+     * 申请期间打开回声窗，返回后把关窗排进主线程。
+     * 同步回调或在这次 binder 调用里已经入队的瞬时丢失会先于关窗被丢掉；
+     * 之后真正的抢焦点照常暂停。
+     */
+    private fun requestWithEchoWindow(block: () -> Int): Int {
+        val current = driver
+        current?.openEchoWindow()
+        return try {
+            block()
+        } finally {
+            main.post { current?.closeEchoWindow() }
+        }
     }
 
     private fun abandonFocus() {

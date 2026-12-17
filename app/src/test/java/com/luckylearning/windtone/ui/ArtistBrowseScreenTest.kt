@@ -226,14 +226,16 @@ class ArtistBrowseScreenTest {
 
         // 走的是全平台 searchAll，不是单音源 search，也不是 browse
         assertTrue("应走全平台 searchAll", searchSourceCalls == 0)
-        // 搜索态两个音源的同名歌手都合并进来了
+        // 搜索态两个音源的同名歌手都合并进来了，并且能看出各自来自哪家
         assertTrue(
             compose.onAllNodes(hasText("周杰伦")).fetchSemanticsNodes().size >= 2,
         )
+        compose.onNodeWithText("网易云音乐").assertIsDisplayed()
+        compose.onNodeWithText("咪咕音乐").assertIsDisplayed()
         compose.onNodeWithTag("artist-list").assertIsDisplayed()
-        // 搜索态音源/地区/性别 chip 全部隐藏
+        // 搜索态音源/地区/性别 chip 全部隐藏（来源改在每一行上，不再是筛选条）
+        compose.onNodeWithTag("artist-sources").assertDoesNotExist()
         compose.onNodeWithText("华语").assertDoesNotExist()
-        compose.onNodeWithText("网易云").assertDoesNotExist()
 
         // 取消搜索 → 恢复 browse 态，输入框收起
         compose.onNodeWithText("取消").performClick()

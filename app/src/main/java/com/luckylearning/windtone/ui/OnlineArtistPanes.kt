@@ -384,7 +384,15 @@ private fun ArtistListPane(
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     items(state.artists, key = { it.key }, contentType = { "artist" }) { artist ->
-                        ArtistRow(artist, onClick = { onOpen(artist) })
+                        ArtistRow(
+                            artist,
+                            sourceLabel = if (state.submittedQuery.isNotBlank()) {
+                                sourceNames[artist.source]
+                            } else {
+                                null
+                            },
+                            onClick = { onOpen(artist) },
+                        )
                     }
                     if (state.morePaused) {
                         item(key = "more-paused") {
@@ -404,6 +412,7 @@ private fun ArtistListPane(
 
     // 悬浮搜索输入层：不是模态 Dialog（那个在 Robolectric 下永远等不到 idle），
     // 而是在内容之上盖一层半透明 scrim + 顶部卡片，点遮罩即收起，默认只露搜索图标。
+    BackHandler(enabled = searchDialog) { searchDialog = false }
     if (searchDialog) {
         Box(
             Modifier
@@ -456,7 +465,11 @@ private fun ArtistListPane(
 }
 
 @Composable
-private fun ArtistRow(artist: OnlineArtists.Artist, onClick: () -> Unit) {
+private fun ArtistRow(
+    artist: OnlineArtists.Artist,
+    sourceLabel: String? = null,
+    onClick: () -> Unit,
+) {
     LxCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -480,6 +493,15 @@ private fun ArtistRow(artist: OnlineArtists.Artist, onClick: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (!sourceLabel.isNullOrBlank()) {
+                    Text(
+                        sourceLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (artist.songCount > 0) {
                     Text(
                         stringResource(R.string.online_sheet_song_count, artist.songCount),

@@ -151,20 +151,32 @@ class AudioFocusStateMachineTest {
 
     private class FakePlayer(
         override var isPlaying: Boolean = false,
+        override var playWhenReady: Boolean = isPlaying,
         override var hasItem: Boolean = true,
         override var currentItemId: String? = "song:1",
     ) : FocusPlayerView {
         val playCalls = mutableListOf<String?>()
         val pauseCalls = mutableListOf<String?>()
-        override fun play() { playCalls += currentItemId; isPlaying = true }
-        override fun pause() { pauseCalls += currentItemId; isPlaying = false }
+        override fun play() {
+            playCalls += currentItemId
+            isPlaying = true
+            playWhenReady = true
+        }
+        override fun pause() {
+            pauseCalls += currentItemId
+            isPlaying = false
+            playWhenReady = false
+        }
     }
 
-    private fun driver(player: FakePlayer): Pair<AudioFocusDriver, MutableList<Boolean>> {
+    private fun driver(
+        player: FakePlayer,
+        focusResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+    ): Pair<AudioFocusDriver, MutableList<Boolean>> {
         val ducks = mutableListOf<Boolean>()
         val d = AudioFocusDriver(
             player = player,
-            requestFocus = { AudioManager.AUDIOFOCUS_REQUEST_GRANTED },
+            requestFocus = { focusResult },
             abandonFocus = {},
             setDucked = { ducks += it },
         )
@@ -207,6 +219,83 @@ class AudioFocusStateMachineTest {
         d.onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
         assertFalse(player.isPlaying)
         assertTrue(player.playCalls.isEmpty())
+    }
+
+    @Test
+    fun playlistStartDelayedFocusPlaysWhicheverItemLands() {
+        // 歌单起播：按下播放时播放器里还是上一首甚至是空的，直链解析后才换成新 id。
+        // 延迟焦点不能把恢复绑死在旧 id 上，否则新歌单落地后只缓冲、不出声。
+        val player = FakePlayer(isPlaying = false, playWhenReady = true, hasItem = true, currentItemId = "old")
+        val (d, _) = driver(player, AudioFocusStateMachine.AUDIOFOCUS_REQUEST_DELAYED)
+        d.onUserPlay()
+        assertFalse(player.isPlaying)
+        assertEquals(1, player.pauseCalls.size)
+        player.currentItemId = "playlist:一念"
+        d.onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(listOf("playlist:一念"), player.playCalls)
+        assertTrue(player.isPlaying)
+    }
+
+    @Test
+    fun playlistGainBeforeItemArrivesResumesWhenContentReady() {
+        val player = FakePlayer(isPlaying = false, playWhenReady = true, hasItem = false, currentItemId = null)
+        val (d, _) = driver(player, AudioFocusStateMachine.AUDIOFOCUS_REQUEST_DELAYED)
+        d.onUserPlay()
+        d.onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue("曲目还没落地时不能把恢复标记丢掉", d.state.resumeOnGain)
+        assertTrue(player.playCalls.isEmpty())
+        player.hasItem = true
+        player.currentItemId = "playlist:一念"
+        d.onContentReady()
+        assertEquals(listOf("playlist:一念"), player.playCalls)
+        assertFalse(d.state.resumeOnGain)
+    }
+
+    @Test
+    fun focusDeniedNeverStartsPlayback() {
+        val player = FakePlayer(isPlaying = false, playWhenReady = true, hasItem = true)
+        val (d, _) = driver(player, AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        d.onUserPlay()
+        player.currentItemId = "playlist:一念"
+        // 申请失败之后即使系统补发 GAIN，也不许把刚才被拒绝的播放补上。
+        d.onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        d.onContentReady()
+        assertTrue(player.playCalls.isEmpty())
+        assertFalse(player.isPlaying)
+        assertFalse(d.state.resumeOnGain)
+    }
+
+    @Test
+    fun grantedPlayIgnoresStartupDuckEchoThenHonorsLaterDuck() {
+        val player = FakePlayer(isPlaying = false, playWhenReady = true, hasItem = true, currentItemId = "song:1")
+        val (d, _) = driver(player, AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        d.openEchoWindow()
+        d.onUserPlay()
+        // 申请 GRANTED 的同一轮回声：还没真正被别的应用抢走，不能暂停。
+        d.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertTrue(player.pauseCalls.isEmpty())
+        assertTrue(d.focusGranted)
+        d.closeEchoWindow()
+        // 窗口关上之后的 can-duck 才是真的抢焦点：暂停，GAIN 再续。
+        player.isPlaying = true
+        player.playWhenReady = true
+        d.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertFalse(player.isPlaying)
+        d.onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(player.isPlaying)
+        assertEquals(listOf("song:1"), player.playCalls)
+    }
+
+    @Test
+    fun bufferingDuckPausesEvenBeforeAudible() {
+        val player = FakePlayer(isPlaying = false, playWhenReady = true, hasItem = true, currentItemId = "song:1")
+        val (d, _) = driver(player, AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        d.onUserPlay()
+        d.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertEquals(1, player.pauseCalls.size)
+        assertFalse(player.playWhenReady)
+        d.onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(player.isPlaying)
     }
 
     @Test

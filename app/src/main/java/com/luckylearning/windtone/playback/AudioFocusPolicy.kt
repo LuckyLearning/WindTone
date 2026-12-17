@@ -7,9 +7,8 @@ import com.luckylearning.windtone.data.SettingsDefaults
  * 音频焦点丢失策略（竞品借鉴：Salt Player v12.2.1「音频焦点丢失策略」）。
  *
  * 场景：车载导航播报、来电、其它应用抢焦点时，音乐怎么办。三档：
- * - [STANDARD] **标准（默认）**：交给 Media3 内建处理 —— 瞬时丢失暂停、
- *   可闪避（can-duck）自动降音量、焦点归还自动恢复、永久丢失暂停。
- *   与既有行为完全一致（`handleAudioFocus = true`），不引入任何新风险。
+ * - [STANDARD] **标准（默认）**：瞬时丢失和 can-duck 都暂停，焦点归还再续播；
+ *   永久丢失只暂停、不自动续。用户主动暂停后也不续。决策在 [AudioFocusStateMachine]。
  * - [DUCK] **降音量让行**：瞬时丢失（含播报类 can-duck）不暂停，只把音量
  *   乘上 [Prefs] 无关的 [DUCK_VOLUME]；焦点归还自动恢复原音量；**永久**丢失
  *   仍然暂停（别的应用已长期接管，死扛只会两边都不出声）。
@@ -17,13 +16,13 @@ import com.luckylearning.windtone.data.SettingsDefaults
  * - [KEEP_PLAYING] **继续播放**：完全忽略焦点丢失（不降音量也不暂停）。
  *   适合「我就是要盖过一切」的场景；注意部分系统 / 车机可能因此直接压制音频流。
  *
- * 实现形态：STANDARD 档沿用 Media3 内建焦点管理；另两档由
- * [AudioFocusController] 自管 `AudioFocusRequest`（服务侧把
- * `handleAudioFocus` 关掉），决策集中在本纯函数，可 JVM 单测。
+ * 三档都由 [AudioFocusController] 自管焦点（播放器 `handleAudioFocus = false`）。
+ * 本文件的 [AudioFocusPolicy.react] 只保留降音量系数和历史决策表，供单测对照；
+ * 运行时动作以 [AudioFocusStateMachine] 为准。
  */
 enum class FocusLossMode {
 
-    /** 标准：Media3 内建（暂停 / 降音量 / 自动恢复） */
+    /** 标准：丢失（含 can-duck）暂停，仅因焦点暂停的才自动恢复 */
     STANDARD,
 
     /** 瞬时丢失降音量、归还包括原音量；永久丢失暂停 */
@@ -36,8 +35,8 @@ enum class FocusLossMode {
 /**
  * 焦点变化 → 动作 的纯决策。
  *
- * [AudioFocusController] 只负责把 [Reaction] 落到播放器上；「什么变化该做什么」
- * 全部在这里，方便单测覆盖。
+ * 历史决策表。运行时「什么变化该做什么」在 [AudioFocusStateMachine]；
+ * 这里留给 [AudioFocusPolicyTest] 对照，以及 [DUCK_VOLUME]。
  */
 object AudioFocusPolicy {
 
@@ -61,7 +60,7 @@ object AudioFocusPolicy {
 
     /** @param focusChange `AudioManager` 的 AUDIOFOCUS_* 常量 */
     fun react(focusChange: Int, mode: FocusLossMode): Reaction {
-        if (mode == FocusLossMode.STANDARD) return Reaction.NONE // 该档由 Media3 内建处理，控制器不接管
+        if (mode == FocusLossMode.STANDARD) return Reaction.NONE // 历史表：标准档的动作在 AudioFocusStateMachine
         return when (focusChange) {
             android.media.AudioManager.AUDIOFOCUS_GAIN -> Reaction.UNDUCK
             android.media.AudioManager.AUDIOFOCUS_LOSS ->

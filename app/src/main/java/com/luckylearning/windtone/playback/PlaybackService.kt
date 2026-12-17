@@ -12,6 +12,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -204,6 +205,17 @@ class PlaybackService : MediaLibraryService() {
                 pushWidget()
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                // 歌单起播：直链解析完才会进入缓冲。焦点若先到，在这里把暂缓的播放补上。
+                if (playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_READY) {
+                    AudioFocusController.onContentReady()
+                }
+            }
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (player.mediaItemCount > 0) AudioFocusController.onContentReady()
+            }
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 sceneLoadControl.updateFromMediaItem(mediaItem)
                 pushWidget()
@@ -244,8 +256,7 @@ class PlaybackService : MediaLibraryService() {
         AudioFx.attach(player.audioSessionId)
         // 切歌淡入淡出 + 曲间响度平衡（v1.1.52）：挂自己的 Player.Listener 管理 player.volume
         TrackVolume.attach(player, this)
-        // 音频焦点丢失策略（竞品借鉴：Salt Player）：STANDARD 档走 Media3 内建，
-        // 另两档由此接管焦点（内部会改 handleAudioFocus）。
+        // 音频焦点三档都由 AudioFocusController 自管（播放器已 handleAudioFocus=false）。
         AudioFocusController.attach(player, this)
         pushWidget()
     }
@@ -293,6 +304,9 @@ class PlaybackService : MediaLibraryService() {
                     if (session.player.playWhenReady) AudioFocusController.onUserPause()
                     else AudioFocusController.onUserPlay()
                 Player.COMMAND_STOP -> AudioFocusController.onUserPause()
+                // 只把「用户切歌」算进去。SET / CHANGE_MEDIA_ITEMS 在歌单起播和在线补链时也会来
+                // （直链解析、replaceMediaItem），那时 mediaId 必然变化；若当成切歌清掉恢复标记，
+                // 焦点一归还就不会再 play()，表现就是网速在跑、进度停在 --:--。
                 Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
                 Player.COMMAND_SEEK_TO_NEXT,
                 Player.COMMAND_SEEK_TO_NEXT_WINDOW,
@@ -300,8 +314,6 @@ class PlaybackService : MediaLibraryService() {
                 Player.COMMAND_SEEK_TO_PREVIOUS,
                 Player.COMMAND_SEEK_TO_PREVIOUS_WINDOW,
                 Player.COMMAND_SEEK_TO_MEDIA_ITEM,
-                Player.COMMAND_SET_MEDIA_ITEM,
-                Player.COMMAND_CHANGE_MEDIA_ITEMS,
                 -> AudioFocusController.onUserTrackChange()
             }
             return super.onPlayerCommandRequest(session, controller, playerCommand)
