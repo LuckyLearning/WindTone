@@ -1211,16 +1211,9 @@ private fun ReorderablePlaylist(
                             ?.toFloat()
                             ?.takeIf { it > 0f }
                             ?: with(density) { 72.dp.toPx() }
-                        while (dragOffset > rowHeight / 2f && from < order.size - 1) {
-                            order.add(from + 1, order.removeAt(from))
-                            draggingIndex = from + 1
-                            dragOffset -= rowHeight
-                        }
-                        while (dragOffset < -rowHeight / 2f && from > 0) {
-                            order.add(from - 1, order.removeAt(from))
-                            draggingIndex = from - 1
-                            dragOffset += rowHeight
-                        }
+                        val (next, nextOffset) = stepPlaylistDrag(order, from, dragOffset, rowHeight)
+                        draggingIndex = next
+                        dragOffset = nextOffset
                     },
                     onDragEnd = {
                         if (draggingIndex >= 0) {

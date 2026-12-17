@@ -58,19 +58,22 @@ object LrcParser {
                 }
             }
 
-            val times = TIME_TAG.findAll(line).toList()
+            // 先去掉元信息再找时间标签。[length:03:21.50] 里面的 03:21.50 不是歌词行，
+            // 直接扫会多出一行正文是「[length:」的假歌词。
+            val strippedLine = META_TAG.replace(line, "")
+            val times = TIME_TAG.findAll(strippedLine).toList()
             if (times.isEmpty()) {
-                val stripped = META_TAG.replace(line, "").trim()
+                val stripped = strippedLine.trim()
                 if (stripped.isNotEmpty()) plain.add(stripped)
                 continue
             }
 
-            var body = line
+            var body = strippedLine
             for (t in times) body = body.replace(t.value, "")
 
-            // 字级轴：只有单个行首时间标签才认（坑规则①），且 [offset:] 对字级同样生效（②）。
-            // 解析出的 words 用原始 body（含字级标签）算，text 用剥离后的纯文本。
-            val words = if (times.size == 1) parseWords(body, offsetMs) else null
+            // 字级轴：只有单个行首时间标签才认（坑规则①）。
+            // offset 先不减：它可能写在文件末尾，减早了就只有行时间被平移、字级停在原处。
+            val words = if (times.size == 1) parseWords(body) else null
             // 坑规则③：字级拼不回纯文本时宁可丢逐字（此处先按 text 校验一遍，
             // 双语合并那一层的校验在下面构造 LyricLine 时再做）。
             val usable = words?.takeIf { it.joinToString("") { w -> w.text } == body.let { b ->
@@ -92,7 +95,11 @@ object LrcParser {
         if (synced) {
             val adjusted = timestamped.map { s ->
                 val t = s.ms - offsetMs
-                Stamp(if (t < 0) 0L else t, s.text, s.words)
+                val shiftedWords = s.words?.map { w ->
+                    val wt = w.timeMs - offsetMs
+                    w.copy(timeMs = if (wt < 0L) 0L else wt)
+                }
+                Stamp(if (t < 0) 0L else t, s.text, shiftedWords)
             }.sortedBy { it.ms }
 
             // 双语合并（v1.2.1 修正）：把「同一句的译文」认成副行，而不是多出一行歌词。
@@ -170,17 +177,17 @@ object LrcParser {
         )
     }
 
-    /** 判断一段文本是否含时间轴 */
-    fun hasTimeline(raw: String): Boolean = TIME_TAG.containsMatchIn(raw)
+    /** 判断一段文本是否含时间轴（[length:] 这类元信息里的时间不算） */
+    fun hasTimeline(raw: String): Boolean = TIME_TAG.containsMatchIn(META_TAG.replace(raw, ""))
 
     /**
      * 解析一行里的 `<mm:ss.xx>字<...>字` 字级时间轴。
      *
-     * 每个字的时间 = 该标签时间 - [offsetMs]（与行首 `[..]` 同一口径），
-     * 字的文本 = 从本标签之后到下一标签之前的全部字符（含英文尾随空格）。
+     * 每个字的时间先按标签原样记下，整份文件的 [offset:] 在外层一次性减。
+     * 字的文本 = 从本标签之后到下一标签之前的全部字符（含单独的空格字）。
      * 一个字都解不出时返回 null，交给上层按「伪字级」均分兜底。
      */
-    private fun parseWords(body: String, offsetMs: Int): List<LyricWord>? {
+    private fun parseWords(body: String): List<LyricWord>? {
         val matches = WORD_TAG.findAll(body).toList()
         if (matches.isEmpty()) return null
         val out = ArrayList<LyricWord>(matches.size)
@@ -189,12 +196,11 @@ object LrcParser {
             val to = matches.getOrNull(index + 1)?.range?.first ?: body.length
             if (to <= from) continue
             val text = body.substring(from, to)
-            if (text.isBlank()) continue
+            if (text.isEmpty()) continue
             val t = toMillis(
                 match.groupValues[1], match.groupValues[2], match.groupValues[3],
             ) ?: continue
-            val shifted = t - offsetMs
-            out += LyricWord(text, if (shifted < 0L) 0L else shifted)
+            out += LyricWord(text, t)
         }
         return out.ifEmpty { null }
     }

@@ -35,7 +35,8 @@ class QueueManager(
 
     // ---------------------------------------------------------------- 起播
 
-    fun playQueue(queue: List<Song>, startIndex: Int) = act { startQueue(it, queue, startIndex, false) }
+    fun playQueue(queue: List<Song>, startIndex: Int, startPositionMs: Long = 0L) =
+        act { startQueue(it, queue, startIndex, false, startPositionMs) }
 
     /** 随机播放一整批歌：先切到「随机 + 列表循环」再起播（见原 [PlaybackEngine.playShuffled] 注释） */
     fun playShuffled(songs: List<Song>) = act { startQueue(it, songs, 0, true) }
@@ -45,6 +46,7 @@ class QueueManager(
         queue: List<Song>,
         startIndex: Int,
         shuffled: Boolean,
+        startPositionMs: Long = 0L,
     ) {
         if (queue.isEmpty()) return
         // 先落定模式再起播：两个协程谁先跑完不确定，否则用户会听到半随机状态。
@@ -54,7 +56,7 @@ class QueueManager(
         }
         val i = startIndex.coerceIn(0, queue.size - 1)
         host.setCurrentQueue(queue)
-        c.setMediaItems(queue.map { toMediaItem(it) }, i, 0L)
+        c.setMediaItems(queue.map { toMediaItem(it) }, i, startPositionMs.coerceAtLeast(0L))
         c.prepare()
         c.play()
         host.applyPlaybackParams()
@@ -86,7 +88,7 @@ class QueueManager(
     fun previous() = act { it.seekToPreviousMediaItem() }
 
     fun seekTo(ms: Long) = act { c ->
-        val target = ms.coerceIn(0L, c.duration.coerceAtLeast(0L))
+        val target = SeekJump.absolute(ms, c.duration)
         c.seekTo(target)
         host.updateProgress(target)
     }
@@ -129,8 +131,10 @@ class QueueManager(
         } else {
             c.addMediaItem(insertAt, toMediaItem(song))
         }
+        syncKnownQueue(c, listOf(song))
         host.notifyQueueSize(c.mediaItemCount)
         host.persistQueue()
+        refreshQueue()
         host.postMessage(AppStrings.s(R.string.qm_added_play_next, song.title).ifEmpty { "已加入播放队列：${song.title}" })
     }
 
@@ -160,6 +164,7 @@ class QueueManager(
             // 逐首插在 at + i：正序插保持歌单顺序（倒序会整体反转）
             val at = (c.currentMediaItemIndex + 1).coerceIn(0, c.mediaItemCount)
             incoming.forEachIndexed { offset, song -> c.addMediaItem(at + offset, toMediaItem(song)) }
+            syncKnownQueue(c, incoming)
             host.notifyQueueSize(c.mediaItemCount)
             host.persistQueue()
             refreshQueue()
@@ -183,6 +188,7 @@ class QueueManager(
                 return@act
             }
             c.addMediaItems(fresh.map { toMediaItem(it) })
+            syncKnownQueue(c, fresh)
             host.persistQueue()
             refreshQueue()
         }
@@ -202,6 +208,7 @@ class QueueManager(
 
     fun removeQueueItem(index: Int) = act { c ->
         if (index in 0 until c.mediaItemCount) c.removeMediaItem(index)
+        syncKnownQueue(c)
         host.persistQueue()
         refreshQueue()
     }
@@ -209,6 +216,7 @@ class QueueManager(
     fun moveQueueItem(from: Int, to: Int) = act { c ->
         if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount) {
             c.moveMediaItem(from, to)
+            syncKnownQueue(c)
             host.persistQueue()
             refreshQueue()
         }
@@ -251,14 +259,26 @@ class QueueManager(
         c.setMediaItems(newItems, newIndex, pos)
         c.prepare()
         if (wasPlaying) c.play()
+        syncKnownQueue(c)
         host.persistQueue()
         refreshQueue()
         host.postMessage(AppStrings.s(R.string.qm_queue_shuffled).ifEmpty { "已打乱队列顺序" })
     }
 
 
+    /**
+     * 控制器改完之后，用引擎里已有的歌把 [currentQueue] 收成同一顺序。
+     * 对不上就不动：缺一首时不能拿残缺列表去对齐下标。
+     */
+    private fun syncKnownQueue(c: QueuePlayer, extras: List<Song> = emptyList()) {
+        val ids = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }
+        val merged = QueuePolicies.mergeKnownQueue(host.knownQueue(), ids, extras) ?: return
+        host.setCurrentQueue(merged)
+    }
+
     /** 引擎侧必须实现的窄回调：本类不持有任何界面 / 落库状态 */
     interface QueueHost {
+        fun knownQueue(): List<Song>
         fun setCurrentQueue(queue: List<Song>)
         fun notifyQueueSize(size: Int)
         fun notifyQueueEntries(entries: List<QueueEntry>)

@@ -577,15 +577,17 @@ object BuiltInSearch {
     private fun httpGet(url: String, headers: Map<String, String> = emptyMap()): String {
         val b = Request.Builder().url(url)
         headers.forEach { (k, v) -> b.addHeader(k, v) }
-        return client.newCall(b.build()).execute().use { it.body?.string().orEmpty() }
+        return responseText(client.newCall(b.build()).execute())
     }
 
     private fun httpPost(url: String, body: String, headers: Map<String, String>): String {
         val b = Request.Builder().url(url)
         headers.forEach { (k, v) -> b.addHeader(k, v) }
-        return client.newCall(
-            b.post(body.toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull())).build(),
-        ).execute().use { it.body?.string().orEmpty() }
+        return responseText(
+            client.newCall(
+                b.post(body.toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull())).build(),
+            ).execute(),
+        )
     }
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")

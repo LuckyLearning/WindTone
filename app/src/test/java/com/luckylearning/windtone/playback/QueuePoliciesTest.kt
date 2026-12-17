@@ -89,6 +89,23 @@ class QueuePoliciesTest {
     }
 
     @Test
+    fun `mergeKnownQueue 把新歌插进控制器的顺序`() {
+        val a = song("A"); val b = song("B"); val c = song("C")
+        val merged = QueuePolicies.mergeKnownQueue(
+            known = listOf(a, b),
+            orderIds = listOf(a.stableKey, c.stableKey, b.stableKey),
+            extras = listOf(c),
+        )
+        assertEquals(listOf(a, c, b), merged)
+    }
+
+    @Test
+    fun `mergeKnownQueue 有对不上的 id 时整份放弃`() {
+        val a = song("A")
+        assertEquals(null, QueuePolicies.mergeKnownQueue(listOf(a), listOf(a.stableKey, "missing"), emptyList()))
+    }
+
+    @Test
     fun `shuffleOrderIndices 当前下标越界夹到合法`() {
         val (order, cur) = QueuePolicies.shuffleOrderIndices(3, 99, Random(7))
         assertEquals(3, order.size)

@@ -69,4 +69,24 @@ object QueueSnapshots {
     }
 
     fun remove(list: List<Snapshot>, name: String): List<Snapshot> = list.filterNot { it.name == name }
+
+    /**
+     * 恢复时该从哪一首开始。
+     *
+     * [originalIds] 是保存时的顺序，[index] 指向其中一首。[survivingIds] 是回表之后
+     * 还在的歌（已删 / 丢失的会被丢掉，相对顺序不变）。必须按**那首的主键**找回新下标：
+     * 直接拿旧下标，前面只要少一首，就会从后一首开始播。
+     *
+     * 锚点自己也被删了时，改落到它后面还在的第一首；后面也没了就落在最后一首。
+     */
+    fun startIndex(originalIds: List<Long>, index: Int, survivingIds: List<Long>): Int {
+        if (survivingIds.isEmpty()) return 0
+        if (originalIds.isEmpty()) return 0
+        val anchor = originalIds[index.coerceIn(0, originalIds.lastIndex)]
+        val at = survivingIds.indexOf(anchor)
+        if (at >= 0) return at
+        val later = originalIds.drop(index.coerceIn(0, originalIds.lastIndex) + 1)
+            .firstNotNullOfOrNull { id -> survivingIds.indexOf(id).takeIf { it >= 0 } }
+        return later ?: survivingIds.lastIndex
+    }
 }

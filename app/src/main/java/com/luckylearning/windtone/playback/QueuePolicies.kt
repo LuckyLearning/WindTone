@@ -27,6 +27,23 @@ object QueuePolicies {
         songs.filterNot { it.stableKey in existingMediaIds }
 
     /**
+     * 把控制器里的 mediaId 顺序收成歌曲列表。
+     *
+     * [known] 是改队列之前引擎手里的歌，[extras] 是这次新插进去的歌。
+     * 有任何一首对不上就返回 null：调用方保持原列表，不能用一份缺歌的列表去对下标，
+     * 否则在线补链会把「下一首」算到别的歌上。
+     */
+    fun mergeKnownQueue(known: List<Song>, orderIds: List<String>, extras: List<Song>): List<Song>? {
+        if (orderIds.isEmpty()) return emptyList()
+        val byId = HashMap<String, Song>(orderIds.size * 2)
+        for (song in known) byId[song.stableKey] = song
+        for (song in extras) byId[song.stableKey] = song
+        val ordered = ArrayList<Song>(orderIds.size)
+        for (id in orderIds) ordered.add(byId[id] ?: return null)
+        return ordered
+    }
+
+    /**
      * A4：打乱**物理队列顺序**（不是打开随机播放模式）。
      *
      * @return `Pair(新下标序列, 原 currentIndex 在新序列中的位置)`。

@@ -50,6 +50,9 @@ object ParallelDownloadRegistry {
     @Volatile
     private var active: ParallelDownload? = null
 
+    /** 探测发生在锁外。闸门保证同一时刻只有一路会去创建 .part 写者。 */
+    private val openGate = ParallelOpenGate()
+
     /** 本会话里已确认「服务器不支持 Range」的 key，避免每次 open 都白探一次 */
     private val unsupported = mutableSetOf<String>()
 
@@ -73,8 +76,13 @@ object ParallelDownloadRegistry {
     fun setCurrentKey(key: String?) {
         if (key == currentKey) return
         currentKey = key
+        // 先改闸门再拆旧下载：探测还没结束时，旧请求不能再把下载器登记成当前这一首。
+        synchronized(lock) {
+            openGate.setCurrent(key)
+            openGate.release()
+            unsupported.clear()
+        }
         releaseActive()
-        synchronized(lock) { unsupported.clear() }
         _status.value = when (key) {
             null -> "空闲（本地文件不分片）"
             else -> "等待播放"
@@ -103,73 +111,90 @@ object ParallelDownloadRegistry {
         if (keyOf(dataSpec.uri) != key) return null
 
         synchronized(lock) {
-            active?.let { if (it.key == key) return it }
-            if (key in unsupported) return null
-        }
-
-        // 本地 SimpleCache 已有可播前缀时，不要再开并行分片：并行层绕过缓存，
-        // 弱网一抖就会把「其实本地有货」报成播放失败 / 网络错误。
-        val cacheKey = OnlineMediaCache.stableKey(dataSpec.uri) ?: key
-        if (OnlineMediaCache.hasCachedPrefix(context, cacheKey)) {
-            _status.value = "已有本地缓存，走单连接"
-            return null
-        }
-
-        val headers = emptyMap<String, String>()
-        val userAgent = "WindTone/1.1 (Android; parallel)"
-        val target = requestUri(dataSpec.uri)
-
-        _status.value = "探测分段支持…"
-        val total = probeTotalBytes(target, headers, userAgent)
-        if (total == null) {
-            synchronized(lock) { unsupported += key }
-            _status.value = "服务器不支持分段，已退回单连接"
-            return null
-        }
-        val segments = SegmentPlanner.plan(total)
-        if (segments.isEmpty()) {
-            synchronized(lock) { unsupported += key }
-            _status.value = "文件较小，不需要分片"
-            return null
-        }
-
-        val dir = File(context.applicationContext.cacheDir, DIR_NAME)
-        runCatching { dir.mkdirs() }
-        // 进程被 ROM 杀掉时来不及删 .part，启动时顺手清掉上一次的残留（超过 1 小时）
-        runCatching {
-            val now = System.currentTimeMillis()
-            dir.listFiles()?.forEach { f ->
-                if (now - f.lastModified() > STALE_TEMP_MS) f.delete()
+            when (openGate.begin(key)) {
+                // 这一首已经在下：直接把同一个下载器交回去。
+                ParallelBegin.Join -> return active
+                // 另一路还在探测，或者已经切歌。再开一路会有两个写者写同一个 .part。
+                ParallelBegin.Skip -> return null
+                ParallelBegin.Probe -> Unit
             }
         }
-        // 预分配要占满整首：空间不够就别开始，否则写到一半 ENOSPC 反而变成播放失败
-        if (runCatching { dir.usableSpace }.getOrDefault(0L) < total * 2) {
-            _status.value = "存储不足，已退回单连接"
-            return null
-        }
 
-        val download = ParallelDownload(
-            key = key,
-            uri = target,
-            headers = headers,
-            userAgent = userAgent,
-            file = File(dir, sha1(key) + ".part"),
-            totalBytes = total,
-            segments = segments,
-        )
-        val started = runCatching { download.start() }
-            .onFailure { Log.w(TAG, "启动并行分片失败", it) }
-            .isSuccess
-        if (!started) {
-            download.reap()
-            return null
-        }
+        var published = false
+        try {
+            // 本地 SimpleCache 已有可播前缀时，不要再开并行分片：并行层绕过缓存，
+            // 弱网一抖就会把「其实本地有货」报成播放失败 / 网络错误。
+            val cacheKey = OnlineMediaCache.stableKey(dataSpec.uri) ?: key
+            if (OnlineMediaCache.hasCachedPrefix(context, cacheKey)) {
+                _status.value = "已有本地缓存，走单连接"
+                return null
+            }
 
-        synchronized(lock) { active = download }
-        // 5 条不限速的连接已经在抢带宽了，预取这时候只会让两边都慢
-        runCatching { CachePrefetcher.cancel() }
-        startTicker()
-        return download
+            val headers = emptyMap<String, String>()
+            val userAgent = "WindTone/1.1 (Android; parallel)"
+            val target = requestUri(dataSpec.uri)
+
+            _status.value = "探测分段支持…"
+            val total = probeTotalBytes(target, headers, userAgent)
+            if (total == null) {
+                synchronized(lock) { unsupported += key }
+                _status.value = "服务器不支持分段，已退回单连接"
+                return null
+            }
+            val segments = SegmentPlanner.plan(total)
+            if (segments.isEmpty()) {
+                synchronized(lock) { unsupported += key }
+                _status.value = "文件较小，不需要分片"
+                return null
+            }
+
+            val dir = File(context.applicationContext.cacheDir, DIR_NAME)
+            runCatching { dir.mkdirs() }
+            // 进程被 ROM 杀掉时来不及删 .part，启动时顺手清掉上一次的残留（超过 1 小时）
+            runCatching {
+                val now = System.currentTimeMillis()
+                dir.listFiles()?.forEach { f ->
+                    if (now - f.lastModified() > STALE_TEMP_MS) f.delete()
+                }
+            }
+            // 预分配要占满整首：空间不够就别开始，否则写到一半 ENOSPC 反而变成播放失败
+            if (runCatching { dir.usableSpace }.getOrDefault(0L) < total * 2) {
+                _status.value = "存储不足，已退回单连接"
+                return null
+            }
+
+            val download = ParallelDownload(
+                key = key,
+                uri = target,
+                headers = headers,
+                userAgent = userAgent,
+                file = File(dir, sha1(key) + ".part"),
+                totalBytes = total,
+                segments = segments,
+            )
+            val started = runCatching { download.start() }
+                .onFailure { Log.w(TAG, "启动并行分片失败", it) }
+                .isSuccess
+            if (!started) {
+                download.reap()
+                return null
+            }
+
+            synchronized(lock) {
+                if (!openGate.finishProbe(key, true)) {
+                    download.reap()
+                    return null
+                }
+                active = download
+                published = true
+            }
+            // 5 条不限速的连接已经在抢带宽了，预取这时候只会让两边都慢
+            runCatching { CachePrefetcher.cancel() }
+            startTicker()
+            return download
+        } finally {
+            if (!published) synchronized(lock) { openGate.finishProbe(key, false) }
+        }
     }
 
     private fun releaseActive() {
@@ -252,3 +277,44 @@ object ParallelDownloadRegistry {
 
     private const val MAX_REDIRECTS = 5
 }
+
+/**
+ * 并行分片的「谁可以开始探测」闸门。
+ *
+ * [begin] 返回 [ParallelBegin.Probe] 之后、[finishProbe] 之前，第二路调用只能 [ParallelBegin.Skip]。
+ * 探测在锁外，不挡住的话两路都会 `start()`，往同一个 `.part` 里写。
+ */
+internal class ParallelOpenGate {
+    private val lock = Any()
+    private var current: String? = null
+    private var active: String? = null
+    private var reserving: String? = null
+
+    fun setCurrent(key: String?) = synchronized(lock) { current = key }
+
+    fun begin(key: String): ParallelBegin = synchronized(lock) {
+        if (current != key) return ParallelBegin.Skip
+        if (active == key) return ParallelBegin.Join
+        if (reserving != null) return ParallelBegin.Skip
+        reserving = key
+        ParallelBegin.Probe
+    }
+
+    /**
+     * 探测结束。[started] 为 false，或者已经切到别的歌，都不登记。
+     * @return 这一路是否成为当前下载
+     */
+    fun finishProbe(key: String, started: Boolean): Boolean = synchronized(lock) {
+        if (reserving == key) reserving = null
+        if (!started || current != key) {
+            if (active == key) active = null
+            return false
+        }
+        active = key
+        true
+    }
+
+    fun release() = synchronized(lock) { active = null }
+}
+
+internal enum class ParallelBegin { Join, Probe, Skip }

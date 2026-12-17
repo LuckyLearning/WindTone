@@ -449,6 +449,7 @@ class LxRuntime(
                 val payload = runCatching {
                     // 服务端响应无上限：恶意/异常源返回数百 MB 会让 bytes() 直接 OOM。
                     // 流式读取并在超出上限时抛异常，落到 respondError（仅这一次请求失败）。
+                    // readBodyCapped 读完就关闭响应，把连接还回连接池。
                     val bytes = readBodyCapped(response, MAX_RESPONSE_BYTES)
                     val bodyJson: Any = if (binary) {
                         JSONArray().apply { bytes.forEach { put(it.toInt()) } }
@@ -556,30 +557,31 @@ class LxRuntime(
         }
     }
 
-    /**
-     * 流式读取响应体，超过 [limit] 立即抛异常。
-     *
-     * OkHttp 的 `body.bytes()` 会一次性把整段读进内存；音源脚本的服务器地址来自
-     * 用户导入的脚本，异常/恶意源可返回超大 body 直接把应用拖进 OOM。
-     */
-    private fun readBodyCapped(response: Response, limit: Int): ByteArray {
-        val source = response.body?.source() ?: return ByteArray(0)
-        val out = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8 * 1024)
-        var total = 0
-        while (true) {
-            val read = source.read(buffer)
-            if (read < 0) break
-            total += read
-            if (total > limit) throw IOException("response too large (>$limit bytes)")
-            out.write(buffer, 0, read)
-        }
-        return out.toByteArray()
-    }
-
     companion object {
         private const val TAG = "LxRuntime"
         /** 音源脚本单次 HTTP 响应上限：足够覆盖歌词/歌单/封面，挡住异常大响应 */
         private const val MAX_RESPONSE_BYTES = 8 * 1024 * 1024
     }
+}
+
+/**
+ * 流式读取响应体并关闭它，超过 [limit] 立即抛异常。
+ *
+ * OkHttp 的 `body.bytes()` 会一次性把整段读进内存；音源脚本的服务器地址来自
+ * 用户导入的脚本，异常/恶意源可返回超大 body 直接把应用拖进 OOM。
+ * 不关闭时连接要等终结才回到连接池，一次搜索把多家源打满就会开始排队。
+ */
+internal fun readBodyCapped(response: Response, limit: Int): ByteArray = response.use { resp ->
+    val source = resp.body?.source() ?: return@use ByteArray(0)
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8 * 1024)
+    var total = 0
+    while (true) {
+        val read = source.read(buffer)
+        if (read < 0) break
+        total += read
+        if (total > limit) throw IOException("response too large (>$limit bytes)")
+        out.write(buffer, 0, read)
+    }
+    out.toByteArray()
 }

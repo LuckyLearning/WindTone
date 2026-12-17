@@ -201,6 +201,15 @@ class LibrarySearchTest {
     }
 
     @Test
+    fun `letterIndex 书名号标题按汉字归类`() {
+        val songs = listOf(song("《海阔天空》"), song("\"Hello\""), song("123"))
+        val idx = LibrarySearch.letterIndex(songs)
+        assertEquals(0, idx['H'])
+        assertEquals(2, idx['#'])
+        assertFalse(idx.containsKey('《'))
+    }
+
+    @Test
     fun `letterIndex 空标题也归井号`() {
         val idx = LibrarySearch.letterIndex(listOf(song("")))
         assertEquals(0, idx['#'])

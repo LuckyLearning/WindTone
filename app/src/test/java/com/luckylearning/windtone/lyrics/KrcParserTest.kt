@@ -53,8 +53,22 @@ class KrcParserTest {
         assertEquals("HelloWorld", line.text)                 // 圆括号标签同样被剥离
         assertEquals(100L, line.timeMs)
         assertEquals(2, line.words?.size)
-        assertEquals(200L, line.words!![0].timeMs)            // lineStart(100) + 相对(100)
-        assertEquals(800L, line.words!![1].timeMs)
+        // YRC 圆括号是绝对时间，和行首同一条轴。第一个字的起点就是行起点，不能再加一遍。
+        assertEquals(100L, line.words!![0].timeMs)
+        assertEquals(700L, line.words!![1].timeMs)
+    }
+
+    @Test
+    fun yrcWordTimesStayOnTheLineClock() {
+        val lyrics = KrcParser.parseText(
+            "[24340,3460](24340,370,0)街(24710,380,0)灯",
+            LyricSource.SIDECAR_KRC,
+        )
+        val line = lyrics.lines[0]
+        assertEquals("街灯", line.text)
+        assertEquals(24_340L, line.timeMs)
+        assertEquals(24_340L, line.words!![0].timeMs)
+        assertEquals(24_710L, line.words!![1].timeMs)
     }
 
     @Test
@@ -102,6 +116,22 @@ class KrcParserTest {
     }
 
     @Test
+    fun parsesStandardKrcContainer() {
+        val lyrics = KrcParser.parseKrc(krc1("[0,1000]<0,500,0>你<500,500,0>好"), LyricSource.SIDECAR_KRC)
+        assertEquals(1, lyrics.lines.size)
+        assertEquals("你好", lyrics.lines[0].text)
+        assertEquals(0L, lyrics.lines[0].words!![0].timeMs)
+        assertEquals(500L, lyrics.lines[0].words!![1].timeMs)
+    }
+
+    @Test
+    fun plaintextKrcStillParses() {
+        val lyrics = KrcParser.parseKrc("[0,1000]你好".toByteArray(Charsets.UTF_8), LyricSource.SIDECAR_KRC)
+        assertEquals("你好", lyrics.lines[0].text)
+        assertEquals(0L, lyrics.lines[0].timeMs)
+    }
+
+    @Test
     fun malformedKrcBytesDoNotCrash() {
         val lyrics = KrcParser.parseKrc(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9), LyricSource.SIDECAR_KRC)
         assertTrue(lyrics.isEmpty)
@@ -110,5 +140,29 @@ class KrcParserTest {
     @Test
     fun emptyInputYieldsEmptyLyrics() {
         assertTrue(KrcParser.parseText("", LyricSource.SIDECAR_KRC).isEmpty)
+    }
+
+    /** 社区公开的 KRC 密钥。魔数 `krc1` 不参与 XOR，密钥从密文第 0 字节对齐。 */
+    private fun krc1(plain: String): ByteArray {
+        val key = byteArrayOf(
+            0x40, 0x4D, 0x47, 0x61, 0x49, 0x40, 0x54, 0x7D,
+            0x5E, 0x75, 0x35, 0x68, 0x48, 0x80.toByte(), 0x2D, 0x5E,
+        )
+        val input = plain.toByteArray(Charsets.UTF_8)
+        val deflater = java.util.zip.Deflater()
+        deflater.setInput(input)
+        deflater.finish()
+        val zipped = ByteArray(input.size + 64)
+        val n = deflater.deflate(zipped)
+        deflater.end()
+        val out = ByteArray(4 + n)
+        out[0] = 'k'.code.toByte()
+        out[1] = 'r'.code.toByte()
+        out[2] = 'c'.code.toByte()
+        out[3] = '1'.code.toByte()
+        for (i in 0 until n) {
+            out[4 + i] = (zipped[i].toInt() xor key[i % key.size].toInt()).toByte()
+        }
+        return out
     }
 }

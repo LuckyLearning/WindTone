@@ -98,6 +98,40 @@ class LrcParserTest {
     }
 
     @Test
+    fun lengthTagIsNotALyricLine() {
+        val lyrics = LrcParser.parse("[length:03:21.50]\n[00:01.00]正文", LyricSource.SIDECAR_LRC)
+        assertEquals(1, lyrics.lines.size)
+        assertEquals("正文", lyrics.lines[0].text)
+        assertEquals(1_000L, lyrics.lines[0].timeMs)
+        assertFalse(lyrics.lines.any { it.text.contains("length") })
+    }
+
+    @Test
+    fun offsetAfterLinesStillShiftsWordTimes() {
+        val lyrics = LrcParser.parse(
+            "[00:12.00]<00:12.00>你<00:12.50>好\n[offset:500]",
+            LyricSource.SIDECAR_LRC,
+        )
+        val line = lyrics.lines[0]
+        assertEquals(11_500L, line.timeMs)
+        assertEquals(11_500L, line.words!![0].timeMs)
+        assertEquals(12_000L, line.words!![1].timeMs)
+    }
+
+    @Test
+    fun spaceOnlyWordTokenKeepsTheWordAxis() {
+        val lyrics = LrcParser.parse(
+            "[00:01.00]<00:01.00>Hello<00:01.50> <00:02.00>world",
+            LyricSource.SIDECAR_LRC,
+        )
+        val line = lyrics.lines[0]
+        assertEquals("Hello world", line.text)
+        assertEquals(3, line.words!!.size)
+        assertEquals(" ", line.words!![1].text)
+        assertEquals(1_500L, line.words!![1].timeMs)
+    }
+
+    @Test
     fun wordTimingsShiftWithOffset() {
         val lyrics = LrcParser.parse(
             "[offset:500][00:12.00]<00:12.00>你<00:12.50>好",
@@ -159,6 +193,7 @@ class LrcParserTest {
         assertTrue(LrcParser.hasTimeline("[00:01.00]x"))
         assertTrue(LrcParser.hasTimeline("[1:2.3]x"))
         assertFalse(LrcParser.hasTimeline("[ti:只有元信息]"))
+        assertFalse(LrcParser.hasTimeline("[length:03:21.50]"))
         assertFalse(LrcParser.hasTimeline("纯文本"))
     }
 

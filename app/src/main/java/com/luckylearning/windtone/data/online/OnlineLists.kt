@@ -301,13 +301,11 @@ object OnlineLists {
         songs: List<Song>,
     ) {
         val now = System.currentTimeMillis()
-        val existing = dao.songsOf(playlistId).mapTo(mutableSetOf()) { it.songId }
-        var pos = dao.maxPosition(playlistId) + 1
-        songs.forEach { song ->
-            val dbId = song.dbId ?: return@forEach
-            if (!existing.add(dbId)) return@forEach
-            dao.insertSong(PlaylistSongEntity(playlistId, dbId, pos++, now))
+        val rows = songs.mapNotNull { song ->
+            val dbId = song.dbId.takeIf { it != 0L } ?: return@mapNotNull null
+            PlaylistSongEntity(playlistId, dbId, 0, now)
         }
+        dao.appendIfAbsent(playlistId, rows)
     }
 
     /** 映射丢失时，只认领 origin 对得上、且含这个平台在线曲的同名列表 */
@@ -389,12 +387,6 @@ object OnlineLists {
         rows: List<PlaylistSongEntity>,
     ) {
         if (rows.isEmpty()) return
-        val existing = dao.songsOf(targetId).mapTo(mutableSetOf()) { it.songId }
-        var pos = dao.maxPosition(targetId) + 1
-        rows.forEach { row ->
-            if (existing.add(row.songId)) {
-                dao.insertSong(PlaylistSongEntity(targetId, row.songId, pos++, row.addedAt))
-            }
-        }
+        dao.appendIfAbsent(targetId, rows)
     }
 }

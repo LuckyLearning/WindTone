@@ -63,19 +63,34 @@ object PinyinIndex {
 
     fun initials(key: String): String = synchronized(index) { index[key]?.second }.orEmpty()
 
-    /** 取文本首字符的拼音首字母（非字母返回 '#'） */
+    /**
+     * 取文本里第一个能当索引字母的字符（A–Z）。
+     *
+     * 书名号、引号、括号不算：`《海阔天空》` 要进 H，而不是和纯符号一起堆在 `#`。
+     * 整段都没有字母或汉字时才返回 `#`。
+     */
     fun initialOf(text: String): Char {
         if (text.isEmpty()) return '#'
         initialCache[text]?.let { return it }
-        val c = text.trim().firstOrNull() ?: return '#'
-        val result = when {
-            c in 'A'..'Z' -> c
-            c in 'a'..'z' -> c.uppercaseChar()
-            c.code < 128 -> '#'
-            else -> pinyinOf(c)?.firstOrNull()?.uppercaseChar() ?: '#'
-        }
+        val result = firstIndexLetter(text)
         if (initialCache.size < CACHE_LIMIT) initialCache[text] = result
         return result
+    }
+
+    private fun firstIndexLetter(text: String): Char {
+        for (c in text.trim()) {
+            when {
+                c in 'A'..'Z' -> return c
+                c in 'a'..'z' -> return c.uppercaseChar()
+                c.isWhitespace() -> continue
+                c.code < 128 -> continue
+                else -> {
+                    val initial = pinyinOf(c)?.firstOrNull()?.uppercaseChar()
+                    if (initial != null && initial in 'A'..'Z') return initial
+                }
+            }
+        }
+        return '#'
     }
 
     /** 单字符转全拼（小写），无拼音返回 null */

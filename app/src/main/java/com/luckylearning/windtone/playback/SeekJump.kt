@@ -22,4 +22,15 @@ object SeekJump {
         val pos = positionMs.coerceAtLeast(0L)
         return (pos + deltaMs).coerceIn(0L, dur)
     }
+
+    /**
+     * 绝对进度（恢复播放、用户拖到某一毫秒）。
+     *
+     * 和 [target] 不同：时长还未知时（Media3 的 `TIME_UNSET` 是负数）不能把上界收成 0。
+     * 那样恢复进度会在时间轴出来之前被吃掉，歌从头播。已知时长为 0 仍夹到 0。
+     */
+    fun absolute(positionMs: Long, durationMs: Long): Long {
+        val pos = positionMs.coerceAtLeast(0L)
+        return if (durationMs < 0L) pos else pos.coerceAtMost(durationMs)
+    }
 }

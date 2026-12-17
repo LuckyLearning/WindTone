@@ -50,6 +50,19 @@ class SeekJumpTest {
     }
 
     @Test
+    fun absoluteSeekKeepsPositionWhenDurationUnknown() {
+        assertEquals(90_000L, SeekJump.absolute(90_000L, -1L))
+        assertEquals(90_000L, SeekJump.absolute(90_000L, Long.MIN_VALUE))
+        assertEquals(0L, SeekJump.absolute(-5L, -1L))
+    }
+
+    @Test
+    fun absoluteSeekClampsWhenDurationKnown() {
+        assertEquals(1_000L, SeekJump.absolute(90_000L, 1_000L))
+        assertEquals(0L, SeekJump.absolute(90_000L, 0L))
+    }
+
+    @Test
     fun negativePositionTreatedAsZero() {
         assertEquals(10_000L, SeekJump.target(-5_000L, 60_000L, 10_000L))
     }

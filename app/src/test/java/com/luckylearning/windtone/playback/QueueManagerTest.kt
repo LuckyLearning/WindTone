@@ -103,6 +103,15 @@ class QueueManagerTest {
     }
 
     @Test
+    fun `playQueue 把起始进度交给 setMediaItems`() {
+        val songs = listOf(song("A"), song("B"))
+        val (m, p) = fixture()
+        m.playQueue(songs, 1, 90_000L)
+        assertEquals("setMediaItems(2,1,90000)", p.events.first())
+        assertEquals(listOf(songs[0].stableKey, songs[1].stableKey), p.host.currentQueue.map { it.stableKey })
+    }
+
+    @Test
     fun `playQueue 起始下标越界会被夹紧`() {
         val songs = listOf(song("A"), song("B"), song("C"))
         val (m, p) = fixture(songs)
@@ -195,6 +204,15 @@ class QueueManagerTest {
         assertEquals(1000L, p.host.lastProgress)
     }
 
+    @Test
+    fun `seekTo 时长未知时保留目标进度`() {
+        val (m, p) = fixture(listOf(song("A")))
+        p.duration = -1L
+        m.seekTo(90_000L)
+        assertTrue(p.events.contains("seekTo(90000)"))
+        assertEquals(90_000L, p.host.lastProgress)
+    }
+
     // ---------------------------------------------------------------- 模式轮换
 
     @Test
@@ -255,6 +273,22 @@ class QueueManagerTest {
         assertEquals(3, p.host.queueSize)
         assertEquals("已加入播放队列：C", p.host.messages.last())
         assertEquals(1, p.host.persistCount)
+    }
+
+    @Test
+    fun `playNext 新歌后内存队列与播放器顺序一致`() {
+        val a = song("A"); val b = song("B"); val c = song("C")
+        val (m, p) = fixture()
+        m.playQueue(listOf(a, b), 0)
+        m.playNext(c)
+        assertEquals(
+            listOf(a.stableKey, c.stableKey, b.stableKey),
+            p.host.currentQueue.map { it.stableKey },
+        )
+        assertEquals(
+            p.host.currentQueue.map { it.stableKey },
+            p.items.map { it.mediaId },
+        )
     }
 
     @Test
@@ -340,6 +374,18 @@ class QueueManagerTest {
         assertTrue(p.events.contains("seekDefault(2)"))
         assertTrue(p.events.contains("play"))
         assertEquals(1, p.host.persistCount)
+    }
+
+    @Test
+    fun `removeQueueItem 后内存队列丢掉被删的那首`() {
+        val songs = listOf(song("A"), song("B"), song("C"))
+        val (m, p) = fixture()
+        m.playQueue(songs, 0)
+        m.removeQueueItem(1)
+        assertEquals(
+            listOf(songs[0].stableKey, songs[2].stableKey),
+            p.host.currentQueue.map { it.stableKey },
+        )
     }
 
     @Test
@@ -452,7 +498,10 @@ class QueueManagerTest {
             this.items.clear(); this.items.addAll(items)
             this.currentMediaItemIndex = startIndex
             this.mediaItemCount = items.size
-            events.add("setMediaItems(${items.size},$startIndex)")
+            events.add(
+                if (startPositionMs == 0L) "setMediaItems(${items.size},$startIndex)"
+                else "setMediaItems(${items.size},$startIndex,$startPositionMs)",
+            )
         }
         override fun prepare() { events.add("prepare") }
         override fun play() { isPlaying = true; events.add("play") }
@@ -487,6 +536,7 @@ class QueueManagerTest {
         var library: List<Song> = emptyList()
         var libraryPlaybackStarted = 0
 
+        override fun knownQueue(): List<Song> = currentQueue.toList()
         override fun setCurrentQueue(queue: List<Song>) { currentQueue.clear(); currentQueue.addAll(queue) }
         override fun notifyQueueSize(size: Int) { queueSize = size }
         override fun notifyQueueEntries(e: List<QueueEntry>) { entries.clear(); entries.addAll(e) }

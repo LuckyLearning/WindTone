@@ -380,6 +380,30 @@ interface PlaylistDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSong(row: PlaylistSongEntity)
 
+    /**
+     * 把还没在歌单里的曲目追加到末尾，一次事务里重新读最大 position。
+     *
+     * 两条保存同时跑时，如果各自先读 MAX(position) 再插入，会得到同一个 position。
+     * 主键是 (playlistId, songId)，两首不同的歌都留得下来，但按 position 排序时顺序会来回变。
+     */
+    @Transaction
+    suspend fun appendIfAbsent(playlistId: Long, rows: List<PlaylistSongEntity>) {
+        if (rows.isEmpty()) return
+        val existing = songsOf(playlistId).mapTo(mutableSetOf()) { it.songId }
+        var pos = maxPosition(playlistId) + 1
+        for (row in rows) {
+            if (!existing.add(row.songId)) continue
+            insertSong(
+                PlaylistSongEntity(
+                    playlistId = playlistId,
+                    songId = row.songId,
+                    position = pos++,
+                    addedAt = row.addedAt,
+                ),
+            )
+        }
+    }
+
     @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId AND songId = :songId")
     suspend fun removeSong(playlistId: Long, songId: Long)
 

@@ -243,6 +243,7 @@ class PlaybackEngine(
 
     /** [QueueManager.QueueHost] 的引擎实现：把状态同步 / 落库 / 提示交回引擎自身。 */
     private inner class QueueHostImpl : QueueManager.QueueHost {
+        override fun knownQueue(): List<Song> = currentQueue
         override fun setCurrentQueue(queue: List<Song>) { currentQueue = queue }
         override fun notifyQueueSize(size: Int) = _player.update { it.copy(queueSize = size) }
         override fun notifyQueueEntries(entries: List<QueueEntry>) =
@@ -1165,8 +1166,15 @@ class PlaybackEngine(
         scope.launch {
             val songs = withContext(Dispatchers.IO) { store.loadSongsByIds(snapshot.songIds) }
             if (songs.isEmpty()) return@launch
-            queueManager.playQueue(songs, snapshot.index.coerceIn(0, songs.size - 1))
-            if (snapshot.positionMs > 0L) queueManager.seekTo(snapshot.positionMs)
+            // 旧下标是保存时的位置。回表会丢掉已删的歌，直接拿旧下标会从后一首开始，
+            // 进度也必须跟 setMediaItems 一起交给播放器：紧跟着 seek 时时长还是 TIME_UNSET，
+            // 会被夹成 0。
+            val start = QueueSnapshots.startIndex(
+                snapshot.songIds,
+                snapshot.index,
+                songs.map { it.dbId },
+            )
+            queueManager.playQueue(songs, start, snapshot.positionMs)
         }
     }
 

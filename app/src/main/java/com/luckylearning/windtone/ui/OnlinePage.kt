@@ -694,6 +694,9 @@ internal fun OnlinePage(
                             runCatching { OnlineTrackStore(context.applicationContext).putAll(tracks) }
                         }
                     }
+                    // putAll 会挂起。这中间用户可能已经打开另一张歌单，
+                    // 不能把上一张的曲目写进当前页。
+                    if (sheetKey != key) return@launch
                     openSheet = merged
                     sheetTracks = tracks
                     sheetPage = r.page
@@ -749,6 +752,7 @@ internal fun OnlinePage(
                             runCatching { OnlineTrackStore(context.applicationContext).putAll(r.tracks) }
                         }
                     }
+                    if (sheetKey != key) return@launch
                     sheetTracks = mergedTracks
                     sheetPage = next
                     sheetHasMore = r.hasMore && mergedTracks.size > before

@@ -13,8 +13,10 @@ import java.util.zip.Inflater
  *    行格式 `[start,duration](start,duration,0)字(...)`，也可为 `[start,duration]整行`
  *
  * 字级时间轴（逐字歌词）：KRC 的 `<start,dur,0>字` 与 YRC 的 `(start,dur,0)字`
- * 都会解析成 [LyricWord]。注意 KRC / YRC 的字时间是**相对行起始的偏移**，
- * 必须加 `lineStart` 才是绝对时间；`duration` 不用（切段只看下一个字的起点）。
+ * 都会解析成 [LyricWord]。两种括号不是同一口时钟：
+ *  - KRC 尖括号是**相对行起始的偏移**，要加 `lineStart`；
+ *  - YRC 圆括号是**绝对时间**，和行首 `[start,dur]` 同一条时间轴（第一个字的起点通常就等于行起点）。
+ * `duration` 不用（切段只看下一个字的起点）。
  * 若字级拼不回正文，宁可丢逐字也不丢歌词（退回纯文本行）。
  */
 object KrcParser {
@@ -28,7 +30,7 @@ object KrcParser {
     /** 行头：`[行起点,行时长]正文`（行时长已不再使用，能匹配上即可） */
     private val KRC_LINE = Regex("^\\[(\\d+),(\\d+)](.*)$")
 
-    /** 行内的字级标签：KRC 用尖括号、YRC 用圆括号（第 1 捕获组 = 相对行起始的毫秒） */
+    /** 行内的字级标签：KRC 尖括号是相对偏移，YRC 圆括号是绝对毫秒。第 1 捕获组是这个数。 */
     private val KRC_WORD = Regex("<(\\d+),(\\d+),\\d+>")
     private val YRC_WORD = Regex("\\((\\d+),(\\d+),\\d+\\)")
 
@@ -70,7 +72,6 @@ object KrcParser {
             val lineStart = m.groupValues[1].toLongOrNull() ?: continue
 
             val wordBody = m.groupValues[3]
-            // 字级：KRC 尖括号 / YRC 圆括号，时间相对行起始 —— 加 lineStart 才是绝对时间
             val words = parseWords(wordBody, lineStart)
             val plain = wordBody
                 .replace(KRC_WORD, "")
@@ -106,8 +107,10 @@ object KrcParser {
     }
 
     /**
-     * 解析 KRC / YRC 的行内字级标签。字时间 = `lineStart + 标签时间`（相对偏移）。
+     * 解析 KRC / YRC 的行内字级标签。
+     * 尖括号时间 = `lineStart + 标签`；圆括号时间就是标签本身（绝对时间）。
      * 字的文本 = 本标签之后到下一标签之前的全部字符；解不出返回 null。
+     * 只含空格的字也保留：丢掉之后拼不回正文，整行的逐字轴会被上层扔掉。
      */
     private fun parseWords(body: String, lineStart: Long): List<LyricWord>? {
         // 两种括号按正文里出现的顺序统一收集，避免 KRC/YRC 混排时错位
@@ -120,18 +123,45 @@ object KrcParser {
             val to = matches.getOrNull(index + 1)?.range?.first ?: body.length
             if (to <= from) continue
             val text = body.substring(from, to)
-            if (text.isBlank()) continue
-            val relative = match.groupValues[1].toLongOrNull() ?: continue
-            out += LyricWord(text, lineStart + relative)
+            if (text.isEmpty()) continue
+            val stamp = match.groupValues[1].toLongOrNull() ?: continue
+            val time = if (match.value.startsWith("(")) stamp else lineStart + stamp
+            out += LyricWord(text, time)
         }
         return out.ifEmpty { null }
     }
 
-    /** KRC：XOR 解密 + zlib 解压 */
+    /**
+     * KRC 容器：标准文件是 4 字节 `krc1` +（从第 5 字节起按密钥 XOR 的 zlib）。
+     * 密钥对齐的是密文的第 0 字节，不是文件的第 0 字节；把魔数也 XOR 进去，zlib 解不开，整首歌词为空。
+     * 没有魔数的旧文件仍按整段 XOR。已经是明文（以 `[` 开头）则直接当文本。
+     */
     private fun decodeKrc(raw: ByteArray): String? {
+        plaintextKrc(raw)?.let { return it }
         if (raw.size < 8) return null
-        val xored = ByteArray(raw.size)
-        for (i in raw.indices) xored[i] = (raw[i].toInt() xor KRC_KEY[i % KRC_KEY.size].toInt()).toByte()
+        if (isKrc1(raw)) inflateXor(raw, 4)?.let { return it }
+        return inflateXor(raw, 0)
+    }
+
+    private fun isKrc1(raw: ByteArray): Boolean =
+        raw.size >= 4 && raw[0] == 'k'.code.toByte() && raw[1] == 'r'.code.toByte() &&
+            raw[2] == 'c'.code.toByte() && raw[3] == '1'.code.toByte()
+
+    private fun plaintextKrc(raw: ByteArray): String? {
+        var start = 0
+        if (raw.size >= 3 && raw[0] == 0xEF.toByte() && raw[1] == 0xBB.toByte() && raw[2] == 0xBF.toByte()) {
+            start = 3
+        }
+        if (start >= raw.size || raw[start] != '['.code.toByte()) return null
+        return String(raw, Charsets.UTF_8).trimStart('\uFEFF')
+    }
+
+    private fun inflateXor(raw: ByteArray, offset: Int): String? {
+        if (offset >= raw.size) return null
+        val xored = ByteArray(raw.size - offset)
+        for (i in xored.indices) {
+            xored[i] = (raw[i + offset].toInt() xor KRC_KEY[i % KRC_KEY.size].toInt()).toByte()
+        }
         return try {
             val inflater = Inflater()
             inflater.setInput(xored)
@@ -146,7 +176,8 @@ object KrcParser {
                 }
             }
             inflater.end()
-            String(out.toByteArray(), Charsets.UTF_8)
+            val text = String(out.toByteArray(), Charsets.UTF_8)
+            text.takeIf { it.isNotEmpty() }
         } catch (_: DataFormatException) {
             null
         } catch (_: Throwable) {

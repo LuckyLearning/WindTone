@@ -8,6 +8,10 @@ import com.luckylearning.windtone.data.db.PlaylistEntity
 import com.luckylearning.windtone.data.db.PlaylistSongEntity
 import com.luckylearning.windtone.data.db.SongEntity
 import com.luckylearning.windtone.data.online.source.OnlineTrack
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -342,5 +346,27 @@ class OnlineListsTest {
         assertTrue(OnlineLists.isSaved(context, kw))
         assertTrue(!OnlineLists.isSaved(context, wy))
         assertEquals(listOf(kwList), dao.all().map { it.id })
+    }
+
+    @Test
+    fun `并发追加不会共用同一个 position`() = runBlocking {
+        val dao = db.playlistDao()
+        val pid = dao.insert(PlaylistEntity(name = "并发", createdAt = 1L))
+        val ids = (1..8).map { n ->
+            db.songDao().insert(
+                SongEntity(uri = "content://concurrent/$n", source = "MEDIA_STORE", title = "歌$n"),
+            )
+        }
+        coroutineScope {
+            ids.map { id ->
+                async(Dispatchers.IO) {
+                    dao.appendIfAbsent(pid, listOf(PlaylistSongEntity(pid, id, 0, 1L)))
+                }
+            }.awaitAll()
+        }
+        val rows = dao.songsOf(pid)
+        assertEquals(ids.toSet(), rows.map { it.songId }.toSet())
+        assertEquals("每首的 position 必须唯一", rows.size, rows.map { it.position }.toSet().size)
+        assertEquals(listOf(0, 1, 2, 3, 4, 5, 6, 7), rows.map { it.position }.sorted())
     }
 }

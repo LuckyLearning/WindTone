@@ -78,6 +78,17 @@ class QueueSnapshotsTest {
     }
 
     @Test
+    fun startIndexFollowsTheSongNotTheOldSlot() {
+        // 保存时停在第 3 首（id 30）。id 20 后来被删，回表后 30 排在下标 1，不是 2。
+        assertEquals(1, QueueSnapshots.startIndex(listOf(10, 20, 30, 40), 2, listOf(10, 30, 40)))
+    }
+
+    @Test
+    fun startIndexSkipsADeletedAnchor() {
+        assertEquals(2, QueueSnapshots.startIndex(listOf(10, 20, 30, 40), 2, listOf(10, 20, 40)))
+    }
+
+    @Test
     fun removeByName() {
         val list = listOf(snap("A"), snap("B"))
         assertEquals(listOf("B"), QueueSnapshots.remove(list, "A").map { it.name })
