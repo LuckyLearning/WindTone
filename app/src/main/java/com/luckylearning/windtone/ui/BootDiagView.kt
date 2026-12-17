@@ -49,7 +49,7 @@ object BootDiagView {
     private const val BG = 0xFFFFFFFF.toInt()
     private const val FG = 0xFF16161A.toInt()
     private const val MUTED = 0xFF5C5C66.toInt()
-    private const val ACCENT = 0xFF5B4BE0.toInt()
+    private const val ACCENT = 0xFFFA2D48.toInt()
 
     /**
      * @param record   上一轮启动的完整记录（可能是「出过首帧」的正常一轮，也可能是没画成的一轮）

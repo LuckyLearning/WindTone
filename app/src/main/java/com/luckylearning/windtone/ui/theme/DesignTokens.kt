@@ -30,11 +30,11 @@ import androidx.compose.ui.unit.dp
 object AppVisual {
 
     // ============================================================ 风之渐变
-    /** 品牌主渐变（135°，靛 → 紫 → 青）。对应 --grad-brand。 */
-    val WindStops = listOf(Color(0xFF5B4BE0), Color(0xFF8B5CF6), Color(0xFF22D3EE))
+    /** 品牌强调：Apple Music 粉红。两档几乎同色，读起来是一块实心粉，不再用靛紫青渐变。 */
+    val WindStops = listOf(Color(0xFFFF4B66), AccentPink)
 
-    /** 柔版（紫 → 青），用于面积较大、不想太抢的地方。对应 --grad-brand-soft。 */
-    val WindSoftStops = listOf(Color(0xFF7C6BFF), Color(0xFF22D3EE))
+    /** 柔版，仍是同一枚粉红，避免大面积出现第二种品牌色。 */
+    val WindSoftStops = listOf(Color(0xFFFF6B81), AccentPink)
 
     val WindGradient: Brush
         get() = Brush.linearGradient(WindStops, start = Offset.Zero, end = Offset.Infinite)
@@ -43,15 +43,15 @@ object AppVisual {
     /** 车机主播放键用（140°，比品牌渐变收敛，避免中控大屏大面积过亮）。对应 --grad-action。 */
     val ActionGradient: Brush
         get() = Brush.linearGradient(
-            listOf(Color(0xFF8B7CF6), Color(0xFF5040D8)),
+            listOf(Color(0xFFFF5A72), AccentPink),
             start = Offset.Zero,
             end = Offset.Infinite,
         )
 
     // ============================================================ 靛蓝投影
-    /** 投影染色：不用纯黑，用主色系深靛，阴影与品牌同调。对应 --sh-1/2/3 的 rgb。 */
-    val ShadowTint = Color(0xFF4C35B0)
-    val ShadowTintDeep = Color(0xFF281A78)
+    /** 投影：中性黑，白天黑夜都不要再染成品牌色。 */
+    val ShadowTint = Color(0x66000000)
+    val ShadowTintDeep = Color(0x80000000)
 
     // ============================================================ 动效
     /** 时长 / 曲线。对应 --dur-1/2/3 与 --ease。 */
@@ -70,7 +70,7 @@ object AppVisual {
      * 与 `docs/ui/06-car.html` / `07-spec.html` 的色板逐值一致。
      */
     object Accent {
-        val Songs = Color(0xFF5B4BE0)
+        val Songs = AccentPink
         val Album = Color(0xFFE8793B)
         val Artist = Color(0xFF7C6BF0)
         val AlbumArtist = Color(0xFF9B6BC9)
@@ -88,11 +88,11 @@ object AppVisual {
      * 浅色 0xA8(66%) → 0xF0(94%)。玻璃感靠 [glassBorder] 描边与渐变维持，底色必须压得住
      * 播放页的歌词 / 唱片，否则弹层上的字与底下内容糊成一片。
      */
-    fun glassBg(dark: Boolean): Color = if (dark) Color(0xE61C1A25) else Color(0xF0FFFFFF)
+    fun glassBg(dark: Boolean): Color = if (dark) Color(0xF21C1C1E) else Color(0xF5FFFFFF)
 
-    /** 玻璃描边（--glass-bd）。 */
+    /** 玻璃描边：发丝线，白天淡黑、黑夜淡白。 */
     fun glassBorder(dark: Boolean): Color =
-        if (dark) Color(0x38C5BFFF) else Color(0x335B4BE0)
+        if (dark) Color(0x14FFFFFF) else Color(0x14000000)
 
     /**
      * 顶栏玻璃底色 —— 刻意比 [glassBg] 透得多，**不要**合并成同一个值。
@@ -108,7 +108,7 @@ object AppVisual {
      * 所以顶栏用低不透明度：让光晕连续透上来，顶栏与页面融成一体，层次靠 [glassBorder]
      * 发丝线维持。浅色 50% / 深色 60% —— 既透得出光晕，又保留顶栏略亮于页面的磨砂感。
      */
-    fun topBarGlassBg(dark: Boolean): Color = if (dark) Color(0x991C1A25) else Color(0x80FFFFFF)
+    fun topBarGlassBg(dark: Boolean): Color = if (dark) Color(0xF2000000) else Color(0xF2F5F5F7)
 
     // ============================================================ 页面光晕
     /**
@@ -123,7 +123,8 @@ object AppVisual {
      *  - 半径 = 高度 × 0.62、圆心在顶部中线 —— 光晕只染上半屏，列表区保持干净，
      *    不会让整页发灰（车机 1067dp 高的屏上尤其要克制）。
      */
-    fun glowAlpha(dark: Boolean): Float = if (dark) 0.20f else 0.13f
+    /** 苹果风格页面是平的浅灰 / 纯黑，不再往页面上铺品牌色光晕。 */
+    fun glowAlpha(dark: Boolean): Float = if (dark) 0f else 0f
 
     // ============================================================ 封面缺省（六档确定性渐变）
     /**
@@ -132,7 +133,7 @@ object AppVisual {
      * 六档对应设计稿 `.cv3-tile.t1..t6` / `.cv3-cover.t1..t6`。
      */
     private val CoverPalettes = listOf(
-        Color(0xFF8B7CF6) to Color(0xFF5040D8),
+        Color(0xFFFF6B81) to AccentPink,
         Color(0xFFFB7185) to Color(0xFFE23D5A),
         Color(0xFF5AA9F8) to Color(0xFF2F76E8),
         Color(0xFF3ED6A8) to Color(0xFF0E9E8F),
@@ -201,6 +202,7 @@ fun Modifier.windGlow(strength: Float = 1f): Modifier {
     if (strength <= 0f) return this
     val primary = MaterialTheme.colorScheme.primary
     val peak = AppVisual.glowAlpha(isDarkScheme()) * strength
+    if (peak <= 0f) return this
     return this.drawBehind {
         drawRect(
             brush = Brush.radialGradient(

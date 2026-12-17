@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.luckylearning.windtone.ui.theme.Radius
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -289,12 +290,11 @@ private fun DrawerBrand(subtitle: String) {
             .fillMaxWidth()
             .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 12.dp),
     ) {
-        // 设计规范 v2：品牌 halo 用风之渐变（对应 .d-halo{background:var(--grad-brand)}）
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(CircleShape)
-                .background(AppVisual.WindGradient),
+                .clip(RoundedCornerShape(Radius.m))
+                .background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -308,8 +308,8 @@ private fun DrawerBrand(subtitle: String) {
         Column {
             Text(
                 stringResource(R.string.app_name),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Text(
@@ -322,15 +322,15 @@ private fun DrawerBrand(subtitle: String) {
     }
 }
 
-/** 组标题：11sp / 700 / primary（效果图 `.d-label`） */
+/** 组标题：小字灰色，强调色留给选中项。 */
 @Composable
 private fun DrawerGroupLabel(text: String) {
     Text(
         text,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp),
     )
 }
 
@@ -343,17 +343,17 @@ private fun DrawerItem(
     onClick: () -> Unit,
 ) {
     val shape = CircleShape
-    // 设计规范 v2：选中项改风之渐变实底 + 白字 + 靛蓝投影（对应 .d-item.on）
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (selected) Modifier.windShadow(level = 2, shape = shape) else Modifier)
             .clip(shape)
-            .then(if (selected) Modifier.background(AppVisual.WindGradient) else Modifier)
+            .then(
+                if (selected) Modifier.background(MaterialTheme.colorScheme.primary) else Modifier,
+            )
             .pressScale()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Icon(
             imageVector = icon,

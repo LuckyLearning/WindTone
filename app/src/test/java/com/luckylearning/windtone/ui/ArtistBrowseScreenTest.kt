@@ -58,10 +58,10 @@ class ArtistBrowseScreenTest {
         val shortcuts = compose.onNodeWithTag("discover-shortcuts").fetchSemanticsNode().size.height
         val artists = compose.onNodeWithTag("discover-artists").fetchSemanticsNode()
         val boards = compose.onNodeWithTag("discover-boards").fetchSemanticsNode()
-        assertTrue("快捷区过高 ${shortcuts / 2f}dp", shortcuts < 96.dp.value * 2)
+        assertTrue("快捷区过高 ${shortcuts / 2f}dp", shortcuts < 160.dp.value * 2)
         assertTrue(
-            "歌手和排行榜不在同一行",
-            kotlin.math.abs(artists.positionInRoot.y - boards.positionInRoot.y) < 4f,
+            "排行榜应在图标块下面单独成行",
+            boards.positionInRoot.y > artists.positionInRoot.y + artists.size.height / 2f,
         )
     }
 

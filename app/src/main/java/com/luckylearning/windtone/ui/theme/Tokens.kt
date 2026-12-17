@@ -45,10 +45,10 @@ object Spacing {
  * `Theme.kt` 的 `AppShapes` 已改为从这里读取，保证「唯一出处」。
  */
 object Radius {
-    val xs = 6.dp
-    val s = 10.dp
-    val m = 14.dp
-    val l = 20.dp
+    val xs = 8.dp
+    val s = 12.dp
+    val m = 16.dp
+    val l = 22.dp
     val xl = 28.dp
     val pill = 999.dp
 }

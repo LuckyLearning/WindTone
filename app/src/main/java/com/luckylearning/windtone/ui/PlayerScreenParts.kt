@@ -51,8 +51,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.data.model.Song
-import com.luckylearning.windtone.ui.theme.AppVisual
-import com.luckylearning.windtone.ui.theme.windShadow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.TextButton
@@ -153,8 +151,7 @@ internal fun PlaybackSlider(
             }
             if (playedFraction > 0f) {
                 drawRoundRect(
-                    // v2：播放进度用风之渐变
-                    brush = AppVisual.WindGradient,
+                    color = scheme.primary,
                     topLeft = Offset(0f, cy - r),
                     size = Size(size.width * playedFraction, h),
                     cornerRadius = radius,

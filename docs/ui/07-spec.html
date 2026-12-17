@@ -39,20 +39,20 @@
 
   <div class="sec-hd"><h2>七、颜色与尺寸规范</h2><span>Theme.kt · 改配色请先改本页顶部令牌，再同步 Theme.kt</span></div>
   <div class="legend">
-    <b>圆角（AppShapes）</b>：extraSmall 6dp · small 10dp · medium 14dp · large 20dp · extraLarge 28dp；
-    歌曲行封面 10dp · 分组/歌单行封面 12dp · 播放页大封面 24dp · 列表行容器 14dp · 迷你播放条 20dp · 抽屉顶部 28dp。
-    <br><b>颜色（Material 3 角色，Indigo seed #5B4BE0）</b>
+    <b>圆角（AppShapes）</b>：extraSmall 8dp · small 12dp · medium 16dp · large 22dp · extraLarge 28dp；
+    歌曲行封面 10dp · 分组/歌单行封面 12dp · 播放页大封面 24dp · 列表行容器 16dp · 迷你播放条 22dp · 抽屉顶部 28dp。
+    <br><b>颜色（Material 3 角色，Apple Music 粉红 #FA2D48）</b>
     <table>
       <tr><th>角色</th><th>浅色</th><th>深色</th><th>用在哪</th></tr>
-      <tr><td>primary</td><td><span class="sw" style="background:#5B4BE0"></span>#5B4BE0</td><td><span class="sw" style="background:#C5BFFF"></span>#C5BFFF</td><td>主按钮、进度条、当前播放项文字、选中态</td></tr>
-      <tr><td>onPrimary</td><td>#FFFFFF</td><td>#2B1A87</td><td>主按钮文字/图标</td></tr>
-      <tr><td>primaryContainer</td><td><span class="sw" style="background:#E4E0FF"></span>#E4E0FF</td><td><span class="sw" style="background:#4232AD"></span>#4232AD</td><td>封面占位渐变、空态圆底</td></tr>
-      <tr><td>secondaryContainer</td><td><span class="sw" style="background:#E7E0F2"></span>#E7E0F2</td><td><span class="sw" style="background:#484458"></span>#484458</td><td>数量胶囊、来源 chip、导航选中底</td></tr>
-      <tr><td>background</td><td><span class="sw" style="background:#F7F6FB"></span>#F7F6FB</td><td><span class="sw" style="background:#0F0E14"></span>#0F0E14</td><td>页面底色</td></tr>
-      <tr><td>surfaceContainerLow</td><td><span class="sw" style="background:#F2F1F8"></span>#F2F1F8</td><td><span class="sw" style="background:#131219"></span>#131219</td><td>列表行卡片</td></tr>
-      <tr><td>surfaceContainerHigh</td><td><span class="sw" style="background:#E7E6EF"></span>#E7E6EF</td><td><span class="sw" style="background:#24222B"></span>#24222B</td><td>迷你播放条、封面态提示胶囊</td></tr>
-      <tr><td>surfaceContainerHighest</td><td><span class="sw" style="background:#E1E0EA"></span>#E1E0EA</td><td><span class="sw" style="background:#2F2D36"></span>#2F2D36</td><td>「内嵌」徽标底、播放模式浮层</td></tr>
-      <tr><td>onSurfaceVariant</td><td>#48454E</td><td>#C9C4D0</td><td>副标题、时间、次要文字</td></tr>
+      <tr><td>primary</td><td><span class="sw" style="background:#FA2D48"></span>#FA2D48</td><td><span class="sw" style="background:#FA2D48"></span>#FA2D48</td><td>主按钮、选中态、少量图标。播放页进度改用白色</td></tr>
+      <tr><td>onPrimary</td><td>#FFFFFF</td><td>#FFFFFF</td><td>主按钮文字/图标</td></tr>
+      <tr><td>primaryContainer</td><td><span class="sw" style="background:#FFE4E8"></span>#FFE4E8</td><td><span class="sw" style="background:#3A1218"></span>#3A1218</td><td>当前播放行底、空态浅底</td></tr>
+      <tr><td>secondaryContainer</td><td><span class="sw" style="background:#E5E5EA"></span>#E5E5EA</td><td><span class="sw" style="background:#2C2C2E"></span>#2C2C2E</td><td>数量胶囊、来源 chip</td></tr>
+      <tr><td>background</td><td><span class="sw" style="background:#F5F5F7"></span>#F5F5F7</td><td><span class="sw" style="background:#000000"></span>#000000</td><td>页面底色。播放页另用深色，不跟这层</td></tr>
+      <tr><td>surfaceContainerLow</td><td><span class="sw" style="background:#FFFFFF"></span>#FFFFFF</td><td><span class="sw" style="background:#1C1C1E"></span>#1C1C1E</td><td>列表行卡片</td></tr>
+      <tr><td>surfaceContainerHigh</td><td><span class="sw" style="background:#ECECF0"></span>#ECECF0</td><td><span class="sw" style="background:#2C2C2E"></span>#2C2C2E</td><td>筛选 chip、搜索条</td></tr>
+      <tr><td>surfaceContainerHighest</td><td><span class="sw" style="background:#E5E5EA"></span>#E5E5EA</td><td><span class="sw" style="background:#3A3A3C"></span>#3A3A3C</td><td>徽标底、播放模式浮层</td></tr>
+      <tr><td>onSurfaceVariant</td><td>#8E8E93</td><td>#8E8E93</td><td>副标题、时间、次要文字</td></tr>
       <tr><td>error</td><td><span class="sw" style="background:#B3261E"></span>#B3261E</td><td><span class="sw" style="background:#F2B8B5"></span>#F2B8B5</td><td>删除类危险操作文字</td></tr>
     </table>
     <br><b>收藏红心（--fav）</b>：深色 #FF7A8A / 浅色 #D93852；已收藏实心、未收藏 2px 描边。出现位置三处：① 手机迷你播放条（标题右侧）；② 播放页歌名行——<b>手机版</b>标题占满剩余宽度、红心贴最右；<b>车机版</b>红心紧跟歌名/歌手之后（1707dp 横屏上不至于要扭头看屏幕右缘）；③ <b>车机底部播放条</b>，收藏键位于控制键簇最左（⏮ 左侧），48dp 圆底、已收藏用 <code>--fav</code> 实心。<br>
@@ -78,7 +78,7 @@
     <code>#FBBF4A→#EF7C1A</code> / <code>#F472B6→#A855F7</code>，白字对比均 ≥4.5:1。<br>
     &nbsp;&nbsp;<b>导航图标带语义色、文字中性</b>：全部歌曲 primary / 专辑 #E8793B / 歌手 #7C6BF0 / 文件夹 #3B82C4 / 歌单 #17A398 / 设置 onSurfaceVariant。
     颜色令牌与手机版共用；<b>不得</b>把手机竖屏布局拉宽充当车机版。<br>
-    <b>播放页配色</b>：整页垂直渐变 = lerp(background, primary, 0.32) → lerp(background, primary, 0.10) → background（必须不透明混色，不能用半透明，否则会透出底层列表）。<br>
+    <b>播放页配色</b>：手机端白天和黑夜都保持深色。背景跟着封面模糊并压暗；歌词居中，当前句白字加深色胶囊；播放键是白色圆形。车机播放页仍用主题色，不改布局。<br>
     <b>图标尺寸</b>：抽屉项 22 · 顶栏按钮 24 · 上一首/下一首 34 · 播放主键 34（按钮 66）· 缩略操作 20 · 字母索引 9。
     <br><b>v1.1.3 结构变化</b>：① 手机版底部五视图导航整体移除，改为顶栏汉堡按钮 + <b>侧边抽屉</b>（宽 280dp、右缘圆角 28dp、遮罩收起；「更多」组三个入口与顶栏 ⋮ 菜单同目的地）；② 设置主页改为<b>二级分类入口卡</b>（<code>CategoryRow</code>：40dp 图标容器 + 标题 + 摘要 + chevron），外观 / 播放 / 歌词下沉为子页，全部分类两级直达。车机版左导航不受影响。
   </div>
@@ -87,8 +87,8 @@
 <section class="sec" id="sec-v2">
   <div class="sec-hd"><h2>七·B、视觉升级层（设计规范 v2）</h2><span>在 M3 / Indigo 令牌之上叠加 · 2026-10-20</span></div>
   <div class="legend">
-    <b>品牌概念「声随风动」</b>：主色保持 Indigo <code>#5B4BE0</code>，新增 <b>风之渐变</b>（靛 → 紫 → 青，<code>--grad-brand</code>）作为唯一「品牌签名」，仅用于：激活态导航 / 主播放键 / 封面光晕 / 进度填充 / 品牌标记。页面底色加一抹径向风之渐变光晕，避免死板纯色。<br>
-    <b>风之渐变令牌</b>：<code>--grad-brand: linear-gradient(135deg,#5B4BE0,#8B5CF6 48%,#22D3EE)</code>；光晕 <code>--wind-glow</code>（顶部 16% primary 径向）。<br>
+    <b>品牌色</b>：Apple Music 粉红 <code>#FA2D48</code>，只用在选中、主按钮和少量图标。页面底是浅灰 <code>#F5F5F7</code> / 纯黑 <code>#000000</code>，不再铺品牌色光晕。<br>
+    <b>强调色令牌</b>：<code>--grad-brand: linear-gradient(135deg,#FF4B66,#FA2D48)</code>，视觉上接近一块实心粉。<br>
     <b>玻璃拟态</b>：迷你播放条 / 顶栏 / 侧边抽屉 / 底部弹窗 / 菜单 / 对话框 / 车机常驻条，统一半透明 + <code>backdrop-filter: blur</code> + 彩色描边 <code>--glass-bd</code>。深色 <code>rgba(28,26,37,.90)</code>、浅色 <code>rgba(255,255,255,.94)</code>（2026-10-22 用户反馈透明度太高压不住底下内容，整体上调）。。<br>
     <b>层级投影（靛蓝 tint）</b>：<code>--sh-1/2/3</code> 三级取代原中性灰阴影，悬浮即有品牌色漫反射。<br>
     <b>统一动效</b>：缓动 <code>--ease: cubic-bezier(.2,.8,.2,1)</code>；时长 <code>--dur-1 .18s / --dur-2 .26s / --dur-3 .4s</code>。歌词 120ms 淡入、封面呼吸/旋转、播放键按压回弹，全部 <code>prefers-reduced-motion</code> 兜底。<br>
@@ -106,7 +106,7 @@
   <div class="legend">
     <b>为什么有本节</b>：在线与本地已融合，同一份数据会出现在不同页面。与其为每个页面画一屏，不如把「外壳 / 间距 / 组件 / 模板 / 交互」定死：新页面先找模板，再选组件，只有当模板确实覆盖不了时才新增效果图。<br>
     <b>1. 外壳</b>：顶栏（返回或标题 + 至多 2 个动作）→ 内容区 → 迷你播放条 → <b>底部三 tab「发现 / 搜索 / 我的」</b>。手机用底部 tab，车机保留左导航「搜索 / 发现 / 我的 / 设置」；两边读同一份数据。覆盖层（设置 / 报告 / 统计 / 播放页）整屏盖住外壳，各自带返回。<br>
-    <b>2. 栅格与间距</b>：页边距 12dp；块间距 8 / 12 / 16dp；列表行高 64dp（车机 ≥72dp）；卡片圆角 14dp（<code>AppShapes.medium</code>）、封面 10~12dp；触控目标 ≥48dp（车机 ≥56dp）。数值以本页 §七 与 <code>ui.css</code> 令牌为准，不另起一套。<br>
+    <b>2. 栅格与间距</b>：页边距 16dp；块间距 8 / 12 / 16dp；列表行高 64dp（车机 ≥72dp）；卡片圆角 16dp（<code>AppShapes.medium</code>）、封面 10~12dp；触控目标 ≥48dp（车机 ≥56dp）。数值以本页 §七 与 <code>ui.css</code> 令牌为准，不另起一套。<br>
     <b>3. 颜色</b>：沿用 §七 的 M3 角色表与「视觉升级层 v2」。新增<b>来源角标</b>：仅 10sp、圆角 6dp、<code>secondaryContainer</code> 底 + <code>onSurfaceVariant</code> 字，五家平台与「本地」用同一套样式，<b>不靠颜色区分平台</b>（避免五档色在深浅主题下失准）。角标只在本地与在线混排的列表里出现，单来源页面不显示。<br>
     <b>4. 字体</b>：六级 —— 页标题 20 / 分区标题 14 / 列表主文 16 / 次文 12 / 数字强调 24 / 角标 10。歌词正文与当前行沿用 §七 的 15.5 / 17.5×scale 特例。<br>
     <b>5. 组件</b>：① 列表行（有/无封面、有/无来源角标、选中、置灰）；② 卡片（歌单卡 / 榜单卡 / 快捷入口卡，统一 2×2 拼图封面）；③ 弹层（底部弹层 / 对话框 / 全屏覆盖层）；④ 状态（骨架 / 空态 / 错误重试 / 加载更多）；⑤ 反馈（Snackbar 可撤销 / 按压回弹 / 进度条）。组件行为统一走 <code>PressFeedback.kt</code> 与 <code>MessageBus</code>，页面不自定义。<br>

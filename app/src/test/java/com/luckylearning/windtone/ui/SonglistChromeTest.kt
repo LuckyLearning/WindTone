@@ -91,8 +91,8 @@ class SonglistChromeTest {
         val recentPx = compose.onNodeWithTag("sheet-recent").fetchSemanticsNode().size.height
         val searchPx = compose.onNodeWithTag("sheet-search").fetchSemanticsNode().size.height
         val gridTop = compose.onNodeWithTag("sheet-grid").fetchSemanticsNode().positionInRoot.y
-        // xhdpi：1dp = 2px
-        assertTrue("快捷入口过高 ${shortcutsPx / 2f}dp", shortcutsPx < 96.dp.value * 2)
+        // xhdpi：1dp = 2px。图标块一行 + 排行榜一行，比旧胶囊高，但仍要给网格留出位置。
+        assertTrue("快捷入口过高 ${shortcutsPx / 2f}dp", shortcutsPx < 160.dp.value * 2)
         assertTrue("搜索条过高 ${searchPx / 2f}dp", searchPx <= 44.dp.value * 2)
         assertTrue("最近浏览过高 ${recentPx / 2f}dp", recentPx < 120.dp.value * 2)
         assertTrue(

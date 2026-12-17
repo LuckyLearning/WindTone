@@ -3,7 +3,6 @@ package com.luckylearning.windtone.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -70,10 +68,10 @@ import kotlinx.coroutines.withContext
 
 
 /**
- * 发现页头：六个高频入口压成一行紧凑胶囊。
+ * 歌单页头：圆角图标块 + 下面一行「排行榜」。
  *
- * 旧版四张卡片加一行歌手/排行榜占了近 90dp；这里全部收进单行（可横向滚动），
- * 高度降到约 40dp，把首屏空间让给歌单网格。每个入口仍保留 40dp 触控高度。
+ * 附图是四块（收藏 / 最近 / 边播边存 / 本地）。歌手是后来加上的入口，留在同一行，
+ * 不删。排行榜单独成一行，点整行仍进入榜单。
  */
 @Composable
 internal fun DiscoverShortcuts(
@@ -84,45 +82,81 @@ internal fun DiscoverShortcuts(
     onArtists: () -> Unit,
     onBoards: () -> Unit,
 ) {
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .testTag("discover-shortcuts"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        DiscoverPill(stringResource(R.string.vp_favorites), onClick = onFavorites)
-        DiscoverPill(stringResource(R.string.vp_recent), onClick = onRecent)
-        DiscoverPill(stringResource(R.string.vp_downloads), onClick = onDownloads)
-        DiscoverPill(stringResource(R.string.mine_local_music), onClick = onLocal)
-        DiscoverPill(stringResource(R.string.online_tab_artists), modifier = Modifier.testTag("discover-artists"), onClick = onArtists)
-        DiscoverPill(stringResource(R.string.online_tab_boards), modifier = Modifier.testTag("discover-boards"), onClick = onBoards)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DiscoverTile(stringResource(R.string.vp_favorites), AppIcons.Favorite, Modifier.weight(1f), onFavorites)
+            DiscoverTile(stringResource(R.string.vp_recent), AppIcons.History, Modifier.weight(1f), onRecent)
+            DiscoverTile(stringResource(R.string.vp_downloads), AppIcons.Download, Modifier.weight(1f), onDownloads)
+            DiscoverTile(stringResource(R.string.mine_local_music), AppIcons.MusicNote, Modifier.weight(1f), onLocal)
+            DiscoverTile(
+                stringResource(R.string.online_tab_artists),
+                AppIcons.Person,
+                Modifier.weight(1f).testTag("discover-artists"),
+                onArtists,
+            )
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 14.dp)
+                .heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(Radius.s))
+                .clickable(onClick = onBoards)
+                .testTag("discover-boards"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.online_tab_boards),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                AppIcons.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 
 @Composable
-private fun DiscoverPill(
+private fun DiscoverTile(
     label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Box(
+    Column(
         modifier
-            .heightIn(min = 40.dp)
             .clip(RoundedCornerShape(Radius.m))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
+            .padding(vertical = 12.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
-            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 6.dp),
         )
     }
 }

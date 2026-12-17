@@ -5,7 +5,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -1747,8 +1746,10 @@ private fun SheetChoiceChip(
 ) {
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(Radius.s)
-    val bg = if (picked) scheme.secondaryContainer else scheme.surface
-    val fg = if (picked) scheme.onSecondaryContainer else scheme.onSurface
+    // 下拉（带箭头）始终是中性灰底；只有排序项的选中态用黑/白反色。
+    val inverted = picked && !showChevron
+    val bg = if (inverted) scheme.inverseSurface else scheme.surfaceContainerHigh
+    val fg = if (inverted) scheme.inverseOnSurface else scheme.onSurface
     val rotation by animateFloatAsState(
         targetValue = if (chevronUp) 180f else 0f,
         animationSpec = tween(Duration.fastMs),
@@ -1759,7 +1760,6 @@ private fun SheetChoiceChip(
             .height(SheetFilterHeight)
             .clip(shape)
             .background(bg)
-            .then(if (picked) Modifier else Modifier.border(1.dp, scheme.outline, shape))
             .clickable(onClick = onClick)
             .padding(horizontal = horizontalPadding)
             .semantics { selected = picked },
@@ -1851,8 +1851,8 @@ private fun SheetSearchField(
         modifier = modifier
             .fillMaxWidth()
             .height(SheetFilterHeight)
-            .border(1.dp, scheme.outline, shape)
             .clip(shape)
+            .background(scheme.surfaceContainerHigh)
             .padding(horizontal = 8.dp)
             .testTag("sheet-search"),
         decorationBox = { inner ->

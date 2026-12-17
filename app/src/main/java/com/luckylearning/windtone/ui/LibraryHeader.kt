@@ -227,54 +227,7 @@ internal fun LibraryHeader(
                     tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
-            // 标题本身就是视图切换入口（点标题 → 选歌曲 / 专辑 / 歌手 / 流派 / 年份 / 文件夹）。
-            // 给标题让出剩余宽度（weight）并去掉多余的曲数胶囊，保证窄屏上搜索 / 筛选 /
-            // 排序 / 更多四个按钮都在屏内，不会被挤出右边界。
-            Box(Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.s))
-                        .clickable { viewMenu = true }
-                        .padding(start = 2.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.lib_title_local_music),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.cd_switch_view),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                AppMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
-                    LibraryViews.forEach { view ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(view.labelRes()),
-                                    fontWeight = if (view == library.view) FontWeight.Bold
-                                    else FontWeight.Normal,
-                                    color = if (view == library.view) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface,
-                                )
-                            },
-                            onClick = {
-                                viewMenu = false
-                                if (view != library.view) onSelectView(view)
-                            },
-                        )
-                    }
-                }
-            }
+            Spacer(Modifier.weight(1f))
 
             IconButton(onClick = { searchMode = !searchMode }) {
                 Icon(
@@ -356,6 +309,74 @@ internal fun LibraryHeader(
                         onDeepScan = onDeepScan,
                         onOpenReport = onOpenReport,
                     ),
+                )
+            }
+        }
+
+        val shownCount = applyLibraryFormatFilter(library.songs, library.formatFilter).size
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.lib_title_local_music),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(8.dp))
+            Box {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.s))
+                        .clickable { viewMenu = true }
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = stringResource(library.view.labelRes()),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.cd_switch_view),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                AppMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
+                    LibraryViews.forEach { view ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(view.labelRes()),
+                                    fontWeight = if (view == library.view) FontWeight.Bold
+                                    else FontWeight.Normal,
+                                    color = if (view == library.view) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
+                            onClick = {
+                                viewMenu = false
+                                if (view != library.view) onSelectView(view)
+                            },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            if (!library.scanning) {
+                Text(
+                    text = pluralStringResource(R.plurals.lib_stat_total, shownCount, shownCount),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
         }
