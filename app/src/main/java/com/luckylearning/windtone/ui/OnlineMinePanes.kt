@@ -167,11 +167,12 @@ internal fun MyListsPane(
         loading && playlists.isEmpty() && virtuals.all { it.count == 0 } -> LxListSkeleton(rows = 8)
         // 「本地音乐」入口恒在，所以这里不再有真正的空态。
         else -> LazyColumn(
-            Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            state = rememberSmoothLazyListState(),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         ) {
-            items(virtuals, key = { "v:${it.id}" }) { row ->
+            items(virtuals, key = { "v:${it.id}" }, contentType = { "virtual" }) { row ->
                 VirtualRow(
                     title = stringResource(row.titleRes),
                     cover = row.cover,
@@ -343,7 +344,7 @@ internal fun MyListsPane(
             }
             if (createdLists.isNotEmpty()) {
                 item(key = "h:created") { MineSectionHeader(stringResource(R.string.mine_section_created)) }
-                items(createdLists, key = { "p:${it.id}" }) { list ->
+                items(createdLists, key = { "p:${it.id}" }, contentType = { "playlist" }) { list ->
                     Box(Modifier.animateItem()) {
                         MyListRow(
                             list = list,
@@ -365,7 +366,7 @@ internal fun MyListsPane(
             }
             if (savedLists.isNotEmpty()) {
                 item(key = "h:saved") { MineSectionHeader(stringResource(R.string.mine_section_saved)) }
-                items(savedLists, key = { "p:${it.id}" }) { list ->
+                items(savedLists, key = { "p:${it.id}" }, contentType = { "playlist" }) { list ->
                     Box(Modifier.animateItem()) {
                         MyListRow(
                             list = list,
@@ -616,13 +617,18 @@ internal fun MyListDetailPane(
         loading && songs.isEmpty() -> LxListSkeleton(rows = 8)
         songs.isEmpty() -> LxEmptyPane(title = stringResource(emptyTitleRes))
         else -> LazyColumn(
-            Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            state = rememberSmoothLazyListState(),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         ) {
             // 用 itemsIndexed 直接拿下标：旧写法每行 indexOfFirst 全表线性查找，
             // 组合期 O(N²)，Recent 100 首 / 详情数百首时滚动掉帧。
-            itemsIndexed(songs, key = { _, song -> song.stableKey }) { index, song ->
+            itemsIndexed(
+                songs,
+                key = { _, song -> song.stableKey },
+                contentType = { _, _ -> "song" },
+            ) { index, song ->
                 MySongRow(
                     song = song,
                     favorite = song.stableKey in favoriteKeys,

@@ -76,12 +76,18 @@ internal object DrawerSwipe {
 }
 
 /**
- * 挂在纵向列表的**祖先**上。在 Initial pass 里观察，未判定或判定为纵向时不 consume，
- * 子列表照常滚动；只有判定为向右开抽屉之后才 consume。
+ * 挂在纵向列表的**祖先**上。
  *
- * 判定为纵向之后**不能退出**这次手势。[awaitEachGesture] 在块返回时会去等全部手指抬起。
- * 手指还按着就退出，再碰上列表被详情页拆出组合，这次等待会把后面的滑动一起停住。
- * 所以纵向让出后继续看到松手，只是不再 consume。
+ * 位移在 Initial pass 里累计（此时子级还没 consume，横向、纵向都能看到）。
+ * 是否抢走手势要等 Final pass：子级的横向滚动（筛选 chip、最近浏览封面、
+ * 搜索源切换）在 Main pass 里会 consume。它们已经接住的右滑不能再拿来开抽屉，
+ * 否则 chip 行滑到一半被抽屉截走，松手后列表也停住。
+ * 子级没接的右滑（曲库、榜单、歌单网格的空白处）才 consume，抽屉跟手。
+ *
+ * 判定为纵向、或子级已经接住之后**不能退出**这次手势。
+ * [awaitEachGesture] 在块返回时会去等全部手指抬起。手指还按着就退出，
+ * 再碰上列表被详情页拆出组合，这次等待会把后面的滑动一起停住。
+ * 所以让出后继续看到松手，只是不再 consume。
  */
 internal fun Modifier.drawerSwipe(enabled: Boolean, opener: DrawerOpener): Modifier {
     if (!enabled) return this
@@ -97,36 +103,41 @@ internal fun Modifier.drawerSwipe(enabled: Boolean, opener: DrawerOpener): Modif
             var dy = 0f
             // 记「当前」判定，而不是「曾经打开过」：先右滑再转纵向，松手不能开抽屉。
             var decision = DrawerSwipe.Decision.PENDING
+            // 子级一旦在越过 slop 之后接住了这次手势，后面整段都归它。
+            // 否则横向行滚到边缘、不再 consume 的那几像素会把抽屉重新拉出来。
+            var childClaimed = false
             try {
                 while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    val initial = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = initial.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) {
-                        // 只在「松手瞬间仍是向右」且滑够判定距离时才打开；
-                        // 转向纵向后 progress 已归零，不会误开。
-                        if (decision == DrawerSwipe.Decision.OPEN &&
+                        // 只在「松手瞬间仍是向右、且没有被子级接走」时才打开。
+                        if (!childClaimed &&
+                            decision == DrawerSwipe.Decision.OPEN &&
                             DrawerSwipe.shouldCommit(dx, commitDistancePx)
                         ) opener.onOpen()
                         break
                     }
+                    // Initial 时子级还没 consume，positionChange 是完整位移。
                     val delta = change.positionChange()
                     dx += delta.x
                     dy += delta.y
                     decision = DrawerSwipe.decide(dx, dy, slop)
-                    when (decision) {
-                        DrawerSwipe.Decision.PENDING -> Unit
-                        // 让给列表：立即清掉跟手进度（否则转纵向后抽屉会卡在半开），
-                        // 但手指还按着，循环留到松手（see 上方注释）。
-                        DrawerSwipe.Decision.YIELD -> {
-                            opener.dragging = false
-                            opener.progress = 0f
-                        }
-                        DrawerSwipe.Decision.OPEN -> {
-                            change.consume()
-                            opener.dragging = true
-                            // 真跟手：位移线性映射到 0..1，滑够 fullDistancePx 才满开。
-                            opener.progress = DrawerSwipe.progressFor(dx, fullDistancePx)
-                        }
+                    val finalEvent = awaitPointerEvent(PointerEventPass.Final)
+                    val finalChange = finalEvent.changes.firstOrNull { it.id == down.id }
+                    if (decision != DrawerSwipe.Decision.PENDING && finalChange?.isConsumed == true) {
+                        childClaimed = true
+                    }
+                    if (!childClaimed && decision == DrawerSwipe.Decision.OPEN) {
+                        finalChange?.consume()
+                        opener.dragging = true
+                        // 真跟手：位移线性映射到 0..1，滑够 fullDistancePx 才满开。
+                        opener.progress = DrawerSwipe.progressFor(dx, fullDistancePx)
+                    } else if (decision != DrawerSwipe.Decision.PENDING) {
+                        // 让给列表或横向子滚动：立即清掉跟手进度（否则会卡在半开），
+                        // 但手指还按着，循环留到松手。
+                        opener.dragging = false
+                        opener.progress = 0f
                     }
                 }
             } finally {

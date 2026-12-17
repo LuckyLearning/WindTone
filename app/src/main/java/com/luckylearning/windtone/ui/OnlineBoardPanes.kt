@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,7 +56,7 @@ import com.luckylearning.windtone.data.online.source.OnlineTrack
 @Composable
 internal fun BoardsList(
     /** 由 `OnlinePage` 顶层持有：点进某个榜单再返回，停在上次看到的位置 */
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState = rememberSmoothLazyListState(),
     /** 接口动态探测出的榜单清单（按平台分组）；探测全失败时由调用方回退常量表 */
     groups: List<OnlineBoards.Group> = OnlineBoards.GROUPS,
     /** 当前平台 id（`kw` / `tx` / …）。不在 [groups] 里时回退到第一组 */
@@ -186,7 +185,7 @@ internal fun BoardDetail(
     morePaused: Boolean = false,
     songTotal: Int = 0,
     favoriteKeys: Set<String> = emptySet(),
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState = rememberSmoothLazyListState(),
     /** 换了一个榜才 +1。和 [scrolledGen] 一起避免返回时再滚回顶部。 */
     scrollGen: Int = 0,
     scrolledGen: Int = 0,

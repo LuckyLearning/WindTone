@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -215,7 +215,7 @@ private fun SyncedLyrics(
     onLineLongPress: ((Int, Long) -> Unit)?,
     tapSeeks: Boolean,
 ) {
-    val listState = rememberLazyListState()
+    val listState = rememberSmoothLazyListState()
     val density = LocalDensity.current
     var userPausedUntil by remember { mutableLongStateOf(0L) }
     var programmatic by remember { mutableStateOf(false) }
@@ -225,6 +225,17 @@ private fun SyncedLyrics(
         derivedStateOf { lyrics.indexAt(progressState.value.positionMs + offsetMs) }
     }
     val currentIndex by indexState
+
+    LaunchedEffect(listState) {
+        // 手指按下就是用户的滚动，哪怕此刻自动跟随的 animateScrollToItem 还占着滚动。
+        // 只看 isScrollInProgress 会漏掉这一下：程序滚动已经把 scrolling 置真，
+        // programmatic 要等动画协程的 finally 才变回 false，中间的拖动不会再发一次。
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                userPausedUntil = System.currentTimeMillis() + 4000L
+            }
+        }
+    }
 
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }

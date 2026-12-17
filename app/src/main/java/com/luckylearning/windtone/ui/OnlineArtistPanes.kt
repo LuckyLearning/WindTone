@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -238,6 +237,7 @@ private fun ArtistListPane(
 
     Column(Modifier.fillMaxSize().testTag("artist-browse")) {
         LazyRow(
+            state = rememberSmoothLazyListState(nestedPrefetchItemCount = 8),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth().testTag("artist-sources"),
@@ -257,6 +257,7 @@ private fun ArtistListPane(
         }
         if (regions.isNotEmpty()) {
             LazyRow(
+                state = rememberSmoothLazyListState(nestedPrefetchItemCount = 8),
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth().testTag("artist-regions"),
@@ -272,6 +273,7 @@ private fun ArtistListPane(
         }
         if (genders.isNotEmpty()) {
             LazyRow(
+                state = rememberSmoothLazyListState(nestedPrefetchItemCount = 8),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth().testTag("artist-genders"),
@@ -350,7 +352,7 @@ private fun ArtistListPane(
                     modifier = Modifier.fillMaxSize().testTag("artist-list"),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
-                    items(state.artists, key = { it.key }) { artist ->
+                    items(state.artists, key = { it.key }, contentType = { "artist" }) { artist ->
                         ArtistRow(artist, onClick = { onOpen(artist) })
                     }
                     if (state.morePaused) {
@@ -444,8 +446,8 @@ private fun ArtistDetailPane(
     var albumLoadingMore by remember(artist.key) { mutableStateOf(false) }
     var albumMoreTick by remember(artist.key) { mutableIntStateOf(0) }
     var albumSongGen by remember(artist.key) { mutableIntStateOf(0) }
-    val songListState = rememberLazyListState()
-    val albumSongState = rememberLazyListState()
+    val songListState = rememberSmoothLazyListState()
+    val albumSongState = rememberSmoothLazyListState()
     var songScrollGen by remember(artist.key) { mutableIntStateOf(0) }
     var songScrolledGen by remember(artist.key) { mutableIntStateOf(0) }
 
@@ -653,7 +655,8 @@ private fun ArtistDetailPane(
                         },
                     )
                     else -> LazyColumn(
-                        Modifier.weight(1f).testTag("artist-albums"),
+                        state = rememberSmoothLazyListState(),
+                        modifier = Modifier.weight(1f).testTag("artist-albums"),
                         contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
                         items(albums, key = { it.id }) { album ->

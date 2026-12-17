@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -333,19 +331,19 @@ internal fun OnlinePage(
         onlineVm.syncQueryState()
     }
     val artistState = remember { ArtistUiState() }
-    val artistListState = rememberLazyListState()
-    val sheetGridState = rememberLazyGridState()
+    val artistListState = rememberSmoothLazyListState()
+    val sheetGridState = rememberSmoothLazyGridState()
     LaunchedEffect(Unit) {
         recentSheets = withContext(Dispatchers.IO) { RecentSheets.list(context) }
     }
 
     // 榜单列表 / 榜单详情 / 歌单详情的滚动位置同理：AnimatedContent 切子页会把内容移出组合，
     // 状态留在里面就等于每次都从第一行开始。三个都提到这一层。
-    val boardListState = rememberLazyListState()
-    val boardDetailState = rememberLazyListState()
-    val sheetDetailState = rememberLazyListState()
+    val boardListState = rememberSmoothLazyListState()
+    val boardDetailState = rememberSmoothLazyListState()
+    val sheetDetailState = rememberSmoothLazyListState()
     // 搜索结果列表：提到页面层，切到榜单/歌单再回来时保留滚动位置
-    val searchListState = rememberLazyListState()
+    val searchListState = rememberSmoothLazyListState()
 
     // 平台 / 歌单 / 分类 / 榜单清单全部从接口探测；缓存 15 分钟，不会每次进页面都打网络。
     var catalog by remember { mutableStateOf<OnlineCatalog.Snapshot?>(null) }
@@ -2154,7 +2152,10 @@ internal fun OnlinePage(
                 Column(Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.sub_all_summary, list.size, failed))
                     Spacer(Modifier.height(6.dp))
-                    LazyColumn(Modifier.height(260.dp)) {
+                    LazyColumn(
+                        state = rememberSmoothLazyListState(),
+                        modifier = Modifier.height(260.dp),
+                    ) {
                         items(list.size) { index ->
                             val (sub, preview) = list[index]
                             Text(

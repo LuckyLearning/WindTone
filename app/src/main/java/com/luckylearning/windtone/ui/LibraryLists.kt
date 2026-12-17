@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -132,7 +132,7 @@ internal fun SongsList(
 ) {
     // 队列来源：整表播放时记「本地音乐」，队列弹层据此显示「来自 · 本地音乐」
     val localOrigin = stringResource(R.string.lib_title_local_music)
-    val listState = rememberLazyListState()
+    val listState = rememberSmoothLazyListState()
     val scope = rememberCoroutineScope()
 
     // P2-1：分页窗口。列表内容 / 视图变化时重置到第一页。
@@ -168,6 +168,18 @@ internal fun SongsList(
             )
         }
         return
+    }
+
+    // 窗口末尾还差十几行就先铺下一页。等 footer 进视口再加，甩动会在分页边界顿一下，
+    // footer 出现又消失还会把最后一行顶走。
+    LaunchedEffect(listState, library.visible.size) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .collect { last ->
+                val total = library.visible.size
+                if (renderedCount < total && last >= renderedCount - 16) {
+                    renderedCount = minOf(renderedCount + SONG_PAGE_SIZE, total)
+                }
+            }
     }
 
     // 当前播放曲目在列表中的位置（缓存计算结果，避免每次重组都扫一遍列表）
@@ -365,6 +377,7 @@ internal fun GroupListView(
         return
     }
     LazyColumn(
+        state = rememberSmoothLazyListState(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -479,6 +492,7 @@ internal fun GroupDetail(
             if (!showDiscs) emptyMap() else detail.groupBy { it.discForGrouping() }.toSortedMap()
         }
         LazyColumn(
+            state = rememberSmoothLazyListState(),
             contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -973,6 +987,7 @@ internal fun PlaylistDetail(
                 onCommit = { ordered -> lib.reorderPlaylist(info.id, ordered) },
             )
             else -> LazyColumn(
+                state = rememberSmoothLazyListState(),
                 contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -1059,7 +1074,10 @@ internal fun PlaylistDetail(
                 if (targets.isEmpty()) {
                     Text(stringResource(R.string.pl_move_no_target))
                 } else {
-                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    LazyColumn(
+                        state = rememberSmoothLazyListState(),
+                        modifier = Modifier.heightIn(max = 320.dp),
+                    ) {
                         items(targets, key = { it.id }) { target ->
                             TextButton(
                                 onClick = {
@@ -1150,7 +1168,7 @@ private fun ReorderablePlaylist(
     onRemove: (Song) -> Unit,
     onCommit: (List<Long>) -> Unit,
 ) {
-    val listState = rememberLazyListState()
+    val listState = rememberSmoothLazyListState()
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     // 内存副本：拖动期间界面读它，松手后写库

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -459,7 +458,11 @@ internal fun OnlineTrackDetail(
                         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                     ) {
                         item(key = "head") { header(playVisible) }
-                        items(entries, key = { it.key }) { entry ->
+                        items(
+                            entries,
+                            key = { it.key },
+                            contentType = { if (it is OnlineDetailEntry.Header) "header" else "track" },
+                        ) { entry ->
                             when (entry) {
                                 is OnlineDetailEntry.Header -> Text(
                                     entry.label,

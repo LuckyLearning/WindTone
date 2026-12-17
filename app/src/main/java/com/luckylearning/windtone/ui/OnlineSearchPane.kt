@@ -329,6 +329,7 @@ internal fun SearchBody(
                         itemsIndexed(
                             localHits,
                             key = { _, song -> "local:${song.stableKey}" },
+                            contentType = { _, _ -> "local" },
                         ) { index, song ->
                             MySongRow(
                                 song = song,
@@ -354,6 +355,7 @@ internal fun SearchBody(
                         itemsIndexed(
                             tracks,
                             key = { _, track -> "${group.source}:${track.stableKey}" },
+                            contentType = { _, _ -> "track" },
                         ) { index, track ->
                             TrackRow(
                                 track = track,
@@ -468,10 +470,11 @@ internal fun SourceFilterRow(
 ) {
     val options = listOf("all", "local") + sourceIds
     LazyRow(
-        modifier.fillMaxWidth(),
+        state = rememberSmoothLazyListState(nestedPrefetchItemCount = 8),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
-        items(options) { id ->
+        items(options, contentType = { "source" }) { id ->
             LxFilterChip(
                 selected = selected == id,
                 onClick = { onSelect(id) },

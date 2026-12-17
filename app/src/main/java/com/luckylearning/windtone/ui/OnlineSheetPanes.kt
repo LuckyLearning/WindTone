@@ -35,7 +35,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -335,7 +334,7 @@ internal fun SonglistPane(
     chromeHeader: @Composable () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    val searchGrid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val searchGrid = rememberSmoothLazyGridState()
     fun submitQuery(raw: String) {
         val q = raw.trim()
         if (q.isEmpty()) return
@@ -1115,6 +1114,7 @@ private fun DiscoverFeeds(
         }
         if (expanded) {
             LazyRow(
+                state = rememberSmoothLazyListState(nestedPrefetchItemCount = 8),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
             ) {
@@ -1247,7 +1247,11 @@ private fun SheetGrid(
                 Box(Modifier.bleedHorizontal(if (withHeader) 12.dp else 0.dp)) { placeholder() }
             }
         } else {
-            itemsIndexed(sheets, key = { _, sheet -> sheet.key }) { index, sheet ->
+            itemsIndexed(
+                sheets,
+                key = { _, sheet -> sheet.key },
+                contentType = { _, _ -> "sheet" },
+            ) { index, sheet ->
                 Box(Modifier.animateItem()) {
                     SheetCard(sheet, index, onClick = { onOpen(sheet) })
                 }
@@ -1351,7 +1355,7 @@ internal fun SheetDetailPane(
     morePaused: Boolean = false,
     favoriteKeys: Set<String> = emptySet(),
     /** 由 `OnlinePage` 顶层持有：返回列表再进来时停在上次看的那一首 */
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState = rememberSmoothLazyListState(),
     scrollGen: Int = 0,
     scrolledGen: Int = 0,
     onScrolled: (Int) -> Unit = {},
@@ -1564,7 +1568,10 @@ internal fun SheetDetailPane(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            else -> LazyRow(
+                                state = rememberSmoothLazyListState(nestedPrefetchItemCount = 8),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 items(similarSheets, key = { it.key }) { item ->
                                     Column(
                                         Modifier
@@ -1927,7 +1934,8 @@ private fun SonglistSearchHistory(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         LazyRow(
-            Modifier.weight(1f),
+            state = rememberSmoothLazyListState(nestedPrefetchItemCount = 8),
+            modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             items(history, key = { it }) { q ->
