@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -218,6 +221,8 @@ private fun PhoneShell(
     mini: Boolean = true,
     title: String? = null,
     sourceCount: Int? = null,
+    /** 搜索 / 排行榜 / 我的列表这类子页：左边返回，右边菜单，标题夹在中间。 */
+    showBack: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val song = fakeSong(7, "萱草花")
@@ -225,11 +230,21 @@ private fun PhoneShell(
         if (toolbar) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = {}) {
-                    Icon(AppIcons.Menu, contentDescription = "菜单")
+                    Icon(
+                        if (showBack) Icons.AutoMirrored.Filled.ArrowBack else AppIcons.Menu,
+                        contentDescription = if (showBack) "返回" else "菜单",
+                    )
                 }
                 if (title != null) {
                     Box(Modifier.weight(1f)) {
                         PhonePinnedTitle(title, sourceCount)
+                    }
+                } else if (showBack) {
+                    Spacer(Modifier.weight(1f))
+                }
+                if (showBack) {
+                    IconButton(onClick = {}) {
+                        Icon(AppIcons.Menu, contentDescription = "打开菜单")
                     }
                 }
             }
@@ -312,8 +327,7 @@ private fun DetailPage() {
 @androidx.compose.runtime.Composable
 private fun ListsPage() {
     val song = fakeSong(1, "最初的记忆")
-    PhoneShell {
-        PhoneLargeTitle("我的列表")
+    PhoneShell(title = "我的列表", sourceCount = 6, showBack = true) {
         MyListsPane(
             playlists = listOf(PlaylistInfo(8, "助眠AsMr", 10, listOf(song))),
             loading = false,
@@ -331,13 +345,7 @@ private fun ListsPage() {
 @androidx.compose.runtime.Composable
 private fun SearchPage() {
     val listState = rememberLazyListState()
-    PhoneShell {
-        PhoneLargeTitle("搜索")
-        SourceStatusBanner(
-            ready = true,
-            report = LxLoadReport(6, List(6) { "s$it" }, emptyList()),
-            onManage = {},
-        )
+    PhoneShell(title = "搜索", sourceCount = 6, showBack = true) {
         SearchBody(
             listState = listState,
             keyword = "",
@@ -427,7 +435,7 @@ private fun PlayerPage() {
 }
 
 @androidx.compose.runtime.Composable
-private fun SettingsShot(initial: com.luckylearning.windtone.ui.SettingsPage = com.luckylearning.windtone.ui.SettingsPage.ROOT) {
+internal fun SettingsShot(initial: com.luckylearning.windtone.ui.SettingsPage = com.luckylearning.windtone.ui.SettingsPage.ROOT) {
     SettingsScreen(
         initialPage = initial,
         library = LibraryUiState(),
@@ -521,8 +529,7 @@ private fun SettingsShot(initial: com.luckylearning.windtone.ui.SettingsPage = c
 @androidx.compose.runtime.Composable
 private fun BoardsPage() {
     val listState = rememberLazyListState()
-    PhoneShell {
-        PhoneLargeTitle("排行榜")
+    PhoneShell(title = "排行榜", sourceCount = 6, showBack = true) {
         com.luckylearning.windtone.ui.BoardsList(
             listState = listState,
             source = "kw",
@@ -543,8 +550,7 @@ private fun ArtistsPage() {
         loading = false
     }
     val listState = rememberLazyListState()
-    PhoneShell {
-        PhoneLargeTitle("歌手")
+    PhoneShell(title = "歌手", sourceCount = 6, showBack = true) {
         ArtistSection(
             showDetail = false,
             state = state,
@@ -568,8 +574,7 @@ private fun ArtistsPage() {
 
 @androidx.compose.runtime.Composable
 private fun SourcesPage() {
-    PhoneShell {
-        PhoneLargeTitle("音源管理")
+    PhoneShell(title = "音源管理", showBack = true) {
         SourceManagerPage(
             scripts = listOf(LxScript(id = "custom:1", name = "示例源", code = "function(){}", enabled = true)),
             report = LxLoadReport(1, listOf("kw"), emptyList()),
@@ -599,7 +604,14 @@ private fun AliyunPage() {
 @androidx.compose.runtime.Composable
 private fun MenuPage(library: LibraryUiState) {
     Box(Modifier.fillMaxSize()) {
-        PhoneLargeTitle("本地音乐")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = {}) {
+                Icon(AppIcons.Menu, contentDescription = "菜单")
+            }
+            Box(Modifier.weight(1f)) {
+                PhonePinnedTitle("本地音乐")
+            }
+        }
         LibraryToolsMenu(
             expanded = true,
             onDismiss = {},

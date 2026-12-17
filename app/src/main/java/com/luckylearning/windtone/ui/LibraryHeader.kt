@@ -35,6 +35,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
 import com.luckylearning.windtone.data.LibraryFormatFilter
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.LocalUiFormFactor
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.isDarkScheme
 import com.luckylearning.windtone.data.applyLibraryFormatFilter
@@ -197,6 +198,10 @@ internal fun LibraryHeader(
     // 顶栏与列表之间没有任何视觉分界，页面整屏是平的。
     // 底边只画一条发丝线、不上投影 —— 投影会在列表滚动时显脏。
     val headerDark = isDarkScheme()
+    // 手机把「本地音乐」收到菜单和右侧工具同一行。这一行已经有四个操作按钮，
+    // 外边距收到跟顶栏一样的 4dp，标题才不会在 360dp 上被挤出省略号。
+    // 平板有侧栏，标题仍放在按钮行下面，外边距保持 10dp。
+    val pinTitle = !LocalUiFormFactor.current.hasSideNav
     Column(
         Modifier
             .fillMaxWidth()
@@ -213,7 +218,7 @@ internal fun LibraryHeader(
                     strokeWidth = 1.dp.toPx(),
                 )
             }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = if (pinTitle) 4.dp else 10.dp, vertical = 6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 汉堡按钮：抽屉的唯一入口，放在标题之前（效果图 ①C 的 `.tb-row` 顺序
@@ -227,7 +232,13 @@ internal fun LibraryHeader(
                     tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
-            Spacer(Modifier.weight(1f))
+            if (pinTitle) {
+                Box(Modifier.weight(1f)) {
+                    PhonePinnedTitle(stringResource(R.string.lib_title_local_music))
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
 
             IconButton(onClick = { searchMode = !searchMode }) {
                 Icon(
@@ -320,14 +331,16 @@ internal fun LibraryHeader(
                 .fillMaxWidth()
                 .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 4.dp),
         ) {
-            Text(
-                text = stringResource(R.string.lib_title_local_music),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-            )
-            Spacer(Modifier.width(8.dp))
+            if (!pinTitle) {
+                Text(
+                    text = stringResource(R.string.lib_title_local_music),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             Box {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

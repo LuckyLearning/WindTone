@@ -435,7 +435,9 @@ internal fun AliyunPanPage(
             .drawerSwipe(enabled = backEnabled, opener = LocalDrawerOpener.current),
     ) {
         // ------------------------------------------------ 固定顶栏
-        val phoneAliyun = !adaptiveFormFactor().isCar
+        // 手机：标题跟返回键同一行。登录后右侧还有菜单和更多，标题用剩余宽度，不换行。
+        // 车机标题与状态仍叠在返回键旁边。平板有侧栏，大标题留在这一行下面。
+        val form = adaptiveFormFactor()
         val aliyunStatus = when {
             !loggedIn -> stringResource(R.string.aliyun_status_not_signed_in)
             nickname.isNotBlank() -> stringResource(R.string.aliyun_status_signed_in_as, nickname)
@@ -458,7 +460,7 @@ internal fun AliyunPanPage(
                     tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
-            if (!phoneAliyun) {
+            if (form.isCar) {
                 Spacer(Modifier.width(4.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -473,6 +475,10 @@ internal fun AliyunPanPage(
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            } else if (!form.hasSideNav) {
+                Box(Modifier.weight(1f)) {
+                    PhonePinnedTitle(stringResource(R.string.drawer_aliyun))
                 }
             } else {
                 Spacer(Modifier.weight(1f))
@@ -528,12 +534,17 @@ internal fun AliyunPanPage(
                 }
             }
         }
-        if (phoneAliyun) {
-            PhoneLargeTitle(stringResource(R.string.drawer_aliyun))
+        if (!form.isCar) {
+            // 平板仍用大标题。手机标题已经在顶栏里，这里只留一行状态。
+            if (form.hasSideNav) {
+                PhoneLargeTitle(stringResource(R.string.drawer_aliyun))
+            }
             Text(
                 aliyunStatus,
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
             )
         }
