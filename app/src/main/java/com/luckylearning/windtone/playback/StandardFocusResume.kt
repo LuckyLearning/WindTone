@@ -16,6 +16,10 @@ import com.luckylearning.windtone.diag.DiagLog
 /**
  * 标准档仍由 Media3 管焦点。长期丢失会清掉 playWhenReady；瞬时丢失只抑制输出，
  * 但对方停播未必归还焦点。两者都在原曲上等候，Media3 自行恢复时立即撤销观察。
+ *
+ * 等候不设时长上限：视频、长音频连续播放几十分钟后停播同样要续播 —— 之前用
+ * 10 分钟超时兜底，结果对方播得久一点就再也续不上。结束等待只认明确信号
+ * （用户暂停 / 切歌 / 耳机断开 / 睡眠定时 / 曲目结束 / 服务释放）。
  */
 internal class StandardFocusResume(
     private val context: Context,
@@ -104,7 +108,6 @@ internal class StandardFocusResume(
         val elapsed = now - startedAt
         if (player.playWhenReady && !suppressedByFocus) return cancel("不再失焦")
         if (player.currentMediaItem?.mediaId != id) return cancel("曲目改变")
-        if (elapsed >= MAX_WAIT_MS) return cancel("等待超时")
 
         val manager = audio ?: return cancel("无音频服务")
         val busy = runCatching {
@@ -156,6 +159,5 @@ internal class StandardFocusResume(
         const val QUIET_MS = 1_000L
         const val SHORT_CLIP_GRACE_MS = 4_000L
         const val START_WINDOW_MS = 10_000L
-        const val MAX_WAIT_MS = 10 * 60_000L
     }
 }

@@ -199,12 +199,24 @@ class StandardFocusResumeTest {
         assertEquals(0, player.plays)
     }
 
-    @Test fun timeoutReleasesForegroundRequirementWithoutPlaying() {
+    @Test fun longOtherPlaybackStillResumesWhenItStops() {
+        // 对方连续播了 35 分钟（超过旧版 10 分钟上限）：等待必须还在，停播后要续播。
         player.loseFocus()
-        media(true, 601_000)
+        assertTrue(resume.isPending)
+        media(true, 35 * 60_000)
+        assertTrue(resume.isPending)
+        assertEquals(0, player.plays)
+        media(false, 2_000)
+        assertEquals(1, player.plays)
         assertFalse(resume.isPending)
         assertEquals(1, finished)
-        media(false, 2_000)
+    }
+
+    @Test fun longTransientSuppressionStillReissuesPlayAfterVideoStops() {
+        player.suppress(true)
+        media(true, 35 * 60_000)
         assertEquals(0, player.plays)
+        media(false, 2_000)
+        assertEquals(1, player.plays)
     }
 }
