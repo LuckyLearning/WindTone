@@ -1,7 +1,11 @@
 package com.luckylearning.windtone.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,27 +14,31 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,6 +102,7 @@ internal fun SubscriptionSection(
 ) {
     var sourceFilter by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
+    var searchOpen by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(SubscriptionSortOption.PINNED) }
     var sourceMenu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
@@ -103,7 +112,10 @@ internal fun SubscriptionSection(
     }
 
     Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Text(
                 stringResource(R.string.sub_section_title),
                 style = MaterialTheme.typography.labelLarge,
@@ -119,8 +131,28 @@ internal fun SubscriptionSection(
                     color = MaterialTheme.colorScheme.primary,
                 )
             } else if (subscriptions.isNotEmpty()) {
-                TextButton(onClick = onCheckAll) {
+                TextButton(
+                    onClick = onCheckAll,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
                     Text(stringResource(R.string.sub_check_all), maxLines = 1)
+                }
+                IconButton(
+                    onClick = {
+                        if (searchOpen) {
+                            query = ""
+                            searchOpen = false
+                        } else {
+                            searchOpen = true
+                        }
+                    },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.sub_search_hint),
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
@@ -133,31 +165,25 @@ internal fun SubscriptionSection(
             )
             return@Column
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            OutlinedTextField(
+        if (searchOpen) {
+            CompactSubscriptionSearch(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text(stringResource(R.string.sub_search_hint), maxLines = 1) },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = if (query.isNotEmpty()) {
-                    { IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = null) } }
-                } else null,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
             )
         }
-        Spacer(Modifier.height(4.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            androidx.compose.foundation.layout.Box {
-                TextButton(onClick = { sourceMenu = true }) {
+            Box {
+                TextButton(
+                    onClick = { sourceMenu = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
                     Text(
                         if (sourceFilter.isBlank()) stringResource(R.string.sub_source_all)
                         else sourceNames[sourceFilter] ?: sourceFilter,
@@ -177,8 +203,11 @@ internal fun SubscriptionSection(
                     }
                 }
             }
-            androidx.compose.foundation.layout.Box {
-                TextButton(onClick = { sortMenu = true }) {
+            Box {
+                TextButton(
+                    onClick = { sortMenu = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
                     Text(stringResource(sort.labelRes), maxLines = 1)
                 }
                 AppMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -214,6 +243,81 @@ internal fun SubscriptionSection(
     }
 }
 
+@Composable
+private fun CompactSubscriptionSearch(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        modifier = modifier.height(40.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+        ) {
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) {
+                    Text(
+                        stringResource(R.string.sub_search_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
+                )
+            }
+            if (value.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clickable {
+                            onValueChange("")
+                            keyboard?.hide()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SubscriptionCard(
@@ -226,14 +330,14 @@ private fun SubscriptionCard(
     onUnsubscribe: () -> Unit,
 ) {
     LxCard(onClick = onOpen, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.Top) {
             LxCover(
                 url = sub.cover,
                 cacheKey = sub.key,
                 name = sub.name,
                 targetPx = 160,
                 modifier = Modifier.size(52.dp),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(12.dp),
                 initialSize = 16.sp,
             )
             Spacer(Modifier.width(10.dp))
@@ -251,35 +355,53 @@ private fun SubscriptionCard(
                         sub.name.ifBlank { "在线歌单" },
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    listOf(
-                        sourceLabel,
-                        sub.author,
-                        "${sub.total} 首",
-                    ).filter { it.isNotBlank() }.joinToString(" · "),
+                    listOf(sourceLabel, "${sub.total} 首").filter { it.isNotBlank() }.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
+                if (sub.author.isNotBlank()) {
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        sub.author,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(3.dp))
                 val checked = formatSubTime(sub.lastCheckedAt)
                 val synced = formatSubTime(sub.lastSyncAt)
-                Text(
-                    if (checked.isEmpty()) stringResource(R.string.sub_never_checked)
-                    else stringResource(R.string.sub_last_checked, checked) +
-                        (if (synced.isNotEmpty()) " · " + stringResource(R.string.sub_last_sync, synced) else ""),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (checked.isEmpty()) {
+                        Text(
+                            stringResource(R.string.sub_never_checked),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Text(
+                            stringResource(R.string.sub_last_checked, checked),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (synced.isNotEmpty()) {
+                            Text(
+                                stringResource(R.string.sub_last_sync, synced),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(2.dp))
                 val hasBadge = sub.lastAdded > 0 || sub.lastRemoved > 0
                 Text(
