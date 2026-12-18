@@ -136,10 +136,12 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             DownloadsBus.changes.drop(1).collectLatest {
                 delay(1_200L)
                 if (_library.value.scanScope == ScanScope.UNSET) return@collectLatest
-                // 正在扫就等这一轮结束，别把新文件漏在下一轮之外
+                // 正在扫就等这一轮结束，别把新文件漏在下一轮之外。
+                // 整单下载由 DownloadsBus 合并成批次结束后的单次通知，这里静默重扫，
+                // 不再逐首弹「正在刷新列表…」。
                 _library.first { !it.scanning }
                 if (_library.value.scanScope == ScanScope.UNSET) return@collectLatest
-                scan(auto = false)
+                scan(auto = false, silent = true)
             }
         }
     }
@@ -170,11 +172,12 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
     }
 
     /**
-     * 把已入库、但还没并进当前曲库列表的歌补进来。
-     * 扫描本身会经 persistSongs 把在线曲并回列表；这里覆盖「本会话刚 upsert、扫描还没跑」的空档。
+     * 把已入库、但还没并进当前本地曲库列表的本地歌补进来。
+     * 在线曲不进入本地音乐内存（扫描缓存也不会装载 ONLINE 行），它只更新索引，
+     * 收藏 / 歌单 / 播放统计按主键从数据库读取。
      */
     internal fun includeSongs(songs: List<Song>) {
-        val incoming = songs.filter { it.dbId != 0L }
+        val incoming = songs.filter { it.dbId != 0L && !it.isOnline }
         if (incoming.isEmpty()) return
         val cur = _library.value.songs
         val byKey = LinkedHashMap<String, Song>(cur.size + incoming.size)
@@ -237,7 +240,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         scope.launch {
             val cached = withContext(Dispatchers.IO) {
                 val states = db.songStateDao().all().associateBy { it.songId }
-                db.songDao().visible().mapNotNull { it.toSong(states[it.id]) }
+                db.songDao().localVisible().mapNotNull { it.toSong(states[it.id]) }
             }
             // 老版本升级上来的用户：已有扫描缓存但没有范围记录，视作「全盘」，
             // 保持原有行为；只有全新安装（无缓存）才会停在「等待选择范围」。
@@ -319,14 +322,21 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         if (prefs.scanScope != ScanScope.UNSET) scan(false)
     }
 
-    override fun scan(auto: Boolean) {
+    override fun scan(auto: Boolean) = scan(auto = auto, silent = false)
+
+    /**
+     * [silent] 用于下载落盘后的自动重扫：扫描照常执行，但不弹「正在刷新列表…」等手动反馈。
+     * 手动点刷新仍走 [scan]，保留完整提示。
+     */
+    private fun scan(auto: Boolean, silent: Boolean) {
         // 手动刷新必须有提示：列表没变化时用户也需要知道“点了、扫过了”。
+        val announce = !auto && !silent
         if (_library.value.scanning) {
-            if (!auto) pushMessage(AppStrings.s(R.string.lib_refresh_busy))
+            if (announce) pushMessage(AppStrings.s(R.string.lib_refresh_busy))
             return
         }
         if (_library.value.scanScope == ScanScope.UNSET) {
-            if (!auto) pushMessage(AppStrings.s(R.string.lib_refresh_scope_unset))
+            if (announce) pushMessage(AppStrings.s(R.string.lib_refresh_scope_unset))
             return
         }
         // 同一时刻只保留最后一次扫描：范围/目录被改动后，旧扫描的结果必须作废，
@@ -339,7 +349,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 _library.update { it.copy(libraryLoaded = true) }
                 return@launch
             }
-            if (!auto) pushMessage(AppStrings.s(R.string.lib_refresh_starting))
+            if (announce) pushMessage(AppStrings.s(R.string.lib_refresh_starting))
             val scopeAtStart = prefs.scanScope
             val urisAtStart = session.folders.folderUriList()
             _library.update {
@@ -366,7 +376,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             if (result == null) {
                 _library.update { it.copy(scanning = false, statusText = "", libraryLoaded = true) }
                 // 自动扫描失败不打扰用户（等同于原来的空串提示），手动扫描才弹 Snackbar
-                if (!auto) pushMessage(UserFacingCopy.withNext(
+                if (announce) pushMessage(UserFacingCopy.withNext(
                     "扫描失败",
                     "检查存储/音频权限后重试，或到扫描范围改「导入指定音乐目录」",
                 ))
@@ -390,7 +400,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             session.folders.rememberScannedFolders()
             rememberScanFingerprint(result.fingerprint)
             playback.restoreQueueIfNeeded()
-            if (!auto) {
+            if (announce) {
                 if (persisted.isEmpty()) {
                     pushMessage(
                         when (scopeNow) {
@@ -458,17 +468,15 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
      */
     private suspend fun persistSongs(raw: List<Song>, scanStart: Long): List<Song> = withContext(Dispatchers.IO) {
         val dao = db.songDao()
-        // 在线音源曲目不在任何扫描结果里，必须单独并回来：否则每次扫描都会把它们
-        // 从内存曲库「扫掉」（行还在 DB 里，但界面与播放队列看不到），要到下次冷启动才复原。
-        // 它们与扫描结果在同一个列表里排序、同样参与搜索与分组 —— 这正是「同级」的含义。
-        val onlineSongs: suspend () -> List<Song> = { dao.onlineVisible().mapNotNull { it.toSong() } }
+        // 在线音源行不在扫描结果里，也不再并入本地曲库：它们仍留在 songs 表，
+        // 由收藏、歌单、播放统计与队列恢复按主键读取；本地音乐只展示真实文件。
         val now = System.currentTimeMillis()
         if (raw.isEmpty()) {
             db.withTransaction {
                 dao.markMissing(scanStart, now)
             }
             session.folders.refreshFolderCounts()
-            return@withContext onlineSongs()
+            return@withContext emptyList()
         }
         val folderIdByDocId = session.folders.folders.associate { it.docId to it.id }
         val out = ArrayList<Song>(raw.size)
@@ -515,8 +523,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 out.add(song.copy(dbId = ids[i]))
             }
             dao.markMissing(scanStart, now)
-            // 扫描对账只处理本地来源（见 markMissing 的注释），在线曲目在这里补回内存列表
-            out.addAll(onlineSongs())
+            // 扫描对账只处理本地来源（见 markMissing 的注释）；在线行不进入本地内存曲库。
             session.folders.refreshFolderCounts()
         }
         out
@@ -573,12 +580,10 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 }
             }
             index.replaceStates(statesAfter)
-            if (remainingOnline.isEmpty()) {
-                index.clearIds()
-                refreshGroups()
-            } else {
-                applyLibrary(remainingOnline, skipped = 0, fromCache = true)
-            }
+            // 只恢复在线行的主键/来源索引，供收藏与统计使用；本地内存曲库保持为空，
+            // 不再把 ONLINE 行装回本地音乐列表。
+            if (remainingOnline.isEmpty()) index.clearIds() else index.rebuild(remainingOnline)
+            refreshGroups()
             session.playlists.refreshPlaylists()
             refreshStats()
         }

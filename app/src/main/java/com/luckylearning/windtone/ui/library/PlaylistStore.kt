@@ -169,12 +169,16 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
                 .toList(),
             songsById,
         )
-        // 「我的收藏」虚拟歌单：有收藏就列出全部，最近听过的排前面
-        val favorites = index.allStates().asSequence()
-            .filter { it.favorite }
-            .sortedByDescending { it.lastPlayedAt }
-            .mapNotNull { songsById[it.songId] }
-            .toList()
+        // 「我的收藏」虚拟歌单：有收藏就列出全部，最近听过的排前面。
+        // 本地内存只装本地歌，在线收藏按主键回表补齐，不再漏掉在线曲。
+        val favorites = songsOfIds(
+            index.allStates().asSequence()
+                .filter { it.favorite }
+                .sortedByDescending { it.lastPlayedAt }
+                .map { it.songId }
+                .toList(),
+            songsById,
+        )
         // 「最近添加」：按歌曲自身 dateAdded（扫描入库时间），不查 song_state
         val recentlyAdded = recentlyAddedSongs(_library.value.songs)
         // 「边播边存」：只读用户授权的下载目录，不写曲库、不触发扫描。

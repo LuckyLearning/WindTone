@@ -54,6 +54,18 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE missingSince = 0 AND excluded = 0")
     suspend fun visible(): List<SongEntity>
 
+    /**
+     * 本地曲库当前可用的歌：与 [visible] 同口径，但排除 `ONLINE` 行。
+     *
+     * 本地音乐、目录/格式统计、扫描缓存和「整库播放」只应包含真实本地文件；
+     * 在线曲目仍在 `songs` 表与索引里，供收藏、歌单、统计和队列恢复按主键读取。
+     */
+    @Query(
+        "SELECT * FROM songs WHERE missingSince = 0 AND excluded = 0 " +
+            "AND source IN ('MEDIA_STORE', 'FOLDER', 'FILE')",
+    )
+    suspend fun localVisible(): List<SongEntity>
+
     /** 全量（含软删 / 已排除），维护与自检用 */
     @Query("SELECT * FROM songs")
     suspend fun all(): List<SongEntity>

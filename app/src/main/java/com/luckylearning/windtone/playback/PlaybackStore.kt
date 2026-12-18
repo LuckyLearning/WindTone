@@ -83,10 +83,10 @@ class PlaybackStore(private val db: MusicDb) {
         db.playerStateDao().updatePosition(positionMs, now)
     }
 
-    /** 读一次曲库快照（开机后台起播时界面还没建，需要自己读库） */
+    /** 读一次本地曲库快照（开机后台起播时界面还没建，需要自己读库；队列中的在线曲另按主键回表） */
     suspend fun loadVisibleSongs(): List<Song> {
         val states = db.songStateDao().all().associateBy { it.songId }
-        return db.songDao().visible().mapNotNull { it.toSong(states[it.id]) }
+        return db.songDao().localVisible().mapNotNull { it.toSong(states[it.id]) }
     }
 
     /** 读上次的播放态（当前曲 / 进度 / 循环模式） */

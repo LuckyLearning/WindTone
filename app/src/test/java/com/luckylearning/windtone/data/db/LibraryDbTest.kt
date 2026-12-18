@@ -242,6 +242,32 @@ class LibraryDbTest {
         assertEquals(gone, db.songDao().byUri("c")!!.id)
     }
 
+    @Test
+    fun localVisibleExcludesOnlineRowsButKeepsOnlineForLookup() = runBlocking {
+        val local = newSong("content://media/local.flac", newFolder(), "primary:Music")
+        val file = db.songDao().insert(
+            SongEntity(uri = "file:///music/deep.mp3", source = "FILE", title = "深度扫描"),
+        )
+        val online = db.songDao().insert(
+            SongEntity(uri = "lx:kw:1001", source = "ONLINE", title = "在线曲"),
+        )
+        // 软删与被排除的本地行同样不可见
+        db.songDao().insert(
+            SongEntity(uri = "content://media/gone.mp3", source = "FOLDER", title = "丢失", missingSince = 9L),
+        )
+        db.songDao().insert(
+            SongEntity(uri = "content://media/excluded.mp3", source = "FOLDER", title = "移出", excluded = true),
+        )
+
+        assertEquals(
+            "本地音乐快照只含本地可见文件，不能混入 ONLINE 行",
+            setOf(local, file),
+            db.songDao().localVisible().map { it.id }.toSet(),
+        )
+        assertEquals("所有可见行仍保留在线曲，供按主键查找", 3, db.songDao().visible().size)
+        assertEquals(online, db.songDao().byUri("lx:kw:1001")!!.id)
+    }
+
     // ------------------------------------------------------------------ 每曲状态与统计
 
     @Test

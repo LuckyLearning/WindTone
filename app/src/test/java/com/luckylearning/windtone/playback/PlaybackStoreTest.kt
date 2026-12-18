@@ -134,6 +134,18 @@ class PlaybackStoreTest {
     }
 
     @Test
+    fun localSnapshotExcludesOnlineWhileQueueLookupKeepsOnline() = runBlocking {
+        val local = newSong("u1")
+        val online = db.songDao().insert(SongEntity(uri = "lx:kw:228908", source = "ONLINE", title = "在线"))
+
+        val snapshot = store.loadVisibleSongs()
+        assertEquals("本地曲库快照不装在线行", listOf(local), snapshot.map { it.dbId })
+
+        val queue = store.loadSongsByIds(listOf(online, local))
+        assertEquals("断点续播按主键回表必须仍能取回在线曲且保序", listOf(online, local), queue.map { it.dbId })
+    }
+
+    @Test
     fun setLyricOffsetPersists() = runBlocking {
         val id = newSong("u1")
         store.setLyricOffset(id, -350, 7L)

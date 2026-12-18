@@ -3,6 +3,7 @@ package com.luckylearning.windtone.playback
 import android.content.Context
 import android.net.Uri
 import com.luckylearning.windtone.data.DownloadedIndex
+import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.online.NetworkPolicy
 import com.luckylearning.windtone.data.online.OnlineLibrary
@@ -188,6 +189,9 @@ object PlaylistDownloadManager {
         var lastQuality = ""
         val preferred = req.quality ?: Quality.of(Prefs(req.context).onlineQuality)
         val library = OnlineLibrary(req.context)
+        // 整单下载逐首落盘，每首都会 notifyChanged；合并成批次结束后的单次通知，
+        // 否则曲库域会按每首歌各跑一次全量扫描并反复弹「正在刷新列表…」。
+        val batchId = DownloadsBus.beginBatch()
         try {
             for ((index, track) in req.tracks.withIndex()) {
                 currentCoroutineContext().ensureActive()
@@ -275,6 +279,7 @@ object PlaylistDownloadManager {
                 )
             }
         } finally {
+            DownloadsBus.endBatch(batchId)
             synchronized(lock) {
                 if (thisJob != null && jobs[key] === thisJob) {
                     jobs.remove(key)

@@ -969,9 +969,6 @@ class PlaybackEngine(
         val songs = withContext(Dispatchers.IO) {
             runCatchingCancellable { store.loadVisibleSongs() }.getOrNull()
         } ?: return BootAttempt("读曲库失败（数据库还没就绪）")
-        if (songs.isEmpty()) {
-            return BootAttempt("曲库是空的（可能还没扫描完，或歌曲都在未挂载的存储上）")
-        }
         if (librarySongs.isEmpty()) setLibrarySongs(songs)
 
         forceAutoplayOnRestore = true
@@ -982,6 +979,10 @@ class PlaybackEngine(
         }
 
         val c = controller ?: return BootAttempt("播放服务还没连上")
+        // 本地曲库为空时仍可能恢复了只含在线曲的持久化队列；两者都为空才算无法起播。
+        if (c.mediaItemCount == 0 && songs.isEmpty()) {
+            return BootAttempt("曲库是空的（可能还没扫描完，或歌曲都在未挂载的存储上）")
+        }
         // 从没播过任何东西的机器（刚装好就打开「开机后台播放」）：没有队列也没有
         // 「上次那一首」，恢复无从谈起。但用户要的是「通电就有歌」——此时退化成
         // 「从曲库第一首开始」比什么都不做合理；否则新装机的第一次开机永远是
@@ -1028,19 +1029,34 @@ class PlaybackEngine(
             resumeIfWanted(c)
             return
         }
+        val state = withContext(Dispatchers.IO) { store.loadPlayerState() }
+        val queueIds = withContext(Dispatchers.IO) { store.loadQueueSongIds() }
+        // 本地内存曲库只装本地歌，但持久化队列可能混有 ONLINE 曲：只把内存里没有的
+        // 主键回表补齐，避免曲库快照只有本地行时把在线队列/当前曲误判成已失效。
+        val memoryById = librarySongs.associateBy { it.dbId }
+        val missingQueueIds = queueIds.filterNot { it in memoryById }
+        val queuedSongs = if (missingQueueIds.isEmpty()) emptyList() else withContext(Dispatchers.IO) {
+            store.loadSongsByIds(missingQueueIds)
+        }
+        val currentId = state?.currentSongId
+        val currentSong = if (currentId != null && currentId !in memoryById &&
+            queuedSongs.none { it.dbId == currentId }
+        ) {
+            withContext(Dispatchers.IO) { store.loadSongsByIds(listOf(currentId)) }
+        } else {
+            emptyList()
+        }
+        val restorePool = (librarySongs + queuedSongs + currentSong).distinctBy { it.dbId }
         // 曲库还没推过来（冷启动时曲库域的装载与这里是一条竞速链）。
         // **不置 queueRestored**：下一次调用（扫描完成后）还要再来一遍。
-        if (librarySongs.isEmpty()) {
+        if (restorePool.isEmpty()) {
             if (restoreAliyunQueue(c)) return
             Log.i(TAG, "断点续播：曲库尚未就绪，等下一次调用")
             return
         }
 
-        val state = withContext(Dispatchers.IO) { store.loadPlayerState() }
-        val queueIds = withContext(Dispatchers.IO) { store.loadQueueSongIds() }
-
         // 决策交给纯函数（见 RestorePlan.kt），这里只负责把计划落到播放器上。
-        when (val plan = planRestore(librarySongs, queueIds, state)) {
+        when (val plan = planRestore(restorePool, queueIds, state)) {
             RestorePlan.WaitForLibrary -> Log.i(TAG, "断点续播：曲库尚未就绪，等下一次调用")
             RestorePlan.NothingToRestore -> {
                 if (!restoreAliyunQueue(c)) Log.i(TAG, "断点续播：没有可恢复的播放态")
