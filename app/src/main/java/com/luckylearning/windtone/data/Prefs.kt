@@ -401,33 +401,6 @@ class Prefs private constructor(context: Context) {
 
     // ============================================================ 2. 播放
 
-    /** 播放速度 */
-    var playbackSpeed: Float
-        get() = sp.getFloat(KEY_SPEED, SettingsDefaults.SPEED)
-        set(value) {
-            sp.edit().putFloat(KEY_SPEED, value).apply()
-        }
-
-    /**
-     * 变调（半音，-12..+12；0 = 原调）。
-     *
-     * 存半音而不是倍率：界面上用户看到的、能理解的单位就是「半音」，
-     * 倍率只在写进 `PlaybackParameters` 那一刻由 [com.luckylearning.windtone.playback.Pitch] 换算。
-     * 存倍率的话，界面每次都要反算 `12*log2(f)`，浮点误差会让「+0 半音」显示成「-0 半音」。
-     */
-    var playbackPitchSemitones: Int
-        get() = sp.getInt(KEY_PITCH, SettingsDefaults.PITCH_SEMITONES)
-        set(value) {
-            sp.edit().putInt(KEY_PITCH, value).apply()
-        }
-
-    /** 跳过音频文件里的静音段（整轨/现场录音常用） */
-    var skipSilence: Boolean
-        get() = sp.getBoolean(KEY_SKIP_SILENCE, SettingsDefaults.SKIP_SILENCE)
-        set(value) {
-            sp.edit().putBoolean(KEY_SKIP_SILENCE, value).apply()
-        }
-
     /**
      * 音频焦点丢失策略（竞品借鉴：Salt Player）：
      * STANDARD（Media3 内建）/ DUCK（瞬时丢失降音量）/ KEEP_PLAYING（继续播）。
@@ -572,18 +545,6 @@ class Prefs private constructor(context: Context) {
             val normalized = value.ifBlank { SettingsDefaults.OVERLAY_HANDLE_ORDER }
             sp.edit().putString(KEY_OVERLAY_HANDLE_ORDER, normalized).apply()
         }
-
-    /**
-     * 无缝播放偏好死键（C1 写入；A7 起 UI 不再读写）。
-     * 保留 getter 供诊断包注明「历史偏好」；setter 仍可用但不接播放内核。
-     * Media3 无缝始终由单 ExoPlayer + 连续队列提供，与本键无关。
-     */
-    var gaplessPlayback: Boolean
-        get() = sp.getBoolean(KEY_GAPLESS_PLAYBACK, SettingsDefaults.GAPLESS_PLAYBACK)
-        set(value) {
-            sp.edit().putBoolean(KEY_GAPLESS_PLAYBACK, value).apply()
-        }
-
 
     /**
      * 在线音质偏好（`128k` / `320k` / `flac` / `flac24bit`；空 = 最高可用）。
@@ -844,27 +805,6 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_LOUDNESS_BALANCE, SettingsDefaults.LOUDNESS_BALANCE)
         set(value) {
             sp.edit().putBoolean(KEY_LOUDNESS_BALANCE, value).apply()
-        }
-
-    /**
-     * H2：每曲自动跳过片头的固定秒数（0 = 关闭，上限 120）。
-     * 与 [skipSilence] 无关——那是 ExoPlayer 静音检测；这里是固定秒 seek。
-     */
-    var skipIntroSeconds: Int
-        get() = sp.getInt(KEY_SKIP_INTRO_SECONDS, SettingsDefaults.SKIP_INTRO_SECONDS)
-            .coerceIn(0, 120)
-        set(value) {
-            val v = value.coerceIn(0, 120)
-            sp.edit().putInt(KEY_SKIP_INTRO_SECONDS, v).apply()
-        }
-
-    /** H2：距结束 ≤ 该秒数时切下一首（0 = 关闭，上限 120） */
-    var skipOutroSeconds: Int
-        get() = sp.getInt(KEY_SKIP_OUTRO_SECONDS, SettingsDefaults.SKIP_OUTRO_SECONDS)
-            .coerceIn(0, 120)
-        set(value) {
-            val v = value.coerceIn(0, 120)
-            sp.edit().putInt(KEY_SKIP_OUTRO_SECONDS, v).apply()
         }
 
     /**

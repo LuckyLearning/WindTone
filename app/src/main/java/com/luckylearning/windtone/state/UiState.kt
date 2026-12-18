@@ -491,9 +491,6 @@ data class PlayerUiState(
     val debugUnlocked: Boolean = SettingsDefaults.DEBUG_UNLOCKED,
     val playerExpanded: Boolean = false,
     val queueSize: Int = 0,
-    val speed: Float = 1f,
-    /** 变调：半音（-12..+12，0 = 原调）。倍率换算见 `playback/Pitch` */
-    val pitchSemitones: Int = SettingsDefaults.PITCH_SEMITONES,
     val sleepRemainingMs: Long = 0L,
     val queue: List<QueueEntry> = emptyList(),
     /**
@@ -505,11 +502,6 @@ data class PlayerUiState(
     val queueOrigin: String = "",
     val audioInfo: AudioInspector.Info? = null,
     val audioInfoLoading: Boolean = false,
-    val skipSilence: Boolean = false,
-    /** H2：片头固定跳过秒数（0=关） */
-    val skipIntroSeconds: Int = SettingsDefaults.SKIP_INTRO_SECONDS,
-    /** H2：片尾固定跳过秒数（0=关） */
-    val skipOutroSeconds: Int = SettingsDefaults.SKIP_OUTRO_SECONDS,
     /**
      * A-B 循环点（C2，会话级，不落盘；切歌清除）。
      * null = 未设；两端都有且 B>A 时引擎在进度 ticker 里 seek 回 A。
@@ -521,7 +513,7 @@ data class PlayerUiState(
     /**
      * 打开应用时是否从上次的进度接着播（v1.1.16）。
      *
-     * 与 [skipSilence] 一样是「播放域偏好」：改动只落 Prefs，真正的判定发生在
+     * 「播放域偏好」：改动只落 Prefs，真正的判定发生在
      * 冷启动恢复队列那一刻（见 `PlaybackEngine.restoreQueueIfNeeded`）。
      */
     val autoResume: Boolean = SettingsDefaults.AUTO_RESUME,

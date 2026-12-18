@@ -91,9 +91,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.BuildConfig
-import com.luckylearning.windtone.playback.Pitch
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * 设置页六个子页的正文（v1.1.6 从 `SettingsScreen.kt` 拆出）。
@@ -195,7 +192,7 @@ internal fun SettingsRootPage(
             )
             SettingsPage.PLAYBACK -> CategoryRow(
                 title = stringResource(R.string.playback),
-                subtitle = stringResource(R.string.speed_x_pitch_skip_silence, "%.2f".format(player.speed), Pitch.labelOf(player.pitchSemitones)),
+                subtitle = stringResource(R.string.playback_category_summary),
                 icon = Icons.Filled.PlayArrow,
                 onClick = { onNavigate(SettingsPage.PLAYBACK) },
             )
@@ -347,68 +344,27 @@ private fun focusLossModeLabel(mode: FocusLossMode): String = stringResource(
     },
 )
 
+/** 音频焦点丢失策略各档的效果说明（顺序与 FocusLossMode 枚举一致） */
+@Composable
+private fun focusLossModeDesc(mode: FocusLossMode): String = stringResource(
+    when (mode) {
+        FocusLossMode.STANDARD -> R.string.focus_loss_standard_desc
+        FocusLossMode.DUCK -> R.string.focus_loss_duck_desc
+        FocusLossMode.KEEP_PLAYING -> R.string.focus_loss_keep_desc
+    },
+)
+
 @Composable
 internal fun SettingsPlaybackPage(
     player: PlayerUiState,
-    onSpeed: (Float) -> Unit,
-    onPitch: (Int) -> Unit,
-    onSkipSilence: (Boolean) -> Unit,
-    /** H2：片头固定秒（0=关，上限 120） */
-    onSkipIntroSeconds: (Int) -> Unit,
-    /** H2：片尾固定秒（0=关，上限 120） */
-    onSkipOutroSeconds: (Int) -> Unit,
     onAutoResume: (Boolean) -> Unit,
     /** 开机后台起播（v1.1.24） */
     onAutoPlayOnBoot: (Boolean) -> Unit,
 ) {
     var showEq by remember { mutableStateOf(false) }
-    var showGaplessInfo by remember { mutableStateOf(false) }
-
-    // ------------------------------------------------ 速度与变调
-    // 两者在播放器里是同一个 `PlaybackParameters`（见 PlaybackEngine
-    // 的 applyPlaybackParams），界面上也放在同一组里。
-    //
-    // 2026-10-30 用户要求「默认不要展开，用的很少，一不小心就点到了」：
-    // 两个滑块原本常驻在页面最上方，滚动时手指一蹭就改值，而改完不会立刻听出区别
-    // （要等下首歌/下次播放才明显）。改成标题行折叠：摘要显示「1.00x · 原调」，
-    // 点开才出现滑块。收起不持久化 —— 每次进页面都是收起的，正是要压掉误触面。
-    var showSpeedPitch by remember { mutableStateOf(false) }
-    CollapsibleSectionTitle(
-        title = stringResource(R.string.speed_and_pitch),
-        summary = stringResource(
-            R.string.speed_and_pitch_summary,
-            "%.2f".format(player.speed),
-            Pitch.labelOf(player.pitchSemitones),
-        ),
-        expanded = showSpeedPitch,
-        onToggle = { showSpeedPitch = !showSpeedPitch },
-    )
-    if (showSpeedPitch) {
-        SliderRow(
-            title = stringResource(R.string.default_speed_x, "%.2f".format(player.speed)),
-            value = player.speed,
-            range = 0.75f..2.0f,
-            onValueChange = onSpeed,
-            onReset = resetAction(abs(player.speed - SettingsDefaults.SPEED) > 0.001f) {
-                onSpeed(SettingsDefaults.SPEED)
-            },
-        )
-        SliderRow(
-            title = stringResource(R.string.pitch, Pitch.labelOf(player.pitchSemitones)),
-            subtitle = stringResource(R.string.pitch_changes_do_not_affect),
-            value = player.pitchSemitones.toFloat(),
-            range = Pitch.MIN_SEMITONES.toFloat()..Pitch.MAX_SEMITONES.toFloat(),
-            onValueChange = { onPitch(it.roundToInt()) },
-            onReset = resetAction(!Pitch.isDefault(player.pitchSemitones)) {
-                onPitch(SettingsDefaults.PITCH_SEMITONES)
-            },
-        )
-    }
 
     // ------------------------------------------------ 播放行为
     SectionTitle(stringResource(R.string.playback_behavior))
-    // 放在「跳过静音」前面：只退过一次界面就回来的人找的是这一条，
-    // 而它此前只能靠「恢复队列但停在暂停态」隐式体现，界面上没有名字。
     SwitchRow(
         title = stringResource(R.string.resume_last_playback_on_launch),
         subtitle = stringResource(R.string.continues_from_the_last_position),
@@ -433,16 +389,6 @@ internal fun SettingsPlaybackPage(
             onAutoPlayOnBoot(SettingsDefaults.AUTO_PLAY_ON_BOOT)
         },
     )
-    SwitchRow(
-        title = stringResource(R.string.skip_silence),
-        subtitle = stringResource(R.string.skips_leading_silence_in_recordings),
-        checked = player.skipSilence,
-        onCheckedChange = onSkipSilence,
-        onReset = resetAction(player.skipSilence != SettingsDefaults.SKIP_SILENCE) {
-            onSkipSilence(SettingsDefaults.SKIP_SILENCE)
-        },
-    )
-
     // 音频焦点丢失策略（竞品借鉴：Salt Player）：导航播报 / 来电时音乐怎么办。
     // 档位与 FocusLossMode 枚举同序；状态与切换直接走 AudioFocusController
     // （同进程单例，与 EqSheet 调 TrackVolume 同一先例），不穿透 PlayerUiState。
@@ -452,6 +398,7 @@ internal fun SettingsPlaybackPage(
         title = stringResource(R.string.focus_loss_mode),
         subtitle = stringResource(R.string.focus_loss_mode_desc),
         options = focusModes.map { focusLossModeLabel(it) },
+        descriptions = focusModes.map { focusLossModeDesc(it) },
         selectedIndex = focusModes.indexOf(focusMode).coerceAtLeast(0),
         onSelect = { AudioFocusController.setMode(focusModes[it]) },
         onReset = resetAction(focusMode.name != SettingsDefaults.FOCUS_LOSS_MODE) {
@@ -464,58 +411,6 @@ internal fun SettingsPlaybackPage(
     // 音效按输出设备自动挂档（竞品借鉴：Salt Player / Symfonium）：
     // 自包含分区，直接读 Prefs + 引擎（与 BtAutoCarSettingsSection 同先例）
     DeviceSchemeSettingsSection()
-    // H2：片头/片尾固定秒（与上方「跳过静音」无关——那是静音检测）
-    SliderRow(
-        title = stringResource(
-            R.string.skip_intro_seconds_title,
-            player.skipIntroSeconds,
-        ),
-        subtitle = stringResource(R.string.skip_intro_seconds_subtitle),
-        value = player.skipIntroSeconds.toFloat(),
-        range = 0f..120f,
-        onValueChange = { onSkipIntroSeconds(it.roundToInt()) },
-        onReset = resetAction(player.skipIntroSeconds != SettingsDefaults.SKIP_INTRO_SECONDS) {
-            onSkipIntroSeconds(SettingsDefaults.SKIP_INTRO_SECONDS)
-        },
-    )
-    SliderRow(
-        title = stringResource(
-            R.string.skip_outro_seconds_title,
-            player.skipOutroSeconds,
-        ),
-        subtitle = stringResource(R.string.skip_outro_seconds_subtitle),
-        value = player.skipOutroSeconds.toFloat(),
-        range = 0f..120f,
-        onValueChange = { onSkipOutroSeconds(it.roundToInt()) },
-        onReset = resetAction(player.skipOutroSeconds != SettingsDefaults.SKIP_OUTRO_SECONDS) {
-            onSkipOutroSeconds(SettingsDefaults.SKIP_OUTRO_SECONDS)
-        },
-    )
-    // A7：无缝播放诚实化 —— Media3/ExoPlayer 无关闭 API；单实例 + 连续队列
-    // 即平台默认无缝。假开关（Prefs 开/关行为相同）已移除，改为只读说明行。
-    ActionRow(
-        title = stringResource(R.string.gapless_playback),
-        subtitle = stringResource(R.string.gapless_playback_subtitle),
-        trailing = stringResource(R.string.gapless_playback_always_on),
-        onClick = { showGaplessInfo = true },
-    )
-    if (showGaplessInfo) {
-        AppDialog(
-            onDismissRequest = { showGaplessInfo = false },
-            title = { Text(stringResource(R.string.gapless_playback)) },
-            text = {
-                Text(
-                    stringResource(R.string.gapless_playback_info),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showGaplessInfo = false }) {
-                    Text(stringResource(R.string.got_it))
-                }
-            },
-        )
-    }
     ActionRow(
         title = stringResource(R.string.equalizer_and_effects),
         // 「（需先开始播放）」太绝对：有些车机即使正在播放也建不出效果器，

@@ -51,8 +51,7 @@ class SettingsSearchTest {
 
     @Test
     fun matchesKeywordsAndSection() {
-        assertTrue(filter("silence").any { it.titleRes == R.string.skip_silence })
-        assertTrue(filter("静音").any { it.titleRes == R.string.skip_silence })
+        assertTrue(filter("续播").any { it.titleRes == R.string.resume_last_playback_on_launch })
         // section title from resources
         val behaviorHits = filter("behavior") + filter("播放行为")
         assertTrue(behaviorHits.any { it.sectionRes == R.string.playback_behavior })
@@ -65,7 +64,7 @@ class SettingsSearchTest {
 
     /** E2：中文关键词 → 车机 / 悬浮窗设置入口。 */
     @Test
-    fun chineseKeywords_hitCarOverlayAndIntro() {
+    fun chineseKeywords_hitCarAndOverlay() {
         assertTrue(
             "车载应命中外观→车载模式",
             filter("车载").any {
@@ -75,12 +74,6 @@ class SettingsSearchTest {
         assertTrue(
             "悬浮应命中悬浮歌词页",
             filter("悬浮").any { it.page == SettingsPage.OVERLAY },
-        )
-        assertTrue(
-            "片头应命中播放→跳过片头",
-            filter("片头").any {
-                it.page == SettingsPage.PLAYBACK && it.titleRes == R.string.skip_intro_seconds_title
-            },
         )
     }
 

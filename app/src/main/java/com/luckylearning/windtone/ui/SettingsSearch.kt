@@ -34,13 +34,8 @@ object SettingsSearchCatalog {
         SettingsSearchEntry(R.string.car_mode, SettingsPage.APPEARANCE, sectionRes = R.string.car, keywordsRes = R.string.ss_kw_car_mode),
         SettingsSearchEntry(R.string.bt_auto_car_enabled, SettingsPage.APPEARANCE, sectionRes = R.string.car, keywordsRes = R.string.ss_kw_bt_auto_car),
 
-        SettingsSearchEntry(R.string.speed_and_pitch, SettingsPage.PLAYBACK, sectionRes = R.string.speed_and_pitch, keywordsRes = R.string.ss_kw_speed_pitch),
         SettingsSearchEntry(R.string.resume_last_playback_on_launch, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_resume),
         SettingsSearchEntry(R.string.play_in_background_after_boot, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_boot_bg),
-        SettingsSearchEntry(R.string.skip_silence, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_skip_silence),
-        SettingsSearchEntry(R.string.skip_intro_seconds_title, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_skip_intro),
-        SettingsSearchEntry(R.string.skip_outro_seconds_title, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_skip_outro),
-        SettingsSearchEntry(R.string.gapless_playback, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_gapless),
         SettingsSearchEntry(R.string.equalizer_and_effects, SettingsPage.PLAYBACK, keywordsRes = R.string.ss_kw_eq),
 
         SettingsSearchEntry(R.string.tap_lyrics_to_seek, SettingsPage.LYRICS, sectionRes = R.string.player_lyrics, keywordsRes = R.string.ss_kw_tap_lyrics),
@@ -88,15 +83,9 @@ object SettingsSearch {
         }
     }
 
-    /** 片头/片尾标题带 %d，搜索展示用 0 占位。 */
     fun resolveTitle(context: android.content.Context, @StringRes resId: Int): String {
         return try {
-            when (resId) {
-                R.string.skip_intro_seconds_title,
-                R.string.skip_outro_seconds_title,
-                -> context.getString(resId, 0)
-                else -> context.getString(resId)
-            }
+            context.getString(resId)
         } catch (_: Exception) {
             ""
         }

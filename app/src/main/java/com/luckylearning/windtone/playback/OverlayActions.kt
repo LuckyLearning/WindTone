@@ -6,7 +6,7 @@ import com.luckylearning.windtone.data.OverlayPreset
  * 悬浮歌词 / 外观设置的对外动作。
  *
  * 从 `PlayerActions` 拆出：这一簇方法只读写 Prefs 与 `PlayerUiState`、驱动
- * `LyricOverlayBridge`，与播放内核（队列 / 恢复 / 变速）无关。拆开后
+ * `LyricOverlayBridge`，与播放内核（队列 / 恢复）无关。拆开后
  * `OverlaySettings` 可以单独演进、单独测试，`PlayerActions` 也不再是一张
  * 五十多个方法的巨表。
  */

@@ -75,7 +75,6 @@ import com.luckylearning.windtone.data.DataMaintenance
 import com.luckylearning.windtone.data.DownloadRoute
 import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.UpdateChecker
-import com.luckylearning.windtone.playback.Pitch
 import kotlin.math.abs
 
 /**

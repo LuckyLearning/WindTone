@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * 场景化模式编排：套用 / 还原 / 手改离开 / 冷启动重套。
  *
- * 音效走 [AudioFx]；变速变调与睡眠通过 [Hooks] 接到 [PlaybackEngine]，
+ * 音效走 [AudioFx]；睡眠通过 [Hooks] 接到 [PlaybackEngine]，
  * 避免本对象直接依赖引擎（也方便以后换实现）。
  *
  * 进入第一档前拍快照；档与档之间切换不重拍；手改 EQ 清空场景并丢弃快照
@@ -21,8 +21,6 @@ import kotlinx.coroutines.flow.asStateFlow
 object SceneMode {
 
     data class Hooks(
-        val setSpeed: (Float) -> Unit,
-        val setPitchSemitones: (Int) -> Unit,
         val startSleepMs: (Long) -> Unit,
         val cancelSleep: () -> Unit,
         val sleepRemainingMs: () -> Long,
@@ -65,7 +63,7 @@ object SceneMode {
     /**
      * 冷启动恢复：杀进程后再开，按已落盘的 sceneId 重套听感。
      *
-     * 必须在 [setHooks] 之后调用，否则变速/睡眠挂不上。
+     * 必须在 [setHooks] 之后调用，否则睡眠定时挂不上。
      * 重套时不捕获 stash（[apply] 的 captureBaseline=false），避免把「已是场景听感」
      * 误存成退出基线。
      */
@@ -116,18 +114,6 @@ object SceneMode {
         applying = true
         try {
             applyEq(profile)
-            val speed = profile.speed
-            if (speed != null) {
-                val v = speed.coerceIn(
-                    SettingsDefaults.PLAYBACK_SPEED_RANGE.start,
-                    SettingsDefaults.PLAYBACK_SPEED_RANGE.endInclusive,
-                )
-                h?.setSpeed?.let { fn -> fn(v) }
-            }
-            val pitch = profile.pitchSemitones
-            if (pitch != null) {
-                h?.setPitchSemitones?.let { fn -> fn(pitch) }
-            }
             when (val m = profile.sleepMinutes) {
                 null -> Unit
                 0 -> h?.cancelSleep?.let { it() }
@@ -156,17 +142,6 @@ object SceneMode {
         val snap = SceneStash.decode(raw) ?: return
         restoringSound(snap)
         val h = hooks
-        h?.setSpeed?.let { fn ->
-            fn(
-                snap.speed.coerceIn(
-                    SettingsDefaults.PLAYBACK_SPEED_RANGE.start,
-                    SettingsDefaults.PLAYBACK_SPEED_RANGE.endInclusive,
-                ),
-            )
-        }
-        h?.setPitchSemitones?.let { fn ->
-            fn(snap.pitchSemitones.coerceIn(Pitch.MIN_SEMITONES, Pitch.MAX_SEMITONES))
-        }
         if (snap.sleepRemainingMs > 0L) {
             h?.startSleepMs?.let { it(snap.sleepRemainingMs) }
         } else {
@@ -196,8 +171,6 @@ object SceneMode {
             loudness = p.eqLoudness,
             reverbId = p.eqReverbId,
             schemeId = schemeId,
-            speed = p.playbackSpeed,
-            pitchSemitones = p.playbackPitchSemitones,
             sleepRemainingMs = h?.sleepRemainingMs?.invoke() ?: 0L,
         )
     }

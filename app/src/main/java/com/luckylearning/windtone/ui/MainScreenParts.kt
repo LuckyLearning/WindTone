@@ -104,8 +104,6 @@ internal fun PlayerPane(
             onSleepEndOfQueue = playerVm::sleepEndOfQueue,
             onSleepAfterSongs = playerVm::sleepAfterSongs,
             onCancelSleep = playerVm::cancelSleep,
-            onSpeed = playerVm::setSpeed,
-            onPitch = playerVm::setPitchSemitones,
             onMarkAbLoopA = playerVm::markAbLoopA,
             onMarkAbLoopB = playerVm::markAbLoopB,
             onClearAbLoop = playerVm::clearAbLoop,

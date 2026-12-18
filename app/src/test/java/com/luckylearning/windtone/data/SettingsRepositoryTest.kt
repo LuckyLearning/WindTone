@@ -42,33 +42,10 @@ class SettingsRepositoryTest {
 
     private fun raw() = context.getSharedPreferences("music_player_prefs", Context.MODE_PRIVATE)
 
-    // ---------------------------------------------------------------- 速度 / 变调
-
-    @Test
-    fun `setSpeed 夹取到合法区间并落盘`() {
-        assertEquals(0.5f, settings.setSpeed(0.1f), 1e-6f)
-        assertEquals(0.5f, prefs.playbackSpeed, 1e-6f)
-
-        assertEquals(2.0f, settings.setSpeed(9.9f), 1e-6f)
-        assertEquals(2.0f, prefs.playbackSpeed, 1e-6f)
-
-        assertEquals(1.5f, settings.setSpeed(1.5f), 1e-6f)
-        assertEquals(1.5f, prefs.playbackSpeed, 1e-6f)
-    }
-
-    @Test
-    fun `setPitchSemitones 原样落盘（区间由播放域 Pitch 权威定义）`() {
-        // 仓库不二次夹取：调用方已按 Pitch 的区间夹过，这里只负责落盘
-        settings.setPitchSemitones(-7)
-        assertEquals(-7, prefs.playbackPitchSemitones)
-
-        settings.setPitchSemitones(12)
-        assertEquals(12, prefs.playbackPitchSemitones)
-    }
+    // ---------------------------------------------------------------- 布尔 / 枚举
 
     @Test
     fun `布尔类设置落盘后可读回`() {
-        settings.setSkipSilence(true)
         settings.setAutoResume(false)
         settings.setAutoPlayOnBoot(true)
         settings.setDynamicTheme(false)
@@ -81,7 +58,6 @@ class SettingsRepositoryTest {
         settings.setPlayerPane(PlayerPane.INFO)
         settings.setCarMode(true)
 
-        assert(prefs.skipSilence)
         assert(!prefs.autoResume)
         assert(prefs.autoPlayOnBoot)
         assert(!prefs.dynamicTheme)

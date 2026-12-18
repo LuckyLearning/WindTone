@@ -11,7 +11,7 @@ import com.luckylearning.windtone.state.PlayerUiState
  * Media3 会话元数据来自 Player 队列项；没有「只改 description」的公开 API。
  * 对 index 做 `replaceMediaItem` 只换 metadata、不换 URI 时，播放位置保持，
  * 但会触发 `onMediaItemTransition(REASON_PLAYLIST_CHANGED)`——因此引擎侧必须
- * 看 [isUpdating]，跳过清 A-B / 片头跳过 / 重载歌词等切歌逻辑。
+ * 看 [isUpdating]，跳过清 A-B / 重载歌词等切歌逻辑。
  *
  * ## 去重（资源：勿每 ticker 推 Binder）
  * 1. **文案去重**：同一 SYNOPSIS 不重复 `replaceMediaItem`；

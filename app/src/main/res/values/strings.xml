@@ -472,14 +472,11 @@
     <string name="install_downloaded_update">安装已下载的更新包</string>
     <string name="update_ready_no_redownload">v%1$s 已下载就绪，点此直接安装，无需重新下载</string>
     <string name="later">稍后</string>
-    <string name="new_version">" · 新版本 %1$s"</string>
-    <string name="download_route_change_it_in">下载线路：%1$s（可在「设置 → 更新 → 下载线路」中更换）</string>
     <string name="no_release_notes_were_provided">该版本没有填写更新说明。</string>
     <string name="update_notes_expand">展开全部</string>
     <string name="update_notes_collapse">收起</string>
     <string name="open_the_release_page_in">在浏览器中查看发布页</string>
     <string name="download_and_install">下载并安装</string>
-    <string name="skip">忽略</string>
     <string name="current_route">当前线路</string>
     <string name="auto_fit_to_height">自动（按高度适配）</string>
     <string name="lines">%1$s 行</string>
@@ -511,7 +508,7 @@
     <string name="appearance">外观</string>
     <string name="theme_colors_car_mode">主题模式 · 主题取色 · 车载模式</string>
     <string name="playback">播放</string>
-    <string name="speed_x_pitch_skip_silence">速度 %1$sx · 变调 %2$s · 跳过静音 · 均衡器与音效</string>
+    <string name="playback_category_summary">播放行为 · 音频焦点 · 均衡器与音效</string>
     <string name="lyrics">歌词</string>
     <string name="text_size_x_bilingual_lyrics">字号 %1$sx · 双语歌词 · 桌面悬浮歌词</string>
     <string name="library_and_storage">曲库与存储</string>
@@ -556,23 +553,21 @@
     <string name="bt_auto_car_added_ok">已把当前连接的设备加入名单</string>
     <string name="opens_on_the_player_large">启动直进播放页 · 大控件首页 · 切换后立即生效</string>
     <string name="got_it">知道了</string>
-    <string name="speed_and_pitch">速度与变调</string>
-    <string name="speed_and_pitch_summary">%1$sx · %2$s</string>
-    <string name="default_speed_x">默认播放速度 %1$sx</string>
-    <string name="pitch">变调 %1$s</string>
-    <string name="pitch_changes_do_not_affect">升降调不改速度（±12 半音 = 一个八度）</string>
     <string name="playback_behavior">播放行为</string>
     <string name="resume_last_playback_on_launch">打开应用继续上次播放</string>
     <string name="continues_from_the_last_position">从上次的进度接着播；关闭后只恢复队列与进度，停在暂停态</string>
     <string name="play_in_background_after_boot">开机后台播放</string>
     <string name="after_boot_restores_the_last">开机后在后台恢复上次队列并直接播放，不打开主界面（需要系统「开机启动」权限）</string>
     <string name="when_off_boot_does_nothing">关闭时开机不做任何播放入口动作；打开后上车通电即续播，且不弹界面</string>
-    <string name="skip_silence">跳过静音</string>
     <string name="focus_loss_mode">音频焦点丢失时</string>
     <string name="focus_loss_mode_desc">导航播报、来电等抢走音频焦点时，音乐的应对方式</string>
     <string name="focus_loss_standard">标准</string>
     <string name="focus_loss_duck">降音量</string>
     <string name="focus_loss_keep">继续播放</string>
+    <string name="focus_loss_standard_desc">交给系统默认处理：来电等瞬时打断时暂停，允许闪避时自动压低音量，焦点归还后恢复播放</string>
+    <string name="focus_loss_duck_desc">瞬时打断（如导航播报）不暂停，只把音量压到 20%，播报结束自动恢复；长期被其他应用占用时仍暂停</string>
+    <string name="focus_loss_keep_desc">忽略音频焦点变化，不暂停也不降低音量；部分系统或车机可能因此直接压制音频输出</string>
+    <string name="choice_option_desc_fmt">%1$s：%2$s</string>
     <string name="device_scheme_enabled">音效按输出设备自动挂档</string>
     <string name="device_scheme_enabled_sub">插上耳机或连上蓝牙设备时，自动套用为它保存的音效方案；拔掉自动还原</string>
     <string name="device_scheme_bindings">设备绑定</string>
@@ -588,15 +583,6 @@
     <string name="qs_name_hint">队列名称</string>
     <string name="bt_car_lyric_title">车载蓝牙歌词</string>
     <string name="bt_car_lyric_sub">实验功能：把当前歌词行写进蓝牙标题，车机屏/仪表可直接显示（歌名挪到歌手位）</string>
-    <string name="skips_leading_silence_in_recordings">自动跳过录音开头的空白段（对整轨 / 现场录音有效）</string>
-    <string name="skip_intro_seconds_title">跳过片头：%1$d 秒</string>
-    <string name="skip_intro_seconds_subtitle">开播后自动跳到该秒数。0 = 关闭。固定秒数，不是静音检测（见上方「跳过静音」）。</string>
-    <string name="skip_outro_seconds_title">跳过片尾：%1$d 秒</string>
-    <string name="skip_outro_seconds_subtitle">剩余不足该秒数时切下一首。0 = 关闭。同为固定秒，与「跳过静音」无关。</string>
-    <string name="gapless_playback">无缝播放</string>
-    <string name="gapless_playback_subtitle">Media3 单播放器连续队列始终提供；分轨含 encoder delay/padding 时无断点</string>
-    <string name="gapless_playback_always_on">始终开启</string>
-    <string name="gapless_playback_info">听风使用单个 ExoPlayer（Media3）+ 连续 MediaItem 队列。Media3 会读取分轨的 encoder delay/padding，有元数据时专辑分轨之间听不出断点。\n\nMedia3 没有「关闭无缝」的 API。若要人为造出间隙，只能在曲与曲之间插入静音——我们刻意不做。\n\n旧版偏好开关只改存储标志、从不改播放内核，属于假开关，已在 A7 移除。设置里这一行仅作能力说明。</string>
     <string name="equalizer_and_effects">均衡器与音效</string>
     <string name="local_library">本地曲库</string>
     <string name="track_counts_and_size_per">各格式的首数与占用、无损 / 有损占比（全部按本机文件大小统计）</string>
@@ -700,7 +686,6 @@
     <string name="permission_path_settings_apps_permissions">授权路径：设置 → 应用 → 权限 → 出现在其他应用上 → 允许。\n部分比亚迪车机（DiLink）需要把本应用加入白名单，或先强停一次应用进程，否则授权后界面可能黑屏或歌词不显示。</string>
     <string name="diagram_width_and_the_grey">示意图：宽 %1$s%%、%2$s；底部灰色是车机 Dock（56dp 内不画歌词）。实际效果退到桌面查看 —— 全屏歌词不会盖住这一页，否则没法边调边看。</string>
     <string name="tapping_install_now_opens_the">点击「立即安装」会调起系统安装器，确认后即可完成升级。列表、收藏、播放统计都会保留。</string>
-    <string name="current_version_v">当前版本 v%1$s%2$s</string>
     <string name="how_many_lines_the_home">桌面悬浮歌词一次显示几行（当前行居中高亮，上下带上下文）。选「自动」时按悬浮窗高度算：窗口高就多给几行，窗口矮就只留当前句，不会被裁掉。选中后立刻给一次 6 秒预览。</string>
     <string name="how_lyric_text_is_laid">歌词文字在悬浮窗**内部**怎么排（窗口在屏幕上的位置由「调整悬浮歌词位置」自由拖动，与此无关）。居中适合每句都不长的歌词；居左更适合长句——每行都从同一条竖线起排，读起来比居中的参差边缘省力。</string>
     <string name="opens_the_player_directly_and">启动后直接进入播放页并锁定横屏，适合车机或手机横放。\n\n切换后立即生效：打开就转横屏并展开播放页，不用重开应用（关闭时不打断当前页面，只是下次启动回到曲库）。\n\n曲库页换成车机版式：顶部横向分类、行高与字号放大、底部大播放条，触摸目标都 ≥76dp，并关掉长按多选与滑动切歌这类在车上容易误触的手势。\n\n播放页 5 秒无操作会自动收起顶栏、控制键与底部状态行，只留歌词、歌名、进度与时间；触摸任意位置恢复。切到封面态不收起。\n\n开启后，设备开机时应用会自动拉起（车载场景）。</string>
@@ -878,11 +863,11 @@
     <string name="scene_drive">驾车</string>
     <string name="scene_commute">通勤</string>
     <string name="scene_sleep">助眠</string>
-    <string name="scene_hint">一键切换听感、速度与睡眠定时。再点一次当前档或点「关闭」可还原进入前的设置。</string>
+    <string name="scene_hint">一键切换听感与睡眠定时。再点一次当前档或点「关闭」可还原进入前的设置。</string>
     <string name="scene_drive_desc">车载驾驶音效，关掉睡眠定时</string>
     <string name="scene_commute_desc">清澈人声，适合路上听播客与流行</string>
     <string name="scene_sleep_desc">柔和环绕，并打开 45 分钟睡眠定时</string>
-    <string name="scene_off_desc">离开场景并还原进入前的听感、速度与睡眠定时</string>
+    <string name="scene_off_desc">离开场景并还原进入前的听感与睡眠定时</string>
     <string name="scene_chip_a11y">%1$s。%2$s</string>
 
     <!-- ================================================================
@@ -1031,7 +1016,7 @@
     <string name="po_sleep_off">未开启</string>
     <string name="po_section_ab_loop">A-B 循环</string>
     <string name="po_ab_line_looping">逐句循环中 %1$s–%2$s</string>
-    <string name="po_ab_range">区间 %1$s → %2$s（到 B 回 A；与变速兼容）</string>
+    <string name="po_ab_range">区间 %1$s → %2$s（到 B 回 A）</string>
     <string name="po_ab_a_set">已设 A %1$s，再设 B 开始循环</string>
     <string name="po_ab_hint">练唱：先设 A，再设 B；切歌自动清除</string>
     <string name="po_ab_set_a">设 A</string>
@@ -1050,9 +1035,6 @@
     <string name="po_overlay_style_sub">%1$s · 内置外观方案一键套用</string>
     <string name="po_export_lrc">导出歌词为 LRC</string>
     <string name="po_export_lrc_sub">保存到本地文件</string>
-    <string name="po_speed">速度</string>
-    <string name="po_pitch">变调</string>
-    <string name="po_original_key">原调</string>
     <string name="po_lyric_size">歌词字号</string>
     <string name="po_lyric_offset">歌词时间轴偏移</string>
     <string name="po_lyric_offset_sub">当前 %1$d ms（仅对本曲生效）</string>
@@ -1498,7 +1480,7 @@
 
     <!-- i18n 第 23 批：设置搜索双语关键词（ss_kw_*）— 中英同串，任一语言查询都能命中 -->
     <string name="ss_kw_appearance">外观 主题 theme appearance</string>
-    <string name="ss_kw_playback">播放 playback 速度 变调</string>
+    <string name="ss_kw_playback">播放 playback 续播 焦点 均衡器</string>
     <string name="ss_kw_lyrics">歌词 lyrics 字号</string>
     <string name="ss_kw_library">曲库 音乐库 存储 library storage 清理</string>
     <string name="ss_kw_about">关于 更新 about update 版本</string>
@@ -1507,13 +1489,8 @@
     <string name="ss_kw_theme_cover">取色 封面 动态色 dynamic</string>
     <string name="ss_kw_car_mode">车载 车机 car driving</string>
     <string name="ss_kw_bt_auto_car">蓝牙 自动 车机 bluetooth auto car a2dp</string>
-    <string name="ss_kw_speed_pitch">速度 变调 pitch tempo 倍速</string>
     <string name="ss_kw_resume">续播 恢复 上次 auto resume</string>
     <string name="ss_kw_boot_bg">开机 自启 boot background</string>
-    <string name="ss_kw_skip_silence">静音 跳过 silence</string>
-    <string name="ss_kw_skip_intro">片头 intro 固定秒 跳过片头</string>
-    <string name="ss_kw_skip_outro">片尾 outro 固定秒 跳过片尾</string>
-    <string name="ss_kw_gapless">无缝 gapless 连续</string>
     <string name="ss_kw_eq">均衡器 音效 EQ equalizer 低音 混响 ReplayGain</string>
     <string name="ss_kw_tap_lyrics">点歌词 跳转 seek</string>
     <string name="ss_kw_home_overlay">悬浮 桌面歌词 overlay floating</string>
@@ -1653,10 +1630,6 @@
     <string name="dr_src_local">%1$s（本地）</string>
     <string name="dr_src_online">%1$s（在线）</string>
     <string name="dr_src_unknown">%1$s（未知）</string>
-    <string name="dr_gapless">无缝播放：平台默认开启（Media3 单实例连续队列 + 分轨 encoder delay/padding；无关闭 API，设置页仅说明；历史偏好死键=%1$s）</string>
-    <string name="dr_skip_silence">跳过静音：%1$s</string>
-    <string name="dr_skip_intro">片头跳过：%1$d 秒（0=关）</string>
-    <string name="dr_skip_outro">片尾跳过：%1$d 秒（0=关）</string>
 
     <!-- i18n 第 24 批：SoftEqProbe 只读文案（sep_*）— 不改 SoftEq 行为 -->
     <string name="sep_sec">[软EQ]</string>
@@ -1772,7 +1745,7 @@
     <string name="scn_no_scheme">（无方案）</string>
     <string name="scn_none_paren">（无）</string>
     <!-- 同上：EQ 快照转储，`bands长度=… bass=…` 是给人 grep 的键值对，不是句子 -->
-    <string name="scn_snap_fmt" tools:ignore="PluralsCandidate">EQ%1$s preset=%2$s bands长度=%3$d bass=%4$d virtual=%5$d loudness=%6$d reverb=%7$s scheme=%8$s speed=%9$s pitch=%10$d sleep剩余=%11$dms</string>
+    <string name="scn_snap_fmt" tools:ignore="PluralsCandidate">EQ%1$s preset=%2$s bands长度=%3$d bass=%4$d virtual=%5$d loudness=%6$d reverb=%7$s scheme=%8$s sleep剩余=%9$dms</string>
 
     <!-- i18n 第 25 批：PlaybackQualityProbe (pq_*) -->
     <string name="pq_sec">[播放质量]</string>
@@ -2211,7 +2184,6 @@
     <string name="sub_last_checked">上次检查：%1$s</string>
     <string name="sub_last_sync">上次同步：%1$s</string>
     <string name="sub_never_checked">尚未检查</string>
-    <string name="sub_never_synced">尚未同步</string>
     <string name="sub_updates_badge">新增 %1$d · 下架 %2$d</string>
     <string name="sub_no_updates">暂无更新</string>
     <string name="sub_first_sync">首次检查将建立曲目快照</string>
@@ -2231,8 +2203,6 @@
     <string name="sub_updated">已更新订阅「%1$s」</string>
     <string name="sub_update_failed">更新订阅失败</string>
     <string name="sub_remove_title">取消订阅</string>
-    <string name="sub_synced_from_platform">订阅中</string>
-    <string name="sub_snapshot_only">离线快照</string>
     <string name="sub_subscribe">订阅</string>
     <string name="sub_subscribing">订阅中…</string>
     <string name="sub_collecting">收集曲目 %1$d</string>
@@ -2283,7 +2253,6 @@
     <string name="online_detail_replace_title">为「%1$s」寻找可播放版本</string>
     <string name="online_detail_replace_searching">正在搜索…</string>
     <string name="online_detail_replace_none">没有找到可替换的曲目</string>
-    <string name="online_detail_replace_apply">替换并播放</string>
     <string name="online_detail_replace_local">本地曲库</string>
     <string name="online_detail_missing_hint">有 %1$d 首因会员或版权限制可能无法播放，可长按尝试跨平台补歌</string>
     <string name="online_detail_similar">相似歌单</string>
@@ -2292,20 +2261,15 @@
     <string name="online_detail_download_one">下载这首</string>
     <string name="online_detail_remove_offline">移除离线</string>
     <string name="online_detail_viplabel">需会员</string>
-    <string name="online_detail_meta_checked">检查：%1$s</string>
     <string name="online_detail_views">播放：%1$s</string>
     <string name="search_aggregate">全平台聚合</string>
-    <string name="search_aggregate_sources">聚合来源</string>
     <string name="search_aggregate_failed">%1$d 个平台失败</string>
-    <string name="search_aggregate_loading">正在搜索全部平台…</string>
     <string name="search_aggregate_empty">各平台都没有找到相关歌单</string>
-    <string name="pl_edit_meta">编辑简介 / 标签 / 分组</string>
     <string name="pl_meta_desc">简介</string>
     <string name="pl_meta_tags">标签（逗号分隔）</string>
     <string name="pl_meta_folder">分组 / 文件夹</string>
     <string name="pl_meta_save">保存</string>
     <string name="pl_cover_pick">选择封面</string>
-    <string name="pl_cover_from_track">从歌单曲目选择</string>
     <string name="pl_cover_from_file">选择本地图片</string>
     <string name="pl_cover_clear">恢复默认封面</string>
     <string name="pl_copy">复制歌单</string>
@@ -2314,18 +2278,13 @@
     <string name="pl_merge">合并到其他歌单</string>
     <string name="pl_merge_title">合并到…</string>
     <string name="pl_merge_no_target">还没有其它歌单</string>
-    <string name="pl_merge_done">已并入「%1$s」</string>
     <string name="pl_move_group">批量移入分组</string>
     <string name="pl_group_folder">分组：%1$s</string>
     <string name="pl_folder_ungrouped">未分组</string>
     <string name="pl_export">导出歌单备份</string>
     <string name="pl_import">导入歌单备份</string>
-    <string name="pl_backup_done">已导出 %1$d 个歌单</string>
-    <string name="pl_backup_import_done">已导入 %1$d 个歌单 / %2$d 首曲目</string>
     <string name="pl_backup_failed">备份导入失败，请检查文件格式</string>
     <string name="pl_pin">置顶</string>
-    <string name="pl_unpin">取消置顶</string>
-    <string name="pl_playlist_list_title">歌单管理</string>
     <string name="pl_filter_all">全部</string>
     <string name="pl_filter_created">自建</string>
     <string name="pl_filter_saved">平台转存</string>
@@ -2339,9 +2298,7 @@
     <string name="online_detail_group_none">不分组</string>
     <string name="online_detail_saved_label">已转存到本地列表</string>
     <string name="online_detail_loaded_count">已加载 %1$d / 共 %2$d 首</string>
-    <string name="online_detail_meta_source">来源平台：%1$s</string>
     <string name="online_detail_updated">更新时间：%1$s</string>
-    <string name="online_detail_replace_local_apply">播放本地版本</string>
     <string name="pl_meta_edit">编辑简介 / 标签 / 分组</string>
     <string name="pl_cover_title">选择歌单封面</string>
     <string name="pl_cover_from_track_title">从歌单曲目选择封面</string>

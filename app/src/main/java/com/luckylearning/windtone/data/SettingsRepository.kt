@@ -7,7 +7,7 @@ import com.luckylearning.windtone.overlay.OverlayCollapseHelper
  *
  * ## 为什么需要它
  * 设置写入原先散落在两处：`OverlaySettings`（悬浮歌词 / 外观，17 个 setter）与
- * `PlaybackEngine`（速度 / 变调 / 静音 / 续播，5 个 setter）。每处都是
+ * `PlaybackEngine`（续播 / 开机后台起播，2 个 setter）。每处都是
  * 「夹取 → 写 Prefs → 更新界面状态」三行一式。问题有两个：这 22 个落盘点
  * 散在两处，没有一个地方能一眼看全「本应用到底有哪些设置」；改一处忘了另一处
  * 就会出现「界面变了、下次启动又变回去」这类难查的偏差。
@@ -21,8 +21,6 @@ import com.luckylearning.windtone.overlay.OverlayCollapseHelper
  *   的编排（见 `playback/OverlaySettings`），留在一处才不会把状态广播逻辑撒得到处都是。
  * - 夹取区间以 `Prefs` 各 setter 自身为准（它们已经 `coerceIn` 过），本类落盘后
  *   **回读一次**返回真实生效值，避免区间规则出现第二份定义。
- *   ⚠️ 例外：速度与变调的区间定义在播放域（`playback/Pitch`、[PLAYBACK_SPEED_RANGE]），
- *   `Prefs` 的对应 setter 不夹取，由调用方先夹好再传进来。
  *
  * ## 已接入的域
  * 播放域（[com.luckylearning.windtone.playback.OverlaySettings] 与
@@ -32,44 +30,6 @@ import com.luckylearning.windtone.overlay.OverlayCollapseHelper
 class SettingsRepository(val prefs: Prefs) {
 
     // ---------------------------------------------------------------- 播放
-
-    /**
-     * 播放速度（0.5..2.0）。区间见 [SettingsDefaults.PLAYBACK_SPEED_RANGE]。
-     * @return 夹取后真正落盘的值
-     */
-    fun setSpeed(speed: Float): Float {
-        val v = speed.coerceIn(
-            SettingsDefaults.PLAYBACK_SPEED_RANGE.start,
-            SettingsDefaults.PLAYBACK_SPEED_RANGE.endInclusive,
-        )
-        prefs.playbackSpeed = v
-        return v
-    }
-
-    /**
-     * 变调（半音）。区间由 `playback.Pitch` 权威定义，调用方需先夹取；
-     * 这里只负责落盘，返回值原样回传（`Prefs` 不做二次夹取）。
-     */
-    fun setPitchSemitones(semitones: Int): Int {
-        prefs.playbackPitchSemitones = semitones
-        return semitones
-    }
-
-    fun setSkipSilence(enabled: Boolean) {
-        prefs.skipSilence = enabled
-    }
-
-    /** H2：片头固定秒；返回夹紧后的值 */
-    fun setSkipIntroSeconds(seconds: Int): Int {
-        prefs.skipIntroSeconds = seconds
-        return prefs.skipIntroSeconds
-    }
-
-    /** H2：片尾固定秒；返回夹紧后的值 */
-    fun setSkipOutroSeconds(seconds: Int): Int {
-        prefs.skipOutroSeconds = seconds
-        return prefs.skipOutroSeconds
-    }
 
     fun setAutoResume(enabled: Boolean) {
         prefs.autoResume = enabled

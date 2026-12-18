@@ -10,7 +10,7 @@
 
 | 用例 | 钉什么 |
 | --- | --- |
-| `SettingsSearchTest`（+3） | 中文关键词「车载 / 悬浮 / 片头」；trim + 大小写；六分区 + OVERLAY 目录覆盖 |
+| `SettingsSearchTest`（+3） | 中文关键词「车载 / 悬浮 / 续播」；trim + 大小写；六分区 + OVERLAY 目录覆盖 |
 | `SettingsPageParentTest`（新） | `OVERLAY→LYRICS` 等父链；防悬浮窗返回误跳主页 |
 | `CarMetricsTest`（+1） | 760dp 高 / 1400dp 宽分界 |
 | `PlayerSwipeTest`（+3） | `resolvePane` 甩速、位移优先、非法宽度 |

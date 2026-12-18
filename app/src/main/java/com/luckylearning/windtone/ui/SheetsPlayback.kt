@@ -64,13 +64,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.luckylearning.windtone.playback.Pitch
 import com.luckylearning.windtone.playback.SleepTimer
 import com.luckylearning.windtone.ui.theme.glassContainerColor
-import kotlin.math.roundToInt
 
 /**
- * 播放相关的底部弹层：播放队列、睡眠定时、播放设置（速度 / 变调 / 歌词缩放与偏移）。
+ * 播放相关的底部弹层：播放队列、睡眠定时、播放设置（歌词缩放与偏移等）。
  *
  * 从 Sheets.kt 按「页面」拆出（v1.1.37）：原文件 1015 行混着四类互不相干的面板，
  * 改一处要整份读。拆分后按域分四个文件，本文件只留播放域。
@@ -423,20 +421,15 @@ fun SleepSheet(
  * 播放页的「更多」入口。
  *
  * 原先是一个塞了 13 个条目的下拉菜单，找一项要扫一整个列表。
- * 这里按「音效 / 睡眠 / 速度 / 歌词」分组，需要连续调节的项目直接内嵌滑块。
+ * 这里按「音效 / 场景 / 睡眠 / 歌词」分组，需要连续调节的项目直接内嵌滑块。
  */
 @Composable
 fun PlayerOptionsSheet(
-    speed: Float,
-    /** 变调：半音（-12..+12，0 = 原调） */
-    pitchSemitones: Int,
     lyricScale: Float,
     lyricOffsetMs: Int,
     sleepRemainingMs: Long,
     /** 车机：场景芯片用更大触控目标 */
     carMode: Boolean = false,
-    onSpeed: (Float) -> Unit,
-    onPitch: (Int) -> Unit,
     onLyricScale: (Float) -> Unit,
     onLyricOffset: (Int) -> Unit,
     onResetOffset: () -> Unit,
@@ -470,10 +463,6 @@ fun PlayerOptionsSheet(
     onClearAbLoop: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
-    // 2026-10-30：速度与变调默认收起。与设置页同一条理由 —— 两块滑块「一碰就改值」，
-    // 而这一层的入口是「播放设置」，多数人来这里调的是音效 / 睡眠定时，不是变速。
-    var showSpeedPitch by remember { mutableStateOf(false) }
-
     AppSheet(onDismissRequest = onDismiss, containerColor = glassContainerColor()) {
         Column(
             Modifier
@@ -542,24 +531,6 @@ fun PlayerOptionsSheet(
                 },
                 onClick = onOpenSleep,
             )
-
-            // v1.1.6：变调并入本组。两者在播放器里是同一个 `PlaybackParameters`，
-            // 界面上分开摆反而会让人以为它们互不影响（实际会互相覆盖，见 PlaybackEngine）。
-            CollapsibleSectionTitle(
-                title = stringResource(R.string.speed_and_pitch),
-                summary = stringResource(
-                    R.string.speed_and_pitch_summary,
-                    "%.2f".format(speed),
-                    Pitch.labelOf(pitchSemitones),
-                ),
-                expanded = showSpeedPitch,
-                onToggle = { showSpeedPitch = !showSpeedPitch },
-                compact = true,
-            )
-            if (showSpeedPitch) {
-                SpeedControl(speed = speed, onSpeed = onSpeed)
-                PitchControl(semitones = pitchSemitones, onPitch = onPitch)
-            }
 
             SectionLabel(stringResource(R.string.po_section_ab_loop))
             Text(
@@ -660,88 +631,6 @@ fun PlayerOptionsSheet(
  * （同包可见，不必 import）—— 与 [ResetButton] 落在 Common.kt 是同一条理由，
  * 别在第二个文件里再复制一份。
  */
-
-/** 速度：滑块 + 常用档位快捷片；拖动过程只更新本地值，松手才落盘 */
-@Composable
-private fun SpeedControl(speed: Float, onSpeed: (Float) -> Unit) {
-    var local by remember(speed) { mutableFloatStateOf(speed) }
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.po_speed), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Text(
-                "%.2fx".format(local),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        Slider(
-            value = local,
-            onValueChange = { local = it },
-            onValueChangeFinished = { onSpeed(local) },
-            valueRange = 0.5f..2.0f,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { sp ->
-                FilterChip(
-                    selected = kotlin.math.abs(sp - speed) < 0.01f,
-                    onClick = { onSpeed(sp) },
-                    label = { Text("${sp}x", fontSize = 12.sp) },
-                )
-            }
-        }
-    }
-}
-
-/**
- * 变调：滑块 + 常用档位快捷片，单位是**半音**而不是倍率。
- *
- * 为什么不用倍率：`0.89x` 没人看得懂，而「降两个半音」是唱歌的人一看就明白的。
- * 换算在 `playback/Pitch` 里，界面只认半音。
- *
- * 拖动过程只改本地值、松手才落盘 —— 与速度一致：这个参数会触发跨进程调用，
- * 逐帧写回会在拖动时打满播放服务的消息队列。
- */
-
-@Composable
-private fun PitchControl(semitones: Int, onPitch: (Int) -> Unit) {
-    var local by remember(semitones) { mutableFloatStateOf(semitones.toFloat()) }
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.po_pitch), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Text(
-                Pitch.labelOf(local.roundToInt()),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        Slider(
-            value = local,
-            onValueChange = { local = it },
-            onValueChangeFinished = { onPitch(local.roundToInt()) },
-            valueRange = Pitch.MIN_SEMITONES.toFloat()..Pitch.MAX_SEMITONES.toFloat(),
-            // 每个半音一档：24 段之间 23 个刻度，滑块自动吸附到整半音
-            steps = Pitch.MAX_SEMITONES - Pitch.MIN_SEMITONES - 1,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(-12, -6, 0, 6, 12).forEach { n ->
-                FilterChip(
-                    selected = n == semitones,
-                    onClick = { onPitch(n) },
-                    label = {
-                        Text(
-                            when {
-                                n == 0 -> stringResource(R.string.po_original_key)
-                                n > 0 -> "+$n"
-                                else -> "$n"
-                            },
-                            fontSize = 12.sp,
-                        )
-                    },
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun LyricScaleControl(scale: Float, onScale: (Float) -> Unit) {

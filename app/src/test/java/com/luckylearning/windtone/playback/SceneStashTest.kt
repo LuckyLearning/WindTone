@@ -21,11 +21,9 @@ class SceneStashTest {
         loudness: Int = 200,
         reverbId: String = "off",
         schemeId: String = "vocal",
-        speed: Float = 1.25f,
-        pitch: Int = -2,
         sleep: Long = 90_000L,
     ) = SceneStash.Snapshot(
-        enabled, presetId, bands, bass, virtual, loudness, reverbId, schemeId, speed, pitch, sleep,
+        enabled, presetId, bands, bass, virtual, loudness, reverbId, schemeId, sleep,
     )
 
     @Test
@@ -40,8 +38,6 @@ class SceneStashTest {
         assertEquals(200, back.loudness)
         assertEquals("off", back.reverbId)
         assertEquals("vocal", back.schemeId)
-        assertEquals(1.25f, back.speed, 0.0001f)
-        assertEquals(-2, back.pitchSemitones)
         assertEquals(90_000L, back.sleepRemainingMs)
     }
 
@@ -49,7 +45,7 @@ class SceneStashTest {
     fun `空 id 与零睡眠也能往返`() {
         val snap = sample(
             enabled = false, presetId = "", bands = "", bass = 0, virtual = 0,
-            loudness = 0, reverbId = "", schemeId = "", speed = 1.0f, pitch = 0, sleep = 0L,
+            loudness = 0, reverbId = "", schemeId = "", sleep = 0L,
         )
         val back = SceneStash.decode(SceneStash.encode(snap))!!
         assertFalse(back.enabled)
@@ -67,9 +63,9 @@ class SceneStashTest {
     @Test
     fun `坏格式返回 null`() {
         assertNull(SceneStash.decode(""))
-        assertNull(SceneStash.decode("v1"))
-        assertNull(SceneStash.decode("v0\u001f1\u001f\u001f\u001f0\u001f0\u001f0\u001f\u001f\u001f1.0\u001f0\u001f0"))
-        assertNull(SceneStash.decode("v1\u001ftrue\u001f\u001f\u001f0\u001f0\u001f0\u001f\u001f\u001f1.0\u001f0\u001f0"))
+        assertNull(SceneStash.decode("v2"))
+        assertNull(SceneStash.decode("v0\u001f1\u001f\u001f\u001f0\u001f0\u001f0\u001f\u001f\u001f0"))
+        assertNull(SceneStash.decode("v2\u001ftrue\u001f\u001f\u001f0\u001f0\u001f0\u001f\u001f\u001f0"))
     }
 
     // ---- 边界：切档还原基线 / 坏快照按无快照 / 负睡眠夹零 ----
@@ -88,13 +84,13 @@ class SceneStashTest {
     fun `数字字段坏了返回 null`() {
         val sep = '\u001f'
         fun pack(vararg f: String) = f.joinToString(sep.toString())
-        // enabled / bass / virtual / loudness / speed / pitch / sleep
-        assertNull(SceneStash.decode(pack("v1", "2", "p", "b", "0", "0", "0", "r", "s", "1.0", "0", "0")))
-        assertNull(SceneStash.decode(pack("v1", "1", "p", "b", "x", "0", "0", "r", "s", "1.0", "0", "0")))
-        assertNull(SceneStash.decode(pack("v1", "1", "p", "b", "0", "y", "0", "r", "s", "1.0", "0", "0")))
-        assertNull(SceneStash.decode(pack("v1", "1", "p", "b", "0", "0", "z", "r", "s", "1.0", "0", "0")))
-        assertNull(SceneStash.decode(pack("v1", "1", "p", "b", "0", "0", "0", "r", "s", "fast", "0", "0")))
-        assertNull(SceneStash.decode(pack("v1", "1", "p", "b", "0", "0", "0", "r", "s", "1.0", "半", "0")))
+        // enabled / bass / virtual / loudness / sleep
+        assertNull(SceneStash.decode(pack("v2", "2", "p", "b", "0", "0", "0", "r", "s", "0")))
+        assertNull(SceneStash.decode(pack("v2", "1", "p", "b", "x", "0", "0", "r", "s", "0")))
+        assertNull(SceneStash.decode(pack("v2", "1", "p", "b", "0", "y", "0", "r", "s", "0")))
+        assertNull(SceneStash.decode(pack("v2", "1", "p", "b", "0", "0", "z", "r", "s", "0")))
+        assertNull(SceneStash.decode(pack("v2", "1", "p", "b", "0", "0", "0", "r", "s", "ms")))
+        // 老 v1 快照同样校验数字列
         assertNull(SceneStash.decode(pack("v1", "1", "p", "b", "0", "0", "0", "r", "s", "1.0", "0", "ms")))
     }
 
@@ -102,7 +98,7 @@ class SceneStashTest {
     fun `负睡眠剩余夹到零`() {
         val sep = '\u001f'
         val raw = listOf(
-            "v1", "1", "flat", "0,0", "0", "0", "0", "off", "vocal", "1.0", "0", "-5",
+            "v2", "1", "flat", "0,0", "0", "0", "0", "off", "vocal", "-5",
         ).joinToString(sep.toString())
         val back = SceneStash.decode(raw)!!
         assertEquals(0L, back.sleepRemainingMs)
@@ -120,8 +116,6 @@ class SceneStashTest {
             loudness = -100,
             reverbId = "room_small",
             schemeId = "",
-            speed = 0.8f,
-            pitch = 3,
             sleep = 1_200_000L,
         )
         val raw = SceneStash.encode(baseline)
@@ -135,8 +129,6 @@ class SceneStashTest {
             assertEquals(-100, back.loudness)
             assertEquals("room_small", back.reverbId)
             assertEquals("", back.schemeId)
-            assertEquals(0.8f, back.speed, 0.0001f)
-            assertEquals(3, back.pitchSemitones)
             assertEquals(1_200_000L, back.sleepRemainingMs)
         }
         // 模拟「若误重拍」会得到不同串：同一 Snapshot 再 encode 应稳定相等
@@ -145,14 +137,35 @@ class SceneStashTest {
     }
 
     @Test
-    fun `极端速度与变调往返`() {
-        val slow = SceneStash.decode(SceneStash.encode(sample(speed = 0.5f, pitch = -12, sleep = Long.MAX_VALUE)))!!
-        assertEquals(0.5f, slow.speed, 0.0001f)
-        assertEquals(-12, slow.pitchSemitones)
-        assertEquals(Long.MAX_VALUE, slow.sleepRemainingMs)
-        val fast = SceneStash.decode(SceneStash.encode(sample(speed = 2.0f, pitch = 12)))!!
-        assertEquals(2.0f, fast.speed, 0.0001f)
-        assertEquals(12, fast.pitchSemitones)
+    fun `极端睡眠剩余往返`() {
+        val max = SceneStash.decode(SceneStash.encode(sample(sleep = Long.MAX_VALUE)))!!
+        assertEquals(Long.MAX_VALUE, max.sleepRemainingMs)
+        val zero = SceneStash.decode(SceneStash.encode(sample(sleep = 0L)))!!
+        assertEquals(0L, zero.sleepRemainingMs)
+    }
+
+    @Test
+    fun `老 v1 快照忽略速度变调两列仍可解码`() {
+        val sep = '\u001f'
+        // 旧版落盘：v1 + enabled/preset/bands/bass/virtual/loudness/reverb/scheme/speed/pitch/sleep
+        val raw = listOf(
+            "v1", "1", "bass_boost", "100,0,-50", "400", "100", "200",
+            "off", "vocal", "1.25", "-2", "90000",
+        ).joinToString(sep.toString())
+        val back = SceneStash.decode(raw)!!
+        assertTrue(back.enabled)
+        assertEquals("bass_boost", back.presetId)
+        assertEquals("100,0,-50", back.bandsCsv)
+        assertEquals(400, back.bass)
+        assertEquals(100, back.virtual)
+        assertEquals(200, back.loudness)
+        assertEquals("off", back.reverbId)
+        assertEquals("vocal", back.schemeId)
+        assertEquals(90_000L, back.sleepRemainingMs)
+        // 重新编码一律升级为 v2，不再带速度/变调列
+        val upgraded = SceneStash.encode(back)
+        assertTrue(upgraded.startsWith("v2" + sep))
+        assertEquals(back, SceneStash.decode(upgraded))
     }
 
     @Test

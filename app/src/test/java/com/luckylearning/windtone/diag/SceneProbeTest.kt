@@ -72,8 +72,6 @@ class SceneProbeTest {
                 loudness = 3,
                 reverbId = "",
                 schemeId = "car_drive",
-                speed = 1.0f,
-                pitchSemitones = 0,
                 sleepRemainingMs = 0L,
             ),
         )

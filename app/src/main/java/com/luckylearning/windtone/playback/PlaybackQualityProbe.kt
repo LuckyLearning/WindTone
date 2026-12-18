@@ -181,6 +181,5 @@ object PlaybackQualityProbe : AnalyticsListener {
                 lastAudioError ?: AppStrings.s(R.string.pq_none),
             ),
         )
-        // gapless 行由 DiagnosticsReport 追加（A7：平台默认开启说明 + 历史死键），避免本对象依赖 Context
     }.trimEnd()
 }

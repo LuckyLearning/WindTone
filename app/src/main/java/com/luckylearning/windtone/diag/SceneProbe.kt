@@ -122,8 +122,6 @@ internal object SceneProbe {
             snap.loudness,
             reverb,
             scheme,
-            snap.speed.toString(),
-            snap.pitchSemitones,
             snap.sleepRemainingMs,
         )
     }

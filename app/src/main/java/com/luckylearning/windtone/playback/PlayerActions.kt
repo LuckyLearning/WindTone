@@ -63,10 +63,6 @@ interface PlayerActions : OverlayActions {
     fun restoreQueueSnapshot(name: String)
 
     fun deleteQueueSnapshot(name: String)
-    fun setSpeed(speed: Float)
-
-    /** 变调：半音（-12..+12，0 = 原调），见 `playback/Pitch` */
-    fun setPitchSemitones(semitones: Int)
     fun sleepAfter(minutes: Int)
     fun sleepEndOfSong()
 
@@ -79,11 +75,6 @@ interface PlayerActions : OverlayActions {
     /** 再播 N 首后暂停（当前正在播的算第 1 首；N 经 clampSongCount） */
     fun sleepAfterSongs(count: Int)
     fun cancelSleep()
-    fun setSkipSilence(enabled: Boolean)
-    /** H2：片头固定秒（0=关，上限 120） */
-    fun setSkipIntroSeconds(seconds: Int)
-    /** H2：片尾固定秒（0=关，上限 120） */
-    fun setSkipOutroSeconds(seconds: Int)
 
     /** 记 A-B 循环 A 点为当前进度（C2） */
     fun markAbLoopA()
@@ -96,7 +87,7 @@ interface PlayerActions : OverlayActions {
 
     /**
      * D1 逐句循环：把一句歌词的起止灌入同一 [AbLoopState] 引擎（[AbLoopState.fromInterval]）。
-     * 切歌会清除；与手动 A-B、变速共用 seek 路径。
+     * 切歌会清除；与手动 A-B 共用 seek 路径。
      */
     fun loopLyricLine(startMs: Long, endMs: Long)
 

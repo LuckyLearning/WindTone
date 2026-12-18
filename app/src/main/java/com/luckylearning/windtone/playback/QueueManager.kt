@@ -59,7 +59,6 @@ class QueueManager(
         c.setMediaItems(queue.map { toMediaItem(it) }, i, startPositionMs.coerceAtLeast(0L))
         c.prepare()
         c.play()
-        host.applyPlaybackParams()
         host.onPlaybackStarted(i, queue[i].durationMs, queue.size)
         host.persistQueue()
     }
@@ -285,7 +284,6 @@ class QueueManager(
         fun updateProgress(positionMs: Long)
         fun postMessage(text: String)
         fun persistQueue()
-        fun applyPlaybackParams()
         fun onPlaybackStarted(currentIndex: Int, durationMs: Long, queueSize: Int)
         fun currentLibrary(): List<Song>
         fun startLibraryPlayback()

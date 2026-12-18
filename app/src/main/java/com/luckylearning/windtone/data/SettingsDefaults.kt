@@ -24,22 +24,6 @@ object SettingsDefaults {
     const val BT_AUTO_CAR_DEVICES = ""
     const val BT_AUTO_CAR_RESTORE = true
 
-    const val SPEED = 1.0f
-
-    /**
-     * 播放速度的合法区间（0.5..2.0）。
-     *
-     * 与其它区间常量放一起：速度是唯一「Prefs setter 不夹取」的数值设置
-     * （`Prefs.playbackSpeed` 原样落盘），区间定义在这儿，
-     * 由 `data/SettingsRepository.setSpeed` 读取后夹取。
-     */
-    val PLAYBACK_SPEED_RANGE = 0.5f..2.0f
-
-    /** 变调默认 = 原调（半音）。合法区间见 `playback/Pitch` */
-    const val PITCH_SEMITONES = 0
-
-    const val SKIP_SILENCE = false
-
     /**
      * 打开应用时是否从上次的进度接着播（v1.1.16）。
      *
@@ -82,12 +66,6 @@ object SettingsDefaults {
      * 默认与改前写死顺序一致。解析见 OverlayCollapseHelper.mergeHandleOrder。
      */
     const val OVERLAY_HANDLE_ORDER = "collapse,play_pause,player"
-
-    /**
-     * 无缝播放（C1→A7）：Media3 单实例 + 连续 MediaItems 默认识别分轨 encoder delay/padding。
-     * A7 起设置页改为只读说明（平台无关闭 API）；此常量仅保留给死键默认值，不再驱动 UI 开关。
-     */
-    const val GAPLESS_PLAYBACK = true
 
     /**
      * 在线歌曲自动缓存。默认开：暂停时补齐当前曲没缓存的后半段，缓冲充足时预取后续曲；
@@ -517,10 +495,6 @@ object SettingsDefaults {
     /** 曲间响度平衡：出厂关（需要后台分析音频，用户显式开启） */
     const val LOUDNESS_BALANCE = false
     const val REPLAY_GAIN_MODE = "TRACK"
-    /** H2：片头固定跳过秒数；0 = 关闭。上限见 IntroOutroSkip.MAX_SECONDS */
-    const val SKIP_INTRO_SECONDS = 0
-    /** H2：片尾固定跳过秒数；0 = 关闭 */
-    const val SKIP_OUTRO_SECONDS = 0
 
     /** 用户命名的均衡器预设（[com.luckylearning.windtone.playback.UserEqPresets] 编码）；空串 = 还没存过 */
     const val EQ_USER_PRESETS = ""

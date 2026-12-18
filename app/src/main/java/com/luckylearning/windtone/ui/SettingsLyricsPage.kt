@@ -88,7 +88,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.BuildConfig
-import com.luckylearning.windtone.playback.Pitch
 import com.luckylearning.windtone.ui.theme.windShadow
 import kotlin.math.abs
 import kotlin.math.roundToInt

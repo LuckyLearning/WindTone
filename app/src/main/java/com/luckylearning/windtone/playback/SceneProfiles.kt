@@ -4,7 +4,7 @@ package com.luckylearning.windtone.playback
  * 场景化模式的内置档位（驾车 / 通勤 / 助眠）。
  *
  * 与 [SoundSchemes] 的差别：方案只打包「听感」（EQ+增强）；场景再叠一层
- * **睡眠定时 / 变速 / 变调**，一键切到一种使用情境。用户自己的 EQ 预设也能
+ * **睡眠定时**，一键切到一种使用情境。用户自己的 EQ 预设也能
  * 被引用（[EqSource.USER_PRESET]），但本文件只钉住三档默认，不做自定义编辑器。
  *
  * 约束：
@@ -29,8 +29,6 @@ object SceneProfiles {
      * @param eqSource 均衡器从哪里取
      * @param eqRefId 对应源的 id
      * @param sleepMinutes null=不碰睡眠定时；0=取消；>0=启动 N 分钟
-     * @param speed null=不碰变速；否则夹到 [com.luckylearning.windtone.data.SettingsDefaults.PLAYBACK_SPEED_RANGE]
-     * @param pitchSemitones null=不碰变调；否则半音
      * @param playlistId 预留：可选歌单；MVP 三档都为 null
      */
     data class Profile(
@@ -38,39 +36,31 @@ object SceneProfiles {
         val eqSource: EqSource,
         val eqRefId: String,
         val sleepMinutes: Int? = null,
-        val speed: Float? = null,
-        val pitchSemitones: Int? = null,
         val playlistId: Long? = null,
     )
 
-    /** 驾车：车载驾驶方案 + 原速原调，关掉睡眠定时 */
+    /** 驾车：车载驾驶方案，关掉睡眠定时 */
     val DRIVE = Profile(
         id = "drive",
         eqSource = EqSource.SCHEME,
         eqRefId = SoundSchemes.CAR_DRIVE.id,
         sleepMinutes = 0,
-        speed = 1.0f,
-        pitchSemitones = 0,
     )
 
-    /** 通勤：清澈人声方案 + 原速原调，关掉睡眠定时 */
+    /** 通勤：清澈人声方案，关掉睡眠定时 */
     val COMMUTE = Profile(
         id = "commute",
         eqSource = EqSource.SCHEME,
         eqRefId = SoundSchemes.VOCAL.id,
         sleepMinutes = 0,
-        speed = 1.0f,
-        pitchSemitones = 0,
     )
 
-    /** 助眠：沉浸环绕 + 45 分钟睡眠定时，原速原调 */
+    /** 助眠：沉浸环绕 + 45 分钟睡眠定时 */
     val SLEEP = Profile(
         id = "sleep",
         eqSource = EqSource.SCHEME,
         eqRefId = SoundSchemes.SPACE.id,
         sleepMinutes = 45,
-        speed = 1.0f,
-        pitchSemitones = 0,
     )
 
     val ALL: List<Profile> = listOf(DRIVE, COMMUTE, SLEEP)

@@ -190,7 +190,7 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 | **音乐库** | 三种来源（系统媒体库 / SAF 目录 / 文件路径深度扫描）；五视图（歌曲·专辑·歌手·文件夹·歌单）；拼音与首字母搜索（`pinyin4j`）；6 种排序；字母悬浮索引 |
 | **扫描** | **默认不扫全盘**（`ScanScope.UNSET`），首次进入停在「选择音乐位置」页；可选全盘 / 指定目录；扫描结果落 **`songs` 曲库**（增量 upsert + 软删），二次启动直接读曲库 |
 | **歌词** | 同名 `.lrc`/`.krc`/`.yrc`/`.txt` 旁挂、音频内嵌标签、双语（原文+翻译）、逐曲偏移（±20s）、字号缩放、桌面悬浮歌词（1·3 行 / 字号 / 对齐 / 底板 / 颜色 / 双语副行） |
-| **播放** | Media3 ExoPlayer + MediaSessionService；后台播放、耳机/蓝牙控制；播放队列整队列持久化（`queue_songs` 表）；变速（0.5x–2.0x）；跳过静音；睡眠定时（倒计时/播完当前曲/专辑/队列）；响度增强 |
+| **播放** | Media3 ExoPlayer + MediaSessionService；后台播放、耳机/蓝牙控制；播放队列整队列持久化（`queue_songs` 表）；音频焦点丢失策略；睡眠定时（倒计时/播完当前曲/专辑/队列）；响度增强 |
 | **音效** | 音效方案一键包（8 条，`SoundSchemes`）、均衡器（16 个内置预设 + 5/6/10 段自定义）、低音增强、虚拟环绕、响度增强、**混响**（`AudioFx`，基于系统 `AudioEffect`，见 §6.10）；播放过渡：切歌淡入淡出 + 曲间音量平衡 + A/B 对比原声（`TrackVolume`，v1.1.52） |
 | **歌单/收藏** | 自建歌单（增删改、排序）、收藏、最近播放、最常播放、播放统计（次数/累计时长） |
 | **数据维护** | 诊断页「数据与存储」：曲库/目录/歌单/缓存占用快照、清理失效歌曲、清空封面缓存、重置用户数据（保留曲库） |
@@ -388,7 +388,6 @@ playback/                 ── 播放层 ──
   LoudnessScan.kt         响度数学纯函数（RMS/dBFS、增益夹取、衰减因子；衰减制不抬升）
   LoudnessCache.kt        曲目响度文件缓存（filesDir 文本文件，不进 Room——纯缓存不配 schema 升版）
   TrackLoudnessAnalyzer.kt MediaCodec 解码薄壳：前 120s → RMS 增益；失败静默返回 null
-  Pitch.kt                变调：半音 ↔ 倍率换算
   SleepTimer.kt           睡眠定时（单例，StateFlow 暴露剩余时间）
 
 overlay/                  ── 悬浮窗歌词（活在与界面无关的生命周期里）──
@@ -647,9 +646,7 @@ SharedPreferences 文件 `music_player_prefs`（**勿改名**）。v4 之后只�
 | `lyric_overlay_hidden_apps` | StringSet | `emptySet()` | **不显示悬浮窗的应用**（v1.1.29 新增）：名单内包名前台时悬浮窗收起（`OverlayVisibility.foregroundHidden`）。检测通道见 §11.15 |
 | `settings_debug_unlocked` | Bool | false | **调试分区是否已解锁**（v1.1.31 新增，默认 **false = 隐藏**）：关于与诊断页的「调试」分区（前台应用记录 / 悬浮歌词自检 / 崩溃日志 / 开机自启）只在为 true 时渲染。解锁 = 在「关于」卡上连点 5 次（`DEBUG_UNLOCK_TAPS`，计数不落盘）；关闭 = 分区顶部「显示调试功能」开关写回 false。纯界面态，不叫醒任何服务 |
 | `foreground_log_enabled` | Bool | false | **前台应用记录**（v1.1.29 新增，默认关）：开着才把前台切换写进 `files/foreground_app_log.tsv`（滚动 300 条）。与名单共用检测通道，二者任一需要时才拉起检测 |
-| `skip_silence` | Bool | false | 跳过静音 |
 | `dynamic_theme` | Bool | **true** | 封面主色动态主题 |
-| `playback_speed` | Float | 1.0 | 播放速度 |
 | `eq_enabled` / `eq_preset_id` / `eq_bands` / `eq_bass` / `eq_virtual` / `eq_loudness` / `eq_reverb_id` | — | — | 音效状态（`eq_preset_id` = 内置预设 id，空串 = 自定义；`eq_reverb_id` = 混响 id，空串 = 从未选过 = 关闭。见 §6.10） |
 | `soft_eq_user_confirm` | Bool | **false** | 软 EQ 用户确认（E5）：硬 EQ `DEVICE_REJECTED` 时仅候选；为 true 才 `SOFT_ACTIVE`。硬恢复强制关软、偏好保留。见 `docs/功能-软EQ.md` |
 | `auto_check_update` | Bool | **true** | 启动自动检查更新（唯一联网开关） |
@@ -665,6 +662,8 @@ SharedPreferences 文件 `music_player_prefs`（**勿改名**）。v4 之后只�
 通知栏歌词（`notify_lyrics`，功能已于 2026-10-15 整体移除）、
 权限询问标记（`perm_asked`，2026-10-15 清理——属性从来没被任何代码读过，权限状态由界面自己的
 `remember` 状态持有）、
+播放速度 / 变调 / 跳过静音 / 跳过片头片尾（`playback_speed` / `playback_pitch_semitones` / `skip_silence` /
+`skip_intro_seconds` / `skip_outro_seconds`，2026-12-18 随功能移除，老用户残留键不再读写）、
 搜索历史（`search_history`）——这些"成表、会增长"的数据 v4 起全部进 Room。
 Prefs 里**也没有**任何遗留键搬迁逻辑或 `data_v4_migrated` 之类的幂等标志。
 
@@ -1359,10 +1358,6 @@ WindTone-v{版本}-x86_64.apk         # 64 位 x86 模拟器 / 设备
    - 页内行仍用 `SwitchRow` / `SliderRow` / `ActionRow`，通过参数传入回调。
    - `SwitchRow` 的描述太长（超过约 30 字）时，副标题压成一行要点，详细说明挂到 `onInfo`（标题右侧的 `?` 图标 → 弹窗）。
    - 新增入口行用 `ActionRow(title, subtitle, onClick, trailing = 当前值摘要, chevron = true)`（chevron 仅给"进入另一个界面"的行，见 §10 第 14 条）。
-   - **成组滑块默认收起**（2026-10-30 口径）：一整组「用得少 + 一碰就改值」的控件（当前只有「速度与变调」）用
-     `CollapsibleSectionTitle(title, summary, expanded, onToggle, compact = 弹层里传 true)` 代替 `SectionTitle`，**收起状态不持久化**
-     ——每次进页面都收起，正是为了压掉误触面；`summary` 必须带上所有关键当前值（`1.00x · 原调`），否则收起后看不出被动过。
-     ⚠️ 收起态**不搬走** ↺：它仍在展开后各行的行尾（见 §11.14-①）。
    - **新文案一律落资源**：标题 / 副标题 / 弹窗说明写进 `res/values/strings.xml`（**中文，唯一一份**），
      行里用 `stringResource(R.string.xxx)`。**不要**为省事直接写中文字面量（见 §10 第 17 条）。
 4. 若 `SettingsScreen` 参数变了，同步改 `MainScreen.kt` 里的调用点。

@@ -428,8 +428,6 @@ private fun PlayerPage() {
         onSleepEndOfQueue = {},
         onSleepAfterSongs = {},
         onCancelSleep = {},
-        onSpeed = {},
-        onPitch = {},
         onExportLyrics = {},
     )
 }
@@ -488,11 +486,6 @@ internal fun SettingsShot(initial: com.luckylearning.windtone.ui.SettingsPage = 
         overlayHealth = LyricOverlayBus.Health(),
         onLyricScale = {},
         onLyricTapSeeks = {},
-        onSpeed = {},
-        onPitch = {},
-        onSkipSilence = {},
-        onSkipIntroSeconds = {},
-        onSkipOutroSeconds = {},
         onAutoResume = {},
         onAutoPlayOnBoot = {},
         onClearStats = {},

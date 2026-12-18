@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 会话内的周边动作：当前曲识别、歌词装载与自愈、封面、片头片尾跳过、进度轮询。
+ * 会话内的周边动作：当前曲识别、歌词装载与自愈、封面、进度轮询。
  *
  * 与 `PlaybackEngine*.kt` 同包并列，都是 [PlaybackEngine] 的扩展。这些方法共同点：
  * 每个都由「当前曲」派生，谁先谁后不改变对外契约，因此可以整体搬出而不动调用点。
@@ -291,38 +291,6 @@ internal fun PlaybackEngine.loadArtwork(song: Song) {
  * [setAppForeground] / [onIsPlayingChanged] 重新拉起。
  */
 
-/** H2：片头固定秒 seek（每曲一次；用户已拖过片头则不拉回） */
-internal fun PlaybackEngine.maybeApplyIntroSkip(c: MediaController) {
-    val mediaId = c.currentMediaItem?.mediaId
-    val rawDuration = c.duration
-    val duration = if (rawDuration > 0) rawDuration else (_player.value.current?.durationMs ?: 0L)
-    val pos = c.currentPosition.coerceAtLeast(0L)
-    val target = IntroOutroSkip.shouldApplyIntro(
-        alreadyApplied = mediaId != null && mediaId == introAppliedMediaId,
-        positionMs = pos,
-        introSec = prefs.skipIntroSeconds,
-        durationMs = duration,
-    ) ?: return
-    runCatching { c.seekTo(target) }
-    if (mediaId != null) introAppliedMediaId = mediaId
-}
-
-/** H2：片尾窗口内切下一首；每曲最多触发一次。**调用方负责保证当前确实在播** */
-internal fun PlaybackEngine.maybeApplyOutroSkip(c: MediaController, positionMs: Long) {
-    val mediaId = c.currentMediaItem?.mediaId
-    if (mediaId != null && mediaId == outroFiredMediaId) return
-    val rawDuration = c.duration
-    val duration = if (rawDuration > 0) rawDuration else (_player.value.current?.durationMs ?: 0L)
-    if (!IntroOutroSkip.shouldSkipOutro(positionMs, duration, prefs.skipOutroSeconds)) return
-    if (mediaId != null) outroFiredMediaId = mediaId
-    runCatching {
-        // 这里**不要**再 `play()`：`seekToNextMediaItem()` 本身保持 playWhenReady，
-        // 以前那句 `if (!c.playWhenReady) c.play()` 会把用户的暂停覆盖掉
-        // （片尾窗口内按暂停 → 被无视 → 下一首直接响）。
-        c.seekToNextMediaItem()
-    }
-}
-
 /**
  * 进度轮询（v1.2.40 重写为分层节流）。
  *
@@ -355,17 +323,13 @@ internal fun PlaybackEngine.startPositionTicker() {
         while (isActive) {
             val c = controller ?: break
             val pos = c.currentPosition.coerceAtLeast(0L)
-            // C2 A-B：到 B 则 seek 回 A（媒体时间轴，与变速兼容）
+            // C2 A-B：到 B 则 seek 回 A
             val abSeek = abLoop.seekIfNeeded(pos)
             if (abSeek != null) {
                 runCatching { c.seekTo(abSeek) }
             }
-            val playing = c.isPlaying
-            // H2：片尾跳过只在**真的在播**时判定。原先无条件调用，加上函数内部的
-            // `play()` 兜底，用户在片尾窗口内按暂停会被覆盖并直接切歌起播。
-            // 放在 playing 之后还能省掉一次跨进程 isPlaying。
-            if (playing) maybeApplyOutroSkip(c, pos)
             val now = SystemClock.elapsedRealtime()
+            val playing = c.isPlaying
 
             // 缓冲位置：只给进度条画缓冲段用，2s 一取
             if (now - lastBufferedAt >= BUFFERED_INTERVAL_MS) {

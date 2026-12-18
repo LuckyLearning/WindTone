@@ -99,7 +99,6 @@ class QueueManagerTest {
         assertEquals(3, p.host.started[0].third)
         assertEquals(songs, p.host.currentQueue)
         assertEquals(1, p.host.persistCount)
-        assertEquals(1, p.host.applyParamsCount)
     }
 
     @Test
@@ -531,7 +530,6 @@ class QueueManagerTest {
         var lastProgress: Long = -1
         val messages = mutableListOf<String>()
         var persistCount = 0
-        var applyParamsCount = 0
         val started = mutableListOf<Triple<Int, Long, Int>>()
         var library: List<Song> = emptyList()
         var libraryPlaybackStarted = 0
@@ -543,7 +541,6 @@ class QueueManagerTest {
         override fun updateProgress(positionMs: Long) { lastProgress = positionMs }
         override fun postMessage(text: String) { messages.add(text) }
         override fun persistQueue() { persistCount++ }
-        override fun applyPlaybackParams() { applyParamsCount++ }
         override fun onPlaybackStarted(currentIndex: Int, durationMs: Long, queueSize: Int) {
             started.add(Triple(currentIndex, durationMs, queueSize))
         }

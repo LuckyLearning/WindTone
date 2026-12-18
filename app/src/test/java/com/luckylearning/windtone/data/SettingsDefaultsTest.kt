@@ -67,11 +67,6 @@ class SettingsDefaultsTest {
         check("btAutoCarRestore", prefs.btAutoCarRestore, SettingsDefaults.BT_AUTO_CAR_RESTORE)
 
         // 播放
-        check("playbackSpeed", prefs.playbackSpeed, SettingsDefaults.SPEED)
-        check("playbackPitchSemitones", prefs.playbackPitchSemitones, SettingsDefaults.PITCH_SEMITONES)
-        check("skipSilence", prefs.skipSilence, SettingsDefaults.SKIP_SILENCE)
-        check("skipIntroSeconds", prefs.skipIntroSeconds, SettingsDefaults.SKIP_INTRO_SECONDS)
-        check("skipOutroSeconds", prefs.skipOutroSeconds, SettingsDefaults.SKIP_OUTRO_SECONDS)
         check("autoResume", prefs.autoResume, SettingsDefaults.AUTO_RESUME)
         check("autoPlayOnBoot", prefs.autoPlayOnBoot, SettingsDefaults.AUTO_PLAY_ON_BOOT)
         check("onlineCachePrefetch", prefs.onlineCachePrefetch, SettingsDefaults.ONLINE_CACHE_PREFETCH)

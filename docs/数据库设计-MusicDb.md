@@ -177,7 +177,7 @@ DAO：`ListenLogDao`（`since` / `sinceBySource` / `add` / `prune` / `clear`）�
 |---|---|
 | 扫描 | `scanScope`* / `scanScopeChosen` / `deepScan` / `minSongDurationSec` |
 | 展示 | `sort` / `libraryView` / `dynamicTheme` |
-| 播放 | `playbackSpeed` / `skipSilence` / `eq*` 六项 / `carMode` |
+| 播放 | `focusLossMode` / `autoResume` / `autoPlayOnBoot` / `eq*` 六项 / `carMode` |
 | 歌词 | `lyricScale` / `lyricWordByWord` / `notifyLyrics` / `lyricOverlay` / `lyricOverlayX` / `lyricOverlayY` |
 | 权限/更新 | `autoCheckUpdate` / `lastUpdateCheckAt` / `updateDownloadRoute`（`permissionAsked` 已于 2026-10-15 清理，从未被读取） |
 

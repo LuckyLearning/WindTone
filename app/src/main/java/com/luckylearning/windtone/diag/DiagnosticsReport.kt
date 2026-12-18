@@ -9,7 +9,6 @@ import androidx.core.app.NotificationManagerCompat
 import com.luckylearning.windtone.BuildConfig
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.CrashLog
-import com.luckylearning.windtone.data.Prefs
 import androidx.media3.common.util.UnstableApi
 import com.luckylearning.windtone.playback.PlaybackQualityProbe
 import com.luckylearning.windtone.playback.PlayerHandle
@@ -227,19 +226,7 @@ internal object DiagnosticsReport {
             foregroundReport = ForegroundProbe.buildReport(ForegroundProbe.collect(context)),
             logLines = DiagLog.snapshot(),
             performanceBlock = PerfMarks.buildReport(context),
-            playbackQualityBlock = buildString {
-                appendLine(PlaybackQualityProbe.report())
-                val prefs = Prefs(context)
-                appendLine(
-                    AppStrings.s(
-                        R.string.dr_gapless,
-                        if (prefs.gaplessPlayback) onOff(true) else onOff(false),
-                    ),
-                )
-                appendLine(AppStrings.s(R.string.dr_skip_silence, onOff(prefs.skipSilence)))
-                appendLine(AppStrings.s(R.string.dr_skip_intro, prefs.skipIntroSeconds))
-                appendLine(AppStrings.s(R.string.dr_skip_outro, prefs.skipOutroSeconds))
-            }.trimEnd(),
+            playbackQualityBlock = PlaybackQualityProbe.report(),
             defaultMusicBlock = DefaultMusicProbe.buildReport(context),
             memoryBlock = MemoryProbe.buildReport(context, library.songs.size),
             sceneBlock = SceneProbe.buildReport(context),

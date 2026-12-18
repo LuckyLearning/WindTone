@@ -10,7 +10,6 @@ import android.content.ComponentCallbacks
 import android.content.res.Configuration
 import android.util.Log
 import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import kotlinx.coroutines.sync.Mutex
@@ -108,11 +107,6 @@ class PlaybackEngine(
             debugUnlocked = prefs.debugUnlocked,
             // 车载模式：启动直接进播放页（跳过库主页）
             playerExpanded = prefs.carMode,
-            speed = prefs.playbackSpeed,
-            pitchSemitones = prefs.playbackPitchSemitones,
-            skipSilence = prefs.skipSilence,
-            skipIntroSeconds = prefs.skipIntroSeconds,
-            skipOutroSeconds = prefs.skipOutroSeconds,
             autoResume = prefs.autoResume,
             autoPlayOnBoot = prefs.autoPlayOnBoot,
         )
@@ -252,13 +246,10 @@ class PlaybackEngine(
         override fun updateProgress(positionMs: Long) = _progress.update { it.copy(positionMs = positionMs) }
         override fun postMessage(text: String) = messages.post(text)
         override fun persistQueue() = saveQueue()
-        override fun applyPlaybackParams() { controller?.let { applyPlaybackParams(it) } }
         override fun onPlaybackStarted(currentIndex: Int, durationMs: Long, queueSize: Int) {
             val c = controller
             LockScreenLyricPublisher.reset()
             clearAbLoopInternal()
-            introAppliedMediaId = null
-            outroFiredMediaId = null
             aliyunUrlRetried = false
             _progress.value = PlaybackProgress(0L, durationMs, 0L)
             _player.update {
@@ -303,17 +294,13 @@ class PlaybackEngine(
     internal var abLoop: AbLoopState = AbLoopState()
     /** D1：true = 当前区间来自歌词逐句循环（仅影响文案与 UI 标记） */
     private var abLoopFromLyric: Boolean = false
-    /** H2：本曲是否已做片头 seek */
-    internal var introAppliedMediaId: String? = null
-    /** H2：本曲是否已触发片尾切歌 */
-    internal var outroFiredMediaId: String? = null
 
     /**
      * 上一次 `onMediaItemTransition` 收到的 mediaId。
      *
      * 用来区分「真的换歌」与「同一首歌换包装」：封面回填 / 云盘直链补链 / 内嵌图回填
      * 都是 `replaceMediaItem` + `reason == PLAYLIST_CHANGED`，mediaId 不变。
-     * 只有后者才允许跳过清 A-B / 复位片头片尾标记。
+     * 只有后者才允许跳过清 A-B 循环 / 复位标记。
      */
     private var lastTransitionMediaId: String? = null
 
@@ -436,8 +423,6 @@ class PlaybackEngine(
         SceneMode.init(prefs)
         SceneMode.setHooks(
             SceneMode.Hooks(
-                setSpeed = { setSpeed(it) },
-                setPitchSemitones = { setPitchSemitones(it) },
                 startSleepMs = { SleepTimer.start(it) },
                 cancelSleep = { SleepTimer.cancel() },
                 sleepRemainingMs = { SleepTimer.remainingMs.value },
@@ -602,7 +587,6 @@ class PlaybackEngine(
             val c = controller ?: return
             if (playbackState == Player.STATE_READY) {
                 consecutiveErrors = 0
-                maybeApplyIntroSkip(c)
             }
             if (playbackState == Player.STATE_ENDED) {
                 // 单曲队列播完不会切歌：也把这首交给边播边存补齐并落盘。
@@ -628,7 +612,7 @@ class PlaybackEngine(
             if (LockScreenLyricPublisher.isUpdating) return
             // 同曲替换（封面回填 / 云盘补链 / 内嵌图回填 / 锁屏歌词跨会话回声）走 PLAYLIST_CHANGED，
             // 且 mediaId 不变 —— 这是「换包装不换歌」，不该清用户的 A-B 循环（一次封面加载就能把已设好
-            // 的逐句循环静默清空），也不该复位片头/片尾标记（否则片头会被重跳一次）。
+            // 的逐句循环静默清空）。
             val explicitSameItem = consumeSameItemReplace()
             val structuralSameItem =
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
@@ -640,8 +624,6 @@ class PlaybackEngine(
             if (!sameItem) {
                 LockScreenLyricPublisher.reset()
                 clearAbLoopInternal()
-                introAppliedMediaId = null
-                outroFiredMediaId = null
                 // 边播边存：这首不再出声后才允许补齐剩余分片（补齐走独立低限速通道，
                 // 不动队列；保存失败也不影响下一首）。同曲换封面等替换不算切歌。
                 // releaseCache：落盘确认后释放这首在播放缓存里的分片，避免同一份音频
@@ -685,7 +667,6 @@ class PlaybackEngine(
                 aliyunUrlRetried = false
                 schedulePendingWindow()
             }
-            maybeApplyIntroSkip(c)
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
@@ -867,7 +848,7 @@ class PlaybackEngine(
      * 拿到（必要时建立）与播放服务的控制器。
      *
      * **必须单飞**：冷启动时至少有两条路径会同时进来 —— `restoreQueueIfNeeded()`
-     * （恢复队列 / 断点续播）以及用户或界面触发的 `setSpeed()` / `playQueue()`。
+     * （恢复队列 / 断点续播）以及用户或界面触发的 `playQueue()`。
      * 原先的 `controller?.let { return it }` 与 `connection.connect()` 之间没有任何互斥，
      * 而 `connect()` 内部同样无并发保护，于是两次 `buildAsync()` 都会走完：
      * 后完成的那份覆盖 `controller` 字段，先完成的那份既没有 `releaseFuture` 也没
@@ -899,9 +880,6 @@ class PlaybackEngine(
                 ?.also {
                     controller = it
                     it.addListener(playerListener)
-                    // 服务刚起来时套用一次持久化的开关
-                    PlayerHandle.setSkipSilence(prefs.skipSilence)
-                    applyPlaybackParams(it)
                     _player.update { s ->
                         s.copy(
                             isPlaying = it.isPlaying,
@@ -909,7 +887,6 @@ class PlaybackEngine(
                             shuffle = it.shuffleModeEnabled,
                             durationMs = it.duration.coerceAtLeast(0L),
                             queueSize = it.mediaItemCount,
-                            speed = it.playbackParameters.speed,
                         )
                     }
                 }
@@ -1018,8 +995,6 @@ class PlaybackEngine(
             note = "从曲库第一首开始（之前没有播放记录）"
         }
 
-        applyPlaybackParams(c)
-        PlayerHandle.setSkipSilence(prefs.skipSilence)
         if (!c.isPlaying) c.play()
         delay(BOOT_PLAY_CONFIRM_MS)
 
@@ -1102,18 +1077,12 @@ class PlaybackEngine(
     /**
      * 恢复完队列后按设置决定要不要自动起播（v1.1.16）。
      *
-     * 判定本身在 [shouldAutoResume]（纯函数、可单测）；这里只负责把「决定要播」
-     * 落成起播前必须就绪的那几件事：套播放参数（速度 / 变调）、对齐跳过静音、再 `play()`。
-     * 为什么不指望 `ensureController` 里那次套用：它发生在 `prepare()` 之前，
-     * 而「自动续播」是唯一一条**没人按播放键**的起播路径 —— 参数只要有一次没跟上，
-     * 用户听到的就是「1.0x 的这首歌在 1.5x 的偏好下播」，且没有任何界面动作能纠正它。
+     * 判定本身在 [shouldAutoResume]（纯函数、可单测）；这里只负责把「决定要播」落成 `play()`。
      */
     internal fun resumeIfWanted(c: MediaController) {
         if (!forceAutoplayOnRestore &&
             !shouldAutoResume(prefs.autoResume, c.mediaItemCount, c.isPlaying)
         ) return
-        applyPlaybackParams(c)
-        PlayerHandle.setSkipSilence(prefs.skipSilence)
         c.play()
     }
 
@@ -1215,43 +1184,7 @@ class PlaybackEngine(
         prefs.queueSnapshots = QueueSnapshots.encode(next)
     }
 
-    // ---------------------------------------------------------------- 速度 / 定时 / 音效
-
-    override fun setSpeed(speed: Float) {
-        val s = settings.setSpeed(speed)
-        _player.update { it.copy(speed = s) }
-        scope.launch { ensureController()?.let { applyPlaybackParams(it) } }
-    }
-
-    /**
-     * 变调：半音（-12..+12，0 = 原调）。
-     *
-     * 与变速共用同一条 `PlaybackParameters` 写入路径 —— 见 [applyPlaybackParams] 的注释：
-     * 这两个参数在播放器里是**一个整体**，分别写会互相覆盖。
-     */
-    override fun setPitchSemitones(semitones: Int) {
-        val n = semitones.coerceIn(Pitch.MIN_SEMITONES, Pitch.MAX_SEMITONES)
-        settings.setPitchSemitones(n)
-        _player.update { it.copy(pitchSemitones = n) }
-        scope.launch { ensureController()?.let { applyPlaybackParams(it) } }
-    }
-
-    /**
-     * 把「速度 + 变调」一次性写进播放器。
-     *
-     * ⚠️ 必须用 `setPlaybackParameters` 整体替换：Media3 的 `Player.setPlaybackSpeed()` 内部
-     * 就是 `setPlaybackParameters(PlaybackParameters(speed, 1f))` —— **只调它会悄悄把变调打回原调**。
-     * 表现是「调好的变调，一拖速度就弹回原调」，且不报错、不留日志。
-     * 参数与当前值一致时直接返回，省掉一次跨进程调用。
-     */
-    private fun applyPlaybackParams(c: Player) {
-        val speed = prefs.playbackSpeed
-        val pitch = Pitch.factorOf(prefs.playbackPitchSemitones)
-        val target = PlaybackParameters(speed, pitch)
-        if (c.playbackParameters != target) {
-            c.setPlaybackParameters(target)
-        }
-    }
+    // ---------------------------------------------------------------- 定时 / 音效
 
     override fun sleepAfter(minutes: Int) = SleepTimer.start(minutes * 60_000L)
 
@@ -1340,24 +1273,6 @@ class PlaybackEngine(
     }
 
     override fun cancelSleep() = SleepTimer.cancel()
-
-    override fun setSkipSilence(enabled: Boolean) {
-        settings.setSkipSilence(enabled)
-        _player.update { it.copy(skipSilence = enabled) }
-        // 跳过静音是 ExoPlayer 专有开关，Player 接口上没有，走进程内句柄
-        PlayerHandle.setSkipSilence(enabled)
-    }
-
-    override fun setSkipIntroSeconds(seconds: Int) {
-        val v = settings.setSkipIntroSeconds(seconds)
-        _player.update { it.copy(skipIntroSeconds = v) }
-        controller?.let { maybeApplyIntroSkip(it) }
-    }
-
-    override fun setSkipOutroSeconds(seconds: Int) {
-        val v = settings.setSkipOutroSeconds(seconds)
-        _player.update { it.copy(skipOutroSeconds = v) }
-    }
 
     override fun markAbLoopA() {
         val pos = controller?.currentPosition?.coerceAtLeast(0L) ?: _progress.value.positionMs

@@ -87,9 +87,7 @@ import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.ThemeMode
 import com.luckylearning.windtone.data.UpdateChecker
-import com.luckylearning.windtone.playback.Pitch
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * 设置页的层级：**一个主页面 + 六个子页**。
@@ -312,15 +310,6 @@ fun SettingsScreen(
     onLyricScale: (Float) -> Unit,
     /** 点歌词行是否跳转（默认关，v1.1.23） */
     onLyricTapSeeks: (Boolean) -> Unit,
-    /** 双语歌词显示模式：0 都显示 / 1 只中文 / 2 只英文 —— v1.1.18 */
-    onSpeed: (Float) -> Unit,
-    /** 变调：半音（-12..+12，0 = 原调） */
-    onPitch: (Int) -> Unit,
-    onSkipSilence: (Boolean) -> Unit,
-    /** H2：片头固定秒 */
-    onSkipIntroSeconds: (Int) -> Unit,
-    /** H2：片尾固定秒 */
-    onSkipOutroSeconds: (Int) -> Unit,
     /** 「打开应用继续上次播放」：冷启动恢复队列后是否自动起播 —— v1.1.16 */
     onAutoResume: (Boolean) -> Unit,
     /** 开机后台起播（v1.1.24） */
@@ -545,11 +534,6 @@ fun SettingsScreen(
 
                         SettingsPage.PLAYBACK -> SettingsPlaybackPage(
                             player = player,
-                            onSpeed = onSpeed,
-                            onPitch = onPitch,
-                            onSkipSilence = onSkipSilence,
-                            onSkipIntroSeconds = onSkipIntroSeconds,
-                            onSkipOutroSeconds = onSkipOutroSeconds,
                             onAutoResume = onAutoResume,
                             onAutoPlayOnBoot = onAutoPlayOnBoot,
                         )

@@ -3,8 +3,8 @@ package com.luckylearning.windtone.playback
 /**
  * A-B 区间循环（C2）纯状态机。
  *
- * 与 Media3 变速兼容：比较的是媒体时间轴上的 [positionMs]（ExoPlayer.currentPosition），
- * 不是墙钟；变速只改变到达 B 的快慢，不改变区间语义。
+ * 比较的是媒体时间轴上的 [positionMs]（ExoPlayer.currentPosition），不是墙钟，
+ * 因此拖进度、暂停恢复后区间语义不变。
  *
  * D1（逐句循环）扩展点：用 [fromInterval] 把一句歌词的起止灌进同一引擎即可，
  * 不必另开一套 seek 逻辑。

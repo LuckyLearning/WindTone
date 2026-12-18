@@ -45,7 +45,6 @@ class SceneProfilesTest {
     fun `驾车用车载驾驶方案且关掉睡眠`() {
         assertEquals(SoundSchemes.CAR_DRIVE.id, SceneProfiles.DRIVE.eqRefId)
         assertEquals(0, SceneProfiles.DRIVE.sleepMinutes)
-        assertEquals(1.0f, SceneProfiles.DRIVE.speed)
     }
 
     @Test
@@ -228,14 +227,12 @@ class SceneProfilesTest {
     }
 
     @Test
-    fun `三档听感与速度变调契约钉死`() {
+    fun `三档听感契约钉死`() {
         assertEquals(SoundSchemes.VOCAL.id, SceneProfiles.COMMUTE.eqRefId)
         assertEquals(0, SceneProfiles.COMMUTE.sleepMinutes)
         assertEquals(SoundSchemes.SPACE.id, SceneProfiles.SLEEP.eqRefId)
         assertEquals(45, SceneProfiles.SLEEP.sleepMinutes)
         for (p in SceneProfiles.ALL) {
-            assertEquals(1.0f, p.speed)
-            assertEquals(0, p.pitchSemitones)
             assertEquals(SceneProfiles.EqSource.SCHEME, p.eqSource)
             assertNotNull(p.sleepMinutes) // MVP 都明确写睡眠（0=取消 / >0=启动）
         }

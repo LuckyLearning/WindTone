@@ -67,9 +67,9 @@ import kotlinx.coroutines.launch
  * 应用自己的 `MediaController` 连接方式完全不变（仍按组件名 `SessionToken` 建连），
  * 因为两者绑定的就是同一个 binder。
  *
- * **关于 `@OptIn(UnstableApi::class)`**：`ExoPlayer.Builder.setSkipSilenceEnabled`、
- * `ExoPlayer.audioSessionId`、`Player.Listener.onAudioSessionIdChanged` 都标着 Media3 的
- * `@UnstableApi`。构建脚本里的 `-opt-in=androidx.media3.common.util.UnstableApi` 只让
+ * **关于 `@OptIn(UnstableApi::class)`**：`ExoPlayer.audioSessionId`、
+ * `Player.Listener.onAudioSessionIdChanged` 等标着 Media3 的 `@UnstableApi`。构建脚本里的
+ * `-opt-in=androidx.media3.common.util.UnstableApi` 只让
  * **编译器**闭嘴，lint 不认这个开关（`UnsafeOptInUsageError`），所以这里显式标一次。
  * 类级标注可以覆盖到 `onCreate` 里的匿名 `Player.Listener` —— lint 会往上找最近的标注。
  * 本应用与 Media3 是紧耦合（整个播放内核就是 ExoPlayer），不是「顺手用了个内部 API」。
@@ -134,8 +134,6 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
 
-        // A7 无缝：单 ExoPlayer + 连续 MediaItem 队列；Media3 读分轨 encoder delay/padding。
-        // 平台无关闭 API；设置页为只读说明（Prefs.gaplessPlayback 为 C1 死键）。
         // E1 Soft EQ + #9 stereo balance: see PlaybackAudioProcessors (B2/B3 isActive unload).
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -167,7 +165,6 @@ class PlaybackService : MediaLibraryService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
-            .setSkipSilenceEnabled(Prefs(this).skipSilence)
             // B1 分场景 LoadControl：本地 file/content 小缓冲；http(s)/网盘仍 30s/120s。
             // Media3 默认上限只有 50 秒，弱网无损易卡；远程侧保持既有大垫。
             .setLoadControl(sceneLoadControl)
