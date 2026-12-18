@@ -305,15 +305,28 @@ internal object ForegroundProbe {
      * 车机上「复制粘贴」不一定方便，落盘后可用文件管理器 / USB 取走，
      * 也便于连续多次采集后对比。
      */
+    private const val KEEP_FILES = 3
+
     fun saveToFile(context: Context, report: String): String? = runCatching {
         val dir = java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "diagnostics")
         if (!dir.exists()) dir.mkdirs()
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val file = java.io.File(dir, "fg_probe_$stamp.txt")
         file.writeText(report)
+        prune(dir)
         file.absolutePath
     }.getOrElse {
         Log.w(TAG, AppStrings.s(R.string.fp_save_failed), it)
         null
+    }
+
+    internal fun prune(dir: java.io.File) {
+        val files = dir.listFiles()?.filter { it.isFile && it.name.startsWith("fg_probe_") } ?: return
+        if (files.size <= KEEP_FILES) return
+        files.sortedWith(
+            compareByDescending<java.io.File> { it.lastModified() }.thenByDescending { it.name },
+        )
+            .drop(KEEP_FILES)
+            .forEach { runCatching { it.delete() } }
     }
 }

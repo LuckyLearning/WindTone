@@ -37,6 +37,8 @@ class ForensicsScriptTest {
         assertTrue(text.contains("adb logcat"))
         assertTrue(text.contains("dumpsys package"))
         assertTrue(text.contains("dumpsys activity services"))
+        assertTrue(text.contains("dumpsys notification | grep -A20"))
+        assertFalse("不应包含高权限敏感参数 --noredact", text.contains("--noredact"))
         assertTrue(text.contains("run-as"))
         assertTrue(text.contains("一键取证") || text.contains("取证完成"))
     }

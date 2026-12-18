@@ -146,9 +146,11 @@ class ParallelDownload(
 
     private fun runSegment(seg: RangeSegment) {
         var pos = seg.start
+        var zeroProgressRetries = 0
         try {
             RandomAccessFile(file, "rw").use { raf ->
                 while (pos <= seg.endInclusive && !canceled.get()) {
+                    val beforePos = pos
                     val conn = connect(pos, seg.endInclusive)
                     try {
                         val code = conn.responseCode
@@ -175,7 +177,18 @@ class ParallelDownload(
                     } finally {
                         runCatching { conn.disconnect() }
                     }
-                    // 连接提前断在段中间：循环会从当前位置续传，不算失败
+                    // 连接提前断在段中间：允许续传；若连续无任何字节推进则退避并在超限后报错，避免空转死循环
+                    if (pos <= seg.endInclusive && !canceled.get()) {
+                        if (pos == beforePos) {
+                            zeroProgressRetries++
+                            if (zeroProgressRetries > MAX_ZERO_PROGRESS_RETRIES) {
+                                throw IOException("分段提前结束: pos=$pos")
+                            }
+                            Thread.sleep(150L * zeroProgressRetries)
+                        } else {
+                            zeroProgressRetries = 0
+                        }
+                    }
                 }
             }
             lock.withLock {
@@ -225,6 +238,7 @@ class ParallelDownload(
         const val CONNECT_TIMEOUT_MS = 12_000
         const val READ_TIMEOUT_MS = 20_000
         const val MAX_REDIRECTS = 5
+        const val MAX_ZERO_PROGRESS_RETRIES = 3
         const val WAIT_TIMEOUT_MS = 60_000L
         const val REAP_TIMEOUT_MS = 600L
     }

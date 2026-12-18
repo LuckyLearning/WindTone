@@ -1627,10 +1627,11 @@ internal fun CarVinylPane(
         }
     }
 
+    val currentOnToggle by rememberUpdatedState(onToggle)
     BoxWithConstraints(
         modifier = modifier.pointerInput(Unit) {
             // 双击唱片 = 播放 / 暂停，和手机封面一致（行车中不敢去点小按钮时的兜底）
-            detectTapGestures(onDoubleTap = { onToggle() })
+            detectTapGestures(onDoubleTap = { currentOnToggle() })
         },
         contentAlignment = Alignment.Center,
     ) {

@@ -1,7 +1,6 @@
 package com.luckylearning.windtone.data.aliyun
 
 import android.content.Context
-import com.luckylearning.windtone.data.HOUR_MS
 import com.luckylearning.windtone.data.ListenBucket
 import com.luckylearning.windtone.data.model.TrackFragment
 import org.json.JSONArray
@@ -49,28 +48,35 @@ class AliyunTrackStore(context: Context) {
     private val sp = context.applicationContext
         .getSharedPreferences("aliyun_tracks", Context.MODE_PRIVATE)
 
-    fun get(driveId: String, fileId: String): AliyunTrackRecord? = all()[key(driveId, fileId)]
+    fun get(driveId: String, fileId: String): AliyunTrackRecord? =
+        synchronized(LOCK) { all()[key(driveId, fileId)] }
 
-    fun favoriteKeys(): Set<String> = all().values.filter { it.favorite }.map { it.key }.toSet()
+    fun favoriteKeys(): Set<String> =
+        synchronized(LOCK) { all().values.filter { it.favorite }.map { it.key }.toSet() }
 
     fun favorites(): List<AliyunTrackRecord> =
-        all().values.filter { it.favorite }.sortedByDescending { it.lastPlayedAt }
+        synchronized(LOCK) { all().values.filter { it.favorite }.sortedByDescending { it.lastPlayedAt } }
 
     fun recent(): List<AliyunTrackRecord> =
-        all().values.filter { it.lastPlayedAt > 0L }.sortedByDescending { it.lastPlayedAt }.take(100)
+        synchronized(LOCK) {
+            all().values.filter { it.lastPlayedAt > 0L }.sortedByDescending { it.lastPlayedAt }.take(100)
+        }
 
     fun mostPlayed(): List<AliyunTrackRecord> =
-        all().values.filter { it.playCount > 0 }.sortedByDescending { it.playCount }.take(100)
+        synchronized(LOCK) {
+            all().values.filter { it.playCount > 0 }.sortedByDescending { it.playCount }.take(100)
+        }
 
-    fun records(): List<AliyunTrackRecord> = all().values.toList()
+    fun records(): List<AliyunTrackRecord> =
+        synchronized(LOCK) { all().values.toList() }
 
     /**
      * 历史 SP 小时桶（v6 前使用，现仅保留读取能力用于数据排查）。
      * 报告已统一读 Room `listen_log`，[addListenTime] 不再写入这里。
      */
-    fun listenBuckets(): List<ListenBucket> {
+    fun listenBuckets(): List<ListenBucket> = synchronized(LOCK) {
         val raw = sp.getString(HOURS, null) ?: return emptyList()
-        return runCatching {
+        runCatching {
             val arr = JSONArray(raw)
             buildList {
                 for (i in 0 until arr.length()) {
@@ -90,8 +96,8 @@ class AliyunTrackStore(context: Context) {
         fileName: String,
         folderName: String?,
         parentFileId: String?,
-    ) {
-        val existing = get(driveId, fileId)
+    ) = synchronized(LOCK) {
+        val existing = all()[key(driveId, fileId)]
         if (existing == null) {
             val (title, artist) = AliyunRules.splitDisplayName(fileName)
             put(
@@ -106,7 +112,7 @@ class AliyunTrackStore(context: Context) {
                     album = AliyunRules.albumName(folderName),
                 ),
             )
-            return
+            return@synchronized
         }
         val parent = parentFileId?.takeIf { it.isNotBlank() } ?: existing.parentFileId
         val folder = folderName?.takeIf { it.isNotBlank() } ?: existing.folderName
@@ -123,8 +129,8 @@ class AliyunTrackStore(context: Context) {
         artist: String?,
         album: String?,
         durationMs: Long,
-    ) {
-        val existing = get(driveId, fileId) ?: AliyunTrackRecord(driveId, fileId)
+    ) = synchronized(LOCK) {
+        val existing = all()[key(driveId, fileId)] ?: AliyunTrackRecord(driveId, fileId)
         put(
             existing.copy(
                 title = title?.takeIf { it.isNotBlank() } ?: existing.title,
@@ -135,39 +141,39 @@ class AliyunTrackStore(context: Context) {
         )
     }
 
-    fun rememberDuration(driveId: String, fileId: String, durationMs: Long) {
-        if (durationMs <= 0L) return
-        val existing = get(driveId, fileId) ?: return
-        if (existing.durationMs == durationMs) return
+    fun rememberDuration(driveId: String, fileId: String, durationMs: Long) = synchronized(LOCK) {
+        if (durationMs <= 0L) return@synchronized
+        val existing = all()[key(driveId, fileId)] ?: return@synchronized
+        if (existing.durationMs == durationMs) return@synchronized
         put(existing.copy(durationMs = durationMs))
     }
 
-    fun toggleFavorite(driveId: String, fileId: String): Boolean {
-        val existing = get(driveId, fileId) ?: AliyunTrackRecord(driveId, fileId)
+    fun toggleFavorite(driveId: String, fileId: String): Boolean = synchronized(LOCK) {
+        val existing = all()[key(driveId, fileId)] ?: AliyunTrackRecord(driveId, fileId)
         val next = !existing.favorite
         put(existing.copy(favorite = next, lastPlayedAt = System.currentTimeMillis()))
-        return next
+        next
     }
 
-    fun recordPlay(mediaId: String, now: Long) {
-        val parsed = parseMediaId(mediaId) ?: return
-        val existing = get(parsed.first, parsed.second) ?: AliyunTrackRecord(parsed.first, parsed.second)
+    fun recordPlay(mediaId: String, now: Long) = synchronized(LOCK) {
+        val parsed = TrackFragment.parseMediaId(mediaId) ?: return@synchronized
+        val existing = all()[key(parsed.first, parsed.second)] ?: AliyunTrackRecord(parsed.first, parsed.second)
         put(existing.copy(playCount = existing.playCount + 1, lastPlayedAt = now))
     }
 
-    fun addListenTime(mediaId: String, ms: Long, now: Long) {
-        if (ms <= 0L) return
-        val parsed = parseMediaId(mediaId) ?: return
-        val existing = get(parsed.first, parsed.second) ?: AliyunTrackRecord(parsed.first, parsed.second)
+    fun addListenTime(mediaId: String, ms: Long, now: Long) = synchronized(LOCK) {
+        if (ms <= 0L) return@synchronized
+        val parsed = TrackFragment.parseMediaId(mediaId) ?: return@synchronized
+        val existing = all()[key(parsed.first, parsed.second)] ?: AliyunTrackRecord(parsed.first, parsed.second)
         put(existing.copy(playedMs = existing.playedMs + ms, lastPlayedAt = now))
         // 小时桶已统一写入 Room listen_log（由 PlaybackStats.addListenBucket），
         // 这里不再另写一份 SP：原 addBucket 无任何读取点，却每 30 秒全量重写 JSON。
     }
 
-    fun saveQueue(snapshot: AliyunQueueSnapshot?) {
+    fun saveQueue(snapshot: AliyunQueueSnapshot?) = synchronized(LOCK) {
         if (snapshot == null || snapshot.items.isEmpty()) {
             sp.edit().remove(QUEUE).apply()
-            return
+            return@synchronized
         }
         val arr = JSONArray()
         snapshot.items.forEach { item ->
@@ -190,9 +196,9 @@ class AliyunTrackStore(context: Context) {
         ).apply()
     }
 
-    fun loadQueue(): AliyunQueueSnapshot? {
+    fun loadQueue(): AliyunQueueSnapshot? = synchronized(LOCK) {
         val raw = sp.getString(QUEUE, null) ?: return null
-        return runCatching {
+        runCatching {
             val o = JSONObject(raw)
             val arr = o.optJSONArray("items") ?: return null
             val items = (0 until arr.length()).mapNotNull { i ->
@@ -274,14 +280,10 @@ class AliyunTrackStore(context: Context) {
         )
     }
 
-    private fun parseMediaId(mediaId: String): Pair<String, String>? {
-        if (!mediaId.startsWith("aliyun:")) return null
-        return TrackFragment.parse(mediaId.removePrefix("aliyun:"))
-    }
-
     private fun key(driveId: String, fileId: String) = "$driveId/$fileId"
 
     private companion object {
+        val LOCK = Any()
         const val TRACKS = "tracks"
         const val QUEUE = "queue"
         const val HOURS = "listen_hours"

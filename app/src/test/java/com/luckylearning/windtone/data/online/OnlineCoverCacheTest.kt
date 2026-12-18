@@ -129,4 +129,31 @@ class OnlineCoverCacheTest {
         OnlineCover.rememberBytesForTest("not-a-url", byteArrayOf(0xFF.toByte(), 0xD8.toByte()))
         assertNull(OnlineCover.cachedBytes("not-a-url"))
     }
+
+    @Test
+    fun chunkedCoverExceedingCapAbortsAndClosesStream() {
+        var closed = false
+        val body = object : okhttp3.ResponseBody() {
+            override fun contentType(): okhttp3.MediaType? = null
+            override fun contentLength(): Long = -1L // chunked, unknown length
+            override fun source(): okio.BufferedSource = okio.Buffer().apply {
+                write(ByteArray(64 * 1024))
+            }
+            override fun close() {
+                closed = true
+                super.close()
+            }
+        }
+        val response = okhttp3.Response.Builder()
+            .request(okhttp3.Request.Builder().url("https://img.example.com/huge.jpg").build())
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body(body)
+            .build()
+
+        val got = OnlineCover.readCoverBytesCapped(response, "https://img.example.com/huge.jpg", limit = 16 * 1024)
+        assertNull(got)
+        assertTrue(closed)
+    }
 }

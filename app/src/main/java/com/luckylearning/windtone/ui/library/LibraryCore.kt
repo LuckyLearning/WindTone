@@ -144,15 +144,28 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         }
     }
 
+    private val queueSongsCallback: (List<Song>) -> Unit = { includeSongs(it) }
+    private val playRecordedCallback: () -> Unit = {
+        session.playlists.refreshPlaylists()
+        if (_library.value.report != null) session.reports.loadReport()
+    }
+
     /**
      * 把播放引擎的统计回调接到曲库：起播时把新入库的歌并进内存列表，
      * 落库后刷新最近播放、播放统计和（若已打开过）收听报告。
      */
     fun bindPlaybackRecording() {
-        playback.onQueueSongs = { includeSongs(it) }
-        playback.onPlayRecorded = {
-            session.playlists.refreshPlaylists()
-            if (_library.value.report != null) session.reports.loadReport()
+        playback.onQueueSongs = queueSongsCallback
+        playback.onPlayRecorded = playRecordedCallback
+    }
+
+    /** 仅当全局引擎仍指向本会话回调时才摘除，避免误清后续新会话刚挂上的回调。 */
+    internal fun unbindPlaybackRecording() {
+        if (playback.onQueueSongs === queueSongsCallback) {
+            playback.onQueueSongs = null
+        }
+        if (playback.onPlayRecorded === playRecordedCallback) {
+            playback.onPlayRecorded = null
         }
     }
 
@@ -449,18 +462,24 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         // 从内存曲库「扫掉」（行还在 DB 里，但界面与播放队列看不到），要到下次冷启动才复原。
         // 它们与扫描结果在同一个列表里排序、同样参与搜索与分组 —— 这正是「同级」的含义。
         val onlineSongs: suspend () -> List<Song> = { dao.onlineVisible().mapNotNull { it.toSong() } }
-        if (raw.isEmpty()) return@withContext onlineSongs()
-        val folderIdByDocId = session.folders.folders.associate { it.docId to it.id }
-        val existing = dao.allIdUri().associate { it.uri to it.id }
-        // 四列元数据只补空、不清值：快扫拿不到流派/年份时，不该抹掉上次深扫读到的标签
-        val metaByUri = dao.allMeta().associateBy { it.uri }
-        // 用户主动「移出曲库」的歌：整行跳过，既不更新也不重置排除标记，
-        // 于是重扫之后它们仍然不会回到曲库（这正是与「软删」的区别所在）。
-        val excluded = dao.excludedUris().toSet()
         val now = System.currentTimeMillis()
+        if (raw.isEmpty()) {
+            db.withTransaction {
+                dao.markMissing(scanStart, now)
+            }
+            session.folders.refreshFolderCounts()
+            return@withContext onlineSongs()
+        }
+        val folderIdByDocId = session.folders.folders.associate { it.docId to it.id }
         val out = ArrayList<Song>(raw.size)
 
         db.withTransaction {
+            val existing = dao.allIdUri().associate { it.uri to it.id }
+            // 四列元数据只补空、不清值：快扫拿不到流派/年份时，不该抹掉上次深扫读到的标签
+            val metaByUri = dao.allMeta().associateBy { it.uri }
+            // 用户主动「移出曲库」的歌：整行跳过，既不更新也不重置排除标记，
+            // 于是重扫之后它们仍然不会回到曲库（这正是与「软删」的区别所在）。
+            val excluded = dao.excludedUris().toSet()
             // 批量落库：逐条 insert/update 在 3000 首时是 3000 次独立 SQL 与协程调度，
             // 虽已在同一事务里省掉 fsync，常数仍可观。这里把新歌 / 旧歌分两组，
             // 各一次批量调用；Room 的 insertAll 返回 rowid 列表，按顺序回填 dbId。
@@ -514,8 +533,8 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
     }
 
     /**
-     * 回到「等待选择扫描范围」：清空曲库与扫描缓存。
-     * 只清本地扫描结果，**不动**用户数据（收藏/歌单/统计）。
+     * 回到「等待选择扫描范围」：清空本地扫描结果，**完整保留**用户数据
+     * （`song_state` 收藏/统计/偏移、`playlist_songs` 歌单关联、`queue_songs` 队列及 `ONLINE` 在线曲目）。
      */
     internal fun clearLibraryForScopeReset() {
         PinyinIndex.build(emptyList())
@@ -539,9 +558,29 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             )
         }
         scope.launch {
-            withContext(Dispatchers.IO) { db.songDao().clear() }
-            index.clearIds()
-            index.clearStates()
+            val (remainingOnline, statesAfter) = withContext(Dispatchers.IO) {
+                val songDao = db.songDao()
+                val stateDao = db.songStateDao()
+                val now = System.currentTimeMillis().coerceAtLeast(1L)
+                db.withTransaction {
+                    songDao.resetLocalPreservingUserData(now)
+                    session.folders.refreshFolderCounts()
+
+                    val statesNow = stateDao.all()
+                    val stateById = statesNow.associateBy { it.songId }
+                    val onlineVisible = songDao.onlineVisible().mapNotNull { it.toSong(stateById[it.id]) }
+                    onlineVisible to statesNow
+                }
+            }
+            index.replaceStates(statesAfter)
+            if (remainingOnline.isEmpty()) {
+                index.clearIds()
+                refreshGroups()
+            } else {
+                applyLibrary(remainingOnline, skipped = 0, fromCache = true)
+            }
+            session.playlists.refreshPlaylists()
+            refreshStats()
         }
         refreshGroups()
     }

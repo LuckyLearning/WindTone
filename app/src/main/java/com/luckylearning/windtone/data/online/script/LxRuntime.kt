@@ -6,12 +6,14 @@ import android.os.HandlerThread
 import android.util.Base64
 import android.util.Log
 import com.whl.quickjs.android.QuickJSLoader
+import com.whl.quickjs.wrapper.JSFunction
+import com.whl.quickjs.wrapper.JSObject
 import com.whl.quickjs.wrapper.QuickJSContext
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.HttpUrl
+import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -23,8 +25,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.IOException
+import java.net.InetAddress
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -81,7 +85,9 @@ class LxRuntime(
     private val handler = Handler(thread.looper)
     private val client = com.luckylearning.windtone.data.online.OnlineHttp.client(
         connectSeconds = 15, readSeconds = 20, callSeconds = 30,
-    )
+    ).newBuilder()
+        .dns(PublicOnlyDns)
+        .build()
 
     private var js: QuickJSContext? = null
 
@@ -120,23 +126,35 @@ class LxRuntime(
                 QuickJSLoader.init()
                 val ctx = QuickJSContext.create()
                 js = ctx
+                runCatching {
+                    ctx.setMaxStackSize(MAX_JS_STACK_BYTES)
+                    ctx.setMemoryLimit(MAX_JS_MEMORY_BYTES)
+                }
                 ctx.setConsole(ConsoleBridge(script.name))
                 createEnvObj(ctx)
                 val preload = context.assets.open("lx/preload.js")
                     .use { it.readBytes().toString(Charsets.UTF_8) }
-                ctx.evaluate(preload)
-                ctx.getGlobalObject().getJSFunction("lx_setup").call(
-                    key,
-                    script.id,
-                    script.name,
-                    script.description,
-                    script.version,
-                    script.author,
-                    script.homepage,
-                    script.code,
-                )
+                (ctx.evaluate(preload) as? JSObject)?.release()
+                val setupFn: JSFunction? = ctx.globalObject.getJSFunction("lx_setup")
+                if (setupFn != null) {
+                    try {
+                        val setupRet = setupFn.call(
+                            key,
+                            script.id,
+                            script.name,
+                            script.description,
+                            script.version,
+                            script.author,
+                            script.homepage,
+                            script.code,
+                        )
+                        (setupRet as? JSObject)?.release()
+                    } finally {
+                        runCatching { setupFn.release() }
+                    }
+                }
                 try {
-                    ctx.evaluate(script.code)
+                    (ctx.evaluate(script.code) as? JSObject)?.release()
                 } catch (t: Throwable) {
                     // 与洛雪一致：脚本抛错时通知 preload 标记已 init，再按「有没有
                     // 收到 inited」判定成败 —— 有些源会在末尾抛一个无关异常但已 init 成功
@@ -175,6 +193,7 @@ class LxRuntime(
      * @return 脚本返回的 url / 歌词文本；失败返回 null
      */
     suspend fun invoke(source: String, action: String, info: JSONObject): String? {
+        if (destroyed) return null
         val deferred = CompletableDeferred<String?>()
         val requestKey = "u" + UUID.randomUUID().toString().replace("-", "")
         waiters[requestKey] = deferred
@@ -182,9 +201,7 @@ class LxRuntime(
             callJs("request", LxRequestEnvelope.build(requestKey, source, action, info).toString())
         }
         return try {
-            withTimeout(20_000L) { deferred.await() }
-        } catch (t: Throwable) {
-            null
+            withTimeoutOrNull(20_000L) { deferred.await() }
         } finally {
             waiters.remove(requestKey)
         }
@@ -195,6 +212,9 @@ class LxRuntime(
         destroyed = true
         httpCalls.values.forEach { runCatching { it.cancel() } }
         httpCalls.clear()
+        waiters.keys.toList().forEach { k -> waiters.remove(k)?.complete(null) }
+        initLatch.countDown()
+        handler.removeCallbacksAndMessages(null)
         handler.post {
             runCatching { js?.destroy() }
             js = null
@@ -258,15 +278,18 @@ class LxRuntime(
                 rsaEncrypt(
                     data = base64Decode(args.getOrNull(0) as? String),
                     publicKeyBase64 = args.getOrNull(1) as? String ?: "",
-                    padding = args.getOrNull(3) as? String ?: "RSA/ECB/NoPadding",
+                    padding = (args.getOrNull(2) as? String)?.takeIf { it.isNotBlank() } ?: "RSA/ECB/NoPadding",
                 )
             }.getOrDefault("")
         }
         global.setProperty("__lx_native_call__set_timeout") { args: Array<Any?> ->
             val id = (args.getOrNull(0) as? Number)?.toInt() ?: return@setProperty null
             val delay = (args.getOrNull(1) as? Number)?.toLong() ?: 0L
+            val safeDelay = delay.coerceIn(0L, 60_000L)
             // preload 的 callbacks 用 Number 作键，所以回灌时也必须是数字字面量
-            handler.postDelayed({ callJs("__set_timeout__", id.toString()) }, delay)
+            if (!destroyed) {
+                handler.postDelayed({ if (!destroyed) callJs("__set_timeout__", id.toString()) }, safeDelay)
+            }
             null
         }
     }
@@ -352,10 +375,15 @@ class LxRuntime(
 
     /** 宿主 → 脚本。只可在 JS 线程调用；[payload] 必须是合法 JSON 文本。 */
     private fun callJs(action: String, payload: String?) {
-        val fn = js?.globalObject?.getJSFunction("__lx_native__") ?: return
-        runCatching {
-            if (payload == null) fn.call(key, action) else fn.call(key, action, payload)
-        }.onFailure { Log.w(TAG, "调用脚本失败 $action: ${it.message}") }
+        val fn: JSFunction = js?.globalObject?.getJSFunction("__lx_native__") ?: return
+        try {
+            val ret = if (payload == null) fn.call(key, action) else fn.call(key, action, payload)
+            (ret as? JSObject)?.release()
+        } catch (t: Throwable) {
+            Log.w(TAG, "调用脚本失败 $action: ${t.message}")
+        } finally {
+            runCatching { fn.release() }
+        }
     }
 
     private fun post(block: () -> Unit) {
@@ -368,71 +396,22 @@ class LxRuntime(
     /**
      * 脚本发起的请求，语义照洛雪 `core/init/userApi/request.js`：
      *
-     * - 默认头 `User-Agent: <桌面 Chrome>` + `Accept: application/json`（脚本显式给的同名头覆盖默认）；
-     * - POST 且未指定 Content-Type：有 `form` → urlencoded，有 `formData` → multipart，否则 JSON；
-     * - Content-Type 为 JSON 且有 body → 序列化成 JSON 文本；
+     * - 默认头 `Accept: application/json`（大小写不敏感检查，脚本显式给的同名头覆盖默认）；
+     * - 未指定 Content-Type 时：有 `form` → urlencoded，有 `formData` → multipart，否则 JSON；
+     * - 有 `form` 且未显式传 `body` 时编码表单；有 `body` 时字符串原样发（JS 侧已序列化），
+     *   对象/数组按 JSON 序列化，不再把字符串二次 quote、也不丢弃非 JSON 正文；
      * - **响应 body 先尝试 `JSON.parse`，能解析就给对象** —— 这是脚本里
      *   `body.code === 0` 能成立的前提，给纯文本会让所有源静默失败；
      * - `binary=true` 时给字节数组（preload 的 `utils.buffer.bufToString` 接受数组）。
      */
     private fun startHttpRequest(requestKey: String, url: String, options: JSONObject?) {
-        // 严格解析：startsWith("http") 会让 "httpx://" 之类的畸形前缀进入 OkHttp，
-        // 而 OkHttp 的 Request.Builder().url() 对部分畸形串行为不一致。
-        val parsed = runCatching { url.toHttpUrlOrNull() }.getOrNull()
-        if (parsed == null || (parsed.scheme != "http" && parsed.scheme != "https")) {
+        val request = buildScriptHttpRequest(url, options)
+        if (request == null) {
             respondError(requestKey, "unsupported url scheme")
             return
         }
-        val headers = options?.optJSONObject("headers")?.let { JSONObject(it.toString()) }
-            ?: JSONObject()
-        if (!headers.has("Accept")) headers.put("Accept", "application/json")
 
-        var method = options?.optString("method").orEmpty().ifBlank { "get" }.uppercase()
-        var contentType = if (headers.has("Content-Type")) headers.optString("Content-Type") else null
-        val form = options?.optJSONObject("form")
-        val formData = options?.optJSONObject("formData")
-        var bodyText: String? = null
-
-        if (method == "POST" && contentType == null) {
-            when {
-                form != null -> {
-                    contentType = "application/x-www-form-urlencoded"
-                    bodyText = encodeForm(form)
-                }
-                formData != null -> {
-                    contentType = "multipart/form-data"
-                }
-                else -> contentType = "application/json"
-            }
-        }
-        if (contentType != null && !headers.has("Content-Type")) headers.put("Content-Type", contentType)
-        val rawBody = options?.opt("body")
-        if (contentType?.startsWith("application/json") == true &&
-            rawBody != null && rawBody != JSONObject.NULL
-        ) {
-            bodyText = if (rawBody is String) JSONObject.quote(rawBody) else rawBody.toString()
-        }
-
-        val builder = Request.Builder().url(parsed)
-        for (name in headers.keys()) {
-            runCatching { builder.addHeader(name, headers.optString(name)) }
-        }
-        val requestBody: RequestBody? = when {
-            formData != null && contentType?.startsWith("multipart") == true -> {
-                val mp = MultipartBody.Builder().setType(MultipartBody.FORM)
-                for (name in formData.keys()) {
-                    mp.addFormDataPart(name, formData.optString(name))
-                }
-                mp.build()
-            }
-            bodyText != null -> bodyText.toRequestBody(contentType?.toMediaTypeOrNull())
-            method in setOf("POST", "PUT", "PATCH", "DELETE") ->
-                ByteArray(0).toRequestBody(contentType?.toMediaTypeOrNull())
-            else -> null
-        }
-        builder.method(method, requestBody)
-
-        val call = client.newCall(builder.build())
+        val call = client.newCall(request)
         httpCalls[requestKey] = call
         val timeoutMs = options?.optLong("timeout")?.takeIf { it in 1..60_000 } ?: 13_000L
         runCatching { call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS) }
@@ -490,18 +469,6 @@ class LxRuntime(
         )
     }
 
-    /** 表单编码用 `encodeURIComponent` 语义（空格是 %20，不是 URLEncoder 的 +） */
-    private fun encodeForm(form: JSONObject): String {
-        val sb = StringBuilder()
-        for (name in form.keys()) {
-            if (sb.isNotEmpty()) sb.append('&')
-            sb.append(URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
-                .append('=')
-                .append(URLEncoder.encode(form.optString(name), "UTF-8").replace("+", "%20"))
-        }
-        return sb.toString()
-    }
-
     // ---------------------------------------------------------------- 加密
 
     private fun base64Decode(text: String?): ByteArray =
@@ -509,34 +476,6 @@ class LxRuntime(
 
     private fun shaHex(algo: String, bytes: ByteArray): String =
         MessageDigest.getInstance(algo).digest(bytes).joinToString("") { "%02x".format(it) }
-
-    /**
-     * 照洛雪 `crypto/AES.encrypt(String data, String key, String iv, String mode)`：
-     * 入参都是 base64，`iv` 为空串走 ECB（`AES` = AES/ECB/NoPadding），否则 CBC + PKCS7。
-     */
-    private fun aesEncrypt(data: ByteArray, key: ByteArray, iv: ByteArray, mode: String): String {
-        val cipher = Cipher.getInstance(mode)
-        val secret = SecretKeySpec(key, "AES")
-        if (iv.isEmpty()) {
-            cipher.init(Cipher.ENCRYPT_MODE, secret)
-        } else {
-            val finalIv = ByteArray(16)
-            System.arraycopy(iv, 0, finalIv, 0, minOf(iv.size, 16))
-            cipher.init(Cipher.ENCRYPT_MODE, secret, IvParameterSpec(finalIv))
-        }
-        return Base64.encodeToString(cipher.doFinal(data), Base64.NO_WRAP)
-    }
-
-    /** 照洛雪 `crypto/RSA.encryptRSAToString`：公钥是去掉 PEM 头的 base64，入参也是 base64 */
-    private fun rsaEncrypt(data: ByteArray, publicKeyBase64: String, padding: String): String {
-        val spec = java.security.spec.X509EncodedKeySpec(
-            Base64.decode(publicKeyBase64.trim(), Base64.DEFAULT),
-        )
-        val publicKey = java.security.KeyFactory.getInstance("RSA").generatePublic(spec)
-        val cipher = Cipher.getInstance(padding)
-        cipher.init(Cipher.ENCRYPT_MODE, publicKey)
-        return Base64.encodeToString(cipher.doFinal(data), Base64.NO_WRAP)
-    }
 
     /** 脚本里的 console.* 落到 logcat，前缀带脚本名，方便排查「某个源为什么安静失败」 */
     private class ConsoleBridge(private val scriptName: String) : QuickJSContext.Console {
@@ -561,6 +500,163 @@ class LxRuntime(
         private const val TAG = "LxRuntime"
         /** 音源脚本单次 HTTP 响应上限：足够覆盖歌词/歌单/封面，挡住异常大响应 */
         private const val MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+        private const val MAX_JS_STACK_BYTES = 1 * 1024 * 1024
+        private const val MAX_JS_MEMORY_BYTES = 64 * 1024 * 1024
+    }
+}
+
+private val BODY_METHODS = setOf("POST", "PUT", "PATCH", "DELETE")
+
+internal fun findHeaderKey(headers: JSONObject, target: String): String? =
+    headers.keys().asSequence().firstOrNull { it.equals(target, ignoreCase = true) }
+
+/** 表单编码用 `encodeURIComponent` 语义（空格是 %20，不是 URLEncoder 的 +） */
+internal fun encodeForm(form: JSONObject): String {
+    val sb = StringBuilder()
+    for (name in form.keys()) {
+        if (sb.isNotEmpty()) sb.append('&')
+        sb.append(URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
+            .append('=')
+            .append(URLEncoder.encode(form.optString(name), "UTF-8").replace("+", "%20"))
+    }
+    return sb.toString()
+}
+
+internal fun buildScriptHttpRequest(url: String, options: JSONObject?): Request? {
+    val parsed = runCatching { url.toHttpUrlOrNull() }.getOrNull()
+    if (parsed == null || (parsed.scheme != "http" && parsed.scheme != "https")) {
+        return null
+    }
+    val headers = options?.optJSONObject("headers")?.let { JSONObject(it.toString()) }
+        ?: JSONObject()
+    if (findHeaderKey(headers, "Accept") == null) {
+        headers.put("Accept", "application/json")
+    }
+
+    val method = options?.optString("method").orEmpty().ifBlank { "get" }.uppercase()
+    val existingCtKey = findHeaderKey(headers, "Content-Type")
+    var contentType = existingCtKey?.let { headers.optString(it).takeIf { v -> v.isNotBlank() } }
+    val form = options?.optJSONObject("form")
+    val formData = options?.optJSONObject("formData")
+    val rawBody = options?.opt("body")
+    val hasRawBody = rawBody != null && rawBody != JSONObject.NULL
+    var bodyText: String? = null
+
+    if (contentType == null && (method in BODY_METHODS || form != null || formData != null || hasRawBody)) {
+        contentType = when {
+            form != null -> "application/x-www-form-urlencoded"
+            formData != null -> "multipart/form-data"
+            else -> "application/json"
+        }
+    }
+
+    if (form != null && bodyText == null && !hasRawBody) {
+        bodyText = encodeForm(form)
+        if (contentType == null) contentType = "application/x-www-form-urlencoded"
+    }
+
+    if (hasRawBody && bodyText == null) {
+        bodyText = if (rawBody is String) rawBody else rawBody.toString()
+    }
+
+    val isMultipart = formData != null && (contentType == null || contentType.startsWith("multipart", ignoreCase = true))
+    if (isMultipart && existingCtKey != null) {
+        headers.remove(existingCtKey)
+    } else if (!isMultipart && contentType != null && findHeaderKey(headers, "Content-Type") == null) {
+        headers.put("Content-Type", contentType)
+    }
+
+    val builder = Request.Builder().url(parsed)
+    for (name in headers.keys()) {
+        runCatching { builder.addHeader(name, headers.optString(name)) }
+    }
+    val allowsBody = method != "GET" && method != "HEAD"
+    val requestBody: RequestBody? = when {
+        !allowsBody -> null
+        isMultipart && formData != null -> {
+            val mp = MultipartBody.Builder().setType(MultipartBody.FORM)
+            for (name in formData.keys()) {
+                mp.addFormDataPart(name, formData.optString(name))
+            }
+            mp.build()
+        }
+        bodyText != null -> bodyText.toRequestBody(contentType?.toMediaTypeOrNull())
+        method in BODY_METHODS -> ByteArray(0).toRequestBody(contentType?.toMediaTypeOrNull())
+        else -> null
+    }
+    return runCatching { builder.method(method, requestBody).build() }.getOrNull()
+}
+
+/**
+ * 照洛雪 `crypto/AES.encrypt(String data, String key, String iv, String mode)`：
+ * 入参都是 base64，`iv` 为空串时 ECB（`AES`）直接初始化，CBC 模式则用全零 16 字节 IV
+ * （不能直接调无 IV 的 `cipher.init`，否则 Conscrypt 会生成随机 IV 导致服务端解不开）。
+ */
+internal fun aesEncrypt(data: ByteArray, key: ByteArray, iv: ByteArray, mode: String): String {
+    val cipher = Cipher.getInstance(mode)
+    val secret = SecretKeySpec(key, "AES")
+    if (mode.contains("/CBC/", ignoreCase = true)) {
+        val finalIv = ByteArray(16)
+        if (iv.isNotEmpty()) {
+            System.arraycopy(iv, 0, finalIv, 0, minOf(iv.size, 16))
+        }
+        cipher.init(Cipher.ENCRYPT_MODE, secret, IvParameterSpec(finalIv))
+    } else if (iv.isEmpty()) {
+        cipher.init(Cipher.ENCRYPT_MODE, secret)
+    } else {
+        val finalIv = ByteArray(16)
+        System.arraycopy(iv, 0, finalIv, 0, minOf(iv.size, 16))
+        cipher.init(Cipher.ENCRYPT_MODE, secret, IvParameterSpec(finalIv))
+    }
+    return Base64.encodeToString(cipher.doFinal(data), Base64.NO_WRAP)
+}
+
+/** 照洛雪 `crypto/RSA.encryptRSAToString`：公钥是去掉 PEM 头的 base64，入参也是 base64 */
+internal fun rsaEncrypt(data: ByteArray, publicKeyBase64: String, padding: String): String {
+    val spec = java.security.spec.X509EncodedKeySpec(
+        Base64.decode(publicKeyBase64.trim(), Base64.DEFAULT),
+    )
+    val publicKey = java.security.KeyFactory.getInstance("RSA").generatePublic(spec)
+    val cipher = Cipher.getInstance(padding)
+    cipher.init(Cipher.ENCRYPT_MODE, publicKey)
+    return Base64.encodeToString(cipher.doFinal(data), Base64.NO_WRAP)
+}
+
+/**
+ * 阻断脚本侧 HTTP 请求（含 30x 重定向）访问回环、链路本地、内网私网与组播地址（防 SSRF）。
+ */
+internal object PublicOnlyDns : Dns {
+    @Volatile
+    internal var allowLoopbackForTest: Boolean = false
+
+    override fun lookup(hostname: String): List<InetAddress> {
+        val resolved = Dns.SYSTEM.lookup(hostname)
+        if (resolved.isEmpty() || resolved.any { !isAllowed(it) }) {
+            throw UnknownHostException("Blocked non-public address")
+        }
+        return resolved
+    }
+
+    internal fun isAllowed(addr: InetAddress): Boolean {
+        if (allowLoopbackForTest && addr.isLoopbackAddress) return true
+        if (addr.isLoopbackAddress ||
+            addr.isLinkLocalAddress ||
+            addr.isSiteLocalAddress ||
+            addr.isAnyLocalAddress ||
+            addr.isMulticastAddress
+        ) {
+            return false
+        }
+        val raw = addr.address
+        // IPv6 Unique Local Address (fc00::/7)
+        if (raw.size == 16 && (raw[0].toInt() and 0xFE) == 0xFC) {
+            return false
+        }
+        // IPv4 "this network" 0.0.0.0/8
+        if (raw.size == 4 && (raw[0].toInt() and 0xFF) == 0) {
+            return false
+        }
+        return true
     }
 }
 

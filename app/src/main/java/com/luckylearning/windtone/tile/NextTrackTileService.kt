@@ -7,10 +7,14 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.playback.PlaybackService
+import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -31,17 +35,22 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class NextTrackTileService : TileService() {
 
-    private val scope = CoroutineScope(Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onStartListening() {
         super.onStartListening()
         refreshTile()
     }
 
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
     override fun onClick() {
         super.onClick()
         scope.launch {
-            val conn = withTimeoutOrNull(4000L) { connect() } ?: return@launch
+            val conn = connect(4000L) ?: return@launch
             try {
                 val c = conn.first
                 if (c.mediaItemCount > 0) c.seekToNextMediaItem()
@@ -55,7 +64,7 @@ class NextTrackTileService : TileService() {
     private fun refreshTile() {
         val tile = qsTile ?: return
         scope.launch {
-            val conn = withTimeoutOrNull(3000L) { connect() }
+            val conn = connect(3000L)
             if (conn == null) {
                 tile.state = Tile.STATE_UNAVAILABLE
                 tile.setSubtitleCompat(getString(R.string.tile_idle))
@@ -73,7 +82,8 @@ class NextTrackTileService : TileService() {
                         ?.takeIf { it.isNotBlank() }
                         ?: getString(R.string.tile_empty)
                 )
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 tile.state = Tile.STATE_UNAVAILABLE
             } finally {
                 runCatching { MediaController.releaseFuture(conn.second) }
@@ -82,20 +92,36 @@ class NextTrackTileService : TileService() {
         }
     }
 
-    private suspend fun connect(): Pair<MediaController, com.google.common.util.concurrent.ListenableFuture<MediaController>> {
-        val deferred = CompletableDeferred<Pair<MediaController, com.google.common.util.concurrent.ListenableFuture<MediaController>>>()
+    private suspend fun connect(timeoutMs: Long): Pair<MediaController, ListenableFuture<MediaController>>? {
+        val deferred = CompletableDeferred<MediaController>()
         val token = SessionToken(applicationContext, ComponentName(applicationContext, PlaybackService::class.java))
         val future = MediaController.Builder(applicationContext, token).buildAsync()
         future.addListener(
             {
                 try {
-                    deferred.complete(future.get() to future)
+                    deferred.complete(future.get())
                 } catch (t: Throwable) {
                     deferred.completeExceptionally(t)
                 }
             },
             MoreExecutors.directExecutor(),
         )
-        return deferred.await()
+        var handedOff = false
+        return try {
+            val controller = withTimeoutOrNull(timeoutMs) { deferred.await() }
+            if (controller != null) {
+                handedOff = true
+                controller to future
+            } else {
+                null
+            }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            null
+        } finally {
+            if (!handedOff) {
+                runCatching { MediaController.releaseFuture(future) }
+            }
+        }
     }
 }

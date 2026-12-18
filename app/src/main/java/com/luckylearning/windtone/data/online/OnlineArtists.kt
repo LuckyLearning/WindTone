@@ -4,6 +4,7 @@ import android.util.Log
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.source.Quality
+import com.luckylearning.windtone.data.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -136,7 +137,7 @@ object OnlineArtists {
             if (!supportsBrowse(source)) {
                 return@withContext ArtistPage(emptyList(), page, false, error = "unsupported")
             }
-            runCatching { fetchArtists(source, region, gender, page) }
+            runCatchingCancellable { fetchArtists(source, region, gender, page) }
                 .onFailure { Log.w(TAG, "歌手列表失败 $source $region $gender#$page: ${it.message}") }
                 .getOrElse { ArtistPage(emptyList(), page, false, error = it.message ?: "failed") }
         }
@@ -150,7 +151,7 @@ object OnlineArtists {
         withContext(Dispatchers.IO) {
             val q = keyword.trim()
             if (q.isEmpty()) return@withContext ArtistPage(emptyList(), page, false)
-            runCatching {
+            runCatchingCancellable {
                 when (source) {
                     "wy" -> fetchWyArtistSearch(q, page)
                     "kw" -> fetchKwArtistSearch(q, page)
@@ -176,7 +177,7 @@ object OnlineArtists {
         if (q.isEmpty()) return@withContext ArtistPage(emptyList(), 1, false)
         val pages = SOURCES.map { source ->
             async {
-                runCatching { search(source, q, 1) }.getOrElse {
+                runCatchingCancellable { search(source, q, 1) }.getOrElse {
                     Log.w(TAG, "全平台歌手搜索失败 $source $q: ${it.message}")
                     null
                 }
@@ -210,7 +211,7 @@ object OnlineArtists {
 
     suspend fun songs(source: String, artistId: String, page: Int): TrackPage =
         withContext(Dispatchers.IO) {
-            runCatching { fetchSongs(source, artistId, page) }
+            runCatchingCancellable { fetchSongs(source, artistId, page) }
                 .onFailure { Log.w(TAG, "歌手歌曲失败 $source/$artistId#$page: ${it.message}") }
                 .getOrElse { TrackPage(emptyList(), page, false, error = it.message ?: "failed") }
         }
@@ -220,14 +221,14 @@ object OnlineArtists {
             if (!supportsAlbums(source)) {
                 return@withContext AlbumPage(emptyList(), page, false)
             }
-            runCatching { fetchAlbums(source, artistId, page) }
+            runCatchingCancellable { fetchAlbums(source, artistId, page) }
                 .onFailure { Log.w(TAG, "歌手专辑失败 $source/$artistId#$page: ${it.message}") }
                 .getOrElse { AlbumPage(emptyList(), page, false, error = it.message ?: "failed") }
         }
 
     suspend fun albumSongs(source: String, albumId: String, page: Int): TrackPage =
         withContext(Dispatchers.IO) {
-            runCatching { fetchAlbumSongs(source, albumId, page) }
+            runCatchingCancellable { fetchAlbumSongs(source, albumId, page) }
                 .onFailure { Log.w(TAG, "专辑歌曲失败 $source/$albumId#$page: ${it.message}") }
                 .getOrElse { TrackPage(emptyList(), page, false, error = it.message ?: "failed") }
         }
@@ -455,7 +456,7 @@ object OnlineArtists {
     private fun fetchSongs(source: String, artistId: String, page: Int): TrackPage = when (source) {
         "wy" -> parseWySongs(
             httpGet(
-                "https://music.163.com/api/v1/artist/songs?id=$artistId&limit=$SONG_PAGE" +
+                "https://music.163.com/api/v1/artist/songs?id=${enc(artistId)}&limit=$SONG_PAGE" +
                     "&offset=${SONG_PAGE * (page - 1)}&order=hot",
                 WY_HEADERS,
             ),
@@ -463,7 +464,7 @@ object OnlineArtists {
         )
         "kg" -> parseKgSongs(
             httpGet(
-                "http://mobiles.kugou.com/api/v5/singer/song?singerid=$artistId&page=$page&pagesize=$SONG_PAGE",
+                "http://mobiles.kugou.com/api/v5/singer/song?singerid=${enc(artistId)}&page=$page&pagesize=$SONG_PAGE",
             ),
             page,
         )
@@ -474,18 +475,19 @@ object OnlineArtists {
         )
         "kw" -> {
             val reqId = UUID.randomUUID().toString().replace("-", "")
+            val encId = enc(artistId)
             parseKwSongs(
                 httpGet(
-                    "http://wapi.kuwo.cn/api/www/artist/artistMusic?artistid=$artistId" +
+                    "http://wapi.kuwo.cn/api/www/artist/artistMusic?artistid=$encId" +
                         "&rn=$SONG_PAGE&pn=$page&httpsStatus=1&reqId=$reqId",
-                    mapOf("Referer" to "http://www.kuwo.cn/singer_detail/$artistId"),
+                    mapOf("Referer" to "http://www.kuwo.cn/singer_detail/$encId"),
                 ),
                 page,
             )
         }
         "mg" -> parseMgSongs(
             httpGet(
-                "https://app.c.nf.migu.cn/bmw/singer/song/v1.0?pageNo=$page&singerId=$artistId&type=1",
+                "https://app.c.nf.migu.cn/bmw/singer/song/v1.0?pageNo=$page&singerId=${enc(artistId)}&type=1",
                 MG_HEADERS,
             ),
             page,
@@ -795,24 +797,23 @@ object OnlineArtists {
     private fun fetchAlbums(source: String, artistId: String, page: Int): AlbumPage = when (source) {
         "kw" -> {
             val reqId = UUID.randomUUID().toString().replace("-", "")
+            val encId = enc(artistId)
             parseKwAlbums(
                 httpGet(
-                    "http://wapi.kuwo.cn/api/www/artist/artistAlbum?artistid=$artistId" +
+                    "http://wapi.kuwo.cn/api/www/artist/artistAlbum?artistid=$encId" +
                         "&rn=$PAGE&pn=$page&httpsStatus=1&reqId=$reqId",
-                    mapOf("Referer" to "http://www.kuwo.cn/singer_detail/$artistId/album"),
+                    mapOf("Referer" to "http://www.kuwo.cn/singer_detail/$encId/album"),
                 ),
                 page,
             )
         }
         "kg" -> parseKgAlbums(
-            httpGet("http://mobiles.kugou.com/api/v5/singer/album?singerid=$artistId&page=$page&pagesize=$PAGE"),
+            httpGet("http://mobiles.kugou.com/api/v5/singer/album?singerid=${enc(artistId)}&page=$page&pagesize=$PAGE"),
             page,
         )
         "tx" -> parseTxAlbums(
             httpGet(
-                txMusicu(
-                    """{"req":{"module":"music.musichallAlbum.AlbumListServer","method":"GetAlbumList","param":{"singerMid":"$artistId","order":0,"begin":${(page - 1) * PAGE},"num":$PAGE,"songNumTag":0,"singerID":0}}}""",
-                ),
+                txMusicu(txAlbumListBody(artistId, (page - 1) * PAGE, PAGE)),
                 TX_HEADERS,
             ),
             page,
@@ -898,7 +899,7 @@ object OnlineArtists {
         "kw" -> {
             val reqId = UUID.randomUUID().toString().replace("-", "")
             val text = httpGet(
-                "http://wapi.kuwo.cn/api/www/album/albumInfo?albumId=$albumId&pn=$page&rn=$SONG_PAGE" +
+                "http://wapi.kuwo.cn/api/www/album/albumInfo?albumId=${enc(albumId)}&pn=$page&rn=$SONG_PAGE" +
                     "&httpsStatus=1&reqId=$reqId",
                 mapOf("Referer" to "http://www.kuwo.cn/"),
             )
@@ -906,16 +907,14 @@ object OnlineArtists {
         }
         "kg" -> parseKgSongs(
             httpGet(
-                "http://mobilecdnbj.kugou.com/api/v3/album/song?albumid=$albumId&page=$page" +
+                "http://mobilecdnbj.kugou.com/api/v3/album/song?albumid=${enc(albumId)}&page=$page" +
                     "&pagesize=$SONG_PAGE&version=9108&plat=0",
             ),
             page,
         )
         "tx" -> parseTxSongs(
             httpGet(
-                txMusicu(
-                    """{"req":{"module":"music.musichallAlbum.AlbumSongList","method":"GetAlbumSongList","param":{"albumMid":"$albumId","begin":${(page - 1) * SONG_PAGE},"num":$SONG_PAGE,"order":2}}}""",
-                ),
+                txMusicu(txAlbumSongsBody(albumId, (page - 1) * SONG_PAGE, SONG_PAGE)),
                 TX_HEADERS,
             ),
             page,
@@ -1109,8 +1108,52 @@ object OnlineArtists {
 
     // ---------------------------------------------------------------- 工具
 
-    private fun txSongBody(artistId: String, begin: Int, num: Int): String =
-        """{"req":{"module":"musichall.song_list_server","method":"GetSingerSongList","param":{"singerMid":"$artistId","order":1,"begin":$begin,"num":$num}}}"""
+    internal fun txSongBody(artistId: String, begin: Int, num: Int): String = JSONObject().put(
+        "req",
+        JSONObject()
+            .put("module", "musichall.song_list_server")
+            .put("method", "GetSingerSongList")
+            .put(
+                "param",
+                JSONObject()
+                    .put("singerMid", artistId)
+                    .put("order", 1)
+                    .put("begin", begin)
+                    .put("num", num),
+            ),
+    ).toString()
+
+    internal fun txAlbumListBody(artistId: String, begin: Int, num: Int): String = JSONObject().put(
+        "req",
+        JSONObject()
+            .put("module", "music.musichallAlbum.AlbumListServer")
+            .put("method", "GetAlbumList")
+            .put(
+                "param",
+                JSONObject()
+                    .put("singerMid", artistId)
+                    .put("order", 0)
+                    .put("begin", begin)
+                    .put("num", num)
+                    .put("songNumTag", 0)
+                    .put("singerID", 0),
+            ),
+    ).toString()
+
+    internal fun txAlbumSongsBody(albumId: String, begin: Int, num: Int): String = JSONObject().put(
+        "req",
+        JSONObject()
+            .put("module", "music.musichallAlbum.AlbumSongList")
+            .put("method", "GetAlbumSongList")
+            .put(
+                "param",
+                JSONObject()
+                    .put("albumMid", albumId)
+                    .put("begin", begin)
+                    .put("num", num)
+                    .put("order", 2),
+            ),
+    ).toString()
 
     private fun txMusicu(dataJson: String): String =
         "https://u.y.qq.com/cgi-bin/musicu.fcg?data=" + URLEncoder.encode(dataJson, "UTF-8")

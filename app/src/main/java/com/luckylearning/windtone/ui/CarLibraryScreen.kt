@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -686,6 +687,8 @@ private fun CarProgressBar(
     val scheme = MaterialTheme.colorScheme
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val progress by progressFlow.collectAsStateWithLifecycle()
+    val currentOnSeek by rememberUpdatedState(onSeek)
+    val currentDurationMs by rememberUpdatedState(progress.durationMs)
 
     val drag = dragFraction
     val played = when {
@@ -704,7 +707,7 @@ private fun CarProgressBar(
                     onFraction = { dragFraction = it },
                     onCommit = { f ->
                         dragFraction = null
-                        onSeek((f * progress.durationMs).toLong())
+                        currentOnSeek((f * currentDurationMs).toLong())
                     },
                 ),
         ) {

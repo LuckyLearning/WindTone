@@ -50,7 +50,9 @@ object LxSourceManager {
      */
     suspend fun ensureLoaded(context: Context): LxLoadReport {
         if (ready && !mutex.isLocked) return lastReport
-        return awaitReady(context)
+        return mutex.withLock {
+            if (ready) lastReport else doReload(context)
+        }
     }
 
     /** reload 串行锁：启动后台加载与 UI 主动 reload 不能并发，否则互相 destroy runtime */
@@ -58,7 +60,7 @@ object LxSourceManager {
 
     /** 在线页首次进入时用：等启动加载跑完，避免「冷启动立刻点播 → 注册表为空 → 取址失败」 */
     suspend fun awaitReady(context: Context): LxLoadReport {
-        if (ready) return lastReport
+        if (ready && !mutex.isLocked) return lastReport
         return mutex.withLock {
             // 双重检查：等锁期间启动的后台 reload 可能已经跑完
             if (ready) lastReport else doReload(context)

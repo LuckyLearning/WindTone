@@ -3,6 +3,7 @@ package com.luckylearning.windtone.playback
 import com.luckylearning.windtone.data.runCatchingCancellable
 import android.os.SystemClock
 import android.util.Log
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import com.luckylearning.windtone.data.CoverRepository
 import com.luckylearning.windtone.data.LocalLyricsMatch
@@ -223,13 +224,16 @@ internal fun PlaybackEngine.scheduleLyricsHeal(targetKey: String) {
  * 音量是纯播放域概念：全工程只有这里写 `volume`，不存在与用户设置的「系统音量」打架。
  */
 internal fun PlaybackEngine.applySleepFade(remainingMs: Long) {
-    val c = controller ?: return
     val target = when {
         remainingMs <= 0L -> 1f
         remainingMs >= SLEEP_FADE_MS -> 1f
-        else -> remainingMs.toFloat() / SLEEP_FADE_MS
+        else -> (remainingMs.toFloat() / SLEEP_FADE_MS).coerceIn(0f, 1f)
     }
-    if (c.volume != target) c.volume = target
+    TrackVolume.setSleepFadeFactor(target)
+    if (PlayerHandle.player == null) {
+        val c = controller ?: return
+        if (c.volume != target) c.volume = target
+    }
 }
 
 /** 把封面字节塞进通知栏/锁屏的媒体元数据（只替换元数据，不打断播放），并做主题取色 */
@@ -246,18 +250,31 @@ internal fun PlaybackEngine.loadArtwork(song: Song) {
             _themeSeed.value = seed
         }
         val c = controller ?: return@launch
-        val index = c.currentMediaItemIndex
-        if (index < 0 || index >= c.mediaItemCount) return@launch
-        val item = c.getMediaItemAt(index)
-        if (item.mediaId != song.stableKey) return@launch
-        if (item.mediaMetadata.artworkData != null) return@launch
+        val prePlayer: Player = PlayerHandle.player ?: c
+        val preIndex = prePlayer.currentMediaItemIndex
+        if (preIndex < 0 || preIndex >= prePlayer.mediaItemCount) return@launch
+        val preItem = prePlayer.getMediaItemAt(preIndex)
+        if (preItem.mediaId != song.stableKey) return@launch
+        if (preItem.mediaMetadata.artworkData != null) return@launch
         // 只装缩略后的字节：通知栏大图标 256px，装原件（可达 8MB）会让锁屏歌词
         // 每换一行都把整份图搬一次 Binder，还会撞 TransactionTooLargeException。
         val packed = withContext(Dispatchers.Default) {
             CoverRepository.downscaleForNotification(bytes)
         } ?: return@launch
-        nextTransitionIsSameItemReplace = true
-        runCatching { c.replaceMediaItem(index, PlaybackConnection.withArtwork(item, packed)) }
+        val targetPlayer: Player = PlayerHandle.player ?: (controller ?: return@launch)
+        val index = targetPlayer.currentMediaItemIndex
+        if (index < 0 || index >= targetPlayer.mediaItemCount) return@launch
+        val item = targetPlayer.getMediaItemAt(index)
+        if (item.mediaId != song.stableKey) return@launch
+        if (item.mediaMetadata.artworkData != null) return@launch
+        if (targetPlayer === controller) {
+            nextTransitionIsSameItemReplace = true
+        }
+        runCatching {
+            targetPlayer.replaceMediaItem(index, PlaybackConnection.withArtwork(item, packed))
+        }.onFailure {
+            nextTransitionIsSameItemReplace = false
+        }
     }
 }
 
@@ -433,7 +450,7 @@ internal fun PlaybackEngine.startPositionTicker() {
                 val id = mediaId?.let { TrackFragment.parse(it.removePrefix("aliyun:")) }
                 scope.launch {
                     withContext(Dispatchers.IO) {
-                        runCatching { store.updatePosition(pos, System.currentTimeMillis()) }
+                        runCatchingCancellable { store.updatePosition(pos, System.currentTimeMillis()) }
                         if (id != null && duration > 0L) {
                             runCatching { aliyunTracks.rememberDuration(id.first, id.second, duration) }
                         }
@@ -474,8 +491,10 @@ internal fun PlaybackEngine.startPositionTicker() {
             // 没歌词时只在「上一首还有」的那一轮跑一次，把残留文案清掉。
             val hasLyrics = _player.value.lyrics.lines.isNotEmpty()
             if (hasLyrics || lastHadLyrics) {
-                // btCarTitle = 车载蓝牙歌词（实验）：同一支发布器顺带改写 AVRCP 的 title
-                runCatching { LockScreenLyricPublisher.publish(c, _player.value, pos, prefs.btCarLyric) }
+                // btCarTitle = 车载蓝牙歌词（实验）：同一支发布器顺带改写 AVRCP 的 title。
+                // 优先走进程内 ExoPlayer（保留 localConfiguration，不跨 Binder 重跑 resolve）。
+                val targetPlayer: Player = PlayerHandle.player ?: c
+                runCatching { LockScreenLyricPublisher.publish(targetPlayer, _player.value, pos, prefs.btCarLyric) }
                 lastHadLyrics = hasLyrics
             }
             // 顺便看一眼服务还在不在（进程被 ROM 杀掉的情况）——带 30 秒节流，

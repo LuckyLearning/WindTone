@@ -51,6 +51,27 @@ object ExternalMedia {
     val pending: StateFlow<ExternalRequest?> = _pending.asStateFlow()
 
     /**
+     * `ACTION_VIEW` 只接受 `content://` 与 `file://`（忽略大小写），拒绝外部显式 Intent 借此注入
+     * 任意 `http://` / `https://` 明文流或自定义协议。纯字符串判定以兼容 JVM 单元测试。
+     */
+    internal fun isAllowedViewUri(rawUri: String?): Boolean {
+        if (rawUri.isNullOrBlank()) return false
+        val trimmed = rawUri.trim()
+        val scheme = trimmed.substringBefore(':', missingDelimiterValue = "")
+        if (scheme.isEmpty() || !trimmed.drop(scheme.length).startsWith(":")) return false
+        return scheme.equals("content", ignoreCase = true) ||
+            scheme.equals("file", ignoreCase = true)
+    }
+
+    internal fun isPathInsideDir(targetCanonical: String, dirCanonical: String): Boolean {
+        val cleanTarget = targetCanonical.trimEnd('/', '\\')
+        val cleanDir = dirCanonical.trimEnd('/', '\\')
+        if (cleanDir.isEmpty()) return false
+        if (cleanTarget == cleanDir) return true
+        return cleanTarget.startsWith("$cleanDir/") || cleanTarget.startsWith("$cleanDir\\")
+    }
+
+    /**
      * 解析外部意图。抽成纯函数（只吃字符串，不吃 Intent）是为了能单测：
      * 这三条判据写错的表现都是「点进来没反应」，真机上很难复现定位。
      */
@@ -65,8 +86,9 @@ object ExternalMedia {
             val ref = com.luckylearning.windtone.data.online.SheetImport.parse(text)
             if (ref != null) ExternalRequest.OpenSheet(ref.source, ref.id) else null
         }
-        // ACTION_VIEW 必须有 uri；没有 uri 的 VIEW 是别的用途（如通知点击），不接
-        action == Intent.ACTION_VIEW && !uri.isNullOrBlank() -> ExternalRequest.OpenUri(uri)
+        // ACTION_VIEW 必须有合法的 content/file uri；没有或协议不合法的一律忽略
+        action == Intent.ACTION_VIEW && isAllowedViewUri(uri) ->
+            ExternalRequest.OpenUri(uri!!.trim())
         // 语音搜索：查询词为空时什么都不做（播整库不是用户说的）
         action == ACTION_SEARCH && !query.isNullOrBlank() ->
             ExternalRequest.SearchSong(query.trim())
@@ -103,8 +125,30 @@ object ExternalMedia {
      * 与扫描过程中临时构造的 Song 一致。副作用只有一个 —— 歌词缓存按 id 做键，
      * 两首不同的临时曲可能互相顶掉（下次再打开重新解析一次），可以接受。
      */
-    fun transientSong(context: Context, uriString: String): Song {
+    fun transientSong(context: Context, uriString: String): Song? {
+        if (!isAllowedViewUri(uriString)) return null
         val uri = Uri.parse(uriString)
+        val scheme = uri.scheme ?: return null
+        if (!scheme.equals("content", ignoreCase = true) &&
+            !scheme.equals("file", ignoreCase = true)
+        ) {
+            return null
+        }
+        if (scheme.equals("file", ignoreCase = true)) {
+            val rawPath = uri.path ?: return null
+            val canonical = runCatching { java.io.File(rawPath).canonicalPath }.getOrNull()
+                ?: return null
+            val privateDirs = buildList {
+                context.applicationInfo?.dataDir?.let { dir ->
+                    runCatching { java.io.File(dir).canonicalPath }.getOrNull()?.let(::add)
+                }
+                runCatching { context.dataDir?.canonicalPath }.getOrNull()?.let(::add)
+                runCatching {
+                    context.createDeviceProtectedStorageContext().dataDir?.canonicalPath
+                }.getOrNull()?.let(::add)
+            }
+            if (privateDirs.any { isPathInsideDir(canonical, it) }) return null
+        }
         var title = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')
             ?: "未知曲目"
         var artist: String? = null

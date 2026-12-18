@@ -24,11 +24,15 @@ internal class BinaryReader(private val channel: SeekableByteChannel) : Closeabl
     var position: Long
         get() = channel.position()
         set(value) {
-            channel.position(value.coerceIn(0L, size))
+            val s = size
+            channel.position(if (s >= 0L) value.coerceIn(0L, s) else value.coerceAtLeast(0L))
         }
 
     fun skip(n: Long) {
-        if (n > 0) position = position + n
+        if (n > 0L) {
+            val cur = position
+            position = if (n > Long.MAX_VALUE - cur) Long.MAX_VALUE else cur + n
+        }
     }
 
     fun readByte(): Int {
@@ -46,17 +50,29 @@ internal class BinaryReader(private val channel: SeekableByteChannel) : Closeabl
      * 等大的数组。ID3 解析里这一次调用就能拿到几 MB（`EmbeddedTags` 整个标签体
      * 一次读入），等于凭空多一份 8MB 的堆分配。读满时直接交出 `ByteBuffer` 的
      *  backing array（这个数组本来就是刚分配的、外部无其他引用，交出去没有别名风险）。
+     *
+     * 当 `size >= 0`（已知文件/缓冲长度）时，把实际分配上限收紧到剩余可读字节数，
+     * 防止损坏块头声明数十 MB 触发无谓大数组分配或 OOM。
      */
     fun readBytes(n: Int): ByteArray? {
-        if (n <= 0) return ByteArray(0)
-        val bb = ByteBuffer.allocate(n)
+        if (n < 0) return null
+        if (n == 0) return ByteArray(0)
+        val knownSize = runCatching { channel.size() }.getOrDefault(-1L)
+        val cap = if (knownSize >= 0L) {
+            val remaining = knownSize - position
+            if (remaining <= 0L) return null
+            minOf(n.toLong(), remaining, MAX_READ_BYTES.toLong()).toInt()
+        } else {
+            minOf(n, MAX_READ_BYTES)
+        }
+        val bb = ByteBuffer.allocate(cap)
         while (bb.hasRemaining()) {
             val r = channel.read(bb)
             if (r < 0) break
         }
         val got = bb.position()
         if (got == 0) return null
-        return if (got == n) bb.array() else bb.array().copyOf(got)
+        return if (got == cap) bb.array() else bb.array().copyOf(got)
     }
 
     fun readUInt32BE(): Long {
@@ -91,6 +107,8 @@ internal class BinaryReader(private val channel: SeekableByteChannel) : Closeabl
     }
 
     companion object {
+        private const val MAX_READ_BYTES = 16 * 1024 * 1024
+
         fun open(stream: InputStream): BinaryReader? {
             return if (stream is FileInputStream) {
                 runCatching { BinaryReader(stream.channel) }.getOrNull()

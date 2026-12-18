@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.luckylearning.windtone.data.aliyun.AliyunTrackStore
 import com.luckylearning.windtone.data.db.MusicDb
 import com.luckylearning.windtone.data.model.Song
@@ -82,8 +83,7 @@ class FavoriteToggle(
     suspend fun isFavorite(mediaId: String): Boolean? {
         if (mediaId.isBlank()) return null
         if (TrackFragment.cacheKeyOfMediaId(mediaId)) {
-            val fragment = mediaId.removePrefix("aliyun:")
-            val pair = TrackFragment.parse(fragment) ?: return null
+            val pair = TrackFragment.parseMediaId(mediaId) ?: return null
             return withContext(Dispatchers.IO) {
                 AliyunTrackStore(app).get(pair.first, pair.second)?.favorite == true
             }
@@ -96,12 +96,11 @@ class FavoriteToggle(
     }
 
     private suspend fun toggleAliyun(mediaId: String, titleHint: String?): Boolean? {
-        val fragment = mediaId.removePrefix("aliyun:")
-        val pair = TrackFragment.parse(fragment) ?: return null
+        val pair = TrackFragment.parseMediaId(mediaId) ?: return null
         val newFav = withContext(Dispatchers.IO) {
             AliyunTrackStore(app).toggleFavorite(pair.first, pair.second)
         }
-        val key = TrackFragment.cacheKey(fragment) ?: mediaId
+        val key = TrackFragment.cacheKey(TrackFragment.of(pair.first, pair.second)) ?: mediaId
         emit(key, newFav, titleHint)
         return newFav
     }
@@ -117,12 +116,14 @@ class FavoriteToggle(
     }
 
     private suspend fun persistLocal(songId: Long): Boolean = withContext(Dispatchers.IO) {
-        val dao = db.songStateDao()
-        val now = System.currentTimeMillis()
-        dao.ensure(songId, now)
-        val fav = !(dao.favoriteOf(songId) ?: false)
-        dao.setFavorite(songId, fav, now)
-        fav
+        db.withTransaction {
+            val dao = db.songStateDao()
+            val now = System.currentTimeMillis()
+            dao.ensure(songId, now)
+            val fav = !(dao.favoriteOf(songId) ?: false)
+            dao.setFavorite(songId, fav, now)
+            fav
+        }
     }
 
     private fun emit(stableKey: String, favorite: Boolean, title: String?) {

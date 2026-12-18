@@ -9,6 +9,7 @@ import java.nio.ByteBuffer
 /** Soft-EQ Media3 processor (E1 via SoftEqPath into PlaybackService; default off). See SoftEqPath / docs/功能-软EQ.md */
 @UnstableApi
 class SoftEqAudioProcessor : BaseAudioProcessor() {
+    private val lock = Any()
     private val engine: SoftEqEngine = SoftEqEngine()
     @Volatile private var enabled: Boolean = false
     @Volatile private var centersHz: IntArray = SoftEqEngine.DEFAULT_CENTERS_HZ.copyOf()
@@ -17,34 +18,52 @@ class SoftEqAudioProcessor : BaseAudioProcessor() {
     private var configuredChannels = 0
     private var floatScratch = FloatArray(0)
 
-    fun setEnabled(on: Boolean) { enabled = on; if (!on) engine.reset() }
+    fun setEnabled(on: Boolean) {
+        synchronized(lock) {
+            enabled = on
+            if (!on) engine.reset()
+        }
+    }
+
     fun setCurve(centersHz: IntArray, gainsMb: IntArray) {
         require(centersHz.size == gainsMb.size)
-        this.centersHz = centersHz.copyOf(); this.gainsMb = gainsMb.copyOf()
-        if (configuredSampleRate > 0) engine.configure(configuredSampleRate, configuredChannels, this.centersHz, this.gainsMb)
+        synchronized(lock) {
+            this.centersHz = centersHz.copyOf()
+            this.gainsMb = gainsMb.copyOf()
+            if (configuredSampleRate > 0) {
+                engine.configure(configuredSampleRate, configuredChannels, this.centersHz, this.gainsMb)
+            }
+        }
     }
+
     fun setGainsMb(gainsMb: IntArray) {
-        if (gainsMb.size != centersHz.size) return
-        this.gainsMb = gainsMb.copyOf()
-        if (configuredSampleRate > 0) engine.setGainsMb(this.gainsMb)
+        synchronized(lock) {
+            if (gainsMb.size != centersHz.size) return
+            this.gainsMb = gainsMb.copyOf()
+            if (configuredSampleRate > 0) engine.setGainsMb(this.gainsMb)
+        }
     }
 
     /** E3: snapshot of centers currently configured on the processor. */
-    fun currentCentersHz(): IntArray = centersHz.copyOf()
+    fun currentCentersHz(): IntArray = synchronized(lock) { centersHz.copyOf() }
 
     /** E3: snapshot of band gains (mB) currently configured on the processor. */
-    fun currentGainsMb(): IntArray = gainsMb.copyOf()
+    fun currentGainsMb(): IntArray = synchronized(lock) { gainsMb.copyOf() }
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         }
-        configuredSampleRate = inputAudioFormat.sampleRate
-        configuredChannels = inputAudioFormat.channelCount
-        engine.configure(configuredSampleRate, configuredChannels, centersHz, gainsMb)
+        synchronized(lock) {
+            configuredSampleRate = inputAudioFormat.sampleRate
+            configuredChannels = inputAudioFormat.channelCount
+            engine.configure(configuredSampleRate, configuredChannels, centersHz, gainsMb)
+        }
         return inputAudioFormat
     }
+
     override fun isActive(): Boolean = super.isActive() && enabled && engine.isActive
+
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!isActive) {
             val out = replaceOutputBuffer(inputBuffer.remaining()); out.put(inputBuffer); out.flip(); return
@@ -55,28 +74,79 @@ class SoftEqAudioProcessor : BaseAudioProcessor() {
             else -> { val out = replaceOutputBuffer(inputBuffer.remaining()); out.put(inputBuffer); out.flip() }
         }
     }
-    override fun onFlush() { engine.reset() }
-    override fun onReset() { engine.reset(); configuredSampleRate = 0; configuredChannels = 0 }
+
+    override fun onFlush() {
+        synchronized(lock) { engine.reset() }
+    }
+
+    override fun onReset() {
+        synchronized(lock) {
+            engine.reset()
+            configuredSampleRate = 0
+            configuredChannels = 0
+        }
+    }
+
     private fun queuePcm16(inputBuffer: ByteBuffer, channels: Int) {
-        val bytes = inputBuffer.remaining(); val frames = bytes / (2 * channels); ensureFloat(frames * channels)
-        var i = 0; val limit = inputBuffer.limit(); var pos = inputBuffer.position()
-        while (pos < limit) { floatScratch[i++] = inputBuffer.getShort(pos) / 32768f; pos += 2 }
+        val limit = inputBuffer.limit()
+        if (channels <= 0) {
+            inputBuffer.position(limit)
+            replaceOutputBuffer(0).flip()
+            return
+        }
+        val frameSize = 2 * channels
+        val frames = inputBuffer.remaining() / frameSize
+        if (frames <= 0) {
+            inputBuffer.position(limit)
+            replaceOutputBuffer(0).flip()
+            return
+        }
+        val sampleCount = frames * channels
+        val alignedBytes = frames * frameSize
+        ensureFloat(sampleCount)
+        var pos = inputBuffer.position()
+        for (s in 0 until sampleCount) {
+            floatScratch[s] = inputBuffer.getShort(pos) / 32768f
+            pos += 2
+        }
         engine.processInterleaved(floatScratch, frames)
-        val out = replaceOutputBuffer(bytes)
-        for (s in 0 until frames * channels) {
+        val out = replaceOutputBuffer(alignedBytes)
+        for (s in 0 until sampleCount) {
             val v = (floatScratch[s] * 32768f).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             out.putShort(v.toShort())
         }
-        inputBuffer.position(limit); out.flip()
+        inputBuffer.position(limit)
+        out.flip()
     }
+
     private fun queuePcmFloat(inputBuffer: ByteBuffer, channels: Int) {
-        val bytes = inputBuffer.remaining(); val frames = bytes / (4 * channels); ensureFloat(frames * channels)
-        var i = 0; val limit = inputBuffer.limit(); var pos = inputBuffer.position()
-        while (pos < limit) { floatScratch[i++] = inputBuffer.getFloat(pos); pos += 4 }
+        val limit = inputBuffer.limit()
+        if (channels <= 0) {
+            inputBuffer.position(limit)
+            replaceOutputBuffer(0).flip()
+            return
+        }
+        val frameSize = 4 * channels
+        val frames = inputBuffer.remaining() / frameSize
+        if (frames <= 0) {
+            inputBuffer.position(limit)
+            replaceOutputBuffer(0).flip()
+            return
+        }
+        val sampleCount = frames * channels
+        val alignedBytes = frames * frameSize
+        ensureFloat(sampleCount)
+        var pos = inputBuffer.position()
+        for (s in 0 until sampleCount) {
+            floatScratch[s] = inputBuffer.getFloat(pos)
+            pos += 4
+        }
         engine.processInterleaved(floatScratch, frames)
-        val out = replaceOutputBuffer(bytes)
-        for (s in 0 until frames * channels) out.putFloat(floatScratch[s])
-        inputBuffer.position(limit); out.flip()
+        val out = replaceOutputBuffer(alignedBytes)
+        for (s in 0 until sampleCount) out.putFloat(floatScratch[s])
+        inputBuffer.position(limit)
+        out.flip()
     }
+
     private fun ensureFloat(n: Int) { if (floatScratch.size < n) floatScratch = FloatArray(n) }
 }

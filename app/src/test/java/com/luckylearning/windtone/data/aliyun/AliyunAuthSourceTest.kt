@@ -1,9 +1,12 @@
 package com.luckylearning.windtone.data.aliyun
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -174,5 +177,71 @@ class AliyunAuthSourceTest {
         // force 场景（401 后重试）：令牌确实换过就算达成，哪怕又快过期也不再多刷一轮
         val fresh = AliyunToken("new-at", "new-rt", expiresAt = now + 60_000)
         assertTrue(RefreshPolicy.canReuse(stale, fresh, force = true, now = now))
+    }
+
+    @Test
+    fun signOutDuringRefreshDoesNotWriteStaleTokenBack() = runBlocking {
+        val a = auth()
+        a.signOut()
+        val stale = AliyunToken("old-at", "old-rt", expiresAt = 0L)
+        a.save(stale, AliyunTokenSource.CS)
+
+        val res = a.refreshSerial(stale, force = true) { _, _ ->
+            // 模拟网络刷新在途期间用户在界面点击「退出登录」
+            a.signOut()
+            AliyunExchange.Ready(AliyunToken("new-at", "new-rt", System.currentTimeMillis() + 7_200_000L)) to
+                AliyunTokenSource.CS
+        }
+
+        assertTrue("登出后在途刷新必须失败作废", res.isFailure)
+        assertNull("不能把旧账号的新令牌写回已登出的存储", a.currentToken())
+    }
+
+    @Test
+    fun accountSwitchDuringRefreshPreservesNewAccount() = runBlocking {
+        val a = auth()
+        a.signOut()
+        val stale = AliyunToken("acc1-at", "acc1-rt", expiresAt = 0L)
+        a.save(stale, AliyunTokenSource.CS)
+
+        val res = a.refreshSerial(stale, force = true) { _, _ ->
+            // 模拟刷新在途期间用户扫码登录了另一个新账号
+            a.saveFromQrLogin("acc2-at", "acc2-rt", 7_200L)
+            AliyunExchange.Ready(AliyunToken("acc1-new-at", "acc1-new-rt", System.currentTimeMillis() + 7_200_000L)) to
+                AliyunTokenSource.CS
+        }
+
+        assertTrue(res.isFailure)
+        assertEquals("新登录账号的令牌不能被旧协程覆盖", "acc2-at", a.currentToken()?.accessToken)
+        assertEquals("acc2-rt", a.currentToken()?.refreshToken)
+    }
+
+    @Test
+    fun plaintextMigrationIsAttemptedAtMostOncePerTokenWhenKeystoreUnavailable() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val sp = ctx.getSharedPreferences("aliyundrive_auth", Context.MODE_PRIVATE)
+        val a = auth()
+        a.signOut()
+        // 直接写入历史明文（Robolectric 无 AndroidKeyStore，encrypt 会退回明文）
+        sp.edit()
+            .putString("access_token", "plain-at")
+            .putString("refresh_token", "plain-rt")
+            .putLong("expires_at", 123_456L)
+            .commit()
+
+        var changeCount = 0
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "access_token") changeCount++
+        }
+        sp.registerOnSharedPreferenceChangeListener(listener)
+        try {
+            repeat(5) {
+                assertTrue(a.isLoggedIn())
+            }
+            assertTrue("Keystore 不可用时同一明文最多尝试迁移一次，不能每次读取都 commit", changeCount <= 1)
+        } finally {
+            sp.unregisterOnSharedPreferenceChangeListener(listener)
+            a.signOut()
+        }
     }
 }

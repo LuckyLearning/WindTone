@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.ui
 
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -14,21 +15,29 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.state.PlaylistCoverMode
 import com.luckylearning.windtone.state.playlistCoverMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** 歌单自定义封面解码缓存（LruCache 自身 get/put 均 synchronized，线程安全） */
+private val playlistCoverCache = LruCache<String, ImageBitmap>(32)
 
 /**
- * 歌单封面统一入口：有本地图片路径时直接显示图片；`track:` 或默认拼图走
+ * 歌单封面统一入口：有本地图片路径时异步采样解码显示图片；`track:` 或默认拼图走
  * [PlaylistCoverArt]（调用方传入的 songs 已按自定义曲目封面解析过）。
  */
 @Composable
@@ -40,12 +49,34 @@ fun PlaylistCover(
     modifier: Modifier = Modifier,
 ) {
     val customPath = coverUri.trim().takeIf { it.isNotBlank() && !it.startsWith("track:") }
-    val bitmap = remember(customPath) {
-        customPath?.let { path -> runCatching { BitmapFactory.decodeFile(path) }.getOrNull() }
+    val targetPx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(64) }
+    val cacheKey = customPath?.let { "$it@$targetPx" }
+    val bitmap by produceState<ImageBitmap?>(
+        initialValue = cacheKey?.let { playlistCoverCache.get(it) },
+        customPath,
+        targetPx,
+    ) {
+        if (customPath == null || cacheKey == null) {
+            value = null
+            return@produceState
+        }
+        val cached = playlistCoverCache.get(cacheKey)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        val decoded = withContext(Dispatchers.IO) {
+            decodeSampledCoverBitmap(customPath, targetPx)
+        }
+        if (decoded != null) {
+            playlistCoverCache.put(cacheKey, decoded)
+        }
+        value = decoded
     }
-    if (bitmap != null) {
+    val shownBitmap = bitmap
+    if (shownBitmap != null) {
         Image(
-            bitmap = bitmap.asImageBitmap(),
+            bitmap = shownBitmap,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = modifier
@@ -60,6 +91,38 @@ fun PlaylistCover(
             modifier = modifier,
         )
     }
+}
+
+private fun decodeSampledCoverBitmap(path: String, targetPx: Int): ImageBitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val opts = BitmapFactory.Options().apply {
+        inSampleSize = computeCoverInSampleSize(bounds.outWidth, bounds.outHeight, targetPx)
+    }
+    BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
+}.getOrNull()
+
+internal fun computeCoverInSampleSize(
+    srcWidth: Int,
+    srcHeight: Int,
+    targetPx: Int,
+    maxEdgePx: Int = 2048,
+): Int {
+    if (srcWidth <= 0 || srcHeight <= 0) return 1
+    val req = targetPx.coerceAtLeast(1)
+    var sample = 1
+    if (srcHeight > req || srcWidth > req) {
+        val halfH = srcHeight / 2
+        val halfW = srcWidth / 2
+        while ((halfH / sample) >= req && (halfW / sample) >= req) {
+            sample *= 2
+        }
+    }
+    while ((srcWidth / sample) > maxEdgePx || (srcHeight / sample) > maxEdgePx) {
+        sample *= 2
+    }
+    return sample
 }
 
 /**

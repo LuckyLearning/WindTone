@@ -10,6 +10,7 @@ import com.luckylearning.windtone.ui.defaultSort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,14 +50,17 @@ internal class LibrarySession(app: Application) {
     internal val bus = container.messages
     internal val playback = container.playback
 
+    private var standaloneScope: CoroutineScope? =
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     /**
      * 行为类共用的协程作用域。
      *
      * 默认值与 `viewModelScope` 形态一致（`SupervisorJob + Dispatchers.Main.immediate`），
-     * 但**构造后会被 `LibraryViewModel` 覆盖成它真正的 `viewModelScope`**，
-     * 这样随 ViewModel 一起取消的语义与拆分前完全相同（见 `LibraryViewModel.init`）。
+     * 但**构造后会被 `LibraryViewModel` 通过 [attachScope] 切换成真正的 `viewModelScope`**，
+     * 并先行取消构造期占位作用域，避免挂在占位作用域上的协程永久泄漏。
      */
-    internal var scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal var scope: CoroutineScope = checkNotNull(standaloneScope)
 
     /** 启动时恢复上次停留的浏览视图 */
     private val initialView = LibraryView.from(prefs.libraryView)
@@ -89,4 +93,24 @@ internal class LibrarySession(app: Application) {
     internal fun idOf(song: Song): Long? = index.idOf(song)
 
     internal fun pushMessage(text: String) = bus.post(text)
+
+    /**
+     * 将本会话切换到宿主 `ViewModel` 的作用域：先取消构造期临时作用域，再重挂后台监听。
+     */
+    internal fun attachScope(newScope: CoroutineScope) {
+        if (scope === newScope) return
+        standaloneScope?.cancel()
+        standaloneScope = null
+        scope = newScope
+        playlists.startObserving()
+    }
+
+    /**
+     * 释放会话持有的外部回调与独立作用域（由 `LibraryViewModel.onCleared` 或独立调用方触发）。
+     */
+    internal fun close() {
+        core.unbindPlaybackRecording()
+        standaloneScope?.cancel()
+        standaloneScope = null
+    }
 }

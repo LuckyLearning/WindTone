@@ -27,6 +27,7 @@ import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.SettingsRepository
 import com.luckylearning.windtone.data.SongIndex
 import com.luckylearning.windtone.data.ThemeMode
+import com.luckylearning.windtone.data.runCatchingCancellable
 import com.luckylearning.windtone.data.db.PlayerStateEntity
 import com.luckylearning.windtone.data.aliyun.AliyunTrackStore
 import com.luckylearning.windtone.data.LyricsOverrideStore
@@ -254,6 +255,11 @@ class PlaybackEngine(
         override fun applyPlaybackParams() { controller?.let { applyPlaybackParams(it) } }
         override fun onPlaybackStarted(currentIndex: Int, durationMs: Long, queueSize: Int) {
             val c = controller
+            LockScreenLyricPublisher.reset()
+            clearAbLoopInternal()
+            introAppliedMediaId = null
+            outroFiredMediaId = null
+            aliyunUrlRetried = false
             _progress.value = PlaybackProgress(0L, durationMs, 0L)
             _player.update {
                 it.copy(
@@ -265,6 +271,7 @@ class PlaybackEngine(
                 )
             }
             syncCurrentSong(force = true)
+            schedulePendingWindow()
             startPositionTicker()
         }
         override fun currentLibrary(): List<Song> = librarySongs
@@ -276,6 +283,7 @@ class PlaybackEngine(
 
     // ------------------------------------------------------------------ 内部状态
 
+    @Volatile
     internal var controller: MediaController? = null
 
     /** 正在播放的队列（`playQueue` / 恢复时设定） */
@@ -417,6 +425,11 @@ class PlaybackEngine(
     private var lastOverlayStyleDark = false
 
     init {
+        connection.onDisconnected = {
+            controller = null
+            stopPositionTicker()
+            _player.update { it.copy(isPlaying = false) }
+        }
         AudioFx.init(app)
         // 悬浮窗外观分白天 / 夜间两套（v1.2.52）：系统到点换深色，就要换另一套
         registerOverlayThemeWatcher()
@@ -613,14 +626,16 @@ class PlaybackEngine(
             // H4：锁屏歌词只改 metadata 的 replaceMediaItem 也会触发本回调；
             // 若照常清 A-B / 重载歌词，等于每换一行歌词就「切歌」一次。
             if (LockScreenLyricPublisher.isUpdating) return
-            // 同曲替换（封面回填 / 云盘补链 / 内嵌图回填）走 PLAYLIST_CHANGED，且 mediaId
-            // 不变 —— 这是「换包装不换歌」，不该清用户的 A-B 循环（一次封面加载就能把已设好
+            // 同曲替换（封面回填 / 云盘补链 / 内嵌图回填 / 锁屏歌词跨会话回声）走 PLAYLIST_CHANGED，
+            // 且 mediaId 不变 —— 这是「换包装不换歌」，不该清用户的 A-B 循环（一次封面加载就能把已设好
             // 的逐句循环静默清空），也不该复位片头/片尾标记（否则片头会被重跳一次）。
-            // 其余同步动作照旧执行，只是把这三项清理限定在「真的换歌」。
-            val sameItem = nextTransitionIsSameItemReplace &&
-                mediaItem?.mediaId != null &&
-                mediaItem.mediaId == lastTransitionMediaId
-            nextTransitionIsSameItemReplace = false
+            val explicitSameItem = consumeSameItemReplace()
+            val structuralSameItem =
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
+                    mediaItem != null &&
+                    (mediaItem.mediaId == _player.value.current?.stableKey ||
+                        mediaItem.mediaId == lastTransitionMediaId)
+            val sameItem = explicitSameItem || structuralSameItem
             lastTransitionMediaId = mediaItem?.mediaId
             if (!sameItem) {
                 LockScreenLyricPublisher.reset()
@@ -661,13 +676,15 @@ class PlaybackEngine(
             // 因失败而跳曲时**不能**清零：否则「失败 → 跳下一首 → 清零 → 再失败」会无限循环
             if (skippingAfterError) {
                 skippingAfterError = false
-            } else {
+            } else if (!sameItem) {
                 consecutiveErrors = 0
             }
             syncCurrentSong()
-            mediaItem?.mediaId?.takeIf { stats.shouldCountPlay(it) }?.let { stats.recordPlay(it) }
-            aliyunUrlRetried = false
-            schedulePendingWindow()
+            if (!sameItem) {
+                mediaItem?.mediaId?.takeIf { stats.shouldCountPlay(it) }?.let { stats.recordPlay(it) }
+                aliyunUrlRetried = false
+                schedulePendingWindow()
+            }
             maybeApplyIntroSkip(c)
         }
 
@@ -857,12 +874,27 @@ class PlaybackEngine(
      * `removeListener` —— 多一个绑定的会话连接（把 `PlaybackService` 钉住不放），
      * 而且它的监听器仍在往 `_player` 写状态。
      */
+    private fun consumeSameItemReplace(): Boolean {
+        val v = nextTransitionIsSameItemReplace
+        nextTransitionIsSameItemReplace = false
+        return v
+    }
+
+    internal fun stopPositionTicker() {
+        positionJob?.cancel()
+        positionJob = null
+    }
+
     private suspend fun ensureController(): MediaController? {
-        controller?.let { return it }
+        controller?.takeIf { it.isConnected }?.let { return it }
         return controllerLock.withLock {
-            // 进锁后再看一眼：并发的另一条路径可能已经建好了
-            controller?.let { return@withLock it }
-            runCatching { connection.connect() }.onFailure { Log.e(TAG, "连接播放服务失败", it) }
+            // 进锁后再看一眼：并发的另一条路径可能已经建好了；若已断开则先拆除旧监听
+            controller?.let { existing ->
+                if (existing.isConnected) return@withLock existing
+                runCatching { existing.removeListener(playerListener) }
+                controller = null
+            }
+            runCatchingCancellable { connection.connect() }.onFailure { Log.e(TAG, "连接播放服务失败", it) }
                 .getOrNull()
                 ?.also {
                     controller = it
@@ -931,7 +963,7 @@ class PlaybackEngine(
             var lastReason = ""
             for ((attempt, waitMs) in BootRetryPolicy.DELAYS.withIndex()) {
                 if (waitMs > 0) delay(waitMs)
-                val result = runCatching { attemptBootPlayback() }
+                val result = runCatchingCancellable { attemptBootPlayback() }
                     .getOrElse {
                         BootAttempt(it.javaClass.simpleName + ": " + (it.message ?: ""))
                     }
@@ -958,7 +990,7 @@ class PlaybackEngine(
      */
     private suspend fun attemptBootPlayback(): BootAttempt {
         val songs = withContext(Dispatchers.IO) {
-            runCatching { store.loadVisibleSongs() }.getOrNull()
+            runCatchingCancellable { store.loadVisibleSongs() }.getOrNull()
         } ?: return BootAttempt("读曲库失败（数据库还没就绪）")
         if (songs.isEmpty()) {
             return BootAttempt("曲库是空的（可能还没扫描完，或歌曲都在未挂载的存储上）")
@@ -1210,13 +1242,15 @@ class PlaybackEngine(
      * ⚠️ 必须用 `setPlaybackParameters` 整体替换：Media3 的 `Player.setPlaybackSpeed()` 内部
      * 就是 `setPlaybackParameters(PlaybackParameters(speed, 1f))` —— **只调它会悄悄把变调打回原调**。
      * 表现是「调好的变调，一拖速度就弹回原调」，且不报错、不留日志。
-     * 两者都为默认时直接返回，省掉一次跨进程调用。
+     * 参数与当前值一致时直接返回，省掉一次跨进程调用。
      */
     private fun applyPlaybackParams(c: Player) {
         val speed = prefs.playbackSpeed
         val pitch = Pitch.factorOf(prefs.playbackPitchSemitones)
-        if (speed == 1f && pitch == 1f) return
-        c.setPlaybackParameters(PlaybackParameters(speed, pitch))
+        val target = PlaybackParameters(speed, pitch)
+        if (c.playbackParameters != target) {
+            c.setPlaybackParameters(target)
+        }
     }
 
     override fun sleepAfter(minutes: Int) = SleepTimer.start(minutes * 60_000L)
@@ -1520,7 +1554,7 @@ class PlaybackEngine(
         scope.launch {
             val now = System.currentTimeMillis()
             withContext(Dispatchers.IO) {
-                runCatching { store.setLyricOffset(songId, offsetMs, now) }
+                runCatchingCancellable { store.setLyricOffset(songId, offsetMs, now) }
             }
         }
     }

@@ -58,6 +58,7 @@ internal fun LyricOverlayService.resolveOverlayWindowManager(): WindowManager? {
     displayDensity = 0f
     displayWidthPx = 0
     displayHeightPx = 0
+    overlayDisplayContext = null
     val wanted = runCatching { Prefs(this).lyricOverlayDisplayId }
         .getOrDefault(SettingsDefaults.OVERLAY_DISPLAY_ID)
     if (wanted == SettingsDefaults.OVERLAY_DISPLAY_ID) {
@@ -75,12 +76,19 @@ internal fun LyricOverlayService.resolveOverlayWindowManager(): WindowManager? {
         unbindDisplayConfigCallbacks()
         return base
     }
+    val secondaryWm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+    if (secondaryWm == null) {
+        runCatching { Prefs(this).lyricOverlayDisplayId = SettingsDefaults.OVERLAY_DISPLAY_ID }
+        unbindDisplayConfigCallbacks()
+        return base
+    }
     attachedDisplayId = display.displayId
     displayDensity = metrics.density
     displayWidthPx = metrics.widthPixels
     displayHeightPx = metrics.heightPixels
+    overlayDisplayContext = ctx
     bindDisplayConfigCallbacks(ctx)
-    return (ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager) ?: base
+    return secondaryWm
 }
 
 /**
@@ -102,6 +110,7 @@ internal fun LyricOverlayService.unbindDisplayConfigCallbacks() {
         runCatching { ctx.unregisterComponentCallbacks(displayConfigCallbacks) }
     }
     displayContext = null
+    overlayDisplayContext = null
 }
 
 /**
@@ -164,7 +173,6 @@ internal fun LyricOverlayService.rebuildWindowsForDisplay() {
  * 免得同一次转屏摆两遍位置。
  */
 internal fun LyricOverlayService.registerDisplayListener() {
-    val service = this
     val manager = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return
     val listener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -176,23 +184,13 @@ internal fun LyricOverlayService.registerDisplayListener() {
 
         override fun onDisplayChanged(displayId: Int) {
             if (attachedDisplayId == 0 || displayId != attachedDisplayId) return
-            windowManager = resolveOverlayWindowManager()
-            // 部分 ROM 不把副屏的明暗变化走配置回调，只在 onDisplayChanged 里报一声；
-            // 这里补一次重绘，两套外观才会真的换过去。
-            LyricOverlayBridge.bumpAppearance()
-            if (container == null) return
-            // 尺寸全部重算：重取 WM 时 displayWidthPx/HeightPx 也刷新了
-            appliedWidthPercent = -1
-            appliedBoxHeightPercent = -1
-            appliedFullHeightPercent = -1
-            appliedFullYPercent = -1
-            appliedXPct = -1
-            appliedYPct = -1
-            // ⚠️ 匿名对象里 `this` 是监听器本身，取 Prefs 必须指名外部服务
-            if (Prefs(service).lyricOverlayFullHeight) {
-                applyFullHeightChrome(true)
+            // ⚠️ 当 container 已挂载时，绝不能直接覆盖 windowManager = resolveOverlayWindowManager()！
+            // 否则旧窗口与侧钮仍挂在旧 WM 实例上，之后 detachWindow 对新 WM removeView 会抛异常导致窗口泄漏。
+            if (container != null) {
+                rebuildWindowsForDisplay()
             } else {
-                applyPosition()
+                windowManager = resolveOverlayWindowManager()
+                LyricOverlayBridge.bumpAppearance()
             }
         }
     }
@@ -210,10 +208,11 @@ internal fun LyricOverlayService.attachWindow(): Boolean {
     val wm = windowManager ?: return false
     if (container != null) return true
     PerfMarks.overlayMountBegin()
+    val uiContext = overlayDisplayContext ?: this
 
     // DragTextView 而不是 TextView：它要挂 OnTouchListener，必须能 performClick
     // 才有无障碍点击通路（见类末尾 DragTextView 的说明）
-    val tv = DragTextView(this).apply {
+    val tv = DragTextView(uiContext).apply {
         // 正文色取自设置（默认纯白）。已唱部分的颜色**不在这里设**——它要按行内
         // 位置逐段染色，每次渲染都读最新值（见 OverlayTextStyler.build）。
         setTextColor(Prefs(service).lyricOverlayTextColor)
@@ -250,7 +249,7 @@ internal fun LyricOverlayService.attachWindow(): Boolean {
     // 顶部「歌名 / 歌手」两行小字（v1.1.15）：比歌词小一号、压暗，默认隐藏。
     // 放在独立的 TextView 里而不是拼进歌词串，是为了让两处字号 / 行距各自独立 ——
     // 标题调大不该把歌词顶出去，歌词换行数也不该影响标题。
-    val title = TextView(this).apply {
+    val title = TextView(uiContext).apply {
         setTextColor(
             OverlayTextStyler.withAlpha(
                 Prefs(service).lyricOverlayTextColor,
@@ -272,7 +271,7 @@ internal fun LyricOverlayService.attachWindow(): Boolean {
         visibility = View.GONE
     }
 
-    val column = android.widget.LinearLayout(this).apply {
+    val column = android.widget.LinearLayout(uiContext).apply {
         orientation = android.widget.LinearLayout.VERTICAL
         addView(
             title,
@@ -290,7 +289,7 @@ internal fun LyricOverlayService.attachWindow(): Boolean {
         )
     }
 
-    val box = FrameLayout(this).apply {
+    val box = FrameLayout(uiContext).apply {
         addView(
             column,
             FrameLayout.LayoutParams(
@@ -390,6 +389,10 @@ internal fun LyricOverlayService.attachWindow(): Boolean {
 }
 
 internal fun LyricOverlayService.detachWindow() {
+    lyricView?.animate()?.setListener(null)
+    lyricView?.animate()?.cancel()
+    fading = false
+    LyricOverlayService.windowAttached = false
     val wm = windowManager
     val v = container
     if (wm != null && v != null) runCatching { wm.removeView(v) }

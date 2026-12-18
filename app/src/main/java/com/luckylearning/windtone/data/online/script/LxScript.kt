@@ -1,9 +1,11 @@
 package com.luckylearning.windtone.data.online.script
 
 import android.content.Context
+import androidx.core.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 
 /**
  * 一份用户导入的洛雪 v2 自定义源脚本。
@@ -42,9 +44,35 @@ class LxScriptStore(context: Context) {
 
     private val file = File(context.applicationContext.filesDir, "lx_scripts.json")
 
-    @Synchronized
-    fun all(): List<LxScript> {
-        val text = runCatching { file.readText() }.getOrNull() ?: return emptyList()
+    fun all(): List<LxScript> = synchronized(LOCK) {
+        readAllUnlocked()
+    }
+
+    fun save(list: List<LxScript>) = synchronized(LOCK) {
+        writeAllUnlocked(list)
+    }
+
+    fun upsert(script: LxScript) = synchronized(LOCK) {
+        val list = readAllUnlocked().filter { it.id != script.id }.toMutableList()
+        list += script
+        writeAllUnlocked(list)
+    }
+
+    fun remove(id: String) = synchronized(LOCK) {
+        writeAllUnlocked(readAllUnlocked().filter { it.id != id })
+    }
+
+    fun setEnabled(id: String, enabled: Boolean) = synchronized(LOCK) {
+        writeAllUnlocked(readAllUnlocked().map { if (it.id == id) it.copy(enabled = enabled) else it })
+    }
+
+    fun clear() = synchronized(LOCK) {
+        writeAllUnlocked(emptyList())
+    }
+
+    private fun readAllUnlocked(): List<LxScript> {
+        val text = runCatching { AtomicFile(file).readFully().toString(Charsets.UTF_8) }.getOrNull()
+            ?: return emptyList()
         return runCatching {
             val arr = JSONArray(text)
             (0 until arr.length()).map { i ->
@@ -64,8 +92,7 @@ class LxScriptStore(context: Context) {
         }.getOrDefault(emptyList())
     }
 
-    @Synchronized
-    fun save(list: List<LxScript>) {
+    private fun writeAllUnlocked(list: List<LxScript>) {
         val arr = JSONArray()
         list.forEach { s ->
             arr.put(JSONObject().apply {
@@ -75,26 +102,27 @@ class LxScriptStore(context: Context) {
                 put("addedAt", s.addedAt); put("enabled", s.enabled)
             })
         }
-        val tmp = File(file.parentFile, "lx_scripts.json.tmp")
-        tmp.writeText(arr.toString())
-        if (file.exists()) file.delete()
-        tmp.renameTo(file)
+        file.parentFile?.mkdirs()
+        val atomic = AtomicFile(file)
+        var stream: FileOutputStream? = null
+        try {
+            stream = atomic.startWrite()
+            stream.write(arr.toString().toByteArray(Charsets.UTF_8))
+            atomic.finishWrite(stream)
+            // Windows JVM（Robolectric 单测）下 File.renameTo 不能覆写已存在目标文件，
+            // Android/Linux 上 AtomicFile.finishWrite 已原子替换，不会留下 .new 文件。
+            val pendingNew = File("${file.path}.new")
+            if (pendingNew.exists()) {
+                if (file.exists()) file.delete()
+                pendingNew.renameTo(file)
+            }
+        } catch (t: Throwable) {
+            if (stream != null) atomic.failWrite(stream)
+            throw t
+        }
     }
 
-    @Synchronized
-    fun upsert(script: LxScript) {
-        val list = all().filter { it.id != script.id }.toMutableList()
-        list += script
-        save(list)
+    companion object {
+        private val LOCK = Any()
     }
-
-    @Synchronized
-    fun remove(id: String) = save(all().filter { it.id != id })
-
-    @Synchronized
-    fun setEnabled(id: String, enabled: Boolean) =
-        save(all().map { if (it.id == id) it.copy(enabled = enabled) else it })
-
-    @Synchronized
-    fun clear() = save(emptyList())
 }

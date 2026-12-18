@@ -131,12 +131,15 @@ object KrcParser {
         return out.ifEmpty { null }
     }
 
+    /** 单份 KRC 解压后上限（4 MB）：挡住恶意/损坏文件的 zlib 压缩炸弹 */
+    internal const val MAX_DECOMPRESSED_BYTES = 4 * 1024 * 1024
+
     /**
      * KRC 容器：标准文件是 4 字节 `krc1` +（从第 5 字节起按密钥 XOR 的 zlib）。
      * 密钥对齐的是密文的第 0 字节，不是文件的第 0 字节；把魔数也 XOR 进去，zlib 解不开，整首歌词为空。
      * 没有魔数的旧文件仍按整段 XOR。已经是明文（以 `[` 开头）则直接当文本。
      */
-    private fun decodeKrc(raw: ByteArray): String? {
+    internal fun decodeKrc(raw: ByteArray): String? {
         plaintextKrc(raw)?.let { return it }
         if (raw.size < 8) return null
         if (isKrc1(raw)) inflateXor(raw, 4)?.let { return it }
@@ -156,32 +159,41 @@ object KrcParser {
         return String(raw, Charsets.UTF_8).trimStart('\uFEFF')
     }
 
-    private fun inflateXor(raw: ByteArray, offset: Int): String? {
-        if (offset >= raw.size) return null
+    internal fun inflateXor(raw: ByteArray, offset: Int): String? {
+        if (offset < 0 || offset >= raw.size) return null
         val xored = ByteArray(raw.size - offset)
         for (i in xored.indices) {
             xored[i] = (raw[i + offset].toInt() xor KRC_KEY[i % KRC_KEY.size].toInt()).toByte()
         }
+        val inflater = Inflater()
         return try {
-            val inflater = Inflater()
             inflater.setInput(xored)
-            val out = ByteArrayOutputStream(raw.size * 4)
+            val initialCap = minOf(raw.size.toLong() * 4L, 64 * 1024L).coerceAtLeast(256L).toInt()
+            val out = ByteArrayOutputStream(initialCap)
             val buf = ByteArray(16 * 1024)
+            var totalOut = 0
+            var zeroReads = 0
             while (!inflater.finished()) {
                 val n = inflater.inflate(buf)
                 if (n == 0) {
-                    if (inflater.needsInput() || inflater.needsDictionary()) break
-                } else {
-                    out.write(buf, 0, n)
+                    if (inflater.finished() || inflater.needsInput() || inflater.needsDictionary() || ++zeroReads > 1) {
+                        break
+                    }
+                    continue
                 }
+                zeroReads = 0
+                totalOut += n
+                if (totalOut > MAX_DECOMPRESSED_BYTES) return null
+                out.write(buf, 0, n)
             }
-            inflater.end()
             val text = String(out.toByteArray(), Charsets.UTF_8)
             text.takeIf { it.isNotEmpty() }
         } catch (_: DataFormatException) {
             null
         } catch (_: Throwable) {
             null
+        } finally {
+            inflater.end()
         }
     }
 }

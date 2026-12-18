@@ -2,7 +2,9 @@ package com.luckylearning.windtone.ui
 
 import android.content.Intent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -98,5 +100,30 @@ class ExternalMediaTest {
             text = "酷我歌单：kw:123456",
         )
         assertEquals(ExternalRequest.OpenSheet("kw", "123456"), req)
+    }
+
+    @Test
+    fun `VIEW 只接受 content 与 file 协议且忽略大小写`() {
+        assertEquals(
+            ExternalRequest.OpenUri("file:///storage/emulated/0/Music/a.flac"),
+            ExternalMedia.parse(Intent.ACTION_VIEW, "file:///storage/emulated/0/Music/a.flac", null),
+        )
+        assertEquals(
+            ExternalRequest.OpenUri("CONTENT://media/external/audio/media/9"),
+            ExternalMedia.parse(Intent.ACTION_VIEW, "CONTENT://media/external/audio/media/9", null),
+        )
+        assertNull(ExternalMedia.parse(Intent.ACTION_VIEW, "http://evil.example/a.mp3", null))
+        assertNull(ExternalMedia.parse(Intent.ACTION_VIEW, "https://evil.example/a.mp3", null))
+        assertNull(ExternalMedia.parse(Intent.ACTION_VIEW, "javascript:alert(1)", null))
+        assertNull(ExternalMedia.parse(Intent.ACTION_VIEW, "content", null))
+    }
+
+    @Test
+    fun `私有目录边界判定拦截应用沙盒但不误杀同前缀目录`() {
+        val appData = "/data/user/0/com.luckylearning.windtone"
+        assertTrue(ExternalMedia.isPathInsideDir("/data/user/0/com.luckylearning.windtone/shared_prefs/prefs.xml", appData))
+        assertTrue(ExternalMedia.isPathInsideDir(appData, appData))
+        assertFalse(ExternalMedia.isPathInsideDir("/data/user/0/com.luckylearning.windtone_other/a.mp3", appData))
+        assertFalse(ExternalMedia.isPathInsideDir("/storage/emulated/0/Music/a.mp3", appData))
     }
 }

@@ -7,23 +7,30 @@ import android.util.Log
 import android.util.LruCache
 import com.luckylearning.windtone.data.CoverRepository
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.data.online.script.readBodyCapped
 import com.luckylearning.windtone.data.online.source.OnlineTrack
+import com.luckylearning.windtone.data.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Request
+import okhttp3.Response
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
-import kotlinx.coroutines.isActive
-import okhttp3.Request
-import org.json.JSONObject
-import java.io.File
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resumeWithException
 
 /**
  * 在线封面：把一首在线歌 / 一张歌单封面换成「可下载的图片地址」，再下载成字节。
@@ -116,7 +123,7 @@ object OnlineCover {
     /** 封面地址（在线歌才有；非在线 / 取不到返回 null） */
     suspend fun urlFor(context: Context, song: Song): String? {
         if (!song.isOnline) return null
-        val track = runCatching { OnlineLibrary(context).trackOf(song.stableKey) }.getOrNull()
+        val track = runCatchingCancellable { OnlineLibrary(context).trackOf(song.stableKey) }.getOrNull()
             ?: return null
         return imageUrl(track)
     }
@@ -143,7 +150,15 @@ object OnlineCover {
     /** 下载封面字节（受 [MAX_BYTES] 限制，超限视为失败 —— 播放页封面不值得为它爆堆） */
     suspend fun bytes(context: Context, song: Song): ByteArray? = withContext(Dispatchers.IO) {
         val url = urlFor(context, song) ?: return@withContext null
-        fetchBytesShared(url)
+        try {
+            fetchBytesShared(url)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: CoverInterrupted) {
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     // ---------------------------------------------------------------- 缩略图（列表 / 歌单）
@@ -216,7 +231,7 @@ object OnlineCover {
         synchronized(resolvedUrlCache) { resolvedUrlCache.get(raw) }?.let { return it }
         val rid = OnlineCoverUrls.kuwoRid(raw) ?: knownSongId?.takeIf { it.isNotBlank() } ?: return null
         val real = withTimeoutOrNull(TIMEOUT_MS) {
-            runCatching { resolveKuwo(rid) }.getOrNull()
+            runCatchingCancellable { resolveKuwo(rid) }.getOrNull()
         } ?: return null
         synchronized(resolvedUrlCache) { resolvedUrlCache.put(raw, real) }
         return real
@@ -250,7 +265,7 @@ object OnlineCover {
             }
             if (bytes != null) {
                 rememberBytes(realUrl, bytes)
-                val bmp = runCatching { CoverRepository.decodeScaled(bytes, targetPx) }.getOrNull()
+                val bmp = runCatchingCancellable { CoverRepository.decodeScaled(bytes, targetPx) }.getOrNull()
                 if (bmp != null) {
                     synchronized(thumbCache) { thumbCache.put(cacheKey, bmp) }
                     synchronized(failedAt) { failedAt.remove(cacheKey) }
@@ -450,30 +465,63 @@ object OnlineCover {
      * 取消造成的 IO 异常不当成下载失败。
      */
     private suspend fun download(url: String): ByteArray? = suspendCancellableCoroutine { cont ->
-        val builder = Request.Builder().url(url).header("User-Agent", UA)
-        OnlineCoverUrls.refererFor(url)?.let { builder.header("Referer", it) }
-        val call = client.newCall(builder.build())
-        cont.invokeOnCancellation { call.cancel() }
-        try {
-            val bytes = call.execute().use { response ->
-                if (!response.isSuccessful) {
-                    Log.w(TAG, "封面下载失败 ${response.code}：$url")
-                    null
-                } else {
-                    val length = response.body?.contentLength() ?: -1L
-                    if (length > MAX_BYTES) {
-                        Log.w(TAG, "封面过大（$length）：$url")
-                        null
-                    } else {
-                        response.body?.bytes()?.takeIf { it.isNotEmpty() && it.size <= MAX_BYTES }
-                    }
+        val request = try {
+            val builder = Request.Builder().url(url).header("User-Agent", UA)
+            OnlineCoverUrls.refererFor(url)?.let { builder.header("Referer", it) }
+            builder.build()
+        } catch (_: Exception) {
+            cont.resume(null)
+            return@suspendCancellableCoroutine
+        }
+        val call = client.newCall(request)
+        cont.invokeOnCancellation { runCatching { call.cancel() } }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resume(null)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    val bytes = readCoverBytesCapped(response, url, MAX_BYTES)
+                    if (cont.isActive) cont.resume(bytes)
+                } catch (err: Error) {
+                    if (cont.isActive) cont.resumeWithException(err) else throw err
+                } catch (_: Exception) {
+                    if (cont.isActive) cont.resume(null)
                 }
             }
-            if (cont.isActive) cont.resume(bytes)
-        } catch (t: Throwable) {
-            if (cont.isActive) cont.resume(null)
-        }
+        })
     }
+
+    internal fun readCoverBytesCapped(response: Response, url: String, limit: Int = MAX_BYTES): ByteArray? =
+        response.use { resp ->
+            if (!resp.isSuccessful) {
+                Log.w(TAG, "封面下载失败 ${resp.code}：$url")
+                return@use null
+            }
+            val body = resp.body ?: return@use null
+            val length = body.contentLength()
+            if (length > limit) {
+                Log.w(TAG, "封面过大（$length）：$url")
+                return@use null
+            }
+            val initialCap = if (length in 1..limit.toLong()) length.toInt().coerceAtMost(64 * 1024) else 16 * 1024
+            val out = ByteArrayOutputStream(initialCap)
+            val source = body.source()
+            val buf = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val read = source.read(buf)
+                if (read < 0) break
+                total += read
+                if (total > limit) {
+                    Log.w(TAG, "封面流超限（>$limit）：$url")
+                    return@use null
+                }
+                out.write(buf, 0, read)
+            }
+            out.toByteArray().takeIf { it.isNotEmpty() }
+        }
 
     // ---------------------------------------------------------------- 分派
 
@@ -484,13 +532,14 @@ object OnlineCover {
     private fun resolveKuwo(songId: String): String? {
         if (songId.isBlank()) return null
         val url = "http://artistpicserver.kuwo.cn/pic.web?corp=kuwo&type=rid_pic" +
-            "&pictype=500&size=500&rid=$songId"
+            "&pictype=500&size=500&rid=${java.net.URLEncoder.encode(songId, "UTF-8")}"
         val request = Request.Builder().url(url).header("User-Agent", UA)
             .header("Referer", "http://www.kuwo.cn/")
             .build()
         return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@use null
-            OnlineCoverUrls.normalizeImage(response.body?.string())
+            val charset = response.body?.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+            OnlineCoverUrls.normalizeImage(String(readBodyCapped(response, 64 * 1024), charset))
         }
     }
 

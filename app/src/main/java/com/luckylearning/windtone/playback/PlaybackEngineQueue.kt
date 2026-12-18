@@ -5,8 +5,10 @@ import com.luckylearning.windtone.R
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import com.luckylearning.windtone.data.CoverRepository
+import com.luckylearning.windtone.data.runCatchingCancellable
 import com.luckylearning.windtone.data.db.PlayerStateEntity
 import com.luckylearning.windtone.data.db.QueueSongEntity
 import com.luckylearning.windtone.data.aliyun.AliyunAuth
@@ -70,8 +72,8 @@ internal fun PlaybackEngine.saveQueue() {
     val aliyunIndex = currentQueue.indexOfFirst { TrackFragment.parse(it.uri.fragment) != null && it.stableKey == c.currentMediaItem?.mediaId }
     scope.launch {
         withContext(Dispatchers.IO) {
-            runCatching { store.saveQueueAndState(rows, state) }
-            runCatching {
+            runCatchingCancellable { store.saveQueueAndState(rows, state) }
+            runCatchingCancellable {
                 if (aliyunItems.isEmpty()) aliyunTracks.saveQueue(null)
                 else aliyunTracks.saveQueue(
                     AliyunQueueSnapshot(
@@ -210,7 +212,7 @@ internal suspend fun PlaybackEngine.fillOnlineWindow() {
             ?: continue
         val playingThis = at == c2.currentMediaItemIndex
         val pos = if (playingThis) c2.currentPosition.coerceAtLeast(0L) else 0L
-        nextTransitionIsSameItemReplace = true
+        if (playingThis) nextTransitionIsSameItemReplace = true
         c2.replaceMediaItem(at, PlaybackConnection.toMediaItem(song))
         if (playingThis) {
             c2.seekTo(at, pos)
@@ -274,7 +276,7 @@ internal suspend fun PlaybackEngine.fillAliyunWindow() {        val c = controll
             ?: continue
         val playingThis = at == c2.currentMediaItemIndex
         val pos = if (playingThis) c2.currentPosition.coerceAtLeast(0L) else 0L
-        nextTransitionIsSameItemReplace = true
+        if (playingThis) nextTransitionIsSameItemReplace = true
         c2.replaceMediaItem(at, PlaybackConnection.toMediaItem(song))
         if (playingThis) {
             c2.seekTo(at, pos)
@@ -315,7 +317,7 @@ internal suspend fun PlaybackEngine.refreshAliyunUrl(driveId: String, fileId: St
     val wasCurrent = at == c.currentMediaItemIndex
     val wasPlaying = c.playWhenReady
     val position = c.currentPosition.coerceAtLeast(0L)
-    nextTransitionIsSameItemReplace = true
+    if (wasCurrent) nextTransitionIsSameItemReplace = true
     c.replaceMediaItem(at, PlaybackConnection.toMediaItem(refreshed))
     if (wasCurrent) c.seekTo(at, position)
     c.prepare()
@@ -328,7 +330,7 @@ internal fun PlaybackEngine.enrichAliyun(song: Song) {
     if (TrackFragment.parse(song.uri.fragment) == null) return
     scope.launch {
         delay(600)
-        val meta = withContext(Dispatchers.IO) { runCatching { AliyunEnricher.readHeader(song) }.getOrNull() }
+        val meta = withContext(Dispatchers.IO) { runCatchingCancellable { AliyunEnricher.readHeader(song) }.getOrNull() }
             ?: return@launch
         if (_player.value.current?.stableKey != song.stableKey) return@launch
         withContext(Dispatchers.IO) { AliyunEnricher.applyHeader(app, song, meta) }
@@ -348,12 +350,18 @@ internal fun PlaybackEngine.enrichAliyun(song: Song) {
         }
         meta.picture?.let { bytes ->
             CoverRepository.rememberRaw(updated, bytes)
-            val c = controller ?: return@let
-            val at = (0 until c.mediaItemCount).firstOrNull { c.getMediaItemAt(it).mediaId == song.stableKey }
-                ?: return@let
+            val packed = withContext(Dispatchers.Default) {
+                CoverRepository.downscaleForNotification(bytes)
+            } ?: bytes
+            val targetPlayer: Player = PlayerHandle.player ?: (controller ?: return@let)
+            val at = (0 until targetPlayer.mediaItemCount).firstOrNull {
+                targetPlayer.getMediaItemAt(it).mediaId == song.stableKey
+            } ?: return@let
             runCatching {
-                nextTransitionIsSameItemReplace = true
-                c.replaceMediaItem(at, PlaybackConnection.withArtwork(c.getMediaItemAt(at), bytes))
+                if (targetPlayer === controller && at == targetPlayer.currentMediaItemIndex) {
+                    nextTransitionIsSameItemReplace = true
+                }
+                targetPlayer.replaceMediaItem(at, PlaybackConnection.withArtwork(targetPlayer.getMediaItemAt(at), packed))
             }
         }
     }
@@ -364,7 +372,7 @@ internal fun PlaybackEngine.savePlayerState() {
     val c = controller ?: return
     val state = snapshotPlayerState(c)
     scope.launch {
-        withContext(Dispatchers.IO) { runCatching { store.saveState(state) } }
+        withContext(Dispatchers.IO) { runCatchingCancellable { store.saveState(state) } }
     }
 }
 

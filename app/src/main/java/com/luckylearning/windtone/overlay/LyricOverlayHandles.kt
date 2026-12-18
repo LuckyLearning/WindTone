@@ -63,7 +63,8 @@ internal fun LyricOverlayService.attachCollapseHandle() {
     // 放大到 48dp；点击本身先记账 —— 「点了没反应」要能区分
     // 「没收到点击」与「收到了但没生效」，这是两种完全不同的病。
     val size = dp(48)
-    val handle = TextView(this).apply {
+    val uiContext = overlayDisplayContext ?: this
+    val handle = TextView(uiContext).apply {
         text = "‹"
         setTextColor(android.graphics.Color.WHITE)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
@@ -120,7 +121,8 @@ internal fun LyricOverlayService.attachPlayHandle() {
     if (playHandleView != null) return
     if (desiredHandleMask() and 4 == 0) return
     val size = dp(48)
-    val play = TextView(this).apply {
+    val uiContext = overlayDisplayContext ?: this
+    val play = TextView(uiContext).apply {
         text = "♪"
         setTextColor(android.graphics.Color.WHITE)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
@@ -167,7 +169,8 @@ internal fun LyricOverlayService.attachPauseHandle() {
     if (pauseHandleView != null) return
     if (desiredHandleMask() and 2 == 0) return
     val size = dp(48)
-    val view = PlayPauseIconView(this).apply {
+    val uiContext = overlayDisplayContext ?: this
+    val view = PlayPauseIconView(uiContext).apply {
         background = handleDisc(HANDLE_DISC_ALPHA)
         setPlaying(false)
         elevation = dp(4).toFloat()

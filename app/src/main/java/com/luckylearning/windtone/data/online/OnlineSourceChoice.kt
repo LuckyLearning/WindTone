@@ -15,7 +15,41 @@ import org.json.JSONObject
  */
 object OnlineSourceChoice {
 
-    fun load(context: Context): Map<String, String> {
+    private val LOCK = Any()
+
+    fun load(context: Context): Map<String, String> = synchronized(LOCK) {
+        loadUnlocked(context)
+    }
+
+    /** 选定某个平台的脚本；[ownerId] 为 null = 恢复自动 */
+    fun set(context: Context, platform: String, ownerId: String?) = synchronized(LOCK) {
+        val next = LinkedHashMap(loadUnlocked(context))
+        if (ownerId.isNullOrBlank()) next.remove(platform) else next[platform] = ownerId
+        if (next.isEmpty()) {
+            Prefs(context).onlineSourceChoice = ""
+            return@synchronized
+        }
+        val obj = JSONObject()
+        next.forEach { (key, owner) -> obj.put(key, owner) }
+        Prefs(context).onlineSourceChoice = obj.toString()
+    }
+
+    fun clear(context: Context) = synchronized(LOCK) {
+        Prefs(context).onlineSourceChoice = ""
+    }
+
+    /** 整体替换（清理失效项时用，避免逐条写盘） */
+    fun replace(context: Context, choice: Map<String, String>) = synchronized(LOCK) {
+        if (choice.isEmpty()) {
+            Prefs(context).onlineSourceChoice = ""
+            return@synchronized
+        }
+        val obj = JSONObject()
+        choice.forEach { (platform, owner) -> obj.put(platform, owner) }
+        Prefs(context).onlineSourceChoice = obj.toString()
+    }
+
+    private fun loadUnlocked(context: Context): Map<String, String> {
         val raw = Prefs(context).onlineSourceChoice
         if (raw.isBlank()) return emptyMap()
         return runCatching {
@@ -27,33 +61,5 @@ object OnlineSourceChoice {
                 }
             }
         }.getOrDefault(emptyMap())
-    }
-
-    /** 选定某个平台的脚本；[ownerId] 为 null = 恢复自动 */
-    fun set(context: Context, platform: String, ownerId: String?) {
-        val next = LinkedHashMap(load(context))
-        if (ownerId.isNullOrBlank()) next.remove(platform) else next[platform] = ownerId
-        if (next.isEmpty()) {
-            Prefs(context).onlineSourceChoice = ""
-            return
-        }
-        val obj = JSONObject()
-        next.forEach { (key, owner) -> obj.put(key, owner) }
-        Prefs(context).onlineSourceChoice = obj.toString()
-    }
-
-    fun clear(context: Context) {
-        Prefs(context).onlineSourceChoice = ""
-    }
-
-    /** 整体替换（清理失效项时用，避免逐条写盘） */
-    fun replace(context: Context, choice: Map<String, String>) {
-        if (choice.isEmpty()) {
-            clear(context)
-            return
-        }
-        val obj = JSONObject()
-        choice.forEach { (platform, owner) -> obj.put(platform, owner) }
-        Prefs(context).onlineSourceChoice = obj.toString()
     }
 }

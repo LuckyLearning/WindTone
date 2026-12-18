@@ -124,4 +124,38 @@ class MusicRepositoryMergeTest {
         assertEquals("0:0", MediaStoreScanner.formatFingerprint(0L, 0))
         assertEquals("12345:678", MediaStoreScanner.formatFingerprint(12345L, 678))
     }
+
+    @Test
+    fun mergePreservesStableUriSourceAndMergesDiscAndTrackNumber() {
+        val light = song(
+            title = "01_tide",
+            artist = null,
+            album = null,
+            albumId = 0L,
+            durationMs = 0L,
+            dbId = 7L,
+            id = 999L,
+            source = SongSource.FILE,
+        ).copy(trackNo = 3, discNumber = 1)
+        val rich = song(
+            albumId = 88L,
+            dbId = 0L,
+            id = 100L,
+            source = SongSource.MEDIA_STORE,
+        ).copy(trackNo = 0, discNumber = 2)
+
+        val upgraded = MusicRepository.mergeSong(light, rich)
+        assertEquals("升级时不能改掉已有 uri，否则 stableKey 漂移导致脱钩", light.uri, upgraded.uri)
+        assertEquals(light.source, upgraded.source)
+        assertEquals(light.stableKey, upgraded.stableKey)
+        assertEquals(2, upgraded.discNumber)
+        assertEquals(3, upgraded.trackNo)
+
+        val fallback = MusicRepository.mergeSong(
+            rich.copy(discNumber = null, trackNo = 0),
+            light.copy(discNumber = 2, trackNo = 5),
+        )
+        assertEquals(2, fallback.discNumber)
+        assertEquals(5, fallback.trackNo)
+    }
 }

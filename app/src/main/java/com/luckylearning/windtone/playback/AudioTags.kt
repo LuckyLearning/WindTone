@@ -394,21 +394,208 @@ object AudioTags {
         val end: Int get() = start + size
     }
 
+    private class ShiftResult(val bytes: ByteArray, val upgradedToCo64: Boolean)
+
     private fun writeMp4(a: ByteArray, meta: Meta, cover: ByteArray?): ByteArray {
         val top = atoms(a, 0, a.size)
         val moov = top.firstOrNull { it.type == "moov" } ?: return a
-        val newMoov = rebuildMoov(a, moov, meta, cover) ?: return a
+        if (hasFragmentedMp4Boxes(a, top, moov)) return a
+        val baseMoov = rebuildMoov(a, moov, meta, cover) ?: return a
+        val mdatAfterMoov = top.any { it.type == "mdat" && it.start > moov.start }
+        val mdatBeforeMoov = top.any { it.type == "mdat" && it.start < moov.start }
+        val oldMoovSize = moov.end - moov.start
+        var finalMoov = baseMoov
+        var delta = baseMoov.size - oldMoovSize
+        if (mdatAfterMoov && delta != 0) {
+            val minOffsetToShift = if (mdatBeforeMoov) moov.start.toLong() else 0L
+            var forceCo64 = false
+            var converged = false
+            repeat(3) {
+                if (!converged) {
+                    val shifted = shiftMoovChunkOffsets(
+                        b = baseMoov,
+                        delta = delta.toLong(),
+                        minOffsetToShift = minOffsetToShift,
+                        forceCo64 = forceCo64,
+                    ) ?: return a
+                    if (shifted.upgradedToCo64) forceCo64 = true
+                    val actualDelta = shifted.bytes.size - oldMoovSize
+                    finalMoov = shifted.bytes
+                    if (actualDelta == delta) {
+                        converged = true
+                    } else {
+                        delta = actualDelta
+                    }
+                }
+            }
+            if (!converged) return a
+        }
         val out = ByteArrayOutputStream()
         var p = 0
         for (atom in top) {
-            if (atom.type == "moov") {
+            if (atom === moov) {
                 if (atom.start > p) out.write(a, p, atom.start - p)
-                out.write(newMoov)
+                out.write(finalMoov)
                 p = atom.end
             }
         }
         if (p < a.size) out.write(a, p, a.size - p)
         return out.toByteArray()
+    }
+
+    private val FRAGMENT_CONTAINER_TYPES = setOf(
+        "moov", "trak", "mdia", "minf", "stbl", "mvex", "moof", "traf",
+    )
+
+    private fun hasFragmentedMp4Boxes(a: ByteArray, top: List<Atom>, moov: Atom): Boolean {
+        if (top.any { it.type == "moof" || it.type == "tfhd" }) return true
+        return containsFragmentBoxIn(a, moov)
+    }
+
+    private fun containsFragmentBoxIn(a: ByteArray, container: Atom): Boolean {
+        for (child in atoms(a, container.contentStart, container.end)) {
+            if (child.type == "moof" || child.type == "tfhd" || child.type == "mvex") return true
+            if (child.type in FRAGMENT_CONTAINER_TYPES && containsFragmentBoxIn(a, child)) return true
+        }
+        return false
+    }
+
+    private fun shiftMoovChunkOffsets(
+        b: ByteArray,
+        delta: Long,
+        minOffsetToShift: Long,
+        forceCo64: Boolean,
+    ): ShiftResult? {
+        val moov = atoms(b, 0, b.size).singleOrNull { it.type == "moov" } ?: return null
+        var upgraded = false
+        val parts = ArrayList<ByteArray>()
+        for (c in atoms(b, moov.contentStart, moov.end)) {
+            if (c.type == "trak") {
+                val res = shiftContainer(b, c, listOf("mdia", "minf", "stbl"), 0, delta, minOffsetToShift, forceCo64)
+                    ?: return null
+                if (res.upgradedToCo64) upgraded = true
+                parts += res.bytes
+            } else {
+                parts += b.copyOfRange(c.start, c.end)
+            }
+        }
+        return ShiftResult(atom("moov", concat(*parts.toTypedArray())), upgraded)
+    }
+
+    private fun shiftContainer(
+        b: ByteArray,
+        box: Atom,
+        path: List<String>,
+        depth: Int,
+        delta: Long,
+        minOffsetToShift: Long,
+        forceCo64: Boolean,
+    ): ShiftResult? {
+        var upgraded = false
+        val parts = ArrayList<ByteArray>()
+        val children = atoms(b, box.contentStart, box.end)
+        if (depth < path.size) {
+            val want = path[depth]
+            for (c in children) {
+                if (c.type == want) {
+                    val res = shiftContainer(b, c, path, depth + 1, delta, minOffsetToShift, forceCo64)
+                        ?: return null
+                    if (res.upgradedToCo64) upgraded = true
+                    parts += res.bytes
+                } else {
+                    parts += b.copyOfRange(c.start, c.end)
+                }
+            }
+        } else {
+            for (c in children) {
+                when (c.type) {
+                    "stco" -> {
+                        val res = shiftStco(b, c, delta, minOffsetToShift, forceCo64) ?: return null
+                        if (res.upgradedToCo64) upgraded = true
+                        parts += res.bytes
+                    }
+                    "co64" -> {
+                        val shifted = shiftCo64(b, c, delta, minOffsetToShift) ?: return null
+                        parts += shifted
+                    }
+                    else -> parts += b.copyOfRange(c.start, c.end)
+                }
+            }
+        }
+        return ShiftResult(atom(box.type, concat(*parts.toTypedArray())), upgraded)
+    }
+
+    private fun shiftStco(
+        b: ByteArray,
+        stco: Atom,
+        delta: Long,
+        minOffsetToShift: Long,
+        forceCo64: Boolean,
+    ): ShiftResult? {
+        val cs = stco.contentStart
+        if (cs + 8 > stco.end) return null
+        val versionFlags = b.copyOfRange(cs, cs + 4)
+        if (versionFlags[0].toInt() != 0) return null
+        val countLong = beU32(b, cs + 4)
+        if (countLong < 0L || cs.toLong() + 8L + countLong * 4L != stco.end.toLong()) return null
+        val count = countLong.toInt()
+        val shifted = LongArray(count)
+        var needCo64 = forceCo64
+        for (i in 0 until count) {
+            val raw = beU32(b, cs + 8 + i * 4)
+            val next = if (raw >= minOffsetToShift) raw + delta else raw
+            if (next < 0L) return null
+            if (next > 0xFFFF_FFFFL) needCo64 = true
+            shifted[i] = next
+        }
+        return if (needCo64) {
+            val payload = ByteArray(8 + count * 8)
+            System.arraycopy(versionFlags, 0, payload, 0, 4)
+            System.arraycopy(be32(count), 0, payload, 4, 4)
+            for (i in 0 until count) {
+                System.arraycopy(be64(shifted[i]), 0, payload, 8 + i * 8, 8)
+            }
+            ShiftResult(atom("co64", payload), upgradedToCo64 = true)
+        } else {
+            val payload = ByteArray(8 + count * 4)
+            System.arraycopy(versionFlags, 0, payload, 0, 4)
+            System.arraycopy(be32(count), 0, payload, 4, 4)
+            for (i in 0 until count) {
+                System.arraycopy(be32(shifted[i].toInt()), 0, payload, 8 + i * 4, 4)
+            }
+            ShiftResult(atom("stco", payload), upgradedToCo64 = false)
+        }
+    }
+
+    private fun shiftCo64(
+        b: ByteArray,
+        co64: Atom,
+        delta: Long,
+        minOffsetToShift: Long,
+    ): ByteArray? {
+        val cs = co64.contentStart
+        if (cs + 8 > co64.end) return null
+        val versionFlags = b.copyOfRange(cs, cs + 4)
+        if (versionFlags[0].toInt() != 0) return null
+        val countLong = beU32(b, cs + 4)
+        if (countLong < 0L || cs.toLong() + 8L + countLong * 8L != co64.end.toLong()) return null
+        val count = countLong.toInt()
+        val payload = ByteArray(8 + count * 8)
+        System.arraycopy(versionFlags, 0, payload, 0, 4)
+        System.arraycopy(be32(count), 0, payload, 4, 4)
+        for (i in 0 until count) {
+            val raw = be64read(b, cs + 8 + i * 8)
+            if (raw < 0L) return null
+            val next = if (raw >= minOffsetToShift) {
+                if (delta > 0L && raw > Long.MAX_VALUE - delta) return null
+                raw + delta
+            } else {
+                raw
+            }
+            if (next < 0L) return null
+            System.arraycopy(be64(next), 0, payload, 8 + i * 8, 8)
+        }
+        return atom("co64", payload)
     }
 
     private fun rebuildMoov(a: ByteArray, moov: Atom, meta: Meta, cover: ByteArray?): ByteArray? {
@@ -535,15 +722,34 @@ object AudioTags {
     private fun atom(type: String, content: ByteArray): ByteArray =
         concat(be32(8 + content.size), type.toBytes(), content)
 
-    /** 解析 [from, to) 范围内的一层 atom；只认 32 位 size（大于 4GB 的 m4a 不现实）。 */
+    /** 解析 [from, to) 范围内的一层 atom（支持 ISO/IEC 14496-12 64 位 largesize 与末尾开放式 size=0）。 */
     private fun atoms(a: ByteArray, from: Int, to: Int): List<Atom> {
         val out = ArrayList<Atom>()
         var p = from
-        while (p + 8 <= to) {
-            val size = be32read(a, p)
-            if (size < 8 || p + size > to) break
-            out += Atom(ascii(a, p + 4, 4), p, 8, size)
-            p += size
+        while (p >= 0 && p + 8 <= to && to <= a.size) {
+            val rawSize = beU32(a, p)
+            val header: Int
+            val boxSize: Int
+            when (rawSize) {
+                0L -> {
+                    header = 8
+                    boxSize = to - p
+                }
+                1L -> {
+                    if (p + 16 > to) break
+                    val largeSize = be64read(a, p + 8)
+                    if (largeSize < 16L || largeSize > (to - p).toLong()) break
+                    header = 16
+                    boxSize = largeSize.toInt()
+                }
+                else -> {
+                    if (rawSize < 8L || rawSize > (to - p).toLong()) break
+                    header = 8
+                    boxSize = rawSize.toInt()
+                }
+            }
+            out += Atom(ascii(a, p + 4, 4), p, header, boxSize)
+            p += boxSize
         }
         return out
     }
@@ -554,15 +760,28 @@ object AudioTags {
         (v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte(),
     )
 
+    internal fun be64(v: Long): ByteArray = byteArrayOf(
+        (v ushr 56).toByte(), (v ushr 48).toByte(), (v ushr 40).toByte(), (v ushr 32).toByte(),
+        (v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte(),
+    )
+
     private fun be16(v: Int): ByteArray = byteArrayOf((v ushr 8).toByte(), v.toByte())
 
     private fun le32(v: Int): ByteArray = byteArrayOf(
         v.toByte(), (v ushr 8).toByte(), (v ushr 16).toByte(), (v ushr 24).toByte(),
     )
 
-    private fun be32read(a: ByteArray, at: Int): Int =
-        ((a[at].toInt() and 0xFF) shl 24) or ((a[at + 1].toInt() and 0xFF) shl 16) or
-            ((a[at + 2].toInt() and 0xFF) shl 8) or (a[at + 3].toInt() and 0xFF)
+    private fun beU32(a: ByteArray, at: Int): Long =
+        ((a[at].toLong() and 0xFF) shl 24) or ((a[at + 1].toLong() and 0xFF) shl 16) or
+            ((a[at + 2].toLong() and 0xFF) shl 8) or (a[at + 3].toLong() and 0xFF)
+
+    private fun be64read(a: ByteArray, at: Int): Long {
+        var v = 0L
+        for (i in 0 until 8) {
+            v = (v shl 8) or (a[at + i].toLong() and 0xFF)
+        }
+        return v
+    }
 
     private fun be24(a: ByteArray, at: Int): Int =
         ((a[at].toInt() and 0xFF) shl 16) or ((a[at + 1].toInt() and 0xFF) shl 8) or (a[at + 2].toInt() and 0xFF)

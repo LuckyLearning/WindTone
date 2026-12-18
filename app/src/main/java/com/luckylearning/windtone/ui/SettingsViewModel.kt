@@ -8,6 +8,7 @@ import com.luckylearning.windtone.MusicApp
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.CrashLog
 import com.luckylearning.windtone.data.DataMaintenance
+import com.luckylearning.windtone.data.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,17 +38,18 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     fun refreshMaintenanceReport() {
         viewModelScope.launch {
             _maintenanceReport.value = withContext(Dispatchers.IO) {
-                runCatching { maintenance.report() }.getOrNull()
+                runCatchingCancellable { maintenance.report() }.getOrNull()
             }
         }
     }
 
     /** 清理「文件已不在本机」的歌曲记录（连带清掉它们的收藏 / 统计 / 歌单关联） */
-    fun cleanupMissingSongs() {
+    fun cleanupMissingSongs(onDone: () -> Unit = {}) {
         viewModelScope.launch {
             val n = withContext(Dispatchers.IO) {
-                runCatching { maintenance.cleanupMissingSongs() }.getOrDefault(0)
+                runCatchingCancellable { maintenance.cleanupMissingSongs() }.getOrDefault(0)
             }
+            onDone()
             refreshMaintenanceReport()
             messages.post(if (n > 0) AppStrings.s(R.string.svm_cleaned_n, n) else AppStrings.s(R.string.svm_cleaned_none))
         }
@@ -55,7 +57,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun clearCoverCache() {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { runCatching { maintenance.clearCoverCache() } }
+            withContext(Dispatchers.IO) { runCatchingCancellable { maintenance.clearCoverCache() } }
             refreshMaintenanceReport()
             messages.post(AppStrings.s(R.string.svm_cover_cleared))
         }
@@ -65,14 +67,15 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
      * 清空全部用户数据：收藏 / 播放统计 / 歌词偏移 / 标签编辑 / 歌单 / 队列 / 搜索历史。
      * **保留曲库与导入目录**（重扫同一批文件即可恢复听歌能力）。危险操作，界面需二次确认。
      *
-     * 调用方随后应调一次 [LibraryViewModel.reloadAll]，否则列表里还挂着已清掉的红心与歌单。
+     * [onDone] 在 IO 重置完成后于主线程回调（例如 `lib::reloadAll`），避免旧数据与重查竞态。
      */
-    fun resetAllUserData() {
+    fun resetAllUserData(onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { runCatching { maintenance.resetUserData() } }
+            withContext(Dispatchers.IO) { runCatchingCancellable { maintenance.resetUserData() } }
             // 内存副本同步清空，避免为一次重置重查整张状态表
             playback.resetListenAccumulator()
             index.clearStates()
+            onDone()
             refreshMaintenanceReport()
             messages.post(AppStrings.s(R.string.svm_user_data_cleared))
         }
@@ -87,12 +90,13 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
      *
      * 「移出曲库」的排除标记随整表清空一并消失（否则重扫后会有歌莫名不出现）。
      *
-     * 调用方随后应调 [LibraryViewModel.onLibraryCleared] 而不是 `reloadAll()`：
+     * [onDone] 应传 [LibraryViewModel.onLibraryCleared] 而不是 `reloadAll()`：
      * 后者会在扫描范围仍是「全盘」时立刻重扫，把刚清空的曲库又填满。
      */
-    fun resetLibrary() {
+    fun resetLibrary(onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { runCatching { maintenance.resetLibrary() } }
+            withContext(Dispatchers.IO) { runCatchingCancellable { maintenance.resetLibrary() } }
+            onDone()
             refreshMaintenanceReport()
             messages.post(AppStrings.s(R.string.svm_library_cleared))
         }

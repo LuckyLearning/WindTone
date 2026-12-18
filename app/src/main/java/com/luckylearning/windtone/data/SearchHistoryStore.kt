@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.data
 
+import androidx.room.withTransaction
 import com.luckylearning.windtone.data.db.MusicDb
 
 /**
@@ -21,9 +22,11 @@ object SearchHistoryStore {
     suspend fun record(db: MusicDb, query: String): List<String> {
         val q = query.trim()
         if (q.isEmpty()) return recent(db)
-        db.searchHistoryDao().add(q, System.currentTimeMillis())
-        db.searchHistoryDao().trim(LIMIT)
-        return recent(db)
+        return db.withTransaction {
+            db.searchHistoryDao().add(q, System.currentTimeMillis())
+            db.searchHistoryDao().trim(LIMIT)
+            recent(db)
+        }
     }
 
     /** 删除单条 */
@@ -43,11 +46,16 @@ object SearchHistoryStore {
      * 顺序按 [snapshot] 的倒序逐条 add —— DAO 的 `add` 用 ON CONFLICT 更新时间戳，
      * 所以最后写回的那条会成为最新，正好对应快照里最新的那一项。
      */
-    suspend fun restore(db: MusicDb, snapshot: List<String>): List<String> {
-        snapshot.asReversed().forEachIndexed { index, q ->
-            db.searchHistoryDao().add(q, System.currentTimeMillis() + index)
+    suspend fun restore(db: MusicDb, snapshot: List<String>): List<String> =
+        db.withTransaction {
+            val base = System.currentTimeMillis()
+            snapshot.asReversed().forEachIndexed { index, q ->
+                val trimmed = q.trim()
+                if (trimmed.isNotEmpty()) {
+                    db.searchHistoryDao().add(trimmed, base + index)
+                }
+            }
+            db.searchHistoryDao().trim(LIMIT)
+            recent(db)
         }
-        db.searchHistoryDao().trim(LIMIT)
-        return recent(db)
-    }
 }

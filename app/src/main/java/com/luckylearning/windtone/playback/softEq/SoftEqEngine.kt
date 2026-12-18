@@ -32,6 +32,7 @@ internal class SoftEqEngine(private val q: Float = 1.0f) {
 
     val isActive: Boolean get() = snapshot != null
 
+    @Synchronized
     fun configure(sampleRateHz: Int, channels: Int, centersHz: IntArray, gainsMb: IntArray) {
         require(centersHz.size == gainsMb.size)
         sampleRate = sampleRateHz
@@ -41,16 +42,19 @@ internal class SoftEqEngine(private val q: Float = 1.0f) {
         rebuild()
     }
 
+    @Synchronized
     fun setGainsMb(gainsMb: IntArray) {
         if (gainsMb.size != centerHz.size) return
         this.gainsMb = gainsMb.copyOf()
         if (sampleRate > 0) rebuild()
     }
 
+    @Synchronized
     fun reset() {
         snapshot?.states?.forEach { band -> band.forEach { it.reset() } }
     }
 
+    @Synchronized
     fun processInterleaved(samples: FloatArray, frameCount: Int) {
         // 一次取快照：本次处理期间哪怕 UI 侧重建了曲线，用的也是同一组自洽的系数与状态
         val snap = snapshot ?: return

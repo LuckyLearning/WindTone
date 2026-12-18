@@ -15,6 +15,8 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 令牌来源 —— 决定了**刷新要打哪个端点**（两者不能混用，见 [AliyunEndpoints.renewApiUrl]）。
@@ -115,25 +117,32 @@ class AliyunAuth(context: Context) {
         BuildConfig.ALIYUN_CLIENT_ID.isNotBlank() && BuildConfig.ALIYUN_CLIENT_SECRET.isNotBlank()
 
     fun currentToken(): AliyunToken? {
-        val at = TokenCipher.decrypt(sp.getString(KEY_ACCESS, null))
+        val accessRaw = sp.getString(KEY_ACCESS, null)
+        val at = TokenCipher.decrypt(accessRaw)
             ?.takeIf { it.isNotBlank() } ?: return null
         val refreshRaw = sp.getString(KEY_REFRESH, null)
         val refresh = TokenCipher.decrypt(refreshRaw).orEmpty()
-        // 历史明文 → 顺手迁移成密文（同一次 commit，避免两处状态不一致）
-        if (TokenCipher.isPlaintext(refreshRaw) || TokenCipher.isPlaintext(sp.getString(KEY_ACCESS, null))) {
-            save(
-                AliyunToken(
-                    accessToken = at,
-                    refreshToken = refresh,
-                    expiresAt = sp.getLong(KEY_EXPIRES_AT, 0L),
-                ),
-                tokenSource(),
-            )
+        val expiresAt = sp.getLong(KEY_EXPIRES_AT, 0L)
+        // 历史明文 → 顺手迁移成密文（同一次 commit，避免两处状态不一致）。
+        // Keystore 不可用的设备/测试环境上 encrypt 会退回明文，同一份值只尝试迁移一次，
+        // 避免每次主线程调 isLoggedIn() 都触发同步 commit()。
+        if (TokenCipher.isPlaintext(refreshRaw) || TokenCipher.isPlaintext(accessRaw)) {
+            val migrationKey = "${accessRaw.orEmpty()}|${refreshRaw.orEmpty()}"
+            if (markMigrationAttempt(migrationKey)) {
+                save(
+                    AliyunToken(
+                        accessToken = at,
+                        refreshToken = refresh,
+                        expiresAt = expiresAt,
+                    ),
+                    tokenSource(),
+                )
+            }
         }
         return AliyunToken(
             accessToken = at,
             refreshToken = refresh,
-            expiresAt = sp.getLong(KEY_EXPIRES_AT, 0L),
+            expiresAt = expiresAt,
         )
     }
 
@@ -149,6 +158,8 @@ class AliyunAuth(context: Context) {
     // 调用方在 IO 线程上，同步写的几十毫秒不会计入主线程。
     @Suppress("ApplySharedPref")
     fun signOut() {
+        authEpoch.incrementAndGet()
+        migrationTriedKeys.clear()
         sp.edit().clear().commit()
     }
 
@@ -162,13 +173,22 @@ class AliyunAuth(context: Context) {
     suspend fun applyRefreshToken(pasted: String): AliyunExchange = withContext(Dispatchers.IO) {
         val trimmed = pasted.trim()
         if (trimmed.isBlank()) return@withContext AliyunExchange.Failed(AppStrings.s(R.string.aa_paste_empty))
+        val myEpoch = authEpoch.incrementAndGet()
         // 粘贴令牌大概率是网页扫码线（OpenList 网页工具发的就是网页令牌）：先走网页
         // 刷新，不行再试 OpenList 两条兜底；成功即按实际成功的那条记来源
-        refreshAuto(trimmed, preferred = AliyunTokenSource.CS)
+        val (exchange, resolvedSource) = exchangeAuto(trimmed, preferred = AliyunTokenSource.CS)
+        if (exchange is AliyunExchange.Ready) {
+            if (authEpoch.get() != myEpoch) {
+                return@withContext AliyunExchange.Failed("登录状态已变更")
+            }
+            save(exchange.token, resolvedSource)
+        }
+        exchange
     }
 
     /** 扫码登录拿到令牌后保存（来源固定为 CS：网页版扫码登录） */
     fun saveFromQrLogin(accessToken: String, refreshToken: String, expiresInSec: Long) {
+        authEpoch.incrementAndGet()
         save(
             AliyunToken(
                 accessToken = accessToken,
@@ -185,11 +205,14 @@ class AliyunAuth(context: Context) {
      * 返回 null = 没登录（调用方据此把界面切回未登录态）。
      * 刷新失败时保留旧 token 返回：让上层拿到一次明确的 401 后再引导重登，
      * 直接清空会把「网络抖一下」误判成「被登出」，用户要重新授权，代价太大。
+     * 但若刷新期间用户已主动登出或切号（authEpoch 改变），绝不能把旧 token 漏回去。
      */
     suspend fun accessToken(): String? = withContext(Dispatchers.IO) {
         val token = currentToken() ?: return@withContext null
         if (!token.isExpiring()) return@withContext token.accessToken
-        refreshSerial(token, force = false) ?: token.accessToken
+        val epochBefore = authEpoch.get()
+        refreshSerial(token, force = false).getOrNull()
+            ?: token.accessToken.takeIf { authEpoch.get() == epochBefore && currentToken() != null }
     }
 
     /**
@@ -201,7 +224,7 @@ class AliyunAuth(context: Context) {
      */
     suspend fun forceRefresh(): Boolean = withContext(Dispatchers.IO) {
         val token = currentToken() ?: return@withContext false
-        refreshSerial(token, force = true) != null
+        refreshSerial(token, force = true).isSuccess
     }
 
     /**
@@ -210,22 +233,34 @@ class AliyunAuth(context: Context) {
      * 进锁后**重新读一次存储**：并发场景里第一个协程刷完就已经把新令牌落盘了，
      * 后面的协程拿到的 `stale` 是过期快照，如果照旧去刷，会再轮换一次、
      * 而那个新值还可能被先写完的协程覆盖掉 —— 结果就是永久失效。
-     *
-     * @return 可用的 access_token；null = 刷新失败
+     * 同时比对 [authEpoch] 与当前 refreshToken，防止刷新请求在途期间用户登出或换号后被旧响应写回。
      */
-    private suspend fun refreshSerial(stale: AliyunToken, force: Boolean): String? =
-        refreshMutex.withLock {
-            val fresh = currentToken()
-            if (RefreshPolicy.canReuse(stale, fresh, force, System.currentTimeMillis())) {
-                // 别人刚刷过：不用再刷（force 场景也算已达成目的），直接用它
-                return@withLock fresh?.accessToken
-            }
-            val refreshToken = fresh?.refreshToken?.takeIf { it.isNotBlank() } ?: stale.refreshToken
-            when (val result = refreshAuto(refreshToken, preferred = tokenSource())) {
-                is AliyunExchange.Ready -> result.token.accessToken
-                is AliyunExchange.Failed -> null
-            }
+    internal suspend fun refreshSerial(
+        stale: AliyunToken,
+        force: Boolean,
+        exchanger: suspend (String, AliyunTokenSource) -> Pair<AliyunExchange, AliyunTokenSource> = { rt, pref ->
+            exchangeAuto(rt, pref)
+        },
+    ): Result<String> = refreshMutex.withLock {
+        val recheck = currentToken() ?: return@withLock Result.failure(IOException("尚未登录"))
+        if (RefreshPolicy.canReuse(stale, recheck, force, System.currentTimeMillis())) {
+            // 别人刚刷过：不用再刷（force 场景也算已达成目的），直接用它
+            return@withLock Result.success(recheck.accessToken)
         }
+        val epochBefore = authEpoch.get()
+        val refreshToken = recheck.refreshToken.ifBlank { stale.refreshToken }
+        val (result, resolvedSource) = exchanger(refreshToken, tokenSource())
+        when (result) {
+            is AliyunExchange.Ready -> {
+                if (authEpoch.get() != epochBefore || currentToken()?.refreshToken != recheck.refreshToken) {
+                    return@withLock Result.failure(IOException("登录状态已变更"))
+                }
+                save(result.token, resolvedSource)
+                Result.success(result.token.accessToken)
+            }
+            is AliyunExchange.Failed -> Result.failure(IOException(result.reason))
+        }
+    }
 
     /** 落盘（commit 同步写：刷新成功但没来得及落盘就杀进程，同样会丢新令牌） */
     // 理由同上：令牌落盘宁可多花几十毫秒，也不能丢 —— 丢了就得重新扫码登录。
@@ -244,18 +279,21 @@ class AliyunAuth(context: Context) {
      *
      * 两端互为兜底不是冗余：用户拿到的令牌可能来自任一渠道（网页工具新旧两版、
      * 应用内扫码），而我们只有「先成功的那条」才知道它属于哪条线。
+     * 注意：本方法只负责网络换取，不直接落盘；由调用方核对 [authEpoch] 后再统一 [save]。
      */
-    private fun refreshAuto(refreshToken: String, preferred: AliyunTokenSource): AliyunExchange {
-        if (refreshToken.isBlank()) return AliyunExchange.Failed(AppStrings.s(R.string.aa_missing_refresh))
+    private fun exchangeAuto(
+        refreshToken: String,
+        preferred: AliyunTokenSource,
+    ): Pair<AliyunExchange, AliyunTokenSource> {
+        if (refreshToken.isBlank()) {
+            return AliyunExchange.Failed(AppStrings.s(R.string.aa_missing_refresh)) to preferred
+        }
         val failures = mutableListOf<String>()
 
         // 路径一：直连官方（需要自己的 client_id / client_secret）
         if (hasClientCredentials()) {
             when (val direct = refreshViaOfficial(refreshToken)) {
-                is AliyunExchange.Ready -> {
-                    save(direct.token, preferred)
-                    return direct
-                }
+                is AliyunExchange.Ready -> return direct to preferred
                 is AliyunExchange.Failed -> failures += AppStrings.s(R.string.aa_via_official, direct.reason)
             }
         }
@@ -265,10 +303,7 @@ class AliyunAuth(context: Context) {
         // 直连成功就完全不经过第三方；失败自动落到兜底链。
         if (preferred == AliyunTokenSource.CS) {
             when (val direct = refreshViaWeb(refreshToken)) {
-                is AliyunExchange.Ready -> {
-                    save(direct.token, AliyunTokenSource.CS)
-                    return direct
-                }
+                is AliyunExchange.Ready -> return direct to AliyunTokenSource.CS
                 is AliyunExchange.Failed -> failures += AppStrings.s(R.string.aa_via_web, direct.reason)
             }
         }
@@ -278,10 +313,7 @@ class AliyunAuth(context: Context) {
         for (source in order) {
             for (base in AliyunEndpoints.BASES) {
                 when (val r = refreshViaOpenList(refreshToken, source, base)) {
-                    is AliyunExchange.Ready -> {
-                        save(r.token, source)
-                        return r
-                    }
+                    is AliyunExchange.Ready -> return r to source
                     is AliyunExchange.Failed -> failures += (
                         AppStrings.s(
                             R.string.aa_via_openlist_detail,
@@ -295,7 +327,7 @@ class AliyunAuth(context: Context) {
         }
         return AliyunExchange.Failed(
             failures.joinToString("；").ifBlank { AppStrings.s(R.string.aa_refresh_failed) },
-        )
+        ) to preferred
     }
 
     /** 路径一：直连官方（需要自己的 client_id / client_secret） */
@@ -387,6 +419,15 @@ class AliyunAuth(context: Context) {
          * 所以串行化之后读写天然一致。
          */
         val refreshMutex = Mutex()
+        private val authEpoch = AtomicLong(0L)
+        private val migrationTriedKeys: MutableSet<String> = Collections.synchronizedSet(HashSet())
+
+        private fun markMigrationAttempt(key: String): Boolean {
+            synchronized(migrationTriedKeys) {
+                if (migrationTriedKeys.size >= 32) migrationTriedKeys.clear()
+                return migrationTriedKeys.add(key)
+            }
+        }
 
         const val KEY_ACCESS = "access_token"
         const val KEY_REFRESH = "refresh_token"

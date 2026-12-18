@@ -4,6 +4,7 @@ import android.content.Context
 import com.luckylearning.windtone.data.LyricsMatcher
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.model.TrackFragment
+import com.luckylearning.windtone.data.runCatchingCancellable
 import com.luckylearning.windtone.lyrics.LrcParser
 import com.luckylearning.windtone.lyrics.LyricSource
 import com.luckylearning.windtone.lyrics.Lyrics
@@ -29,7 +30,7 @@ object AliyunEnricher {
         if (stem.isBlank()) return@withContext null
         val auth = AliyunAuth(context)
         val drive = AliyunDrive(auth)
-        val entries = runCatching { drive.listAll(id.first, record.parentFileId) }.getOrNull()
+        val entries = runCatchingCancellable { drive.listAll(id.first, record.parentFileId) }.getOrNull()
             ?: return@withContext null
         val names = entries.filter { !it.isDir }.map { it.name }
         val bestName = LyricsMatcher.pickBest(names, stem) ?: return@withContext null

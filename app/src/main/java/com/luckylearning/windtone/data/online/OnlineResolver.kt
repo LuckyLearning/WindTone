@@ -5,7 +5,9 @@ import com.luckylearning.windtone.data.online.source.MusicSource
 import com.luckylearning.windtone.data.online.source.OnlineSourceRegistry
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.source.Quality
+import com.luckylearning.windtone.data.runCatchingCancellable
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * 一次成功取址的结果。
@@ -119,7 +121,7 @@ object OnlineResolver {
             val chain = qualityChain(source, track, preferred)
             for (quality in chain) {
                 val url = withTimeoutOrNull(TIMEOUT_MS) {
-                    runCatching { source.resolveUrl(track, quality) }.getOrNull()
+                    runCatchingCancellable { source.resolveUrl(track, quality) }.getOrNull()
                 }
                 if (url.isPlayable()) {
                     val resolved = ResolvedUrl(
@@ -158,7 +160,7 @@ object OnlineResolver {
     suspend fun lyric(track: OnlineTrack): String? {
         for (source in OnlineSourceRegistry.candidates(track.sourceId)) {
             val text = withTimeoutOrNull(TIMEOUT_MS) {
-                runCatching { source.lyric(track) }.getOrNull()
+                runCatchingCancellable { source.lyric(track) }.getOrNull()
             }
             if (!text.isNullOrBlank()) return text
         }
@@ -169,9 +171,9 @@ object OnlineResolver {
     suspend fun cover(track: OnlineTrack): String? {
         for (source in OnlineSourceRegistry.candidates(track.sourceId)) {
             val url = withTimeoutOrNull(TIMEOUT_MS) {
-                runCatching { source.cover(track) }.getOrNull()
+                runCatchingCancellable { source.cover(track) }.getOrNull()
             }
-            if (url != null && url.startsWith("http", ignoreCase = true)) return url
+            if (isHttpOrHttpsUrl(url)) return url!!.trim()
         }
         return null
     }
@@ -239,7 +241,12 @@ object OnlineResolver {
         }
     }
 
-    /** 只接受 http(s)：脚本返回本地路径 / data URI / 空串都算失败 */
-    private fun String?.isPlayable(): Boolean =
-        this != null && this.length <= 4096 && startsWith("http", ignoreCase = true)
+    /** 只接受合法 http(s) URL：脚本返回本地路径 / data URI / 畸形前缀（httpx:// 等）/ 空串都算失败 */
+    internal fun isHttpOrHttpsUrl(url: String?): Boolean {
+        if (url.isNullOrBlank() || url.length > 4096) return false
+        val parsed = url.trim().toHttpUrlOrNull() ?: return false
+        return parsed.scheme == "http" || parsed.scheme == "https"
+    }
+
+    private fun String?.isPlayable(): Boolean = isHttpOrHttpsUrl(this)
 }

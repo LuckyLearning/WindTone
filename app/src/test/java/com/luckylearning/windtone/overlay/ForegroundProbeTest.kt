@@ -3,6 +3,7 @@ package com.luckylearning.windtone.overlay
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.luckylearning.windtone.ui.AppStrings
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -177,5 +178,42 @@ class ForegroundProbeTest {
     fun `系统版本查不到后台限制时如实说明`() {
         val report = ForegroundProbe.buildReport(facts(backgroundRestricted = null))
         assertTrue(report.contains("查不到（系统版本较低）"))
+    }
+
+    @Test
+    fun `prune 只保留最近三份 fg_probe 且不误删 diag 文件`() {
+        val dir = java.nio.file.Files.createTempDirectory("fg_probe_prune_test").toFile()
+        try {
+            val diag = java.io.File(dir, "diag_20260101_000001.txt").apply {
+                writeText("diag")
+                setLastModified(1_000L)
+            }
+            val p1 = java.io.File(dir, "fg_probe_20260101_000001.txt").apply {
+                writeText("1")
+                setLastModified(2_000L)
+            }
+            val p2 = java.io.File(dir, "fg_probe_20260101_000002.txt").apply {
+                writeText("2")
+                setLastModified(3_000L)
+            }
+            val p3 = java.io.File(dir, "fg_probe_20260101_000003.txt").apply {
+                writeText("3")
+                setLastModified(4_000L)
+            }
+            val p4 = java.io.File(dir, "fg_probe_20260101_000004.txt").apply {
+                writeText("4")
+                setLastModified(5_000L)
+            }
+
+            ForegroundProbe.prune(dir)
+
+            assertTrue("diag 文件绝不能被 fg_probe 清理误删", diag.exists())
+            assertFalse("最旧的 fg_probe 文件应被淘汰", p1.exists())
+            assertTrue(p2.exists())
+            assertTrue(p3.exists())
+            assertTrue(p4.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

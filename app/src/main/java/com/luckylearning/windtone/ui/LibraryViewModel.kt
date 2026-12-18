@@ -55,9 +55,9 @@ class LibraryViewModel private constructor(
     val messages: SharedFlow<MessageBus.Notice> = session.messages
 
     init {
-        // 行为类统一挂到本 ViewModel 的 viewModelScope 上：作用域与调度器
-        // （以及「随 ViewModel 一起取消」的语义）与拆分前的 `viewModelScope.launch` 完全一致。
-        session.scope = viewModelScope
+        // 行为类统一挂到本 ViewModel 的 viewModelScope 上：先取消构造期临时作用域，
+        // 再在 viewModelScope 上重新启动监听（随 ViewModel 一起取消）。
+        session.attachScope(viewModelScope)
         session.core.startHotplugWatch()
         // 边播边存落盘后刷新「我的列表 → 边播边存」。合并 1.2s 内的多次保存，
         // 避免连播时每首文件都触发一次目录扫描。
@@ -104,6 +104,11 @@ class LibraryViewModel private constructor(
         songs: List<Song> = session.selection.selectedSongs(),
         launchSystemConfirm: (android.content.IntentSender) -> Unit,
     ) = session.core.bulkDeleteFiles(songs, launchSystemConfirm)
+
+    override fun onCleared() {
+        session.close()
+        super.onCleared()
+    }
 
     constructor(app: Application) : this(app, LibrarySession(app))
 }

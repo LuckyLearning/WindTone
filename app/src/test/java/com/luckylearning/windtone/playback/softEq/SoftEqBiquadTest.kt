@@ -27,6 +27,15 @@ class SoftEqBiquadTest {
         assertFalse(e.isActive)
     }
     @Test fun `Spike 开关默认关`() { assertFalse(SoftEqSpike.ENABLED) }
+    @Test fun `NaN 与 Infinity 输入不会污染滤波器状态`() {
+        val b = SoftEqBiquad.peaking(48_000, 1000f, 6f)
+        val state = SoftEqBiquad.State()
+        assertEquals(0f, b.process(Float.NaN, state), 0f)
+        assertEquals(0f, b.process(Float.POSITIVE_INFINITY, state), 0f)
+        assertEquals(0f, b.process(Float.NEGATIVE_INFINITY, state), 0f)
+        val after = b.process(0.5f, state)
+        assertTrue("恢复正常样本后输出必须为有限值: $after", after.isFinite() && after != 0f)
+    }
     private fun rms(engine: SoftEqEngine, freqHz: Double): Float {
         engine.reset()
         val frames = 48_000; val buf = FloatArray(frames)

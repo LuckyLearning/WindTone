@@ -1,7 +1,10 @@
 package com.luckylearning.windtone.data.online
 
+import com.luckylearning.windtone.data.online.script.readBodyCapped
 import okhttp3.Response
 import java.io.IOException
+
+private const val MAX_TEXT_RESPONSE_BYTES = 8 * 1024 * 1024
 
 /**
  * 读完响应体并关闭连接。
@@ -11,5 +14,6 @@ import java.io.IOException
  */
 internal fun responseText(response: Response): String = response.use { resp ->
     if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-    resp.body?.string().orEmpty()
+    val charset = resp.body?.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+    String(readBodyCapped(resp, MAX_TEXT_RESPONSE_BYTES), charset)
 }

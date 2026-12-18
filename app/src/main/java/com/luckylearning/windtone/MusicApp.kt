@@ -184,7 +184,22 @@ class MusicApp : Application() {
             Prefs(this).lyricOverlay = false
             return
         }
+        if (!canStartOverlayFromAppInit()) return
         LyricOverlayBridge.sync(this, true)
+    }
+
+    /**
+     * Android 15+ 后台唤醒进程（小组件 / 磁贴 / 广播）时，单凭悬浮窗权限未必允许启动
+     * `mediaPlayback` 前台服务；若此时不在前台且无电池优化豁免则暂缓启动，保留开关状态，
+     * 待用户进入 [MainActivity.onStart] 时立即补拉起。API < 35（含车机冷启动）照常拉起。
+     */
+    private fun canStartOverlayFromAppInit(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return true
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        if (pm?.isIgnoringBatteryOptimizations(packageName) == true) return true
+        val proc = android.app.ActivityManager.RunningAppProcessInfo()
+        runCatching { android.app.ActivityManager.getMyMemoryState(proc) }
+        return proc.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
     private fun ensureNotificationChannel() {

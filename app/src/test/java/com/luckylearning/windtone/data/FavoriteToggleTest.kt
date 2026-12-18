@@ -89,5 +89,7 @@ class FavoriteToggleTest {
     fun `未入库的本地 uri 无法收藏`() = runBlocking {
         assertNull(favorites.toggleByMediaId("content://media/external/audio/media/999"))
         assertNull(favorites.isFavorite("content://media/external/audio/media/999"))
+        assertEquals("drive" to "file", TrackFragment.parseMediaId("aliyun:ay=drive/file"))
+        assertNull(TrackFragment.parseMediaId("content://media/external/audio/media/999"))
     }
 }

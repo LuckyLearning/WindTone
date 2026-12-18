@@ -22,6 +22,7 @@ import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.docIdOf
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.data.runCatchingCancellable
 import com.luckylearning.windtone.lyrics.Lyrics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -130,11 +131,11 @@ object OnlineSongSaver {
             val app = context.applicationContext
             val fileName = outputFileName(song)
             job = scope.launch {
-                val saved = runCatching {
+                val saved = runCatchingCancellable {
                     if (completeCache && !isCacheComplete(app, key)) ensureFullyCached(app, song, key)
                     // 封面、标签与歌词都内嵌进音频本身：一个文件自带全部信息。
                     // 封面或歌词取不到（网络失败 / 音源没有）也不影响音频落盘。
-                    val cover = runCatching {
+                    val cover = runCatchingCancellable {
                         com.luckylearning.windtone.data.CoverRepository.loadRaw(app, song)
                     }.getOrNull()
                     copyToDirectory(app, song, key, treeUri, lyrics, cover)
@@ -143,7 +144,7 @@ object OnlineSongSaver {
                     synchronized(lock) { failedAt[key] = SystemClock.elapsedRealtime() }
                 }.getOrDefault(null)
                 // 只有「音频确实在下载目录里」才释放缓存，失败时保留中转副本以免白下
-                val inDirectory = saved != null || marker(treeUri, fileName) in savedNames
+                val inDirectory = saved != null || isSavedMarker(treeUri, marker(treeUri, fileName))
                 if (releaseCache && inDirectory) releaseCacheCopy(app, key)
                 synchronized(lock) {
                     if (saved != null) failedAt.remove(key)
@@ -199,7 +200,7 @@ object OnlineSongSaver {
             // 播放缓存已经完整时只做磁盘复制，避免重复下载。
             if (isCacheComplete(app, key)) {
                 onProgress?.invoke(1f)
-                val cover = runCatching {
+                val cover = runCatchingCancellable {
                     com.luckylearning.windtone.data.CoverRepository.loadRaw(app, song)
                 }.getOrNull()
                 copyToDirectory(app, song, key, treeUri, null, cover)
@@ -234,8 +235,9 @@ object OnlineSongSaver {
         val tree = Uri.parse(treeUri)
         val marker = marker(treeUri, name)
         val meta = metaOf(song, null)
-        val raw = File(context.cacheDir, "wt_dl_${song.stableKey.hashCode()}_${System.nanoTime()}_raw")
-        val tagged = File(context.cacheDir, "wt_dl_${song.stableKey.hashCode()}_${System.nanoTime()}_tag")
+        context.cacheDir.mkdirs()
+        val raw = File.createTempFile("wt_save_", ".tmp", context.cacheDir)
+        val tagged = File.createTempFile("wt_save_", ".tmp", context.cacheDir)
         var docUri: Uri? = null
         var createdNew = false
         var ok = false
@@ -278,7 +280,7 @@ object OnlineSongSaver {
                 throw IOException("下载不完整：$bytes/$contentLength")
             }
             if (cancelled()) throw CancellationException("下载已取消")
-            val cover = runCatching {
+            val cover = runCatchingCancellable {
                 com.luckylearning.windtone.data.CoverRepository.loadRaw(context, song)
             }.getOrNull()
             val hasTags = AudioTags.writeFile(raw, tagged, meta, cover)
@@ -314,7 +316,7 @@ object OnlineSongSaver {
             }
             ok = true
             removeLegacySidecars(resolver, tree, children, existing, name)
-            savedNames += marker
+            recordSavedMarker(treeUri, marker, hasLyrics = false)
             val savedUri = DocumentsContract.buildDocumentUriUsingTree(
                 tree, DocumentsContract.getDocumentId(target),
             )
@@ -362,6 +364,7 @@ object OnlineSongSaver {
         val name = outputFileName(song)
         val marker = marker(treeUri, name)
         synchronized(lock) {
+            syncTreeCacheLocked(treeUri)
             if (marker in embeddedLyrics) return
             // 这首正在正常保存链里：那一路会带着歌词一起落盘，别在这里并发重写同一个文件。
             val busyKey = OnlineMediaCache.stableKey(song.uri)
@@ -369,19 +372,19 @@ object OnlineSongSaver {
         }
         val app = context.applicationContext
         scope.launch {
-            runCatching {
+            runCatchingCancellable {
                 val resolver = app.contentResolver
                 val tree = Uri.parse(treeUri)
-                val parentDocId = docIdOf(treeUri) ?: return@runCatching
+                val parentDocId = docIdOf(treeUri) ?: return@runCatchingCancellable
                 val existing = existingNames(resolver, tree)
-                if (name !in existing) return@runCatching
+                if (name !in existing) return@runCatchingCancellable
                 val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentDocId)
-                val docId = findDocId(resolver, children, name) ?: return@runCatching
+                val docId = findDocId(resolver, children, name) ?: return@runCatchingCancellable
                 val audioUri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
                 // 只内嵌，不再写 `.lrc` 旁车：一个文件自带歌曲、封面与歌词。
                 val ok = retrofitEmbeddedTags(app, resolver, audioUri, name, metaOf(song, lrc), null)
                 if (ok) {
-                    synchronized(lock) { embeddedLyrics += marker }
+                    recordSavedMarker(treeUri, marker, hasLyrics = true)
                     removeLegacySidecars(resolver, tree, children, existing, name)
                     DownloadedSongs.invalidate()
                     DownloadsBus.notifyChanged()
@@ -406,17 +409,45 @@ object OnlineSongSaver {
     /** 失败冷却：目录权限/Provider 不对时，别让 3 秒一次的 ticker 反复刷同一条错误 */
     private val failedAt = HashMap<String, Long>()
 
-    /** 已确认存在的「目录|文件名」：避免同一首循环播放时每 3 秒查一次 SAF 子项 */
+    /** 已确认存在的「目录|文件名」：避免同一首循环播放时每 3 秒查一次 SAF 子项（受 [lock] 保护） */
+    private var savedNamesTree: String? = null
     private val savedNames = HashSet<String>()
 
     /**
-     * 已内嵌过歌词的「目录|音频文件名」。
+     * 已内嵌过歌词的「目录|音频文件名」（受 [lock] 保护）。
      *
      * 单独记一份的理由：先落盘音频、之后用户才手动搜到歌词时，音频文件已经在目录里，
      * 旧实现靠 [savedNames] 直接短路返回，永远补不上歌词。现在只有「音频已存 + 歌词已内嵌」
      * 两件都成立才短路，缺歌词就再走一次重写。
      */
     private val embeddedLyrics = HashSet<String>()
+
+    private fun syncTreeCacheLocked(treeUri: String) {
+        if (savedNamesTree != null && savedNamesTree != treeUri) {
+            savedNames.clear()
+            embeddedLyrics.clear()
+        }
+        savedNamesTree = treeUri
+    }
+
+    private fun isSavedMarker(treeUri: String, marker: String): Boolean = synchronized(lock) {
+        syncTreeCacheLocked(treeUri)
+        marker in savedNames
+    }
+
+    private fun shouldShortCircuitSave(treeUri: String, marker: String, hasLyrics: Boolean): Boolean =
+        synchronized(lock) {
+            syncTreeCacheLocked(treeUri)
+            marker in savedNames && (!hasLyrics || marker in embeddedLyrics)
+        }
+
+    private fun recordSavedMarker(treeUri: String, marker: String, hasLyrics: Boolean) {
+        synchronized(lock) {
+            syncTreeCacheLocked(treeUri)
+            savedNames += marker
+            if (hasLyrics) embeddedLyrics += marker
+        }
+    }
 
     private fun marker(treeUri: String, name: String): String = "$treeUri|$name"
 
@@ -486,7 +517,7 @@ object OnlineSongSaver {
         val meta = metaOf(song, lrc)
         // 内存里已确认写过、且歌词也一样 → 直接短路（循环播放时不必每 3 秒查一次 SAF）。
         // 歌词晚到时 lrc 非空但 marker 不在 embeddedLyrics 里，会继续往下走补写。
-        if (marker in savedNames && (lrc == null || marker in embeddedLyrics)) return null
+        if (shouldShortCircuitSave(treeUri, marker, lrc != null)) return null
         val existing = existingNames(resolver, tree)
 
         val parentDocId = docIdOf(treeUri) ?: return null
@@ -505,8 +536,7 @@ object OnlineSongSaver {
                 DownloadedIndex.put(context, song.stableKey, treeUri, audioUri.toString(), name)
             }
             removeLegacySidecars(resolver, tree, children, existing, name)
-            savedNames += marker
-            if (lrc != null) embeddedLyrics += marker
+            recordSavedMarker(treeUri, marker, lrc != null)
             return null
         }
 
@@ -527,8 +557,9 @@ object OnlineSongSaver {
         // 临时文件承载「拼接 → 打标签」两步：全程流式，内存占用与文件大小无关。
         // 旧实现把整首读进 ByteArray，超过 maxMemory/8 就整段跳过标签 —— 无损文件
         // （20~50MB）因此全部落成「未知歌手 + 没有封面」，这是 v1.3.38 修的核心 bug。
-        val raw = File(context.cacheDir, "wt_save_${key.hashCode()}_raw")
-        val tagged = File(context.cacheDir, "wt_save_${key.hashCode()}_tag")
+        context.cacheDir.mkdirs()
+        val raw = File.createTempFile("wt_save_", ".tmp", context.cacheDir)
+        val tagged = File.createTempFile("wt_save_", ".tmp", context.cacheDir)
         try {
             val bytes = raw.outputStream().buffered(BUFFER_SIZE).use { out ->
                 copyCachedSpans(cache, key, out)
@@ -542,8 +573,7 @@ object OnlineSongSaver {
             }
             ok = true
             removeLegacySidecars(resolver, tree, children, existing, name)
-            savedNames += marker
-            if (lrc != null) embeddedLyrics += marker
+            recordSavedMarker(treeUri, marker, lrc != null)
             // 刚落盘的歌立刻把封面放进内存缓存：下载完点开就能看到封面，
             // 不必等列表重扫 + 再从文件解析。stableKey 与下载列表一致（都是文档 uri）。
             val savedUri = DocumentsContract.buildDocumentUriUsingTree(
@@ -626,8 +656,9 @@ object OnlineSongSaver {
         meta: AudioTags.Meta,
         cover: ByteArray?,
     ): Boolean {
-        val raw = File(context.cacheDir, "wt_retro_${System.nanoTime()}_raw")
-        val tagged = File(context.cacheDir, "wt_retro_${System.nanoTime()}_tag")
+        context.cacheDir.mkdirs()
+        val raw = File.createTempFile("wt_save_", ".tmp", context.cacheDir)
+        val tagged = File.createTempFile("wt_save_", ".tmp", context.cacheDir)
         return try {
             val copied = runCatching {
                 resolver.openInputStream(uri)?.use { input ->

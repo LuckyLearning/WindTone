@@ -274,11 +274,16 @@ object OnlineMediaCache {
     }.getOrDefault(false)
 
     /** 服务销毁时释放（不释放的话下次启动会抢占同一个目录锁） */
+    @Synchronized
     @androidx.annotation.OptIn(UnstableApi::class)
     fun release() {
-        val c = instance ?: return
+        val c = instance
         instance = null
-        runCatching { c.release() }
+        evictor = null
+        failed = false
+        if (c != null) {
+            runCatching { c.release() }
+        }
     }
 }
 

@@ -57,7 +57,7 @@ object ForensicsScript {
         appendLine(AppStrings.s(R.string.fs_sec_win))
         appendLine("adb shell dumpsys window windows | grep -E \"WindTone|LyricOverlay|TYPE_APPLICATION_OVERLAY|\$PKG\" > \"\$OUT/05-window.txt\" || true")
         appendLine("adb shell settings get secure enabled_accessibility_services | tee \"\$OUT/06-a11y.txt\"")
-        appendLine("adb shell dumpsys notification --noredact | grep -A20 \"\$PKG\" > \"\$OUT/07-notification.txt\" || true")
+        appendLine("adb shell dumpsys notification | grep -A20 \"\$PKG\" > \"\$OUT/07-notification.txt\" || true")
         appendLine()
         appendLine(AppStrings.s(R.string.fs_sec_audio))
         appendLine("adb shell dumpsys audio | grep -A30 -E \"AudioFocus|AudioPlaybackConfiguration|windtone|WindTone\" > \"\$OUT/08-audio.txt\" || true")

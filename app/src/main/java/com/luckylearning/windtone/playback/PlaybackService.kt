@@ -47,6 +47,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
@@ -82,6 +83,7 @@ class PlaybackService : MediaLibraryService() {
     /** 收藏按钮刷新序号：后一次查询回来时丢弃先发出、后返回的旧结果。 */
     private var favoriteSerial = 0
     private var favoriteWatch: Job? = null
+    private var lastFavMediaId: String? = null
 
     private val favorites
         get() = (application as MusicApp).container.favorites
@@ -196,9 +198,12 @@ class PlaybackService : MediaLibraryService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 sceneLoadControl.updateFromMediaItem(mediaItem)
                 pushWidget()
-                // 锁屏歌词用 replaceMediaItem 改 description，也会走到这里。
+                // 锁屏歌词或封面回填用 replaceMediaItem 改元数据，也会走到这里。
                 // 那不是切歌，收藏态没变，不必再查一次库。
-                if (!LockScreenLyricPublisher.isUpdating) refreshFavoriteButton()
+                if (!LockScreenLyricPublisher.isUpdating && mediaItem?.mediaId != lastFavMediaId) {
+                    lastFavMediaId = mediaItem?.mediaId
+                    refreshFavoriteButton()
+                }
             }
 
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
@@ -368,13 +373,20 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = browseValue { b ->
-            val resolved = b.resolve(mediaItems, startIndex)
-            // 「点了一个歌单」会把 1 项展开成 N 项，原来的 startIndex / 起播位置随之失效
-            val expanded = resolved.size != mediaItems.size
+            val resolveStart = if (startIndex == C.INDEX_UNSET || startIndex < 0) 0 else startIndex
+            val resolved = b.resolve(mediaItems, resolveStart)
+            // 「点了一个歌单」会把分类节点展开成歌曲（含单曲歌单），原来的 startIndex / 起播位置随之失效
+            val expanded = mediaItems.any { BrowseIds.isLibraryId(it.mediaId) } ||
+                resolved.size != mediaItems.size
+            val safePos = if (expanded || startPositionMs == C.TIME_UNSET || startPositionMs < 0L) {
+                0L
+            } else {
+                startPositionMs
+            }
             MediaSession.MediaItemsWithStartPosition(
                 resolved,
                 if (expanded) 0 else startIndex,
-                if (expanded) C.TIME_UNSET else startPositionMs,
+                safePos,
             )
         }
     }
@@ -392,6 +404,9 @@ class PlaybackService : MediaLibraryService() {
         browseScope.launch {
             try {
                 future.set(block(browser))
+            } catch (ce: CancellationException) {
+                future.cancel(false)
+                throw ce
             } catch (t: Throwable) {
                 reportBrowseFailure(t)
                 future.set(LibraryResult.ofError<T>(SessionError.ERROR_UNKNOWN))
@@ -406,6 +421,9 @@ class PlaybackService : MediaLibraryService() {
         browseScope.launch {
             try {
                 future.set(block(browser))
+            } catch (ce: CancellationException) {
+                future.cancel(false)
+                throw ce
             } catch (t: Throwable) {
                 reportBrowseFailure(t)
                 future.setException(t)
@@ -540,6 +558,7 @@ class PlaybackService : MediaLibraryService() {
         AudioFx.release()
         TrackVolume.release()
         AudioFocusController.release()
+        runCatching { CachePrefetcher.cancel() }
         // 先停边播边存的补齐线程：它正拿着 SimpleCache 的文件句柄
         runCatching { OnlineSongSaver.cancelAll() }
         // 缓存持有目录锁与索引文件：不释放的话，进程内下次建 SimpleCache 会直接抛
@@ -550,6 +569,8 @@ class PlaybackService : MediaLibraryService() {
         ParallelDownloadRegistry.setCurrentKey(null)
         SleepTimer.cancel()
         PlayerHandle.player = null
+        browseScope.cancel()
+        scope.cancel()
         mediaSession?.run {
             player.release()
             release()

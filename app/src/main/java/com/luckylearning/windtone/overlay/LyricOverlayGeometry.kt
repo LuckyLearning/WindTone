@@ -176,6 +176,10 @@ internal fun LyricOverlayService.autoLineCount(prefs: Prefs, full: Boolean): Int
     )
 }
 
-/** sp → 像素（含系统字体缩放），与 TextView 的字号换算同口径 */
+/** sp → 像素（含系统字体缩放），与 TextView 的字号换算同口径（副屏时取副屏 DisplayContext 的 metrics） */
 internal fun LyricOverlayService.spToPx(sp: Float): Float =
-    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+    TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_SP,
+        sp,
+        (overlayDisplayContext ?: this).resources.displayMetrics,
+    )

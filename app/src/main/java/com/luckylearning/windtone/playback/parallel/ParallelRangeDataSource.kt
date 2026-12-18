@@ -3,8 +3,10 @@ package com.luckylearning.windtone.playback.parallel
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 
@@ -33,12 +35,14 @@ internal class ParallelRoutingFactory(
 internal class ParallelRangeDataSource(
     private val context: Context,
     private val fallbackFactory: DataSource.Factory,
+    private val obtainDownload: (Context, DataSpec) -> ParallelDownload? = ParallelDownloadRegistry::obtain,
 ) : DataSource {
 
     private val listeners = mutableListOf<TransferListener>()
     private var download: ParallelDownload? = null
     private var fallback: DataSource? = null
     private var currentSpec: DataSpec? = null
+    private var parallelOpened = false
     private var readPosition = 0L
     private var bytesRemaining = C.LENGTH_UNSET.toLong()
 
@@ -51,15 +55,26 @@ internal class ParallelRangeDataSource(
     override fun open(dataSpec: DataSpec): Long {
         currentSpec = dataSpec
         readPosition = dataSpec.position
-        val parallel = ParallelDownloadRegistry.obtain(context, dataSpec)
+        val parallel = obtainDownload(context, dataSpec)
         if (parallel != null) {
-            download = parallel
-            val available = parallel.totalBytes - dataSpec.position
-            bytesRemaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
-                minOf(dataSpec.length, available)
-            } else {
-                available
+            val total = parallel.totalBytes
+            if (total > 0L && dataSpec.position > total) {
+                throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
             }
+            listeners.forEach { it.onTransferInitializing(this, dataSpec, /* isNetwork = */ true) }
+            download = parallel
+            parallelOpened = true
+            bytesRemaining = if (total > 0L && dataSpec.position == total) {
+                0L
+            } else {
+                val available = total - dataSpec.position
+                if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
+                    minOf(dataSpec.length, available)
+                } else {
+                    available
+                }
+            }
+            listeners.forEach { it.onTransferStart(this, dataSpec, /* isNetwork = */ true) }
             return bytesRemaining
         }
 
@@ -72,6 +87,7 @@ internal class ParallelRangeDataSource(
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         val parallel = download
         if (parallel != null) {
+            if (length == 0) return 0
             if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
             val want = if (bytesRemaining > 0) {
                 minOf(length.toLong(), bytesRemaining).toInt()
@@ -96,7 +112,14 @@ internal class ParallelRangeDataSource(
 
     override fun close() {
         // 只关掉「这一次 open」的引用：并行下载属于整首歌，seek 之后还要用
+        val wasParallelOpened = parallelOpened
+        val spec = currentSpec
+        parallelOpened = false
         download = null
+        currentSpec = null
+        if (wasParallelOpened && spec != null) {
+            listeners.forEach { it.onTransferEnd(this, spec, /* isNetwork = */ true) }
+        }
         val source = fallback
         fallback = null
         source?.close()

@@ -114,6 +114,97 @@ class AudioTagsTest {
         assertTrue(r.lyricsText!!.contains("昨日重现"))
     }
 
+    @Test
+    fun `MP4 moov 在 mdat 之前时写入标签会同步平移 stco 采样偏移`() {
+        val sample0 = byteArrayOf(0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x78)
+        val sample1 = byteArrayOf(0x7A, 0x6B, 0x5C, 0x4D, 0x3E, 0x2F, 0x10, 0x01)
+        val mdatPayload = ByteArray(12) { 0xAA.toByte() } + sample0 + ByteArray(8) { 0xBB.toByte() } + sample1
+        val ftyp = atom("ftyp", "M4A ".toByteArray(StandardCharsets.ISO_8859_1) + AudioTags.be32(0))
+        // 先用占位的 2 个 chunk offset 算出 moov 体积，再把真实的 mdat 文件内偏移填进 stco
+        val placeholderMoov = moovWithStco(longArrayOf(0L, 0L))
+        val mdatDataStart = ftyp.size + placeholderMoov.size + 8
+        val origOff0 = (mdatDataStart + 12).toLong()
+        val origOff1 = (mdatDataStart + 12 + sample0.size + 8).toLong()
+        val moov = moovWithStco(longArrayOf(origOff0, origOff1))
+        assertEquals(placeholderMoov.size, moov.size)
+        val raw = ftyp + moov + atom("mdat", mdatPayload)
+
+        // 校验原始偏移确实指向原始采样字节
+        assertArrayEquals(sample0, raw.copyOfRange(origOff0.toInt(), origOff0.toInt() + sample0.size))
+        assertArrayEquals(sample1, raw.copyOfRange(origOff1.toInt(), origOff1.toInt() + sample1.size))
+
+        val out = AudioTags.write(raw, meta, cover)
+        val delta = out.size - raw.size
+        assertTrue("写入标签与封面后 moov 体积必须增长", delta > 0)
+
+        val shiftedOffsets = readChunkOffsets(out)
+        assertEquals(listOf(origOff0 + delta, origOff1 + delta), shiftedOffsets)
+        // 用平移后的 stco 偏移去新容器里取样，必须仍然命中原始音频采样字节！
+        val newOff0 = shiftedOffsets[0].toInt()
+        val newOff1 = shiftedOffsets[1].toInt()
+        assertArrayEquals(sample0, out.copyOfRange(newOff0, newOff0 + sample0.size))
+        assertArrayEquals(sample1, out.copyOfRange(newOff1, newOff1 + sample1.size))
+
+        val parsed = EmbeddedTags.parse(BinaryReader.open(out), "m4a", "audio/mp4", true)
+        assertNotNull(parsed)
+        assertEquals("晴天", parsed!!.title)
+        assertArrayEquals(cover, parsed.picture)
+    }
+
+    @Test
+    fun `MP4 mdat 在 moov 之前时写入标签不改动 stco 偏移`() {
+        val sample0 = byteArrayOf(0x21, 0x43, 0x65, 0x87.toByte())
+        val ftyp = atom("ftyp", "M4A ".toByteArray(StandardCharsets.ISO_8859_1) + AudioTags.be32(0))
+        val mdat = atom("mdat", ByteArray(4) + sample0)
+        val origOff = (ftyp.size + 8 + 4).toLong()
+        val raw = ftyp + mdat + moovWithStco(longArrayOf(origOff))
+
+        val out = AudioTags.write(raw, meta, cover)
+        assertTrue(out.size > raw.size)
+        val offsets = readChunkOffsets(out)
+        assertEquals(listOf(origOff), offsets)
+        assertArrayEquals(sample0, out.copyOfRange(origOff.toInt(), origOff.toInt() + sample0.size))
+    }
+
+    @Test
+    fun `MP4 stco 加偏移溢出 32 位时自动升级为 co64 且偏移精确`() {
+        val ftyp = atom("ftyp", "isom".toByteArray(StandardCharsets.ISO_8859_1) + AudioTags.be32(0))
+        val nearMax = 0xFFFF_FFF0L
+        val moov = moovWithStco(longArrayOf(nearMax))
+        val raw = ftyp + moov + atom("mdat", ByteArray(32))
+
+        val out = AudioTags.write(raw, meta, cover)
+        val finalDelta = (out.size - raw.size).toLong()
+        assertTrue("升级 co64 后总增量需大于 16 字节以触发溢出分支", finalDelta > 16L)
+        val offsets = readChunkOffsets(out)
+        assertEquals(listOf(nearMax + finalDelta), offsets)
+    }
+
+    @Test
+    fun `MP4 含 64 位扩展大小 mdat 或分片 moof 时安全处理`() {
+        val ftyp = atom("ftyp", "isom".toByteArray(StandardCharsets.ISO_8859_1) + AudioTags.be32(0))
+        val sample = byteArrayOf(9, 8, 7, 6)
+        val largeMdatPayload = ByteArray(16) + sample
+        val largeMdatSize = 16L + largeMdatPayload.size
+        val largeMdat = AudioTags.be32(1) +
+            "mdat".toByteArray(StandardCharsets.ISO_8859_1) +
+            AudioTags.be64(largeMdatSize) +
+            largeMdatPayload
+        val placeholderMoov = moovWithStco(longArrayOf(0L))
+        val origOff = (ftyp.size + placeholderMoov.size + 16 + 16).toLong()
+        val raw64 = ftyp + moovWithStco(longArrayOf(origOff)) + largeMdat
+
+        val out64 = AudioTags.write(raw64, meta, null)
+        val delta = out64.size - raw64.size
+        val shifted = readChunkOffsets(out64).single().toInt()
+        assertEquals((origOff + delta).toInt(), shifted)
+        assertArrayEquals(sample, out64.copyOfRange(shifted, shifted + sample.size))
+
+        // 含 moof 的分片 MP4 原样返回，不破坏相对偏移
+        val fragmented = ftyp + moovWithStco(longArrayOf(32L)) + atom("moof", atom("tfhd", ByteArray(8))) + atom("mdat", ByteArray(16))
+        assertArrayEquals(fragmented, AudioTags.write(fragmented, meta, cover))
+    }
+
     // ------------------------------------------------------------ 兜底
 
     @Test
@@ -201,5 +292,71 @@ class AudioTagsTest {
         val s = AudioTags.be32(size)
         return byteArrayOf(s[0], s[1], s[2], s[3]) +
             type.toByteArray(StandardCharsets.ISO_8859_1) + content
+    }
+
+    private fun moovWithStco(offsets: LongArray): ByteArray {
+        val entries = java.io.ByteArrayOutputStream()
+        entries.write(AudioTags.be32(0)) // version + flags
+        entries.write(AudioTags.be32(offsets.size))
+        for (off in offsets) {
+            entries.write(AudioTags.be32(off.toInt()))
+        }
+        val stco = atom("stco", entries.toByteArray())
+        val stbl = atom("stbl", stco)
+        val minf = atom("minf", stbl)
+        val mdia = atom("mdia", minf)
+        val trak = atom("trak", mdia)
+        return atom("moov", trak)
+    }
+
+    private fun readChunkOffsets(mp4: ByteArray): List<Long> {
+        fun u32(pos: Int): Long =
+            ((mp4[pos].toLong() and 0xFFL) shl 24) or
+                ((mp4[pos + 1].toLong() and 0xFFL) shl 16) or
+                ((mp4[pos + 2].toLong() and 0xFFL) shl 8) or
+                (mp4[pos + 3].toLong() and 0xFFL)
+
+        fun u64(pos: Int): Long = (u32(pos) shl 32) or u32(pos + 4)
+
+        fun findIn(from: Int, to: Int, target: String): Pair<Int, Int>? {
+            var p = from
+            while (p + 8 <= to) {
+                val rawSize = u32(p)
+                val type = String(mp4, p + 4, 4, StandardCharsets.ISO_8859_1)
+                val header: Int
+                val end: Int
+                when (rawSize) {
+                    1L -> {
+                        header = 16
+                        end = p + u64(p + 8).toInt()
+                    }
+                    0L -> {
+                        header = 8
+                        end = to
+                    }
+                    else -> {
+                        header = 8
+                        end = p + rawSize.toInt()
+                    }
+                }
+                if (type == target) return (p + header) to end
+                p = end
+            }
+            return null
+        }
+
+        val moov = findIn(0, mp4.size, "moov") ?: error("missing moov")
+        val trak = findIn(moov.first, moov.second, "trak") ?: error("missing trak")
+        val mdia = findIn(trak.first, trak.second, "mdia") ?: error("missing mdia")
+        val minf = findIn(mdia.first, mdia.second, "minf") ?: error("missing minf")
+        val stbl = findIn(minf.first, minf.second, "stbl") ?: error("missing stbl")
+        val stco = findIn(stbl.first, stbl.second, "stco")
+        if (stco != null) {
+            val count = u32(stco.first + 4).toInt()
+            return (0 until count).map { i -> u32(stco.first + 8 + i * 4) }
+        }
+        val co64 = findIn(stbl.first, stbl.second, "co64") ?: error("missing stco/co64")
+        val count = u32(co64.first + 4).toInt()
+        return (0 until count).map { i -> u64(co64.first + 8 + i * 8) }
     }
 }

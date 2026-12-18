@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.playback
 
+import android.os.SystemClock
 import com.luckylearning.windtone.data.model.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,17 +31,19 @@ object SleepTimer {
     @Volatile
     var fireAction: (() -> Unit)? = null
 
+    /** 单调时钟（毫秒），避免系统对时 / NTP 回拨导致定时器卡死或瞬时误触发 */
+    internal var clockMs: () -> Long = { SystemClock.elapsedRealtime() }
+
     fun start(durationMs: Long) {
         job?.cancel()
-        _remainingMs.value = durationMs.coerceAtLeast(0L)
+        val clamped = durationMs.coerceAtLeast(0L)
+        _remainingMs.value = clamped
+        val deadline = clockMs() + clamped
         job = scope.launch {
-            var remain = durationMs
-            var last = System.currentTimeMillis()
-            while (remain > 0) {
-                delay(500L)
-                val now = System.currentTimeMillis()
-                remain -= (now - last)
-                last = now
+            var remain = clamped
+            while (remain > 0L) {
+                delay(minOf(500L, remain))
+                remain = deadline - clockMs()
                 _remainingMs.value = remain.coerceAtLeast(0L)
             }
             _remainingMs.value = 0L

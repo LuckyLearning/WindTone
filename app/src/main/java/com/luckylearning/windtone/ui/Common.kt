@@ -584,53 +584,84 @@ private fun MiniProgressBar(
 // ================================================================ 手势扩展
 
 /** 横向滑动切歌 + 双击播放/暂停（迷你条封面区域用） */
+@Composable
 private fun Modifier.swipeAndDoubleTap(
     onSwipeNext: () -> Unit,
     onSwipePrevious: () -> Unit,
     onDoubleTap: () -> Unit,
     threshold: Float = 70f,
-): Modifier = this
-    .pointerInput(Unit) {
-        var accum = 0f
-        detectHorizontalDragGestures(
-            onDragStart = { accum = 0f },
-            onHorizontalDrag = { _, amount -> accum += amount },
-            onDragEnd = {
-                if (accum < -threshold) onSwipeNext() else if (accum > threshold) onSwipePrevious()
-            },
-        )
-    }
-    .pointerInput(Unit) {
-        detectTapGestures(onDoubleTap = { onDoubleTap() })
-    }
+): Modifier {
+    val currentOnSwipeNext by rememberUpdatedState(onSwipeNext)
+    val currentOnSwipePrevious by rememberUpdatedState(onSwipePrevious)
+    val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
+    val currentThreshold by rememberUpdatedState(threshold)
+    return this
+        .pointerInput(Unit) {
+            var accum = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { accum = 0f },
+                onHorizontalDrag = { _, amount -> accum += amount },
+                onDragEnd = {
+                    val t = currentThreshold
+                    if (accum < -t) currentOnSwipeNext() else if (accum > t) currentOnSwipePrevious()
+                },
+            )
+        }
+        .pointerInput(Unit) {
+            detectTapGestures(onDoubleTap = { currentOnDoubleTap() })
+        }
+}
 
 /** 进度条：可拖拽、可点击跳转；拖动中实时回调比例，结束时提交 */
+@Composable
 internal fun Modifier.seekable(
     onFraction: (Float) -> Unit,
     onCommit: (Float) -> Unit,
-): Modifier = this
-    .pointerInput(Unit) {
-        var last = 0f
-        detectHorizontalDragGestures(
-            onDragStart = { offset ->
-                last = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                onFraction(last)
-            },
-            onHorizontalDrag = { change, _ ->
-                last = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                onFraction(last)
-            },
-            onDragEnd = { onCommit(last) },
-            onDragCancel = { onCommit(last) },
-        )
-    }
-    .pointerInput(Unit) {
-        detectTapGestures(onTap = { offset ->
-            val f = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-            onFraction(f)
-            onCommit(f)
-        })
-    }
+): Modifier {
+    val currentOnFraction by rememberUpdatedState(onFraction)
+    val currentOnCommit by rememberUpdatedState(onCommit)
+    return this
+        .pointerInput(Unit) {
+            var last = 0f
+            var active = false
+            detectHorizontalDragGestures(
+                onDragStart = { offset ->
+                    if (size.width <= 0) {
+                        active = false
+                        return@detectHorizontalDragGestures
+                    }
+                    active = true
+                    last = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                    currentOnFraction(last)
+                },
+                onHorizontalDrag = { change, _ ->
+                    if (!active || size.width <= 0) return@detectHorizontalDragGestures
+                    last = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                    currentOnFraction(last)
+                },
+                onDragEnd = {
+                    if (active) {
+                        active = false
+                        currentOnCommit(last)
+                    }
+                },
+                onDragCancel = {
+                    if (active) {
+                        active = false
+                        currentOnCommit(last)
+                    }
+                },
+            )
+        }
+        .pointerInput(Unit) {
+            detectTapGestures(onTap = { offset ->
+                if (size.width <= 0) return@detectTapGestures
+                val f = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                currentOnFraction(f)
+                currentOnCommit(f)
+            })
+        }
+}
 
 // ================================================================ 空态
 

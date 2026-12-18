@@ -4,6 +4,7 @@ import com.luckylearning.windtone.data.runCatchingCancellable
 import android.content.Context
 import android.util.Log
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.data.online.script.readBodyCapped
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.lyrics.LrcParser
 import com.luckylearning.windtone.lyrics.Lyrics
@@ -12,10 +13,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import org.json.JSONObject
 import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 
 /**
  * 在线歌词：按音源分派到各家接口，统一产出 [Lyrics]。
@@ -103,11 +104,11 @@ object OnlineLyrics {
      */
     private suspend fun fetchTextWithRetry(track: OnlineTrack): String? {
         withTimeoutOrNull(TIMEOUT_MS) {
-            runCatching { fetchText(track) }.getOrNull()
+            runCatchingCancellable { fetchText(track) }.getOrNull()
         }?.takeIf { it.isNotBlank() }?.let { return it }
         delay(RETRY_DELAY_MS)
         return withTimeoutOrNull(TIMEOUT_MS) {
-            runCatching { fetchText(track) }.getOrNull()
+            runCatchingCancellable { fetchText(track) }.getOrNull()
         }?.takeIf { it.isNotBlank() }
     }
 
@@ -167,7 +168,7 @@ object OnlineLyrics {
      * 而酷我这个接口的翻译质量不稳定（经常把版权信息也塞进来），留原文更稳。
      */
     private fun getKw(songId: String): String? {
-        val url = "https://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=$songId&httpsStatus=1"
+        val url = "https://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=${enc(songId)}&httpsStatus=1"
         val body = httpGet(url) ?: return null
         val root = runCatching { JSONObject(body) }.getOrNull() ?: return null
         val list = root.optJSONObject("data")?.optJSONArray("lrclist") ?: return null
@@ -204,10 +205,10 @@ object OnlineLyrics {
     private fun getKg(track: OnlineTrack): String? {
         val hash = runCatching { JSONObject(track.raw).optString("hash") }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: return null
-        val keyword = URLEncoder.encode(track.title, "UTF-8")
+        val keyword = enc(track.title)
         val duration = track.durationMs.takeIf { it > 0 } ?: 0L
         val searchUrl = "https://lyrics.kugou.com/search?ver=1&man=yes&client=pc" +
-            "&keyword=$keyword&hash=$hash&timelength=$duration&lrctxt=1"
+            "&keyword=$keyword&hash=${enc(hash)}&timelength=$duration&lrctxt=1"
         val body = httpGet(searchUrl, KG_HEADERS) ?: return null
         val cands = runCatching { JSONObject(body).optJSONArray("candidates") }.getOrNull()
             ?: return null
@@ -217,7 +218,7 @@ object OnlineLyrics {
         val accessKey = cand.optString("accesskey")
         if (id.isBlank() || accessKey.isBlank()) return null
         val dlUrl = "https://lyrics.kugou.com/download?ver=1&client=pc" +
-            "&id=$id&accesskey=$accessKey&fmt=lrc&charset=utf8"
+            "&id=${enc(id)}&accesskey=${enc(accessKey)}&fmt=lrc&charset=utf8"
         val dl = httpGet(dlUrl, KG_HEADERS) ?: return null
         val content = runCatching { JSONObject(dl).optString("content") }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: return null
@@ -242,7 +243,7 @@ object OnlineLyrics {
      */
     private fun getTx(songMid: String): String? {
         val url = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg" +
-            "?songmid=$songMid&format=json&nobase64=1&g_tk=5381" +
+            "?songmid=${enc(songMid)}&format=json&nobase64=1&g_tk=5381" +
             "&loginUin=0&hostUin=0&platform=yqq&needNewCode=0"
         val body = httpGet(url, mapOf("Referer" to "https://y.qq.com/")) ?: return null
         val lyric = runCatching { JSONObject(body).optString("lyric") }.getOrNull()
@@ -262,18 +263,25 @@ object OnlineLyrics {
 
     // ---------------------------------------------------------------- 咪咕
 
+    internal fun validLyricUrl(rawUrl: String?): String? {
+        val trimmed = rawUrl?.trim().orEmpty()
+        if (trimmed.isEmpty() || trimmed.length > 4096) return null
+        val parsed = trimmed.toHttpUrlOrNull() ?: return null
+        return if (parsed.scheme == "http" || parsed.scheme == "https") parsed.toString() else null
+    }
+
     /**
      * 咪咕的搜索结果里直接带 `lrcUrl`（明文 LRC，实测可用），优先用它；
      * 老条目没有该字段时退回 `getLyric` 接口。
      */
     private fun getMg(track: OnlineTrack): String? {
         val raw = runCatching { JSONObject(track.raw) }.getOrNull()
-        val lrcUrl = raw?.optString("lrcUrl")?.takeIf { it.startsWith("http") }
+        val lrcUrl = validLyricUrl(raw?.optString("lrcUrl"))
         if (lrcUrl != null) {
             httpGet(lrcUrl, MG_HEADERS)?.takeIf { it.isNotBlank() }?.let { return it }
         }
         val copyrightId = raw?.optString("copyrightId").orEmpty().ifBlank { track.songId }
-        val url = "https://music.migu.cn/v3/api/music/audioPlayer/getLyric?copyrightId=$copyrightId"
+        val url = "https://music.migu.cn/v3/api/music/audioPlayer/getLyric?copyrightId=${enc(copyrightId)}"
         val body = httpGet(url, MG_HEADERS) ?: return null
         return runCatching { JSONObject(body).optString("lyrics") }.getOrNull()?.takeIf { it.isNotBlank() }
     }
@@ -292,7 +300,7 @@ object OnlineLyrics {
      * 所以先按空行过滤，再整段附加 —— 时间戳与原文完全相同，配对是零误差的。
      */
     private fun getWy(track: OnlineTrack): String? {
-        val url = "https://music.163.com/api/song/lyric?os=pc&id=${track.songId}" +
+        val url = "https://music.163.com/api/song/lyric?os=pc&id=${enc(track.songId)}" +
             "&lv=-1&kv=-1&tv=-1"
         val body = httpGet(url, WY_HEADERS) ?: return null
         val root = runCatching { JSONObject(body) }.getOrNull() ?: return null
@@ -314,9 +322,15 @@ object OnlineLyrics {
 
     // ---------------------------------------------------------------- 网络
 
+    private const val MAX_LYRIC_BYTES = 2 * 1024 * 1024
+
+    private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+
     private fun httpGet(url: String, headers: Map<String, String> = emptyMap()): String? = runCatching {
+        val parsed = url.toHttpUrlOrNull()
+        if (parsed == null || (parsed.scheme != "http" && parsed.scheme != "https")) return@runCatching null
         val builder = Request.Builder()
-            .url(url)
+            .url(parsed)
             .header("User-Agent", DEFAULT_UA)
         headers.forEach { (k, v) -> builder.header(k, v) }
         client.newCall(builder.build()).execute().use { response ->
@@ -324,7 +338,8 @@ object OnlineLyrics {
                 Log.w(TAG, "歌词请求失败 ${response.code}：$url")
                 return@use null
             }
-            response.body?.string()
+            val charset = response.body?.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+            String(readBodyCapped(response, MAX_LYRIC_BYTES), charset)
         }
     }.onFailure { Log.w(TAG, "歌词请求异常：$url", it) }.getOrNull()
 

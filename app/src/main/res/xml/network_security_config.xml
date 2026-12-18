@@ -24,5 +24,12 @@
         <domain includeSubdomains="true">api.github.com</domain>
         <domain includeSubdomains="true">objects.githubusercontent.com</domain>
         <domain includeSubdomains="true">raw.githubusercontent.com</domain>
+        <domain includeSubdomains="true">jsdelivr.net</domain>
+        <domain includeSubdomains="true">gh-proxy.com</domain>
+        <domain includeSubdomains="true">ghproxy.net</domain>
+        <domain includeSubdomains="true">aliyundrive.com</domain>
+        <domain includeSubdomains="true">alipan.com</domain>
+        <domain includeSubdomains="true">oplist.org</domain>
+        <domain includeSubdomains="true">oplist.org.cn</domain>
     </domain-config>
 </network-security-config>

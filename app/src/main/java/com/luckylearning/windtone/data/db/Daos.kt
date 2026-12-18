@@ -7,6 +7,12 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 
+/**
+ * Android API 24–30 内置 SQLite 的单条语句绑定参数上限为 999。
+ * 所有 `IN (:...)` 批量查询统一按 900 分块，为同语句其余绑定参数留出余量。
+ */
+private const val SQLITE_MAX_BIND_PARAMS = 900
+
 /** `id ↔ uri` 轻量映射行：扫描落库与队列持久化时用来批量换算，避免逐条查询。 */
 data class IdUri(val id: Long, val uri: String)
 
@@ -78,7 +84,13 @@ interface SongDao {
      * 软删与已排除的行照样过滤掉——它们不该出现在车机面板上。
      */
     @Query("SELECT * FROM songs WHERE id IN (:ids) AND missingSince = 0 AND excluded = 0")
-    suspend fun byIds(ids: List<Long>): List<SongEntity>
+    suspend fun byIdsChunk(ids: List<Long>): List<SongEntity>
+
+    suspend fun byIds(ids: List<Long>): List<SongEntity> {
+        if (ids.isEmpty()) return emptyList()
+        if (ids.size <= SQLITE_MAX_BIND_PARAMS) return byIdsChunk(ids)
+        return ids.chunked(SQLITE_MAX_BIND_PARAMS).flatMap { byIdsChunk(it) }
+    }
 
     /**
      * 「最近添加」虚拟歌单：按入库时间倒序。
@@ -136,16 +148,48 @@ interface SongDao {
 
     /** 用户主动「移出曲库 / 放回曲库」（批量，多选态与重复清理共用） */
     @Query("UPDATE songs SET excluded = :excluded WHERE id IN (:ids)")
-    suspend fun setExcluded(ids: List<Long>, excluded: Boolean)
+    suspend fun setExcludedChunk(ids: List<Long>, excluded: Boolean)
+
+    @Transaction
+    suspend fun setExcluded(ids: List<Long>, excluded: Boolean) {
+        if (ids.isEmpty()) return
+        ids.chunked(SQLITE_MAX_BIND_PARAMS).forEach { setExcludedChunk(it, excluded) }
+    }
 
     @Query("DELETE FROM songs WHERE id = :id")
     suspend fun deleteById(id: Long)
 
     @Query("DELETE FROM songs WHERE id IN (:ids)")
-    suspend fun deleteByIds(ids: List<Long>)
+    suspend fun deleteByIdsChunk(ids: List<Long>)
+
+    @Transaction
+    suspend fun deleteByIds(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        ids.chunked(SQLITE_MAX_BIND_PARAMS).forEach { deleteByIdsChunk(it) }
+    }
 
     @Query("DELETE FROM songs WHERE missingSince > 0")
     suspend fun deleteMissing(): Int
+
+    @Query(
+        "DELETE FROM songs WHERE source IN ('MEDIA_STORE', 'FOLDER', 'FILE') " +
+            "AND id NOT IN (SELECT songId FROM song_state) " +
+            "AND id NOT IN (SELECT songId FROM playlist_songs) " +
+            "AND id NOT IN (SELECT songId FROM queue_songs)",
+    )
+    suspend fun deleteUnreferencedLocalSongs()
+
+    @Query(
+        "UPDATE songs SET missingSince = :now, excluded = 0, folderId = NULL " +
+            "WHERE source IN ('MEDIA_STORE', 'FOLDER', 'FILE')",
+    )
+    suspend fun hideReferencedLocalSongsForReset(now: Long)
+
+    @Transaction
+    suspend fun resetLocalPreservingUserData(now: Long = System.currentTimeMillis()) {
+        deleteUnreferencedLocalSongs()
+        hideReferencedLocalSongsForReset(now.coerceAtLeast(1L))
+    }
 
     @Query("DELETE FROM songs")
     suspend fun clear()
@@ -191,7 +235,13 @@ interface FolderDao {
     suspend fun setExcluded(docId: String, excluded: Boolean)
 
     @Query("DELETE FROM folders WHERE docId IN (:docIds)")
-    suspend fun deleteByDocIds(docIds: List<String>)
+    suspend fun deleteByDocIdsChunk(docIds: List<String>)
+
+    @Transaction
+    suspend fun deleteByDocIds(docIds: List<String>) {
+        if (docIds.isEmpty()) return
+        docIds.chunked(SQLITE_MAX_BIND_PARAMS).forEach { deleteByDocIdsChunk(it) }
+    }
 
     @Query("DELETE FROM folders")
     suspend fun clear()
@@ -240,7 +290,13 @@ interface SongStateDao {
 
     /** 按歌曲主键批量取状态行（车机浏览树合并标签覆盖用） */
     @Query("SELECT * FROM song_state WHERE songId IN (:songIds)")
-    suspend fun bySongIds(songIds: List<Long>): List<SongStateEntity>
+    suspend fun bySongIdsChunk(songIds: List<Long>): List<SongStateEntity>
+
+    suspend fun bySongIds(songIds: List<Long>): List<SongStateEntity> {
+        if (songIds.isEmpty()) return emptyList()
+        if (songIds.size <= SQLITE_MAX_BIND_PARAMS) return bySongIdsChunk(songIds)
+        return songIds.chunked(SQLITE_MAX_BIND_PARAMS).flatMap { bySongIdsChunk(it) }
+    }
 
     /**
      * 确保行存在。
@@ -327,7 +383,13 @@ interface PlaylistDao {
     suspend fun setPinned(id: Long, pinnedAt: Long)
 
     @Query("UPDATE playlists SET folder = :folder WHERE id IN (:ids)")
-    suspend fun setFolder(ids: List<Long>, folder: String)
+    suspend fun setFolderChunk(ids: List<Long>, folder: String)
+
+    @Transaction
+    suspend fun setFolder(ids: List<Long>, folder: String) {
+        if (ids.isEmpty()) return
+        ids.chunked(SQLITE_MAX_BIND_PARAMS).forEach { setFolderChunk(it, folder) }
+    }
 
     @Query("UPDATE playlists SET lastSyncAt = :at WHERE id = :id")
     suspend fun touchSync(id: Long, at: Long)
@@ -357,7 +419,13 @@ interface PlaylistDao {
         "SELECT ps.playlistId AS playlistId, s.uri AS uri FROM playlist_songs ps " +
             "INNER JOIN songs s ON s.id = ps.songId WHERE ps.playlistId IN (:playlistIds)"
     )
-    suspend fun songUrisOfPlaylists(playlistIds: List<Long>): List<PlaylistSongUri>
+    suspend fun songUrisOfPlaylistsChunk(playlistIds: List<Long>): List<PlaylistSongUri>
+
+    suspend fun songUrisOfPlaylists(playlistIds: List<Long>): List<PlaylistSongUri> {
+        if (playlistIds.isEmpty()) return emptyList()
+        if (playlistIds.size <= SQLITE_MAX_BIND_PARAMS) return songUrisOfPlaylistsChunk(playlistIds)
+        return playlistIds.chunked(SQLITE_MAX_BIND_PARAMS).flatMap { songUrisOfPlaylistsChunk(it) }
+    }
 
     @Query("SELECT * FROM playlist_songs WHERE playlistId = :id ORDER BY position ASC")
     suspend fun songsOf(id: Long): List<PlaylistSongEntity>
@@ -419,7 +487,13 @@ interface PlaylistDao {
 
     /** 一次移除多首（歌单去重 / 批量移除用） */
     @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId AND songId IN (:songIds)")
-    suspend fun removeSongs(playlistId: Long, songIds: List<Long>)
+    suspend fun removeSongsChunk(playlistId: Long, songIds: List<Long>)
+
+    @Transaction
+    suspend fun removeSongs(playlistId: Long, songIds: List<Long>) {
+        if (songIds.isEmpty()) return
+        songIds.chunked(SQLITE_MAX_BIND_PARAMS).forEach { removeSongsChunk(playlistId, it) }
+    }
 
     @Query("UPDATE playlist_songs SET position = :position WHERE playlistId = :playlistId AND songId = :songId")
     suspend fun setPosition(playlistId: Long, songId: Long, position: Int)

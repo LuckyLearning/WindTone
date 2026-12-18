@@ -260,11 +260,20 @@ internal class LibraryBrowser(
      */
     private suspend fun resolveOne(item: MediaItem, isStart: Boolean): List<MediaItem> {
         val mediaId = item.mediaId
+        if (BrowseIds.isLibraryId(mediaId)) {
+            return playableItemsUnder(mediaId).mapIndexed { index, child ->
+                resolveLeaf(child, isStart = isStart && index == 0)
+            }
+        }
+        return listOf(resolveLeaf(item, isStart = isStart))
+    }
+
+    private suspend fun resolveLeaf(item: MediaItem, isStart: Boolean): MediaItem {
+        val mediaId = item.mediaId
         return when {
-            BrowseIds.isLibraryId(mediaId) -> playableItemsUnder(mediaId)
             TrackFragment.cacheKeyOfMediaId(mediaId) -> {
-                val id = TrackFragment.parse(mediaId.removePrefix(TrackFragment.PREFIX))
-                    ?: return listOf(item)
+                val id = TrackFragment.parse(mediaId.removePrefix("aliyun:"))
+                    ?: return item
                 val (driveId, fileId) = id
                 val fragment = TrackFragment.of(driveId, fileId)
                 // 优先用引擎刚取到的直链（窗口补链 / 401 重试后 replaceMediaItem 会
@@ -279,7 +288,7 @@ internal class LibraryBrowser(
                 } else {
                     AliyunPlaybackWindow.pendingUri(fragment)
                 }
-                listOf(item.buildUpon().setUri(uri).build())
+                item.buildUpon().setUri(uri).build()
             }
             // 在线音源曲目必须**先于** looksLikeUri 判断：稳定键 `lx:kw:228908` 里的
             // `lx` 恰好是一串「字母」，会被当成协议名直接塞给播放器，报
@@ -289,7 +298,7 @@ internal class LibraryBrowser(
                 val local = offlineLocalResolver?.invoke(mediaId)
                 if (!local.isNullOrBlank()) {
                     val localUri = Uri.parse(local).buildUpon().fragment(mediaId).build()
-                    return listOf(item.buildUpon().setUri(localUri).build())
+                    return item.buildUpon().setUri(localUri).build()
                 }
                 val memo = OnlineUrlMemo.peek(mediaId)
                 val url = memo?.url
@@ -301,10 +310,10 @@ internal class LibraryBrowser(
                 } else {
                     OnlineKeys.pendingUri(mediaId)
                 }
-                listOf(item.buildUpon().setUri(uri).build())
+                item.buildUpon().setUri(uri).build()
             }
-            looksLikeUri(mediaId) -> listOf(item.buildUpon().setUri(mediaId).build())
-            else -> listOf(item)
+            looksLikeUri(mediaId) -> item.buildUpon().setUri(mediaId).build()
+            else -> item
         }
     }
 

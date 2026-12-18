@@ -17,15 +17,17 @@ class SheetSyncStore(context: Context) {
     private val sp = context.applicationContext
         .getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    fun keysOf(sheetKey: String): Set<String> = load()[sheetKey].orEmpty().toSet()
+    fun keysOf(sheetKey: String): Set<String> = synchronized(LOCK) {
+        load()[sheetKey].orEmpty().toSet()
+    }
 
-    fun put(sheetKey: String, keys: Collection<String>) {
+    fun put(sheetKey: String, keys: Collection<String>) = synchronized(LOCK) {
         val next = load().toMutableMap()
         next[sheetKey] = keys.toList()
         save(next)
     }
 
-    fun remove(sheetKey: String) {
+    fun remove(sheetKey: String) = synchronized(LOCK) {
         val next = load().toMutableMap()
         if (next.remove(sheetKey) != null) save(next)
     }
@@ -59,6 +61,7 @@ class SheetSyncStore(context: Context) {
     }
 
     private companion object {
+        val LOCK = Any()
         const val FILE = "online_sheet_sync"
         const val KEY = "synced_keys"
     }

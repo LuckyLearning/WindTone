@@ -23,16 +23,18 @@ class SavedSheetStore(context: Context) {
         .getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     /** 歌单键（`lx:songlist:kw:<id>`）→ 本地列表 id */
-    fun get(sheetKey: String): Long? = load()[sheetKey]
+    fun get(sheetKey: String): Long? = synchronized(LOCK) {
+        load()[sheetKey]
+    }
 
-    fun put(sheetKey: String, playlistId: Long) {
+    fun put(sheetKey: String, playlistId: Long) = synchronized(LOCK) {
         val next = load().toMutableMap()
         next[sheetKey] = playlistId
         save(next)
     }
 
     /** 列表被删 / 被合并走这里：把指向它的歌单键一起摘掉或改指 [into]。 */
-    fun repoint(fromPlaylistId: Long, intoPlaylistId: Long?) {
+    fun repoint(fromPlaylistId: Long, intoPlaylistId: Long?) = synchronized(LOCK) {
         val current = load()
         val next = LinkedHashMap<String, Long>()
         current.forEach { (key, pid) ->
@@ -45,7 +47,7 @@ class SavedSheetStore(context: Context) {
         save(next)
     }
 
-    fun all(): Map<String, Long> = load()
+    fun all(): Map<String, Long> = synchronized(LOCK) { load() }
 
     private fun load(): Map<String, Long> {
         val raw = sp.getString(KEY, null) ?: return emptyMap()
@@ -72,6 +74,7 @@ class SavedSheetStore(context: Context) {
     }
 
     private companion object {
+        val LOCK = Any()
         const val FILE = "online_saved_sheets"
         const val KEY = "sheet_to_playlist"
     }

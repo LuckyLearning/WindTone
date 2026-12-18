@@ -111,6 +111,7 @@ object ParallelDownloadRegistry {
         if (keyOf(dataSpec.uri) != key) return null
 
         synchronized(lock) {
+            if (key in unsupported) return null
             when (openGate.begin(key)) {
                 // 这一首已经在下：直接把同一个下载器交回去。
                 ParallelBegin.Join -> return active

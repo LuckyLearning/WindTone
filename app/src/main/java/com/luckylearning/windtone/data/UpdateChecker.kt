@@ -27,6 +27,15 @@ import java.security.MessageDigest
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.ui.AppStrings
 
+/** 清单中单个架构安装包的信息（大小与摘要各自独立，下载兜底时不能串用） */
+data class ApkAsset(
+    val abi: String,
+    val name: String,
+    val url: String,
+    val sizeBytes: Long,
+    val sha256: String,
+)
+
 /** 公共分发仓库中某个版本的信息 */
 data class UpdateInfo(
     /** 版本号（已去掉 tag 的 v 前缀），如 1.1.29 */
@@ -42,7 +51,7 @@ data class UpdateInfo(
     /** APK 文件名，如 WindTone-v1.1.29-arm64-v8a.apk */
     val apkName: String,
     /**
-     * 同一版本其它候选包的直链，按「本机首选 ABI → 其它 ABI → universal」排序。
+     * 同一版本其它兼容候选包的直链，按「本机首选 ABI → universal」排序。
      * 首选 [apkUrl] 失败时依次尝试 —— 某个 ABI 的包可能没上传全。
      */
     val apkUrlFallbacks: List<String> = emptyList(),
@@ -54,6 +63,8 @@ data class UpdateInfo(
     val releaseUrl: String,
     /** APK 的 SHA-256（小写十六进制），空串表示清单里没给 */
     val apkSha256: String = "",
+    /** 兼容本机的候选安装包明细（各自携带独立的 sizeBytes 与 sha256） */
+    val apkAssets: List<ApkAsset> = emptyList(),
 ) {
     /** 去重后的全部候选直链（首选在最前） */
     val allApkUrls: List<String> get() = (listOf(apkUrl) + apkUrlFallbacks).distinct()
@@ -205,7 +216,7 @@ object UpdateChecker {
         val candidates = checkCandidates(route)
         // 单线路（手动指定）：顺序探一次即可
         if (candidates.size == 1) {
-            return@withContext runCatching { probeManifestUrl(candidates[0], current) }
+            return@withContext runCatchingCancellable { probeManifestUrl(candidates[0], current) }
                 .getOrElse { foldCheckFailure(it) }
         }
         // AUTO：多线并行竞速——谁先返回可用清单用谁，避免国内「官方超时再换线」。
@@ -221,10 +232,16 @@ object UpdateChecker {
         onConnection: ((HttpURLConnection) -> Unit)? = null,
     ): UpdateCheckResult {
         val resp = httpGet(url, accept = "application/json", onConnection = onConnection)
-        if (resp.code != 200) throw HttpFail(resp.code, url)
-        val parsed = parseManifest(resp.body, current, viaMirror = !isOfficialRaw(url))
-        if (parsed is UpdateCheckResult.Failed) throw IOException(parsed.reason)
-        return parsed
+        try {
+            if (resp.code != 200) throw HttpFail(resp.code, url)
+            val parsed = parseManifest(resp.body, current, viaMirror = !isOfficialRaw(url))
+            if (parsed is UpdateCheckResult.Failed) throw IOException(parsed.reason)
+            return parsed
+        } finally {
+            if (onConnection == null) {
+                runCatching { resp.connection.disconnect() }
+            }
+        }
     }
 
     /**
@@ -318,34 +335,83 @@ object UpdateChecker {
         if (version.isBlank()) return UpdateCheckResult.Failed(AppStrings.s(R.string.uc_no_version).ifEmpty { "版本清单里没有版本号" })
         if (!isNewer(version, current)) return UpdateCheckResult.UpToDate(version, viaMirror)
 
-        val tag = json.optString("tag").ifBlank { "v$version" }
+        val tag = json.optString("tag").trim().ifBlank { "v$version" }
+        if (!isSafeSegment(tag)) {
+            return UpdateCheckResult.Failed(AppStrings.s(R.string.uc_bad_manifest).ifEmpty { "版本清单格式不正确" })
+        }
         val versionDir = "$appBase/$tag"
-        val ordered = orderAssets(json.optJSONArray("assets"), abis)
+        val ordered = orderAssetItems(json.optJSONArray("assets"), abis)
         if (ordered.isEmpty()) return UpdateCheckResult.Failed(AppStrings.s(R.string.uc_no_apk).ifEmpty { "新版本没有附带 APK 安装包" })
 
-        val first = ordered.first()
-        val urls = ordered.map { "$versionDir/${it.first}" }
+        val knownAbis = abis.filter { it.isNotBlank() }
+        val compatible = if (knownAbis.isNotEmpty()) {
+            ordered.filter { it.abi in knownAbis || it.abi == "universal" || it.abi.isBlank() }
+                .ifEmpty { ordered }
+        } else {
+            ordered
+        }
+        val apkAssets = compatible.map { item ->
+            ApkAsset(
+                abi = item.abi,
+                name = item.file,
+                url = "$versionDir/${item.file}",
+                sizeBytes = item.size,
+                sha256 = item.sha,
+            )
+        }
+        val first = apkAssets.first()
         return UpdateCheckResult.Available(
             UpdateInfo(
                 version = version,
                 tagName = tag,
                 title = json.optString("displayName").ifBlank { "WindTone" } + " $version",
                 notes = plainNotes(json.optString("notes")),
-                apkUrl = urls.first(),
-                apkName = first.first,
-                apkUrlFallbacks = urls.drop(1),
-                apkSizeBytes = first.second,
+                apkUrl = first.url,
+                apkName = first.name,
+                apkUrlFallbacks = apkAssets.drop(1).map { it.url },
+                apkSizeBytes = first.sizeBytes,
                 publishedAt = json.optString("publishedAt"),
-                releaseUrl = "$versionDir".replace(
+                releaseUrl = versionDir.replace(
                     "https://raw.githubusercontent.com/",
                     "https://github.com/",
                 ).replace(
                     "/${BuildConfig.RELEASE_BRANCH}/",
                     "/tree/${BuildConfig.RELEASE_BRANCH}/",
                 ),
-                apkSha256 = first.third,
+                apkSha256 = first.sha256,
+                apkAssets = apkAssets,
             )
         )
+    }
+
+    private data class AssetItem(val abi: String, val file: String, val size: Long, val sha: String)
+
+    private fun isSafeSegment(value: String): Boolean =
+        value.isNotBlank() && !value.contains('/') && !value.contains('\\') && !value.contains("..")
+
+    private fun orderAssetItems(
+        assets: org.json.JSONArray?,
+        abis: List<String>,
+    ): List<AssetItem> {
+        if (assets == null) return emptyList()
+        val items = (0 until assets.length()).mapNotNull { i ->
+            val o = assets.optJSONObject(i) ?: return@mapNotNull null
+            val file = o.optString("file").trim()
+            if (!isSafeSegment(file)) return@mapNotNull null
+            AssetItem(o.optString("abi").trim(), file, o.optLong("size", 0L), o.optString("sha256").trim())
+        }
+        if (items.isEmpty()) return emptyList()
+
+        val known = abis.filter { it.isNotBlank() }
+        val score: (AssetItem) -> Int = { item ->
+            val idx = known.indexOf(item.abi)
+            when {
+                idx >= 0 -> idx              // 本机 ABI，按优先级
+                item.abi == "universal" -> 100
+                else -> 200                  // 别的 ABI，最后尝试
+            }
+        }
+        return items.sortedBy(score)
     }
 
     /**
@@ -357,29 +423,8 @@ object UpdateChecker {
     internal fun orderAssets(
         assets: org.json.JSONArray?,
         abis: List<String>,
-    ): List<Triple<String, Long, String>> {
-        if (assets == null) return emptyList()
-        data class Item(val abi: String, val file: String, val size: Long, val sha: String)
-
-        val items = (0 until assets.length()).mapNotNull { i ->
-            val o = assets.optJSONObject(i) ?: return@mapNotNull null
-            val file = o.optString("file").trim()
-            if (file.isBlank()) return@mapNotNull null
-            Item(o.optString("abi").trim(), file, o.optLong("size", 0L), o.optString("sha256").trim())
-        }
-        if (items.isEmpty()) return emptyList()
-
-        val known = abis.filter { it.isNotBlank() }
-        val score: (Item) -> Int = { item ->
-            val idx = known.indexOf(item.abi)
-            when {
-                idx >= 0 -> idx              // 本机 ABI，按优先级
-                item.abi == "universal" -> 100
-                else -> 200                  // 别的 ABI，最后尝试
-            }
-        }
-        return items.sortedBy(score).map { Triple(it.file, it.size, it.sha) }
-    }
+    ): List<Triple<String, Long, String>> =
+        orderAssetItems(assets, abis).map { Triple(it.file, it.size, it.sha) }
 
     // ------------------------------------------------------------ 下载
 
@@ -501,6 +546,13 @@ object UpdateChecker {
      * @param checkCancelled 下载中由调用方轮询的取消探针（v1.1.74，供「切换线路」
      *   中止旧下载用）：返回 true 时尽快抛出、让出下载通道。每个 64KB 分块查一次。
      */
+    private data class AssetDownloadPlan(
+        val asset: ApkAsset,
+        val target: File,
+        val part: File,
+        val candidates: List<String>,
+    )
+
     suspend fun download(
         context: Context,
         info: UpdateInfo,
@@ -511,40 +563,67 @@ object UpdateChecker {
     ): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, DIR_NAME).apply { if (!exists()) mkdirs() }
 
-        val safeName = info.apkName
-            .ifBlank { "WindTone-v${info.version}.apk" }
-            .replace(Regex("[^A-Za-z0-9._\\-]"), "_")
-        val target = File(dir, safeName)
-        val part = File(dir, "$safeName.part")
+        val assetsToTry = info.apkAssets.ifEmpty {
+            info.allApkUrls.map { u ->
+                ApkAsset(
+                    abi = "",
+                    name = u.substringAfterLast('/').ifBlank { info.apkName },
+                    url = u,
+                    sizeBytes = info.apkSizeBytes,
+                    sha256 = info.apkSha256,
+                )
+            }
+        }
+        val plans = assetsToTry.map { asset ->
+            val safeName = asset.name
+                .ifBlank { info.apkName.ifBlank { "WindTone-v${info.version}.apk" } }
+                .replace(Regex("[^A-Za-z0-9._\\-]"), "_")
+            val target = File(dir, safeName)
+            val part = File(dir, "$safeName.part")
+            val candidates = downloadCandidates(listOf(asset.url), route)
+            AssetDownloadPlan(asset, target, part, candidates)
+        }
+        val keepNames = plans.flatMapTo(HashSet()) { listOf(it.target.name, it.part.name) }
 
-        // 清掉其它版本残留；保留当前 .part 以便跨线路 Range 续传（内容同 SHA-256）
+        // 清掉其它版本残留；每个资产各自维护独立的 .part，绝不跨 ABI 拼接字节
         dir.listFiles()?.forEach { f ->
-            if (f.name != part.name && f.name != target.name) runCatching { f.delete() }
+            if (f.name !in keepNames) runCatching { f.delete() }
         }
 
-        val candidates = downloadCandidates(info.allApkUrls, route)
+        val totalCandidates = plans.sumOf { it.candidates.size }
+        var attemptIndex = 0
         var lastError: Throwable? = null
-        for ((index, candidate) in candidates.withIndex()) {
-            if (checkCancelled()) throw IOException(DOWNLOAD_ABORTED_MSG)
-            try {
-                val responseTotal = downloadOnce(candidate, part, info, onProgress, checkCancelled)
-                verifyApk(part, info.apkSizeBytes, responseTotal, info.apkSha256)
-                if (!part.renameTo(target)) {
-                    part.copyTo(target, overwrite = true)
-                    part.delete()
-                }
-                return@withContext target
-            } catch (t: Throwable) {
-                lastError = t
-                // 校验失败（内容坏了）才丢掉半截；网络失败保留 .part 给下一条线路续传
-                val msg = t.message.orEmpty()
-                if ("安装包" in msg || "APK" in msg || "SHA" in msg || "大小不符" in msg) {
-                    runCatching { part.delete() }
-                }
+        for (plan in plans) {
+            for (candidate in plan.candidates) {
                 if (checkCancelled()) throw IOException(DOWNLOAD_ABORTED_MSG)
-                if (verbose) Log.w(TAG, "下载线路失败，切换下一条: $candidate", t)
-                val next = index + 1
-                if (next < candidates.size) onLineFallback(next + 1, candidates.size)
+                attemptIndex++
+                try {
+                    val responseTotal = downloadOnce(candidate, plan.part, onProgress, checkCancelled)
+                    verifyApk(plan.part, plan.asset.sizeBytes, responseTotal, plan.asset.sha256)
+                    if (!plan.part.renameTo(plan.target)) {
+                        plan.part.copyTo(plan.target, overwrite = true)
+                        plan.part.delete()
+                    }
+                    dir.listFiles()?.forEach { f ->
+                        if (f.name != plan.target.name && f.name.endsWith(".part")) {
+                            runCatching { f.delete() }
+                        }
+                    }
+                    return@withContext plan.target
+                } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
+                    lastError = t
+                    // 校验失败（内容坏了）才丢掉半截；网络失败保留当前资产的 .part 给下一条镜像续传
+                    val msg = t.message.orEmpty()
+                    if ("安装包" in msg || "APK" in msg || "SHA" in msg || "大小不符" in msg) {
+                        runCatching { plan.part.delete() }
+                    }
+                    if (checkCancelled()) throw IOException(DOWNLOAD_ABORTED_MSG)
+                    if (verbose) Log.w(TAG, "下载线路失败，切换下一条: $candidate", t)
+                    if (attemptIndex < totalCandidates) {
+                        onLineFallback(attemptIndex + 1, totalCandidates)
+                    }
+                }
             }
         }
         throw lastError ?: IOException("所有下载线路均失败")
@@ -554,12 +633,11 @@ object UpdateChecker {
      * 下载单个候选线路到 [part]，返回响应声明的总字节数（0 = 未知）。
      *
      * 支持 Range 续传：已有 `.part` 时带 `Range: bytes=N-`；206 续写，200 覆写，
-     * 416 丢掉半截重来。跨镜像换线时内容同 SHA-256，续传安全。
+     * 416 丢掉半截重来。同一资产跨镜像换线时内容同 SHA-256，续传安全。
      */
     private fun downloadOnce(
         url: String,
         part: File,
-        info: UpdateInfo,
         onProgress: (Long, Long) -> Unit,
         checkCancelled: () -> Boolean,
     ): Long {
@@ -597,7 +675,7 @@ object UpdateChecker {
                     // 半截文件与服务端对不上：丢掉重来（无 Range）
                     runCatching { part.delete() }
                     if (existing > 0L) {
-                        return downloadOnce(url, part, info, onProgress, checkCancelled)
+                        return downloadOnce(url, part, onProgress, checkCancelled)
                     }
                     throw IOException("HTTP 416")
                 }
@@ -666,7 +744,7 @@ object UpdateChecker {
      *  3. **SHA-256**：清单给了摘要就逐字节比 —— 这是唯一能发现「内容被中间环节替换」的检查，
      *     镜像线路越多越需要它（镜像只该转发字节）。
      */
-    private fun verifyApk(file: File, expectedSize: Long, responseSize: Long, expectedSha256: String) {
+    internal fun verifyApk(file: File, expectedSize: Long, responseSize: Long, expectedSha256: String) {
         if (!file.exists() || file.length() < 100 * 1024) {
             throw IOException("下载的安装包不完整")
         }
@@ -679,9 +757,9 @@ object UpdateChecker {
         val basis = when {
             expectedSize > 0 -> expectedSize
             responseSize > 0 -> responseSize
-            else -> return
+            else -> 0L
         }
-        if (file.length() != basis) {
+        if (basis > 0L && file.length() != basis) {
             throw IOException("安装包大小不符（${file.length()} / $basis），请重新下载")
         }
         if (expectedSha256.isNotBlank()) {
@@ -820,7 +898,9 @@ object UpdateChecker {
         return try {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val body = stream?.bufferedReader()?.use {
+                readCappedText(it, MAX_MANIFEST_CHARS, failOnOverflow = code in 200..299)
+            }.orEmpty()
             HttpResp(code, conn.headerFields.orEmpty(), body, conn)
         } catch (t: Throwable) {
             conn.disconnect()
@@ -828,6 +908,25 @@ object UpdateChecker {
         } finally {
             // 连接由调用方在读完之后断开；这里只兜住异常路径，避免重复 disconnect
         }
+    }
+
+    internal fun readCappedText(
+        reader: java.io.Reader,
+        maxChars: Int = MAX_MANIFEST_CHARS,
+        failOnOverflow: Boolean = true,
+    ): String {
+        val sb = StringBuilder()
+        val buf = CharArray(8 * 1024)
+        while (sb.length < maxChars) {
+            val toRead = minOf(buf.size, maxChars - sb.length)
+            val n = reader.read(buf, 0, toRead)
+            if (n < 0) break
+            sb.append(buf, 0, n)
+        }
+        if (sb.length >= maxChars && reader.read() >= 0 && failOnOverflow) {
+            throw IOException("清单响应过大（超过 ${maxChars / 1024} KB）")
+        }
+        return sb.toString()
     }
 
     /** 语义化版本比较：3.10.0 > 3.9.2。非数字段按 0 处理 */
@@ -1004,6 +1103,9 @@ object UpdateChecker {
 
     /** 测延迟：连接 / 读取超时（结果只要个大概，超时即视为线路不通） */
     private const val PING_TIMEOUT_MS = 4_000
+
+    /** 清单响应体的最大字符数（正常 latest.json 仅几 KB，限制 512 KB 防止恶意镜像无限吐字节 OOM） */
+    internal const val MAX_MANIFEST_CHARS = 512 * 1024
 
     /** 「切换线路」中止旧下载时抛出的标记文案（调用方据此不把它当失败展示） */
     internal const val DOWNLOAD_ABORTED_MSG = "下载已取消（切换线路）"

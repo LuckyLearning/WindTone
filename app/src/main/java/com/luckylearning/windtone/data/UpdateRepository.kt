@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.ui.AppStrings
 
@@ -38,12 +39,12 @@ class UpdateRepository(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** 进行中的下载协程（v1.1.74「切换线路」时要能取消它） */
+    /** 进行中的下载协程（v1.1.74「切换线路」/ 忽略更新时要能取消它） */
     private var downloadJob: Job? = null
 
-    /** 旧下载被「切换线路」中止的标记：失败分支据此不把主动取消当失败展示 */
+    /** 当前下载轮次的独立取消探针，避免切线/忽略更新后旧协程污染新轮次状态 */
     @Volatile
-    private var downloadAborted = false
+    private var downloadCancel: AtomicBoolean? = null
 
     private val _update = MutableStateFlow(
         UpdateUiState(
@@ -164,19 +165,20 @@ class UpdateRepository(
         prefs.updateDownloadRoute = route
         _update.update { it.copy(route = route) }
         if (!_update.value.downloading) return
-        downloadAborted = true
+        downloadCancel?.set(true)
         downloadJob?.cancel()
-        startDownload()
+        startDownload(switchedRoute = true)
     }
 
     /** 实际起下载协程；会先等上一个下载协程（若有）退出，避免两个下载写同一个 .part 文件 */
-    private fun startDownload() {
+    private fun startDownload(switchedRoute: Boolean = false) {
         val info = _update.value.info ?: return
         val previous = downloadJob
+        val cancelToken = AtomicBoolean(false)
+        downloadCancel = cancelToken
         downloadJob = scope.launch {
             previous?.cancelAndJoin()
-            val aborted = downloadAborted
-            downloadAborted = false
+            if (cancelToken.get()) return@launch
             val route = prefs.updateDownloadRoute
             _update.update {
                 it.copy(
@@ -184,7 +186,7 @@ class UpdateRepository(
                     progress = 0,
                     downloadedBytes = 0L,
                     totalBytes = info.apkSizeBytes,
-                    message = if (aborted) AppStrings.s(R.string.upd_switched_route, route.label).ifEmpty { "已切换线路：${route.label}，重新下载…" } else null,
+                    message = if (switchedRoute) AppStrings.s(R.string.upd_switched_route, route.label).ifEmpty { "已切换线路：${route.label}，重新下载…" } else null,
                     readyApkPath = null,
                     readyApkVersion = "",
                     needInstallPermission = false,
@@ -194,24 +196,27 @@ class UpdateRepository(
             // 旧包让位：新一轮下载开始后，上一份待装记录（含落盘的）作废
             prefs.updateReadyApkPath = ""
             prefs.updateReadyApkVersion = ""
-            runCatching {
+            runCatchingCancellable {
                 UpdateChecker.download(
                     app,
                     info,
                     route = route,
                     onProgress = { done, total ->
+                        if (cancelToken.get()) return@download
                         val pct = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else -1
                         _update.update { it.copy(progress = pct, downloadedBytes = done, totalBytes = total) }
                     },
                     onLineFallback = { attempt, count ->
+                        if (cancelToken.get()) return@download
                         // 只在线路**报错**时才会触发（v1.1.74 起不再做速度自动切换）
                         _update.update {
                             it.copy(progress = 0, downloadedBytes = 0L, message = AppStrings.s(R.string.upd_route_fail_switch, attempt, count).ifEmpty { "线路失败，切换线路 $attempt/$count…" })
                         }
                     },
-                    checkCancelled = { downloadAborted },
+                    checkCancelled = { cancelToken.get() },
                 )
             }.onSuccess { file ->
+                if (cancelToken.get()) return@onSuccess
                 // 路径落盘持久化：切出去 / 杀后台后重启，待装状态照样恢复，
                 // 不用再下载一遍（v1.2.8）
                 prefs.updateReadyApkPath = file.absolutePath
@@ -228,8 +233,8 @@ class UpdateRepository(
                     )
                 }
             }.onFailure { t ->
-                // 主动切换线路导致的中止不是失败：新下载协程已经接管界面，这里什么都别写
-                if (t.message == UpdateChecker.DOWNLOAD_ABORTED_MSG || downloadAborted) return@onFailure
+                // 主动切换线路或忽略更新导致的中止不是失败：这里什么都别写
+                if (t.message == UpdateChecker.DOWNLOAD_ABORTED_MSG || cancelToken.get()) return@onFailure
                 _update.update {
                     it.copy(
                         downloading = false,
@@ -297,18 +302,27 @@ class UpdateRepository(
     /** 关闭更新提示文案 */
     override fun consumeUpdateMessage() = _update.update { it.copy(message = null) }
 
-    /** 已发现新版本但用户暂时不升级：连同信息一起清掉 */
-    override fun ignoreUpdate() = _update.update {
+    /** 已发现新版本但用户暂时不升级：中止进行中的下载并连同信息一起清掉 */
+    override fun ignoreUpdate() {
+        downloadCancel?.set(true)
+        downloadCancel = null
+        downloadJob?.cancel()
+        downloadJob = null
         prefs.updateReadyApkPath = ""
         prefs.updateReadyApkVersion = ""
-        it.copy(
-            info = null,
-            dialogVisible = false,
-            readyApkPath = null,
-            readyApkVersion = "",
-            needInstallPermission = false,
-            progress = 0,
-        )
+        _update.update {
+            it.copy(
+                downloading = false,
+                progress = 0,
+                downloadedBytes = 0L,
+                totalBytes = 0L,
+                info = null,
+                dialogVisible = false,
+                readyApkPath = null,
+                readyApkVersion = "",
+                needInstallPermission = false,
+            )
+        }
     }
 
     override fun setAutoCheckUpdate(enabled: Boolean) {

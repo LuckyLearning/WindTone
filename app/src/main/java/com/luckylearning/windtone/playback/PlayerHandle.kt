@@ -1,5 +1,8 @@
 package com.luckylearning.windtone.playback
 
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 
 /**
@@ -34,5 +37,31 @@ object PlayerHandle {
     /** 跳转到指定播放位置（毫秒） */
     fun seekTo(ms: Long) {
         runCatching { player?.seekTo(ms) }
+    }
+
+    /**
+     * 当 `AudioProcessor` 在播放中途由 inactive 转为 active 时，
+     * 触发一次当前位置的无缝 flush，使 Media3 `AudioProcessingPipeline` 立即重新挂载激活节点。
+     */
+    fun refreshAudioPipelineIfNeeded() {
+        val p = player ?: return
+        val refresh = Runnable {
+            runCatching {
+                val cur = player ?: return@runCatching
+                if (cur !== p || cur.mediaItemCount <= 0) return@runCatching
+                if (cur.playbackState == Player.STATE_READY || cur.playbackState == Player.STATE_BUFFERING) {
+                    val idx = cur.currentMediaItemIndex
+                    if (idx in 0 until cur.mediaItemCount) {
+                        cur.seekTo(idx, cur.currentPosition.coerceAtLeast(0L))
+                    }
+                }
+            }
+        }
+        val looper = runCatching { p.applicationLooper }.getOrNull() ?: Looper.getMainLooper()
+        if (Looper.myLooper() == looper) {
+            refresh.run()
+        } else {
+            Handler(looper).post(refresh)
+        }
     }
 }

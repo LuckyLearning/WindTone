@@ -61,25 +61,35 @@ class StereoBalanceAudioProcessor : BaseAudioProcessor() {
     }
 
     private fun queuePcm16(inputBuffer: ByteBuffer) {
-        val out = replaceOutputBuffer(inputBuffer.remaining())
+        val frames = inputBuffer.remaining() / 4
+        val out = replaceOutputBuffer(frames * 4)
         val l = leftGain
         val r = rightGain
-        while (inputBuffer.hasRemaining()) {
+        while (inputBuffer.remaining() >= 4) {
             val left = inputBuffer.short
             val right = inputBuffer.short
             out.putShort((left * l).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
             out.putShort((right * r).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
         }
+        if (inputBuffer.hasRemaining()) {
+            inputBuffer.position(inputBuffer.limit())
+        }
         out.flip()
     }
 
     private fun queuePcmFloat(inputBuffer: ByteBuffer) {
-        val out = replaceOutputBuffer(inputBuffer.remaining())
+        val frames = inputBuffer.remaining() / 8
+        val out = replaceOutputBuffer(frames * 8)
         val l = leftGain
         val r = rightGain
-        while (inputBuffer.hasRemaining()) {
-            out.putFloat(inputBuffer.float * l)
-            out.putFloat(inputBuffer.float * r)
+        while (inputBuffer.remaining() >= 8) {
+            val left = inputBuffer.float
+            val right = inputBuffer.float
+            out.putFloat(if (left.isFinite()) left * l else 0f)
+            out.putFloat(if (right.isFinite()) right * r else 0f)
+        }
+        if (inputBuffer.hasRemaining()) {
+            inputBuffer.position(inputBuffer.limit())
         }
         out.flip()
     }

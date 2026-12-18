@@ -3,6 +3,7 @@ package com.luckylearning.windtone.data
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import android.util.LruCache
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.lyrics.BinaryReader
 import com.luckylearning.windtone.lyrics.EmbeddedTagResult
@@ -39,14 +40,11 @@ class LyricsLoader(private val context: Context) {
      * 远程内嵌歌词的进程内缓存（v1.1.43）。
      *
      * 每首歌都要多发一次 128KB 的 Range 请求，反复切歌会把这笔开销放大；缓存最近 8 首的
-     * 结果，切回来就不再发请求。键用 [Song.id]：网盘歌是 `-fsId`，稳定且唯一。
+     * 结果，切回来就不再发请求。键用 [Song.stableKey]（避免 `id == 0L` 撞键），
+     * 用线程安全的 [LruCache] 替代非线程安全的 accessOrder LinkedHashMap。
      * 只缓存**真的读到歌词**的结果 —— 把「空」也缓存住，用户补好标签后必须重启才生效。
      */
-    private val remoteEmbeddedCache =
-        object : LinkedHashMap<Long, EmbeddedTagResult>(8, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, EmbeddedTagResult>) =
-                size > 8
-        }
+    private val remoteEmbeddedCache = LruCache<String, EmbeddedTagResult>(8)
 
     suspend fun load(song: Song): Lyrics = withContext(Dispatchers.IO) {
         loadRaw(song)
@@ -203,12 +201,13 @@ class LyricsLoader(private val context: Context) {
      */
     private suspend fun readRemoteEmbedded(song: Song, ext: String): EmbeddedTagResult? {
         if (ext !in RemoteTagFetcher.SUPPORTED_EXTENSIONS) return null
-        remoteEmbeddedCache[song.id]?.let { return it }
+        val cacheKey = song.stableKey
+        remoteEmbeddedCache.get(cacheKey)?.let { return it }
         delay(REMOTE_LYRIC_DELAY_MS)
-        val result = runCatching {
+        val result = runCatchingCancellable {
             RemoteTagFetcher.read(song.uri, ext, token = null)
         }.onFailure { Log.w(TAG, "读取远程内嵌歌词失败: ${song.uri}", it) }.getOrNull() ?: return null
-        if (result.hasLyrics) remoteEmbeddedCache[song.id] = result
+        if (result.hasLyrics) remoteEmbeddedCache.put(cacheKey, result)
         return result
     }
 

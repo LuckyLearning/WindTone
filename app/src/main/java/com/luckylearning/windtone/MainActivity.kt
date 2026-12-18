@@ -16,6 +16,7 @@ import com.luckylearning.windtone.data.BootTrace
 import com.luckylearning.windtone.data.CrashLog
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.overlay.ForegroundAppDetector
+import com.luckylearning.windtone.overlay.LyricOverlayBridge
 import com.luckylearning.windtone.data.ThemeMode
 import com.luckylearning.windtone.ui.AppShortcut
 import com.luckylearning.windtone.ui.BootDiagView
@@ -53,13 +54,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         BootTrace.mark(this, BootTrace.STAGE_ACTIVITY)
 
-        // 桌面快捷方式（批次 9.4）只把意图记下来，真正的执行在 MainScreen 里 ——
-        // 曲库此时还没装载完，这里直接调 playQueue 只会拿到空列表。
-        AppShortcut.put(AppShortcut.from(intent))
-
-        // 外部入口（2026-10-27）：文件管理器点歌（ACTION_VIEW audio/*）与系统语音点歌
-        // （MEDIA_PLAY_FROM_SEARCH）。同样只登记、不执行，理由同上。
-        ExternalMedia.put(ExternalMedia.from(intent))
+        // 桌面快捷方式（批次 9.4）与外部入口（2026-10-27）只把首次启动意图记下来，
+        // 真正的执行在 MainScreen 里；重建（savedInstanceState != null）时绝不重放旧 Intent。
+        if (savedInstanceState == null) {
+            AppShortcut.put(AppShortcut.from(intent))
+            ExternalMedia.put(ExternalMedia.from(intent))
+        }
 
         // 车载模式（设置 → 外观 → 车载模式）：
         //  · 仅 `persistent=true`（用户主动选择的车机安装）时主动请求横屏，
@@ -121,6 +121,16 @@ class MainActivity : ComponentActivity() {
         }
 
         enterApp()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Android 12–15 后台唤醒进程时可能暂缓拉起悬浮窗前台服务；进入前台界面时立即补齐。
+        runCatching {
+            if (Prefs(applicationContext).lyricOverlay && LyricOverlayBridge.canDraw(applicationContext)) {
+                LyricOverlayBridge.sync(applicationContext, true)
+            }
+        }
     }
 
     /**

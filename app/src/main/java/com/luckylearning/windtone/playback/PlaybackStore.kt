@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.playback
 
+import androidx.room.withTransaction
 import com.luckylearning.windtone.data.db.ListenLogEntity
 import com.luckylearning.windtone.data.db.MusicDb
 import com.luckylearning.windtone.data.db.PlayerStateEntity
@@ -54,10 +55,12 @@ class PlaybackStore(private val db: MusicDb) {
         log.prune(hour - ListenLogEntity.RETENTION_DAYS * 24L)
     }
 
-    /** 队列与播放态一起落库（整体重写队列 + 单行 upsert 播放态） */
+    /** 队列与播放态一起落库（整体重写队列 + 单行 upsert 播放态，包在同一事务里保证原子一致） */
     suspend fun saveQueueAndState(rows: List<QueueSongEntity>, state: PlayerStateEntity) {
-        db.queueDao().replaceAll(rows)
-        db.playerStateDao().put(state)
+        db.withTransaction {
+            db.queueDao().replaceAll(rows)
+            db.playerStateDao().put(state)
+        }
     }
 
     /** 只写播放态（队列没变、只是切了循环 / 随机模式时用） */

@@ -3,6 +3,7 @@ package com.luckylearning.windtone.playback.softEq
 import androidx.media3.common.util.UnstableApi
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.playback.AudioFx
+import com.luckylearning.windtone.playback.PlayerHandle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -97,8 +98,12 @@ object SoftEqPath {
      * product gate path so Prefs + phase stay consistent.
      */
     fun setEnabled(on: Boolean) {
+        val wasActive = processor.isActive
         processor.setEnabled(on)
         _state.value = _state.value.copy(enabled = on)
+        if (wasActive != processor.isActive) {
+            PlayerHandle.refreshAudioPipelineIfNeeded()
+        }
     }
 
     /**
@@ -170,12 +175,16 @@ object SoftEqPath {
 
     /** Apply an already-resolved curve to the processor + state. */
     fun applyResolved(resolved: SoftEqCurve.Resolved): SoftEqCurve.Resolved {
+        val wasActive = processor.isActive
         processor.setCurve(resolved.centersHz, resolved.gainsMb)
         _state.value = _state.value.copy(
             curveSource = resolved.source,
             curvePresetId = resolved.presetId,
             curveGainsMb = resolved.gainsMb.toList(),
         )
+        if (wasActive != processor.isActive) {
+            PlayerHandle.refreshAudioPipelineIfNeeded()
+        }
         return resolved
     }
 
@@ -186,6 +195,7 @@ object SoftEqPath {
 
     private fun applySnapshot(snap: SoftEqGate.Snapshot, forceSoft: Boolean) {
         val softOn = snap.softShouldEnable || forceSoft
+        val wasActive = processor.isActive
         processor.setEnabled(softOn)
         _state.value = _state.value.copy(
             enabled = softOn,
@@ -194,6 +204,9 @@ object SoftEqPath {
             candidate = snap.candidate || forceSoft,
             userConfirmSoft = snap.userConfirmSoft,
         )
+        if (wasActive != processor.isActive) {
+            PlayerHandle.refreshAudioPipelineIfNeeded()
+        }
     }
 
     /** Test / cold-start reset: soft off, clear gate + curve + hook record. */

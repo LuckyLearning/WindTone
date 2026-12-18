@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.model.SongSource
 import com.luckylearning.windtone.data.model.TrackFragment
+import com.luckylearning.windtone.data.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -212,9 +213,9 @@ class AliyunDrive(
     }
 
     suspend fun driveInfo(): Result<DriveInfo> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             if (isWebFamily()) {
-                return@runCatching webDriveInfo()
+                return@runCatchingCancellable webDriveInfo()
             }
             val json = api("$BASE/user/getDriveInfo", JSONObject())
             DriveInfo(
@@ -241,8 +242,8 @@ class AliyunDrive(
      * 两个用户接口都失败时，把接口错误抛出去，不用「没有盘」盖掉 401 这类真失败。
      */
     private suspend fun webDriveInfo(): DriveInfo {
-        val apiUser = runCatching { api(AliyunEndpoints.WEB_USER_URL, JSONObject()) }
-        val personal = runCatching { api(AliyunEndpoints.WEB_PERSONAL_INFO_URL, JSONObject()) }
+        val apiUser = runCatchingCancellable { api(AliyunEndpoints.WEB_USER_URL, JSONObject()) }
+        val personal = runCatchingCancellable { api(AliyunEndpoints.WEB_PERSONAL_INFO_URL, JSONObject()) }
         val personalJson = personal.getOrNull() ?: JSONObject()
         val firstUser = apiUser.getOrNull()
         val first = runCatching { parseWebPersonalInfo(personalJson, firstUser) }.getOrNull()
@@ -250,7 +251,7 @@ class AliyunDrive(
         // 资源库 id 在 user.aliyundrive.com 上。缺了资源库就再问一次，否则进不了「全部文件」。
         if (first != null && first.resourceDriveId.isNotBlank()) return first
 
-        val hostUser = runCatching { api(AliyunEndpoints.WEB_USER_DRIVE_URL, JSONObject()) }
+        val hostUser = runCatchingCancellable { api(AliyunEndpoints.WEB_USER_DRIVE_URL, JSONObject()) }
         val merged = mergeUserJson(firstUser, hostUser.getOrNull())
         if (merged == null && personal.getOrNull() == null && first == null) {
             throw apiUser.exceptionOrNull()
@@ -281,7 +282,7 @@ class AliyunDrive(
      */
     suspend fun list(driveId: String, parentFileId: String, marker: String = ""): Result<AliyunListPage> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val body = JSONObject().apply {
                     put("drive_id", driveId)
                     put("parent_file_id", parentFileId.ifBlank { ROOT_ID })
@@ -318,7 +319,7 @@ class AliyunDrive(
      * 复杂度最低：拿到 URL 即可播。
      */
     suspend fun downloadUrl(driveId: String, fileId: String): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val body = JSONObject().apply {
                 put("drive_id", driveId)
                 put("file_id", fileId)

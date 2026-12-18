@@ -33,6 +33,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -403,11 +404,12 @@ internal fun CoverLyricPane(
         animateFloatAsState(targetValue = 1f, label = "breathRest")
     }
 
+    val currentOnToggle by rememberUpdatedState(onToggle)
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             // 双击暂停：与旧封面态一致。只消费按下 / 抬起，横向拖动照常上浮给翻页手势。
-            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onToggle() }) },
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { currentOnToggle() }) },
         contentAlignment = Alignment.Center,
     ) {
         // 封面边长取「可用高 - 歌词区」与宽度的较小者：车机横屏高度紧张时

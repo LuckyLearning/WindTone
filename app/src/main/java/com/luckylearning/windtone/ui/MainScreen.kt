@@ -347,7 +347,11 @@ fun MainScreen(
                     val nowCanDraw = playerVm.canDrawOverlay()
                     val changed = nowCanDraw != canDrawOverlay
                     canDrawOverlay = nowCanDraw
-                    if (changed && nowCanDraw && !playerVm.overlay.value.lyricOverlay) playerVm.setLyricOverlay(true)
+                    if (changed && nowCanDraw && !playerVm.overlay.value.lyricOverlay) {
+                        playerVm.setLyricOverlay(true)
+                    } else if (!nowCanDraw && playerVm.overlay.value.lyricOverlay) {
+                        playerVm.setLyricOverlay(false)
+                    }
                     // 安装权限同理：从「安装未知应用」授权页回来若已授权，直接续上装包，
                     // 不再要求用户重新点一次（旧版这里断掉，用户只能杀进程重来）。
                     updateVm.onAppForeground()
@@ -468,8 +472,12 @@ fun MainScreen(
                 // 曲库里已有同一首（同一个 uri）就用库里的那份 —— 它有封面缓存、
                 // 歌词、收藏状态；找不到才退化成临时曲。
                 val hit = library.songs.firstOrNull { it.uri.toString() == request.uri }
-                    ?: ExternalMedia.transientSong(context, request.uri)
-                playerVm.playQueue(listOf(hit), 0)
+                    ?: withContext(Dispatchers.IO) {
+                        ExternalMedia.transientSong(context, request.uri)
+                    }
+                if (hit != null) {
+                    playerVm.playQueue(listOf(hit), 0)
+                }
             }
 
             is ExternalRequest.SearchSong -> {
@@ -1044,19 +1052,16 @@ fun MainScreen(
                     maintenance = maintenanceReport,
                     onRefreshMaintenance = settings::refreshMaintenanceReport,
                     onCleanupMissingSongs = {
-                        settings.cleanupMissingSongs()
-                        lib.reloadAll()
+                        settings.cleanupMissingSongs(onDone = lib::reloadAll)
                     },
                     onClearCoverCache = settings::clearCoverCache,
                     onResetUserData = {
-                        settings.resetAllUserData()
-                        lib.reloadAll()
+                        settings.resetAllUserData(onDone = lib::reloadAll)
                     },
                     onResetLibrary = {
-                        settings.resetLibrary()
                         // 注意不是 reloadAll()：范围还停在「全盘」时会立刻重扫，
                         // 刚清空的曲库会被填回来（见 LibraryViewModel.onLibraryCleared）
-                        lib.onLibraryCleared()
+                        settings.resetLibrary(onDone = lib::onLibraryCleared)
                     },
                     onRestoreExcluded = lib::restoreExcludedSongs,
                     onOpenReport = { showReport = true },

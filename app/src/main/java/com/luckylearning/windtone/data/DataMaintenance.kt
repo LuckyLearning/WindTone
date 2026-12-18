@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.luckylearning.windtone.data.db.MusicDb
 
 /**
@@ -48,17 +49,17 @@ class DataMaintenance(
 
     suspend fun report(): Report {
         val songDao = db.songDao()
-        val summary = runCatching { db.songStateDao().summary() }.getOrNull()
+        val summary = runCatchingCancellable { db.songStateDao().summary() }.getOrNull()
         return Report(
-            songs = runCatching { songDao.countVisible() }.getOrDefault(0),
-            missing = runCatching { songDao.countMissing() }.getOrDefault(0),
-            excluded = runCatching { songDao.countExcluded() }.getOrDefault(0),
-            folders = runCatching { db.folderDao().all().size }.getOrDefault(0),
-            playlists = runCatching { db.playlistDao().all().size }.getOrDefault(0),
+            songs = runCatchingCancellable { songDao.countVisible() }.getOrDefault(0),
+            missing = runCatchingCancellable { songDao.countMissing() }.getOrDefault(0),
+            excluded = runCatchingCancellable { songDao.countExcluded() }.getOrDefault(0),
+            folders = runCatchingCancellable { db.folderDao().all().size }.getOrDefault(0),
+            playlists = runCatchingCancellable { db.playlistDao().all().size }.getOrDefault(0),
             favorites = summary?.favorites ?: 0,
             plays = summary?.totalPlays ?: 0L,
             listenedMs = summary?.totalListenedMs ?: 0L,
-            searchHistory = runCatching { db.searchHistoryDao().recent(100).size }.getOrDefault(0),
+            searchHistory = runCatchingCancellable { db.searchHistoryDao().recent(100).size }.getOrDefault(0),
             coverBytes = CoverRepository.diskUsageBytes(),
             dbBytes = databaseBytes(),
         )
@@ -71,7 +72,8 @@ class DataMaintenance(
      * 歌单关联、队列条目一并消失——这正是"这条歌已经不存在了"的应有结果。
      * 想临时保留它们就什么都不做（列表本来就不展示软删的歌）。
      */
-    suspend fun cleanupMissingSongs(): Int = runCatching { db.songDao().deleteMissing() }.getOrDefault(0)
+    suspend fun cleanupMissingSongs(): Int =
+        runCatchingCancellable { db.songDao().deleteMissing() }.getOrDefault(0)
 
     /**
      * 清空全部用户数据（收藏 / 播放统计 / 歌词偏移 / 标签编辑 / 歌单 / 队列 / 搜索历史），
@@ -97,8 +99,12 @@ class DataMaintenance(
      * 留着只会让重扫后某些歌莫名其妙不出现。
      */
     suspend fun resetLibrary() {
-        db.songDao().clear()
-        db.folderDao().clear()
+        db.withTransaction {
+            db.queueDao().clear()
+            db.playerStateDao().clear()
+            db.songDao().resetLocalPreservingUserData()
+            db.folderDao().clear()
+        }
     }
 
     /** 清掉封面磁盘缓存 */

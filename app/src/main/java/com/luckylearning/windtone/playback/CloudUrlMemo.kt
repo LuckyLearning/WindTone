@@ -29,4 +29,14 @@ object CloudUrlMemo {
     /** 取回直链；没有或已淘汰返回 null */
     @Synchronized
     fun peek(key: String): String? = map[key]
+
+    @Synchronized
+    fun forget(key: String) {
+        map.remove(key)
+    }
+
+    @Synchronized
+    fun clear() {
+        map.clear()
+    }
 }

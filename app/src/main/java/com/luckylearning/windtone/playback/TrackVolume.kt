@@ -3,9 +3,9 @@ package com.luckylearning.windtone.playback
 import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.SettingsDefaults
+import com.luckylearning.windtone.lyrics.LockScreenLyricPublisher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -82,6 +82,10 @@ object TrackVolume {
 
     private var tickJob: Job? = null
     private var fadeJob: Job? = null
+    private var analyzeJob: Job? = null
+    private var warmupJob: Job? = null
+    private var analyzingKey: String? = null
+    private var lastTransitionMediaId: String? = null
 
     /** 当前曲目的响度音量因子（0..1；1 = 无补偿 / 未分析 / 功能关） */
     @Volatile private var loudnessFactor = 1f
@@ -93,6 +97,12 @@ object TrackVolume {
      */
     @Volatile private var duckFactor = 1f
 
+    /** 定时关闭末段渐弱因子（0..1；1 = 未进入渐弱区间） */
+    @Volatile private var sleepFactor = 1f
+
+    /** 最近一次写入的基础播放因子（斜坡进行中为斜坡当前值，平时为 [loudnessFactor]） */
+    @Volatile private var lastPlaybackFactor = 1f
+
     /** 正在执行淡出（曲尾斜坡中）；用于挡住 tick 的重复触发 */
     @Volatile private var fadingOut = false
 
@@ -101,6 +111,14 @@ object TrackVolume {
     private val listener = object : Player.Listener {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (LockScreenLyricPublisher.isUpdating) return
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
+                mediaItem?.mediaId != null &&
+                mediaItem.mediaId == lastTransitionMediaId
+            ) {
+                return
+            }
+            lastTransitionMediaId = mediaItem?.mediaId
             cancelFade()
             // 基线先按新曲重算（响度因子可能变化），再决定要不要淡入
             applyLoudnessFor(mediaItem?.mediaId)
@@ -112,7 +130,6 @@ object TrackVolume {
             } else {
                 setVolumeNow(loudnessFactor)
             }
-            maybeAnalyzeCurrent()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -164,17 +181,26 @@ object TrackVolume {
         init(context)
         if (this.player === player) return
         this.player = player
+        lastTransitionMediaId = player.currentMediaItem?.mediaId
         player.addListener(listener)
         // 服务刚起 / 换播放器实例：立刻对当前曲对齐基线
-        applyLoudnessFor(player.currentMediaItem?.mediaId)
+        applyLoudnessFor(lastTransitionMediaId)
         setVolumeNow(loudnessFactor)
-        maybeAnalyzeCurrent()
     }
 
     /** 服务销毁：停斜坡、停轮询；音量随播放器一起销毁，无需归位 */
     fun release() {
         tickJob?.cancel(); tickJob = null
         fadeJob?.cancel(); fadeJob = null
+        analyzeJob?.cancel(); analyzeJob = null
+        warmupJob?.cancel(); warmupJob = null
+        analyzingKey = null
+        lastTransitionMediaId = null
+        fadingOut = false
+        duckFactor = 1f
+        sleepFactor = 1f
+        lastPlaybackFactor = 1f
+        _state.update { it.copy(analyzing = false) }
         player = null
     }
 
@@ -205,7 +231,6 @@ object TrackVolume {
         // 开启：对当前曲立即生效（没分析过就排队分析）；关闭：回到原音量
         applyLoudnessFor(player?.currentMediaItem?.mediaId)
         if (!fadingOut && fadeJob == null) setVolumeNow(loudnessFactor)
-        if (enabled) maybeAnalyzeCurrent()
     }
 
     fun setReplayGainMode(mode: ReplayGainMode) {
@@ -224,8 +249,22 @@ object TrackVolume {
         val target = if (value) AudioFocusPolicy.DUCK_VOLUME else 1f
         if (duckFactor == target) return
         duckFactor = target
-        if (!fadingOut && fadeJob == null) setVolumeNow(loudnessFactor)
+        setVolumeNow(currentPlaybackFactor())
     }
+
+    /**
+     * 定时关闭末段渐弱因子（[PlaybackEngine] 调用）：
+     * 与响度因子、淡入淡出斜坡、焦点降音量统一相乘，不再旁路直写 `player.volume`。
+     */
+    fun setSleepFadeFactor(factor: Float) {
+        val clamped = factor.coerceIn(0f, 1f)
+        if (sleepFactor == clamped) return
+        sleepFactor = clamped
+        setVolumeNow(currentPlaybackFactor())
+    }
+
+    private fun currentPlaybackFactor(): Float =
+        if (!fadingOut && fadeJob == null) loudnessFactor else lastPlaybackFactor
 
     // ------------------------------------------------------------ 内部实现
 
@@ -241,17 +280,41 @@ object TrackVolume {
         }
     }
 
+    private fun cachesReady(): Boolean =
+        cache?.isLoaded == true &&
+            trackTagCache?.isLoaded == true &&
+            albumTagCache?.isLoaded == true
+
+    private fun scheduleCacheWarmup(stableKey: String) {
+        if (warmupJob?.isActive == true) return
+        warmupJob = analyzeScope.launch {
+            cache?.preload()
+            trackTagCache?.preload()
+            albumTagCache?.preload()
+            scope.launch {
+                val currentId = player?.currentMediaItem?.mediaId ?: stableKey
+                applyLoudnessFor(currentId)
+                if (!fadingOut && fadeJob == null) setVolumeNow(loudnessFactor)
+            }
+        }
+    }
+
     /**
      * 按当前曲目重算响度因子。
      *
      * 标签优先：缓存里已有标签就用标签，不再看 RMS。还没查过标签时，先临时用
      * RMS（有的话），同时去读标签；确认没有标签之后才排队做 RMS 分析。
-     * 不读 `eqLoudness`。
+     * 不读 `eqLoudness`。冷启动缓存尚未读盘时异步预热，避免阻塞主线程。
      */
     private fun applyLoudnessFor(stableKey: String?) {
         val p = prefs ?: run { loudnessFactor = 1f; return }
         if (!p.loudnessBalance || stableKey.isNullOrEmpty()) {
             loudnessFactor = 1f
+            return
+        }
+        if (!cachesReady()) {
+            loudnessFactor = 1f
+            scheduleCacheWarmup(stableKey)
             return
         }
         val mode = p.replayGainMode
@@ -277,10 +340,6 @@ object TrackVolume {
         }
     }
 
-    private fun maybeAnalyzeCurrent() {
-        applyLoudnessFor(player?.currentMediaItem?.mediaId)
-    }
-
     /** 读当前曲的音量标签。URI 在主线程取好；读完若还停在这首上，立刻重算音量。 */
     private fun requestTagRead(stableKey: String) {
         if (trackTagCache?.gainMb(stableKey) != null) return
@@ -290,10 +349,11 @@ object TrackVolume {
         if (uri == null || context == null) {
             tagPending.remove(stableKey)
             if (uri == null) {
-                trackTagCache?.put(stableKey, TAG_ABSENT)
-                albumTagCache?.put(stableKey, TAG_ABSENT)
+                analyzeScope.launch {
+                    trackTagCache?.put(stableKey, TAG_ABSENT)
+                    albumTagCache?.put(stableKey, TAG_ABSENT)
+                }
             }
-            if (uri == null && cache?.gainMb(stableKey) == null) requestAnalyze(stableKey)
             return
         }
         analyzeScope.launch {
@@ -326,25 +386,40 @@ object TrackVolume {
 
     /**
      * 后台分析当前曲。URI 必须在主线程先取好（[Player] 不是线程安全的）；
+     * 快速切歌时取消上一首尚未完成的分析任务，让新曲立刻排上；
      * 分析完若用户还停在这首曲子上，直接把因子应用到音量。
      */
     private fun requestAnalyze(stableKey: String) {
         val uri = player?.currentMediaItem?.localConfiguration?.uri ?: return
         val context = appContext ?: return
-        if (_state.value.analyzing) return
+        if (analyzeJob?.isActive == true && analyzingKey == stableKey) return
+        analyzeJob?.cancel()
+        analyzingKey = stableKey
         _state.update { it.copy(analyzing = true) }
-        analyzeScope.launch {
-            val gain = TrackLoudnessAnalyzer.analyze(context, uri)
-            if (gain != null) cache?.put(stableKey, gain)
-            _state.update { it.copy(analyzing = false) }
-            if (gain == null) return@launch
-            scope.launch {
-                if (player?.currentMediaItem?.mediaId == stableKey && !fadingOut) {
-                    applyLoudnessFor(stableKey)
-                    if (fadeJob == null) setVolumeNow(loudnessFactor)
+        val job = analyzeScope.launch {
+            val thisJob = coroutineContext[Job]
+            try {
+                val gain = TrackLoudnessAnalyzer.analyze(context, uri)
+                if (gain != null) {
+                    cache?.put(stableKey, gain)
+                    scope.launch {
+                        if (player?.currentMediaItem?.mediaId == stableKey && !fadingOut) {
+                            applyLoudnessFor(stableKey)
+                            if (fadeJob == null) setVolumeNow(loudnessFactor)
+                        }
+                    }
+                }
+            } finally {
+                scope.launch {
+                    if (analyzeJob === thisJob) {
+                        analyzeJob = null
+                        analyzingKey = null
+                        _state.update { it.copy(analyzing = false) }
+                    }
                 }
             }
         }
+        analyzeJob = job
     }
 
     /**
@@ -416,6 +491,7 @@ object TrackVolume {
     }
 
     private fun setVolumeNow(factor: Float) {
-        runCatching { player?.volume = (factor * duckFactor).coerceIn(0f, 1f) }
+        lastPlaybackFactor = factor
+        runCatching { player?.volume = (factor * duckFactor * sleepFactor).coerceIn(0f, 1f) }
     }
 }

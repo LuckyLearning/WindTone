@@ -2,14 +2,20 @@ package com.luckylearning.windtone.playback.parallel
 
 import android.content.Context
 import android.net.Uri
+import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.test.core.app.ApplicationProvider
 import com.luckylearning.windtone.data.Prefs
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -103,5 +109,71 @@ class ParallelRangeDataSourceTest {
         assertFalse(ParallelDownloadRegistry.isActive())
         // keyOf 对本地 URI 也只是一串字符串，关键是没有 currentKey 就不会被认领
         assertEquals(null, null)
+    }
+
+    @Test
+    fun `边界偏移与 TransferListener 生命周期回调完整`() {
+        val uri = uri()
+        ParallelDownloadRegistry.setCurrentKey(ParallelDownloadRegistry.keyOf(uri))
+        var initCount = 0
+        var startCount = 0
+        var endCount = 0
+        var transferredTotal = 0L
+        val listener = object : TransferListener {
+            override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
+                initCount++
+            }
+
+            override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
+                startCount++
+            }
+
+            override fun onBytesTransferred(
+                source: DataSource,
+                dataSpec: DataSpec,
+                isNetwork: Boolean,
+                bytesTransferred: Int,
+            ) {
+                transferredTotal += bytesTransferred
+            }
+
+            override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
+                endCount++
+            }
+        }
+
+        val source = ParallelRangeDataSource(context, DefaultDataSource.Factory(context))
+        source.addTransferListener(listener)
+
+        // 1) 正常小段读取：验证 Initializing -> Start -> Transferred -> End 全齐
+        val specPart = DataSpec.Builder().setUri(uri).setPosition(0L).setLength(1024L).build()
+        assertEquals(1024L, source.open(specPart))
+        assertEquals(1, initCount)
+        assertEquals(1, startCount)
+        val buf = ByteArray(1024)
+        var got = 0
+        while (got < buf.size) {
+            val r = source.read(buf, got, buf.size - got)
+            if (r == C.RESULT_END_OF_INPUT) break
+            got += r
+        }
+        assertEquals(1024, got)
+        assertEquals(1024L, transferredTotal)
+        source.close()
+        assertEquals(1, endCount)
+
+        // 2) position == totalBytes：返回 0L，紧接着 read 立即回 END_OF_INPUT
+        val specAtEnd = DataSpec.Builder().setUri(uri).setPosition(payload.size.toLong()).build()
+        assertEquals(0L, source.open(specAtEnd))
+        assertEquals(C.RESULT_END_OF_INPUT, source.read(buf, 0, 16))
+        source.close()
+        assertEquals(2, endCount)
+
+        // 3) position > totalBytes：抛 ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
+        val specOut = DataSpec.Builder().setUri(uri).setPosition(payload.size.toLong() + 1L).build()
+        val ex = assertThrows(DataSourceException::class.java) {
+            source.open(specOut)
+        }
+        assertEquals(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE, ex.reason)
     }
 }

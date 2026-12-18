@@ -55,14 +55,14 @@ object ReplayGainTags {
      */
     fun resolveGainMb(tagGainMb: Int?, rmsGainMb: Int?): Int? = tagGainMb ?: rmsGainMb
 
-    /** `"+1.23 dB"` / `"-6.50 dB"` / `"0.00"` → dB；认不出返回 null。 */
+    /** `"+1.23 dB"` / `"-6.50 dB"` / `"0.00"` → dB；认不出或非有限数返回 null。 */
     fun parseGainText(raw: String): Double? {
         var t = raw.trim()
         if (t.isEmpty()) return null
         val lower = t.lowercase()
         if (lower.endsWith("db")) t = t.dropLast(2).trim()
         if (t.isEmpty()) return null
-        return t.toDoubleOrNull()
+        return t.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 
     /**
@@ -88,8 +88,10 @@ object ReplayGainTags {
     }
 
     /** dB → mB，夹在 [LoudnessScan] 的增益上下限里，和 RMS 路径同一把尺子。 */
-    fun toGainMb(db: Double): Int =
-        (db.coerceIn(LoudnessScan.MIN_GAIN_DB, LoudnessScan.MAX_GAIN_DB) * 100.0).roundToInt()
+    fun toGainMb(db: Double): Int {
+        if (!db.isFinite()) return 0
+        return (db.coerceIn(LoudnessScan.MIN_GAIN_DB, LoudnessScan.MAX_GAIN_DB) * 100.0).roundToInt()
+    }
 
     fun merge(a: Gains?, b: Gains?): Gains? {
         if (a == null || a.isEmpty()) return b?.takeUnless { it.isEmpty() }

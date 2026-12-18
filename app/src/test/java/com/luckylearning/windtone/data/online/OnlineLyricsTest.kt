@@ -90,4 +90,12 @@ class OnlineLyricsTest {
         assertEquals(a1, a2)
         assertFalse(a1 == b)
     }
+
+    @Test
+    fun lyricUrlValidatorRejectsMalformedSchemes() {
+        assertNull(OnlineLyrics.validLyricUrl("httpx://music.migu.cn/a.lrc"))
+        assertNull(OnlineLyrics.validLyricUrl("file:///sdcard/a.lrc"))
+        assertNull(OnlineLyrics.validLyricUrl(""))
+        assertEquals("https://music.migu.cn/a.lrc", OnlineLyrics.validLyricUrl("https://music.migu.cn/a.lrc"))
+    }
 }

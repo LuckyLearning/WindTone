@@ -206,4 +206,18 @@ class OnlineResolverTest {
         OnlineSourceRegistry.setPreferred(mapOf("kw" to "script-b"))
         assertEquals("script-b", OnlineResolver.resolve(track(), null)?.ownerId)
     }
+
+    @Test
+    fun `畸形 http 前缀不能通过校验且取消异常原样抛出`() = runBlocking {
+        val malformed = FakeSource(
+            available = setOf(Quality.FLAC, Quality.Q320),
+            urlFactory = { _, q -> if (q == Quality.FLAC) "httpx://evil.example/a.mp3" else "https://cdn.example.com/ok.mp3" },
+        )
+        OnlineSourceRegistry.register(malformed)
+        val resolved = OnlineResolver.resolve(track(), preferred = Quality.FLAC)
+        assertEquals(Quality.Q320, resolved?.quality)
+        assertEquals(false, OnlineResolver.isHttpOrHttpsUrl("httpx://evil.example/a.mp3"))
+        assertEquals(false, OnlineResolver.isHttpOrHttpsUrl("http://"))
+        assertEquals(true, OnlineResolver.isHttpOrHttpsUrl("https://cdn.example.com/ok.mp3"))
+    }
 }

@@ -20,6 +20,12 @@ class ReplayGainTagsTest {
         assertEquals(0.0, ReplayGainTags.parseGainText("0.00")!!, 1e-9)
         assertNull(ReplayGainTags.parseGainText("loud"))
         assertNull(ReplayGainTags.parseGainText(""))
+        assertNull(ReplayGainTags.parseGainText("NaN"))
+        assertNull(ReplayGainTags.parseGainText("NaN dB"))
+        assertNull(ReplayGainTags.parseGainText("Infinity dB"))
+        assertNull(ReplayGainTags.parseGainText("-Infinity"))
+        assertEquals(0, ReplayGainTags.toGainMb(Double.NaN))
+        assertEquals(0, ReplayGainTags.toGainMb(Double.POSITIVE_INFINITY))
     }
 
     @Test

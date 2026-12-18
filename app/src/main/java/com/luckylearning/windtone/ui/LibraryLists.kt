@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1171,31 +1172,36 @@ private fun ReorderablePlaylist(
     val listState = rememberSmoothLazyListState()
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
-    // 内存副本：拖动期间界面读它，松手后写库
-    val order = remember(songs) { mutableStateListOf<Song>().also { it.addAll(songs) } }
+    val currentOnCommit by rememberUpdatedState(onCommit)
+    // 内存副本保持单一稳定 SnapshotStateList 实例，手势闭包始终读写同一对象；
+    // 非拖拽态由 LaunchedEffect(songs) 原地同步外部数据变化（增删 / 重排 / 元数据刷新）。
+    val order = remember { mutableStateListOf<Song>().also { it.addAll(songs) } }
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var draggingIndex by remember { mutableIntStateOf(-1) }
+
     LaunchedEffect(songs) {
-        // 外部数据变了（加歌 / 移除 / 重命名后重查）→ 重建副本
-        if (order.map { it.stableKey } != songs.map { it.stableKey }) {
+        if (draggingIndex < 0 &&
+            (order.size != songs.size ||
+                order.indices.any { order[it].stableKey != songs[it].stableKey || order[it] != songs[it] })
+        ) {
             order.clear()
             order.addAll(songs)
         }
     }
-
-    var draggingKey by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableFloatStateOf(0f) }
-    var draggingIndex by remember { mutableIntStateOf(-1) }
 
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp),
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(order.size) {
+            .pointerInput(listState) {
                 detectDragGesturesAfterLongPress(
                     onDragStart = { offset ->
                         val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
                             offset.y.toInt() in info.offset..(info.offset + info.size)
                         } ?: return@detectDragGesturesAfterLongPress
+                        if (item.index !in order.indices) return@detectDragGesturesAfterLongPress
                         draggingIndex = item.index
                         draggingKey = order.getOrNull(item.index)?.stableKey
                         dragOffset = 0f
@@ -1203,7 +1209,7 @@ private fun ReorderablePlaylist(
                     },
                     onDrag = { change, drag ->
                         val from = draggingIndex
-                        if (from < 0) return@detectDragGesturesAfterLongPress
+                        if (from !in order.indices) return@detectDragGesturesAfterLongPress
                         change.consume()
                         dragOffset += drag.y
                         val rowHeight = listState.layoutInfo.visibleItemsInfo
@@ -1217,7 +1223,7 @@ private fun ReorderablePlaylist(
                     },
                     onDragEnd = {
                         if (draggingIndex >= 0) {
-                            onCommit(order.mapNotNull { it.dbId.takeIf { id -> id != 0L } })
+                            currentOnCommit(order.mapNotNull { it.dbId.takeIf { id -> id != 0L } })
                         }
                         draggingKey = null
                         draggingIndex = -1

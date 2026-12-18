@@ -76,6 +76,7 @@ object TokenCipher {
     fun isPlaintext(stored: String?): Boolean =
         !stored.isNullOrEmpty() && !stored.startsWith(PREFIX)
 
+    @Synchronized
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         val existing = ks.getKey(ALIAS, null) as? SecretKey

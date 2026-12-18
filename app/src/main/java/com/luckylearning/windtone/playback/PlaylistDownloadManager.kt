@@ -124,9 +124,10 @@ object PlaylistDownloadManager {
     }
 
     fun cancel(sheetKey: String) {
-        synchronized(lock) {
-            jobs.remove(sheetKey)?.cancel()
+        val hadJob = synchronized(lock) {
+            jobs.remove(sheetKey)?.also { it.cancel() } != null
         }
+        if (!hadJob && taskOf(sheetKey)?.state != State.RUNNING) return
         _tasks.update { map ->
             val t = map[sheetKey] ?: return@update map
             if (t.state != State.RUNNING) return@update map
@@ -175,7 +176,11 @@ object PlaylistDownloadManager {
         _tasks.update { it + (key to task.copy(updatedAt = System.currentTimeMillis())) }
     }
 
+    private fun isCurrentJob(key: String, job: Job?): Boolean =
+        job != null && synchronized(lock) { jobs[key] === job }
+
     private suspend fun runRequest(req: Request) {
+        val thisJob = currentCoroutineContext()[Job]
         val key = req.sheet.key
         val total = req.tracks.size
         var completed = 0
@@ -191,10 +196,10 @@ object PlaylistDownloadManager {
                 }
                 if (DownloadedIndex.isDownloaded(req.context, track.stableKey)) {
                     completed++
-                    updateProgress(key, req, completed, failed, index, track.title, 1f, lastQuality)
+                    updateProgress(key, req, thisJob, completed, failed, index, track.title, 1f, lastQuality)
                     continue
                 }
-                updateProgress(key, req, completed, failed, index, track.title, 0f, lastQuality)
+                updateProgress(key, req, thisJob, completed, failed, index, track.title, 0f, lastQuality)
                 // 单首解析 / 保存异常只记这一首失败，不中断整单任务，之后可「重试失败曲目」
                 val ok = try {
                     val resolved = OnlineResolver.resolve(track, preferred)
@@ -206,71 +211,82 @@ object PlaylistDownloadManager {
                             uri = Uri.parse(resolved.url).buildUpon().fragment(track.stableKey).build(),
                         )
                         OnlineSongSaver.saveForDownload(req.context, song, req.treeUri) { p ->
-                            updateProgress(key, req, completed, failed, index, track.title, p, lastQuality)
+                            updateProgress(key, req, thisJob, completed, failed, index, track.title, p, lastQuality)
                         }
                     }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     false
                 }
                 if (ok) completed++ else failed++
-                updateProgress(key, req, completed, failed, index + 1, "", 0f, lastQuality)
+                updateProgress(key, req, thisJob, completed, failed, index + 1, "", 0f, lastQuality)
             }
-            val state = if (failed == 0) State.COMPLETED else State.FAILED
-            setTask(
-                key,
-                Task(
-                    sheetKey = key,
-                    title = req.sheet.name,
-                    total = total,
-                    completed = completed,
-                    failed = failed,
-                    state = state,
-                    error = if (failed == 0) null else "有 $failed 首下载失败，可重试",
-                    quality = lastQuality,
-                    directory = req.treeUri,
-                ),
-            )
+            if (isCurrentJob(key, thisJob)) {
+                val state = if (failed == 0) State.COMPLETED else State.FAILED
+                setTask(
+                    key,
+                    Task(
+                        sheetKey = key,
+                        title = req.sheet.name,
+                        total = total,
+                        completed = completed,
+                        failed = failed,
+                        state = state,
+                        error = if (failed == 0) null else "有 $failed 首下载失败，可重试",
+                        quality = lastQuality,
+                        directory = req.treeUri,
+                    ),
+                )
+            }
         } catch (e: CancellationException) {
-            setTask(
-                key,
-                Task(
-                    sheetKey = key,
-                    title = req.sheet.name,
-                    total = total,
-                    completed = completed,
-                    failed = failed,
-                    state = State.CANCELED,
-                    error = "已取消",
-                    quality = lastQuality,
-                    directory = req.treeUri,
-                ),
-            )
+            if (isCurrentJob(key, thisJob)) {
+                setTask(
+                    key,
+                    Task(
+                        sheetKey = key,
+                        title = req.sheet.name,
+                        total = total,
+                        completed = completed,
+                        failed = failed,
+                        state = State.CANCELED,
+                        error = "已取消",
+                        quality = lastQuality,
+                        directory = req.treeUri,
+                    ),
+                )
+            }
             throw e
         } catch (e: Exception) {
-            setTask(
-                key,
-                Task(
-                    sheetKey = key,
-                    title = req.sheet.name,
-                    total = total,
-                    completed = completed,
-                    failed = total - completed,
-                    state = State.FAILED,
-                    error = e.message?.take(120) ?: "整单下载失败",
-                    quality = lastQuality,
-                    directory = req.treeUri,
-                ),
-            )
+            if (isCurrentJob(key, thisJob)) {
+                setTask(
+                    key,
+                    Task(
+                        sheetKey = key,
+                        title = req.sheet.name,
+                        total = total,
+                        completed = completed,
+                        failed = total - completed,
+                        state = State.FAILED,
+                        error = e.message?.take(120) ?: "整单下载失败",
+                        quality = lastQuality,
+                        directory = req.treeUri,
+                    ),
+                )
+            }
         } finally {
-            synchronized(lock) { jobs.remove(key) }
+            synchronized(lock) {
+                if (thisJob != null && jobs[key] === thisJob) {
+                    jobs.remove(key)
+                }
+            }
         }
     }
 
     private fun updateProgress(
         key: String,
         req: Request,
+        thisJob: Job?,
         completed: Int,
         failed: Int,
         index: Int,
@@ -278,6 +294,7 @@ object PlaylistDownloadManager {
         itemProgress: Float,
         quality: String,
     ) {
+        if (!isCurrentJob(key, thisJob)) return
         _tasks.update { map ->
             val old = map[key] ?: Task(key, req.sheet.name, req.tracks.size)
             if (old.state != State.RUNNING) return@update map

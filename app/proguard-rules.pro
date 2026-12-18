@@ -36,9 +36,6 @@
     <init>(...);
 }
 
-# BuildConfig：字段多为编译期常量（会被内联），保留类本身以防按名读取
--keep class com.luckylearning.windtone.BuildConfig { *; }
-
 # ── 枚举：SongSource / SortOrder / LyricSource / LibraryView 通过 valueOf 反序列化
 -keepclassmembers enum * {
     public static **[] values();

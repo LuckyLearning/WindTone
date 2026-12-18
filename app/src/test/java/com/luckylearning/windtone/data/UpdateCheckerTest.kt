@@ -370,4 +370,80 @@ class UpdateCheckerTest {
             "https://fastly.jsdelivr.net/gh/LuckyLearning/Release@main/WindTone/latest.json",
         ))
     }
+
+    @Test
+    fun parseManifestRejectsPathTraversalInTagAndAssetFiles() {
+        val badTag = UpdateChecker.parseManifest(
+            manifest(tag = "../evil"),
+            current = "1.0.0",
+            abis = listOf("arm64-v8a"),
+        )
+        assertTrue("包含 .. 的 tag 必须拒绝", badTag is UpdateCheckResult.Failed)
+
+        val badAssets = """
+            {"abi":"arm64-v8a","file":"../evil.apk","size":123,"sha256":"aaa"},
+            {"abi":"universal","file":"sub/evil.apk","size":456,"sha256":"bbb"},
+            {"abi":"x86_64","file":"sub\\evil.apk","size":789,"sha256":"ccc"}
+        """
+        val r = UpdateChecker.parseManifest(
+            manifest(assets = badAssets),
+            current = "1.0.0",
+            abis = listOf("arm64-v8a"),
+        )
+        assertTrue("包含路径分隔符或 .. 的文件名必须被过滤", r is UpdateCheckResult.Failed)
+    }
+
+    @Test
+    fun parseManifestFiltersIncompatibleAbisAndPreservesPerAssetDigest() {
+        val r = UpdateChecker.parseManifest(
+            manifest(),
+            current = "1.1.29",
+            abis = listOf("arm64-v8a"),
+        )
+        assertTrue(r is UpdateCheckResult.Available)
+        val info = (r as UpdateCheckResult.Available).info
+        assertEquals(
+            listOf("WindTone-v1.1.30-arm64-v8a.apk", "WindTone-v1.1.30-universal.apk"),
+            info.apkAssets.map { it.name },
+        )
+        assertEquals(3023626L, info.apkAssets[0].sizeBytes)
+        assertEquals("aaa", info.apkAssets[0].sha256)
+        assertEquals(3073699L, info.apkAssets[1].sizeBytes)
+        assertEquals("ddd", info.apkAssets[1].sha256)
+        assertFalse("arm64 设备不应回退下载 x86_64 安装包", info.allApkUrls.any { it.contains("x86_64") })
+    }
+
+    @Test
+    fun verifyApkChecksSha256EvenWhenSizesAreZero() {
+        val f = File.createTempFile("windtone-verify", ".apk")
+        try {
+            val payload = ByteArray(120 * 1024).also {
+                it[0] = 0x50.toByte() // 'P'
+                it[1] = 0x4B.toByte() // 'K'
+                it[2] = 0x03.toByte()
+                it[3] = 0x04.toByte()
+            }
+            Files.write(f.toPath(), payload)
+            val realSha = UpdateChecker.sha256Of(f)
+
+            // 清单与响应头都未给出大小（0L）时，仍必须执行 SHA-256 校验
+            val bad = runCatching {
+                UpdateChecker.verifyApk(f, expectedSize = 0L, responseSize = 0L, expectedSha256 = "0".repeat(64))
+            }.exceptionOrNull()
+            assertTrue("摘要不匹配时不能因 basis==0 提前放行", bad != null && bad.message.orEmpty().contains("SHA-256"))
+
+            UpdateChecker.verifyApk(f, expectedSize = 0L, responseSize = 0L, expectedSha256 = realSha)
+        } finally {
+            f.delete()
+        }
+    }
+
+    @Test
+    fun readCappedTextRejectsOversizedStream() {
+        val oversized = "a".repeat(UpdateChecker.MAX_MANIFEST_CHARS + 16)
+        val err = runCatching {
+            UpdateChecker.readCappedText(java.io.StringReader(oversized), failOnOverflow = true)
+        }.exceptionOrNull()
+        assertTrue("超大响应体应抛异常避免 OOM", err is java.io.IOException)
+    }
 }

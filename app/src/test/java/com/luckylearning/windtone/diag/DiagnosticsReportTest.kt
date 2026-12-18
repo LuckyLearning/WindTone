@@ -154,4 +154,41 @@ class DiagnosticsReportTest {
         assertTrue(text.indexOf("[软EQ]") < text.indexOf("[悬浮窗]"))
     }
 
+    @Test
+    fun `prune 只清理超出上限的 diag 文件且不误删 fg_probe 文件`() {
+        val dir = java.nio.file.Files.createTempDirectory("diag_prune_test").toFile()
+        try {
+            val probe = java.io.File(dir, "fg_probe_20260101_000001.txt").apply {
+                writeText("probe")
+                setLastModified(1_000L)
+            }
+            val d1 = java.io.File(dir, "diag_20260101_000001.txt").apply {
+                writeText("1")
+                setLastModified(2_000L)
+            }
+            val d2 = java.io.File(dir, "diag_20260101_000002.txt").apply {
+                writeText("2")
+                setLastModified(3_000L)
+            }
+            val d3 = java.io.File(dir, "diag_20260101_000003.txt").apply {
+                writeText("3")
+                setLastModified(4_000L)
+            }
+            val d4 = java.io.File(dir, "diag_20260101_000004.txt").apply {
+                writeText("4")
+                setLastModified(5_000L)
+            }
+
+            DiagnosticsReport.prune(dir)
+
+            assertTrue("fg_probe 文件绝不能被 diag 清理误删", probe.exists())
+            assertFalse("最旧的 diag 文件应被淘汰", d1.exists())
+            assertTrue(d2.exists())
+            assertTrue(d3.exists())
+            assertTrue(d4.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
 }

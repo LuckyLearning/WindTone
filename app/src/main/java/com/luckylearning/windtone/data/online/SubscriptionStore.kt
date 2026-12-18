@@ -7,9 +7,9 @@ import com.luckylearning.windtone.data.db.MusicDb
 import com.luckylearning.windtone.data.db.SubscriptionEntity
 import com.luckylearning.windtone.data.db.SubscriptionTrackEntity
 import com.luckylearning.windtone.data.online.source.OnlineTrack
+import com.luckylearning.windtone.data.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.luckylearning.windtone.data.online.OnlineLists
 
 /** 仅用于整单下载 / 自动同步的轻量网络判断。 */
 object NetworkPolicy {
@@ -71,7 +71,7 @@ object SubscriptionStore {
         val store = OnlineTrackStore(context)
         rows.mapNotNull { row ->
             val parsed = OnlineKeys.parse(row.stableKey) ?: return@mapNotNull null
-            val cached = runCatching { store.get(row.stableKey) }.getOrNull()
+            val cached = runCatchingCancellable { store.get(row.stableKey) }.getOrNull()
             OnlineTrack(
                 sourceId = parsed.sourceId,
                 songId = parsed.songId,
@@ -105,7 +105,7 @@ object SubscriptionStore {
         sheet: OnlineSonglists.Sheet,
         tracks: List<OnlineTrack>? = null,
     ): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val dao = MusicDb.get(context).subscriptionDao()
             val old = dao.byKey(sheet.key)
             val now = System.currentTimeMillis()
@@ -145,7 +145,7 @@ object SubscriptionStore {
                 dao.replaceTracks(sheet.key, rows)
                 // 快照只存展示字段；取直链依赖完整 raw，订阅时一并归档，离线兜底也能直接播放。
                 if (tracks.isNotEmpty()) {
-                    runCatching { OnlineTrackStore(context.applicationContext).putAll(tracks) }
+                    runCatchingCancellable { OnlineTrackStore(context.applicationContext).putAll(tracks) }
                 }
             }
             true
@@ -153,7 +153,7 @@ object SubscriptionStore {
     }
 
     suspend fun unsubscribe(context: Context, key: String): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             MusicDb.get(context).subscriptionDao().delete(key)
             true
         }.getOrDefault(false)
@@ -191,7 +191,7 @@ object SubscriptionStore {
             emptyList()
         }
         val removed = if (existing?.syncedOnce == true) oldRows.filter { it.stableKey !in incomingKeys } else emptyList()
-        runCatching {
+        runCatchingCancellable {
             sdao.updateMeta(
                 merged.key, merged.name, merged.cover, merged.author, merged.playCount, merged.total, merged.desc,
             )
@@ -206,7 +206,7 @@ object SubscriptionStore {
      * 用户后来自行加入的歌保持不变（由 [OnlineLists.saveSheet] 与 SheetSyncStore 保证）。
      */
     suspend fun applyPreview(context: Context, preview: Preview): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val dao = MusicDb.get(context).subscriptionDao()
             val now = System.currentTimeMillis()
             val sheet = preview.sheet
@@ -227,7 +227,7 @@ object SubscriptionStore {
             )
             dao.markApplied(sheet.key, now)
             if (preview.incoming.isNotEmpty()) {
-                runCatching { OnlineTrackStore(context.applicationContext).putAll(preview.incoming) }
+                runCatchingCancellable { OnlineTrackStore(context.applicationContext).putAll(preview.incoming) }
             }
             if (preview.incoming.isNotEmpty() && OnlineLists.isSaved(context, sheet)) {
                 OnlineLists.saveSheet(context, sheet, preview.incoming)

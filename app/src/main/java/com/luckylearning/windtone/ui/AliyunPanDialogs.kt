@@ -6,7 +6,10 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,8 +41,8 @@ internal fun PlaylistFilesDialog(
         onDismissRequest = onDismiss,
         title = { Text(playlist.name) },
         text = {
-            Column {
-                files.forEachIndexed { index, hit ->
+            LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                itemsIndexed(files, key = { _, hit -> hit.fileId }) { _, hit ->
                     val realIndex = playlist.files.indexOfFirst { it.fileId == hit.fileId }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text(hit.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)

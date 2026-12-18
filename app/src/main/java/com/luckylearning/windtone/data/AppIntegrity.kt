@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import androidx.core.content.pm.PackageInfoCompat
 import com.luckylearning.windtone.BuildConfig
 import java.io.File
 import java.security.MessageDigest
+import java.util.Locale
+import java.util.jar.JarFile
 
 /**
  * 安装包完整性（v1.1.97）。
@@ -83,28 +86,94 @@ object AppIntegrity {
     fun isTrustedApkFile(context: Context, apk: File): Boolean {
         // debug 构建用 debug key 签名，与发布白名单无关；自编译调试不该被拦住
         if (BuildConfig.DEBUG) return true
-        val sha = runCatching { readArchiveCertSha256(context, apk) }.getOrNull() ?: return false
-        return sha in TRUSTED_CERT_SHA256
+        return runCatching { verifyArchiveTrusted(context, apk) }.getOrDefault(false)
     }
 
-    private fun readArchiveCertSha256(context: Context, apk: File): String? {
+    private fun verifyArchiveTrusted(context: Context, apk: File): Boolean {
+        if (!apk.isFile) return false
+        val pm = context.packageManager
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             PackageManager.GET_SIGNING_CERTIFICATES
         } else {
             @Suppress("DEPRECATION")
             PackageManager.GET_SIGNATURES
         }
-        val info = context.packageManager.getPackageArchiveInfo(apk.absolutePath, flags) ?: return null
-        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            info.signingInfo?.apkContentsSigners
+        val info = pm.getPackageArchiveInfo(apk.absolutePath, flags) ?: return false
+        if (!isMatchingPackage(context.packageName, info.packageName)) {
+            Log.w(TAG, "APK 包名不匹配：archive=${info.packageName}, installed=${context.packageName}")
+            return false
+        }
+        val installedVersionCode = runCatching {
+            PackageInfoCompat.getLongVersionCode(pm.getPackageInfo(context.packageName, 0))
+        }.getOrNull()
+        val archiveVersionCode = PackageInfoCompat.getLongVersionCode(info)
+        if (!isNonDowngrade(installedVersionCode, archiveVersionCode)) {
+            Log.w(TAG, "拒绝降级安装包：archive=$archiveVersionCode < installed=$installedVersionCode")
+            return false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo ?: return false
+            val signers = if (signingInfo.hasMultipleSigners()) {
+                signingInfo.apkContentsSigners
+            } else {
+                signingInfo.apkContentsSigners ?: signingInfo.signingCertificateHistory
+            }
+            if (signers.isNullOrEmpty()) return false
+            return signers.all { sha256Hex(it.toByteArray()) in TRUSTED_CERT_SHA256 }
         } else {
             @Suppress("DEPRECATION")
-            info.signatures
+            val signatures = info.signatures
+            if (signatures.isNullOrEmpty()) return false
+            if (!signatures.all { sha256Hex(it.toByteArray()) in TRUSTED_CERT_SHA256 }) {
+                return false
+            }
+            // API 24–27 上 PackageArchiveInfo(GET_SIGNATURES) 仅读 META-INF 证书块而不逐项核对摘要（Janus 等风险），
+            // 这里显式用 JarFile(verify=true) 把所有非目录条目流读到底，触发 JCA JarVerifier 全量验签。
+            return verifyJarSignatures(apk, TRUSTED_CERT_SHA256)
         }
-        val bytes = signatures?.firstOrNull()?.toByteArray() ?: return null
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return digest.joinToString("") { "%02X".format(it) }
     }
+
+    internal fun basePackageName(packageName: String): String =
+        packageName.removeSuffix(".debug")
+
+    internal fun isMatchingPackage(installedPackage: String, archivePackage: String?): Boolean =
+        !archivePackage.isNullOrBlank() &&
+            (archivePackage == installedPackage || archivePackage == basePackageName(installedPackage))
+
+    internal fun isNonDowngrade(installedVersionCode: Long?, archiveVersionCode: Long): Boolean =
+        installedVersionCode == null || archiveVersionCode >= installedVersionCode
+
+    internal fun verifyJarSignatures(
+        apk: File,
+        trustedCertSha256: Set<String> = TRUSTED_CERT_SHA256,
+    ): Boolean = runCatching {
+        JarFile(apk, true).use { jar ->
+            val buf = ByteArray(16 * 1024)
+            var hasDex = false
+            val entries = jar.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory) continue
+                jar.getInputStream(entry).use { input ->
+                    while (input.read(buf) != -1) {
+                        // 读到 EOF 以触发 JarVerifier 核对 MANIFEST.MF / CERT.SF 摘要
+                    }
+                }
+                val upper = entry.name.uppercase(Locale.ROOT)
+                if (upper.startsWith("META-INF/")) continue
+                val certs = entry.certificates
+                if (certs.isNullOrEmpty()) return@runCatching false
+                if (sha256Hex(certs[0].encoded) !in trustedCertSha256) return@runCatching false
+                if (entry.name == "classes.dex") hasDex = true
+            }
+            hasDex
+        }
+    }.getOrDefault(false)
+
+    private fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(bytes)
+            .joinToString("") { "%02X".format(it) }
 
     /** 给用户/诊断看的一句话 */
     fun describe(): String {

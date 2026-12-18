@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.lyrics
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -140,6 +141,35 @@ class KrcParserTest {
     @Test
     fun emptyInputYieldsEmptyLyrics() {
         assertTrue(KrcParser.parseText("", LyricSource.SIDECAR_KRC).isEmpty)
+    }
+
+    @Test
+    fun zlibBombExceedingDecompressedCapReturnsNullQuickly() {
+        val key = byteArrayOf(
+            0x40, 0x4D, 0x47, 0x61, 0x49, 0x40, 0x54, 0x7D,
+            0x5E, 0x75, 0x35, 0x68, 0x48, 0x80.toByte(), 0x2D, 0x5E,
+        )
+        // 5 MB of zeros (> 4 MB MAX_DECOMPRESSED_BYTES), compresses to ~5 KB
+        val bombInput = ByteArray(5 * 1024 * 1024)
+        val deflater = java.util.zip.Deflater(java.util.zip.Deflater.BEST_COMPRESSION)
+        deflater.setInput(bombInput)
+        deflater.finish()
+        val compressedBuf = ByteArray(32 * 1024)
+        val compressedLen = deflater.deflate(compressedBuf)
+        deflater.end()
+
+        val krcBomb = ByteArray(4 + compressedLen)
+        krcBomb[0] = 'k'.code.toByte()
+        krcBomb[1] = 'r'.code.toByte()
+        krcBomb[2] = 'c'.code.toByte()
+        krcBomb[3] = '1'.code.toByte()
+        for (i in 0 until compressedLen) {
+            krcBomb[4 + i] = (compressedBuf[i].toInt() xor key[i % key.size].toInt()).toByte()
+        }
+
+        assertNull(KrcParser.inflateXor(krcBomb, 4))
+        assertNull(KrcParser.decodeKrc(krcBomb))
+        assertTrue(KrcParser.parseKrc(krcBomb, LyricSource.SIDECAR_KRC).isEmpty)
     }
 
     /** 社区公开的 KRC 密钥。魔数 `krc1` 不参与 XOR，密钥从密文第 0 字节对齐。 */

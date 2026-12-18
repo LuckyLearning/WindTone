@@ -46,6 +46,7 @@ object LockScreenLyricPublisher {
         holdUntilAdjustedMs = -1L
         originalTitle = null
         originalArtist = null
+        btApplied = ""
         // 换歌：整段 LRC 缓存必须作废，否则会把上一首的歌词发给下一个接收方
         lrcCacheKey = Int.MIN_VALUE
         lrcCache = ""
@@ -105,8 +106,10 @@ object LockScreenLyricPublisher {
         if (want == lastPublished && !btDirty(btWanted)) return
 
         val index = player.currentMediaItemIndex
-        if (index < 0) return
+        if (index < 0 || index >= player.mediaItemCount) return
         val item = player.getMediaItemAt(index)
+        val expectedId = state.current?.stableKey
+        if (expectedId != null && item.mediaId.isNotEmpty() && item.mediaId != expectedId) return
         val old = item.mediaMetadata
         val oldDesc = old.description?.toString().orEmpty()
         if (oldDesc == want && !btDirty(btWanted)) {
@@ -125,7 +128,7 @@ object LockScreenLyricPublisher {
         //                `lyric_offset_ms` 用户校准的偏移，供需要整段歌词去自行定位的接收方。
         // title / artist 一律不碰 —— 它们属于歌名歌手，只有实验室里的 AVRCP 通道会占用。
         builder.setSubtitle(want.ifEmpty { null })
-        builder.setExtras(mediaSessionExtras(state, want))
+        builder.setExtras(mediaSessionExtras(old.extras, state, want))
         if (btWanted.isNotEmpty()) {
             // 接管 title 前先拍原始文案（每首只拍一次；reset() 清掉）
             if (originalTitle == null) {
@@ -178,12 +181,16 @@ object LockScreenLyricPublisher {
      * 键名刻意用 `lyrics` / `lyric_line`：这是各家播放器与歌词应用的事实约定
      * （AnyLyric 这类接收方按「键名含 lyric」判定，见其 L0 通道）。
      */
-    private fun mediaSessionExtras(state: PlayerUiState, line: String): android.os.Bundle =
-        android.os.Bundle().apply {
+    private fun mediaSessionExtras(
+        base: android.os.Bundle?,
+        state: PlayerUiState,
+        line: String,
+    ): android.os.Bundle =
+        (base?.let { android.os.Bundle(it) } ?: android.os.Bundle()).apply {
             putString("lyric_line", line)
             putInt("lyric_offset_ms", state.lyricOffsetMs)
             val lrc = lrcTextOf(state.lyrics)
-            if (lrc.isNotEmpty()) putString("lyrics", lrc)
+            if (lrc.isNotEmpty()) putString("lyrics", lrc) else remove("lyrics")
         }
 
     /**

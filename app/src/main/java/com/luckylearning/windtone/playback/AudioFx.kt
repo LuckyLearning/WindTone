@@ -235,15 +235,23 @@ object AudioFx {
         val p = prefs ?: return
         val scheme = SoundSchemes.byId(p.carSchemeId) ?: return
         if (p.soundStash.isEmpty()) {
-            p.soundStash = SoundStash.encode(
-                enabled = p.eqEnabled,
-                presetId = p.eqPresetId,
-                bandsCsv = p.eqBands,
-                bass = p.eqBassBoost,
-                virtual = p.eqVirtualizer,
-                loudness = p.eqLoudness,
-                reverbId = p.eqReverbId,
-            )
+            if (p.deviceStash.isNotEmpty()) {
+                // 正处于设备自动挂档会话：真正的用户基线在 deviceStash 里，直接接力给 soundStash，
+                // 避免把设备挂档方案误存成进车前基线
+                p.soundStash = p.deviceStash
+                p.deviceStash = SettingsDefaults.DEVICE_STASH
+                p.deviceSchemeCurrent = ""
+            } else {
+                p.soundStash = SoundStash.encode(
+                    enabled = p.eqEnabled,
+                    presetId = p.eqPresetId,
+                    bandsCsv = p.eqBands,
+                    bass = p.eqBassBoost,
+                    virtual = p.eqVirtualizer,
+                    loudness = p.eqLoudness,
+                    reverbId = p.eqReverbId,
+                )
+            }
         }
         writeSchemeValues(p, scheme)
         pushValuesToEffects(
@@ -298,17 +306,22 @@ object AudioFx {
             return
         }
         val scheme = SoundSchemes.byId(schemeId) ?: return
-        // 快照基线：只在进第一个会话时拍，连续换设备不会把上一次挂的方案当基线
+        // 快照基线：只在进第一个会话时拍，连续换设备不会把上一次挂的方案当基线；
+        // 若车载快照仍在，继承真正的基线快照而非把车载方案当成用户原设置
         if (p.deviceStash.isEmpty()) {
-            p.deviceStash = SoundStash.encode(
-                enabled = p.eqEnabled,
-                presetId = p.eqPresetId,
-                bandsCsv = p.eqBands,
-                bass = p.eqBassBoost,
-                virtual = p.eqVirtualizer,
-                loudness = p.eqLoudness,
-                reverbId = p.eqReverbId,
-            )
+            p.deviceStash = if (p.soundStash.isNotEmpty()) {
+                p.soundStash
+            } else {
+                SoundStash.encode(
+                    enabled = p.eqEnabled,
+                    presetId = p.eqPresetId,
+                    bandsCsv = p.eqBands,
+                    bass = p.eqBassBoost,
+                    virtual = p.eqVirtualizer,
+                    loudness = p.eqLoudness,
+                    reverbId = p.eqReverbId,
+                )
+            }
         }
         writeSchemeValues(p, scheme)
         p.soundSchemeId = scheme.id
@@ -322,7 +335,10 @@ object AudioFx {
     }
 
     /** 退出设备挂档会话：还原快照（与 [exitCarProfile] 同口径，坏快照不清现状） */
-    fun exitDeviceProfile() {
+    fun exitDeviceProfile(context: android.content.Context? = null) {
+        if (prefs == null && context != null) {
+            init(context)
+        }
         val p = prefs ?: return
         if (p.deviceStash.isEmpty()) {
             p.deviceSchemeCurrent = ""
@@ -830,6 +846,8 @@ object AudioFx {
             soundSchemeId = SettingsDefaults.SOUND_SCHEME_ID
             carSchemeId = SettingsDefaults.CAR_SCHEME_ID
             soundStash = SettingsDefaults.SOUND_STASH
+            deviceStash = SettingsDefaults.DEVICE_STASH
+            deviceSchemeCurrent = ""
         }
 
         val s = _state.value

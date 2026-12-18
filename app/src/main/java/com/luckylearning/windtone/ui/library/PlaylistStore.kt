@@ -16,6 +16,7 @@ import com.luckylearning.windtone.state.VirtualPlaylist
 import com.luckylearning.windtone.state.playlistCoverSongs
 import com.luckylearning.windtone.state.recentlyAddedSongs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -58,10 +59,16 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
      */
     @Volatile private var downloadsDirty = true
     @Volatile private var downloadsLoaded = false
+    private var downloadsObserverJob: Job? = null
 
     init {
+        startObserving()
+    }
+
+    internal fun startObserving() {
+        downloadsObserverJob?.cancel()
         // 保存落盘 / 换目录都会 notifyChanged；这里只置脏，扫描留给下一次 refresh。
-        scope.launch {
+        downloadsObserverJob = scope.launch {
             DownloadsBus.changes.drop(1).collect { downloadsDirty = true }
         }
     }

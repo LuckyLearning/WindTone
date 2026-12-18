@@ -3,10 +3,10 @@ package com.luckylearning.windtone.data
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
+import androidx.room.withTransaction
 import com.luckylearning.windtone.data.db.MusicDb
 import com.luckylearning.windtone.data.db.PlaylistEntity
 import com.luckylearning.windtone.data.db.PlaylistSongEntity
-import com.luckylearning.windtone.data.db.toSong
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -23,6 +23,7 @@ object PlaylistBackup {
 
     private const val VERSION = 1
     private const val MAX_COVER_BYTES = 4 * 1024 * 1024
+    internal const val MAX_COVER_B64_CHARS = (MAX_COVER_BYTES * 4 / 3) + 64
 
     data class Result(val playlists: Int, val songs: Int)
 
@@ -63,10 +64,27 @@ object PlaylistBackup {
     fun copyCoverUri(context: Context, uri: Uri): String? =
         CoverStore(context).copyFrom(uri, context.contentResolver)
 
-    fun deleteCoverFile(path: String?) {
+    fun deleteCoverFile(path: String?, context: Context? = null) {
+        val safe = resolveSafeCoverFile(path, context) ?: return
+        runCatching { safe.delete() }
+    }
+
+    internal fun resolveSafeCoverFile(path: String?, context: Context? = null): File? {
         val p = path?.trim().orEmpty()
-        if (p.isBlank() || !p.startsWith("/")) return
-        runCatching { File(p).takeIf { it.isFile && it.absolutePath.contains("playlist_covers") }?.delete() }
+        if (p.isBlank() || p.startsWith("track:") || p.contains("..")) return null
+        val candidate = File(p)
+        if (!candidate.isAbsolute) return null
+        val canonical = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
+        if (!canonical.isFile || canonical.path.contains("..")) return null
+        if (context != null) {
+            val expectedDir = runCatching {
+                File(context.applicationContext.filesDir, "playlist_covers").canonicalFile
+            }.getOrNull() ?: return null
+            if (canonical.parentFile != expectedDir) return null
+        } else if (canonical.parentFile?.name != "playlist_covers") {
+            return null
+        }
+        return canonical
     }
 
     suspend fun exportJson(context: Context): String {
@@ -95,8 +113,8 @@ object PlaylistBackup {
             if (cover.startsWith("track:")) {
                 o.put("coverTrackKey", cover.removePrefix("track:"))
             } else if (cover.isNotBlank()) {
-                val f = File(cover)
-                if (f.isFile && f.length() in 1..MAX_COVER_BYTES) {
+                val f = resolveSafeCoverFile(cover, context)
+                if (f != null && f.length() in 1..MAX_COVER_BYTES) {
                     runCatching {
                         o.put("coverBase64", Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
                     }
@@ -133,63 +151,65 @@ object PlaylistBackup {
         val byTitleArtist = allSongs.groupBy { songKey(it.title, it.artist) }
         var playlistCount = 0
         var songCount = 0
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val name = o.optString("name").trim().take(80)
-            if (name.isBlank()) continue
-            val tags = o.optJSONArray("tags")?.let { ta ->
-                (0 until ta.length()).mapNotNull { ta.optString(it).trim().takeIf { t -> t.isNotEmpty() } }
-            }.orEmpty()
-            var coverUri = ""
-            val trackKey = o.optString("coverTrackKey").trim()
-            if (trackKey.isNotBlank()) {
-                coverUri = "track:$trackKey"
-            } else {
-                val b64 = o.optString("coverBase64")
-                if (b64.isNotBlank()) {
-                    val bytes = runCatching { Base64.decode(b64, Base64.NO_WRAP) }.getOrNull()
-                    if (bytes != null && bytes.size in 1..MAX_COVER_BYTES) {
-                        coverUri = covers.importFile(bytes.inputStream()).orEmpty()
+        db.withTransaction {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val name = o.optString("name").trim().take(80)
+                if (name.isBlank()) continue
+                val tags = o.optJSONArray("tags")?.let { ta ->
+                    (0 until ta.length()).mapNotNull { ta.optString(it).trim().takeIf { t -> t.isNotEmpty() } }
+                }.orEmpty()
+                var coverUri = ""
+                val trackKey = o.optString("coverTrackKey").trim()
+                if (trackKey.isNotBlank()) {
+                    coverUri = "track:$trackKey"
+                } else {
+                    val b64 = o.optString("coverBase64").trim()
+                    if (b64.isNotEmpty() && b64.length <= MAX_COVER_B64_CHARS) {
+                        val bytes = runCatching { Base64.decode(b64, Base64.NO_WRAP) }.getOrNull()
+                        if (bytes != null && bytes.size in 1..MAX_COVER_BYTES) {
+                            coverUri = covers.importFile(bytes.inputStream()).orEmpty()
+                        }
                     }
                 }
-            }
-            val pid = dao.insert(
-                PlaylistEntity(
-                    name = name,
-                    createdAt = System.currentTimeMillis(),
-                    description = o.optString("description").take(500),
-                    tags = tags.distinct().take(20).joinToString(","),
-                    folder = o.optString("folder").trim().take(60),
-                    coverUri = coverUri,
-                    pinnedAt = if (o.optLong("pinnedAt", 0L) > 0L) System.currentTimeMillis() else 0L,
-                ),
-            )
-            val songs = o.optJSONArray("songs")
-            val seen = HashSet<Long>()
-            var pos = 0
-            var added = 0
-            if (songs != null) {
-                for (j in 0 until songs.length()) {
-                    val so = songs.optJSONObject(j) ?: continue
-                    val uri = so.optString("uri")
-                    val title = so.optString("title")
-                    val artist = so.optString("artist")
-                    val hit = byUri[uri] ?: byTitleArtist[songKey(title, artist)].orEmpty().firstOrNull()
-                    val id = hit?.id ?: continue
-                    if (!seen.add(id)) continue
-                    dao.insertSong(
-                        PlaylistSongEntity(
-                            playlistId = pid,
-                            songId = id,
-                            position = pos++,
-                            addedAt = so.optLong("addedAt", System.currentTimeMillis()),
-                        ),
-                    )
-                    added++
+                val pid = dao.insert(
+                    PlaylistEntity(
+                        name = name,
+                        createdAt = System.currentTimeMillis(),
+                        description = o.optString("description").take(500),
+                        tags = tags.distinct().take(20).joinToString(","),
+                        folder = o.optString("folder").trim().take(60),
+                        coverUri = coverUri,
+                        pinnedAt = if (o.optLong("pinnedAt", 0L) > 0L) System.currentTimeMillis() else 0L,
+                    ),
+                )
+                val songs = o.optJSONArray("songs")
+                val seen = HashSet<Long>()
+                var pos = 0
+                var added = 0
+                if (songs != null) {
+                    for (j in 0 until songs.length()) {
+                        val so = songs.optJSONObject(j) ?: continue
+                        val uri = so.optString("uri")
+                        val title = so.optString("title")
+                        val artist = so.optString("artist")
+                        val hit = byUri[uri] ?: byTitleArtist[songKey(title, artist)].orEmpty().firstOrNull()
+                        val id = hit?.id ?: continue
+                        if (!seen.add(id)) continue
+                        dao.insertSong(
+                            PlaylistSongEntity(
+                                playlistId = pid,
+                                songId = id,
+                                position = pos++,
+                                addedAt = so.optLong("addedAt", System.currentTimeMillis()),
+                            ),
+                        )
+                        added++
+                    }
                 }
+                playlistCount++
+                songCount += added
             }
-            playlistCount++
-            songCount += added
         }
         return Result(playlistCount, songCount)
     }

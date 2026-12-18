@@ -2,6 +2,7 @@ package com.luckylearning.windtone.data.online
 
 import android.util.Log
 import com.luckylearning.windtone.R
+import com.luckylearning.windtone.data.online.script.readBodyCapped
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.source.Quality
 import com.luckylearning.windtone.data.runCatchingCancellable
@@ -1750,6 +1751,7 @@ object OnlineSonglists {
      */
     private const val HTTP_ATTEMPTS = 3
     private const val HTTP_RETRY_BASE_MS = 250L
+    private const val MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 
     private suspend fun httpGet(url: String, headers: Map<String, String> = emptyMap()): String {
         val b = Request.Builder()
@@ -1802,11 +1804,18 @@ object OnlineSonglists {
             }
 
             override fun onResponse(call: Call, response: Response) {
-                response.use { resp ->
-                    val text = resp.body?.string().orEmpty()
-                    if (!cont.isActive) return@use
-                    if (resp.isSuccessful) cont.resume(text)
-                    else cont.resumeWithException(HttpStatusException(resp.code))
+                try {
+                    response.use { resp ->
+                        if (!resp.isSuccessful) {
+                            if (cont.isActive) cont.resumeWithException(HttpStatusException(resp.code))
+                            return@use
+                        }
+                        val charset = resp.body?.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                        val text = String(readBodyCapped(resp, MAX_RESPONSE_BYTES), charset)
+                        if (cont.isActive) cont.resume(text)
+                    }
+                } catch (t: Throwable) {
+                    if (cont.isActive) cont.resumeWithException(t)
                 }
             }
         })

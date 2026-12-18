@@ -105,29 +105,32 @@ class AliyunSavedPlaylists(context: Context) {
 
     private val store = AliyunPlaylistStore(context)
 
-    fun all(): List<AliyunPlaylist> = store.all().sortedByDescending { it.updatedAt }
+    fun all(): List<AliyunPlaylist> =
+        synchronized(LOCK) { store.all().sortedByDescending { it.updatedAt } }
 
-    fun find(id: String): AliyunPlaylist? = store.all().firstOrNull { it.id == id }
+    fun find(id: String): AliyunPlaylist? =
+        synchronized(LOCK) { store.all().firstOrNull { it.id == id } }
 
     /** 新增（同名不拦：用户有权存两份同名扫描结果） */
-    fun add(name: String, driveId: String, rootName: String, files: List<AliyunScanRules.ScanHit>): AliyunPlaylist {
-        val now = System.currentTimeMillis()
-        val playlist = AliyunPlaylist(
-            id = UUID.randomUUID().toString(),
-            name = name.trim().ifBlank { rootName.ifBlank { "云盘列表" } },
-            driveId = driveId,
-            rootName = rootName,
-            files = files,
-            createdAt = now,
-            updatedAt = now,
-        )
-        store.replace(store.all() + playlist)
-        return playlist
-    }
+    fun add(name: String, driveId: String, rootName: String, files: List<AliyunScanRules.ScanHit>): AliyunPlaylist =
+        synchronized(LOCK) {
+            val now = System.currentTimeMillis()
+            val playlist = AliyunPlaylist(
+                id = UUID.randomUUID().toString(),
+                name = name.trim().ifBlank { rootName.ifBlank { "云盘列表" } },
+                driveId = driveId,
+                rootName = rootName,
+                files = files,
+                createdAt = now,
+                updatedAt = now,
+            )
+            store.replace(store.all() + playlist)
+            playlist
+        }
 
-    fun rename(id: String, name: String) {
+    fun rename(id: String, name: String) = synchronized(LOCK) {
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) return
+        if (trimmed.isEmpty()) return@synchronized
         store.replace(
             store.all().map {
                 if (it.id == id) it.copy(name = trimmed, updatedAt = System.currentTimeMillis()) else it
@@ -135,12 +138,12 @@ class AliyunSavedPlaylists(context: Context) {
         )
     }
 
-    fun remove(id: String) {
+    fun remove(id: String) = synchronized(LOCK) {
         store.replace(store.all().filterNot { it.id == id })
     }
 
     /** 从一份歌单里去掉一首。改的是本地引用，不改云盘上的文件。 */
-    fun removeFile(playlistId: String, fileId: String) {
+    fun removeFile(playlistId: String, fileId: String) = synchronized(LOCK) {
         store.replace(
             store.all().map { playlist ->
                 if (playlist.id != playlistId) playlist
@@ -153,7 +156,7 @@ class AliyunSavedPlaylists(context: Context) {
     }
 
     /** 按给定 fileId 顺序重排。没出现在列表里的曲目留在末尾，避免一次不完整的排序丢掉歌。 */
-    fun reorder(playlistId: String, orderedFileIds: List<String>) {
+    fun reorder(playlistId: String, orderedFileIds: List<String>) = synchronized(LOCK) {
         store.replace(
             store.all().map { playlist ->
                 if (playlist.id != playlistId) playlist
@@ -165,5 +168,9 @@ class AliyunSavedPlaylists(context: Context) {
                 }
             },
         )
+    }
+
+    private companion object {
+        val LOCK = Any()
     }
 }

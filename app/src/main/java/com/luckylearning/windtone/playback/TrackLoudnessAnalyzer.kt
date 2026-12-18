@@ -6,6 +6,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.Build
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -86,9 +87,23 @@ object TrackLoudnessAnalyzer {
 
         fun syncFormat() {
             val f = codec.outputFormat
-            sampleRate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-            channelCount = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-            pcmEncoding = f.getInteger(MediaFormat.KEY_PCM_ENCODING)
+            sampleRate = if (f.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            } else {
+                sampleRate
+            }
+            channelCount = if (f.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            } else {
+                channelCount
+            }
+            pcmEncoding = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                f.containsKey(MediaFormat.KEY_PCM_ENCODING)
+            ) {
+                f.getInteger(MediaFormat.KEY_PCM_ENCODING)
+            } else {
+                AudioFormat.ENCODING_PCM_16BIT
+            }
         }
 
         while (!outputDone) {
@@ -157,14 +172,51 @@ object TrackLoudnessAnalyzer {
         buffer.order(ByteOrder.LITTLE_ENDIAN)
         var sum = 0.0
         var count = 0
-        when (pcmEncoding) {
-            AudioFormat.ENCODING_PCM_FLOAT -> {
+        when {
+            pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT -> {
                 val floatCount = buffer.remaining() / 4
                 var i = 0
                 while (i + channels <= floatCount) {
                     var acc = 0.0
-                    for (c in 0 until channels) acc += buffer.float.toDouble()
+                    for (c in 0 until channels) {
+                        val s = buffer.float
+                        if (s.isFinite()) acc += s.toDouble()
+                    }
                     val mono = acc / channels * 32768.0
+                    sum += mono * mono
+                    count += channels
+                    i += channels
+                }
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                pcmEncoding == AudioFormat.ENCODING_PCM_24BIT_PACKED -> {
+                val sampleTotal = buffer.remaining() / 3
+                var i = 0
+                while (i + channels <= sampleTotal) {
+                    var acc = 0.0
+                    for (c in 0 until channels) {
+                        val b0 = buffer.get().toInt() and 0xFF
+                        val b1 = buffer.get().toInt() and 0xFF
+                        val b2 = buffer.get().toInt()
+                        val s24 = b0 or (b1 shl 8) or (b2 shl 16)
+                        acc += s24 / 256.0
+                    }
+                    val mono = acc / channels
+                    sum += mono * mono
+                    count += channels
+                    i += channels
+                }
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                pcmEncoding == AudioFormat.ENCODING_PCM_32BIT -> {
+                val intCount = buffer.remaining() / 4
+                var i = 0
+                while (i + channels <= intCount) {
+                    var acc = 0.0
+                    for (c in 0 until channels) {
+                        acc += buffer.int / 65536.0
+                    }
+                    val mono = acc / channels
                     sum += mono * mono
                     count += channels
                     i += channels

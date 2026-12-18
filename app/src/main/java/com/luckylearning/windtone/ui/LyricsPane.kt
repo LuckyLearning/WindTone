@@ -255,7 +255,7 @@ private fun SyncedLyrics(
     // 行索引没变，旧 effect 不执行，当前行就停在旧位置，看起来沉到屏幕底部。
     // snapshotFlow 在视口尺寸或索引任一变化时都会重新发射，顺带解决了
     // 「viewportH == 0 直接 return 后再也不校正」的初次布局问题。
-    LaunchedEffect(listState, density, scale) {
+    LaunchedEffect(listState, density, scale, indexState) {
         snapshotFlow {
             val h = listState.layoutInfo.viewportSize.height
             if (h <= 0) null else h to currentIndex

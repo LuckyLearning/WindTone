@@ -13,10 +13,13 @@ import androidx.media3.session.SessionToken
 import com.luckylearning.windtone.MainActivity
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.ui.AppShortcut
+import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -32,12 +35,22 @@ class MusicWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
+        val appContext = context.applicationContext
         when (intent.action) {
-            ACTION_TOGGLE -> sendPlayerCommand(context) { c ->
-                if (c.isPlaying) c.pause() else c.play()
+            ACTION_TOGGLE -> {
+                val pendingResult = goAsync()
+                sendPlayerCommand(appContext, pendingResult) { c ->
+                    if (c.isPlaying) c.pause() else c.play()
+                }
             }
-            ACTION_NEXT -> sendPlayerCommand(context) { it.seekToNextMediaItem() }
-            ACTION_PREVIOUS -> sendPlayerCommand(context) { it.seekToPreviousMediaItem() }
+            ACTION_NEXT -> {
+                val pendingResult = goAsync()
+                sendPlayerCommand(appContext, pendingResult) { it.seekToNextMediaItem() }
+            }
+            ACTION_PREVIOUS -> {
+                val pendingResult = goAsync()
+                sendPlayerCommand(appContext, pendingResult) { it.seekToPreviousMediaItem() }
+            }
         }
     }
 
@@ -45,6 +58,8 @@ class MusicWidgetProvider : AppWidgetProvider() {
         const val ACTION_TOGGLE = "com.luckylearning.windtone.widget.TOGGLE"
         const val ACTION_NEXT = "com.luckylearning.windtone.widget.NEXT"
         const val ACTION_PREVIOUS = "com.luckylearning.windtone.widget.PREVIOUS"
+
+        private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
         /** 服务端推送状态（主线程调用） */
         fun push(context: Context, title: String, artist: String, playing: Boolean, cover: Bitmap?) {
@@ -145,21 +160,32 @@ class MusicWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
 
-        private fun sendPlayerCommand(context: Context, action: (MediaController) -> Unit) {
-            val scope = CoroutineScope(Dispatchers.Main.immediate)
-            scope.launch {
-                val conn = withTimeoutOrNull(4000L) { connect(context) } ?: return@launch
+        private fun sendPlayerCommand(
+            context: Context,
+            pendingResult: PendingResult?,
+            action: (MediaController) -> Unit,
+        ) {
+            widgetScope.launch {
                 try {
-                    action(conn.first)
-                } catch (_: Throwable) {
+                    val conn = connect(context, 5_000L) ?: return@launch
+                    try {
+                        action(conn.first)
+                    } catch (t: Throwable) {
+                        if (t is CancellationException) throw t
+                    } finally {
+                        runCatching { MediaController.releaseFuture(conn.second) }
+                    }
                 } finally {
-                    runCatching { MediaController.releaseFuture(conn.second) }
+                    runCatching { pendingResult?.finish() }
                 }
             }
         }
 
-        private suspend fun connect(context: Context): Pair<MediaController, com.google.common.util.concurrent.ListenableFuture<MediaController>> {
-            val deferred = CompletableDeferred<Pair<MediaController, com.google.common.util.concurrent.ListenableFuture<MediaController>>>()
+        private suspend fun connect(
+            context: Context,
+            timeoutMs: Long,
+        ): Pair<MediaController, ListenableFuture<MediaController>>? {
+            val deferred = CompletableDeferred<MediaController>()
             val token = SessionToken(
                 context,
                 ComponentName(context, com.luckylearning.windtone.playback.PlaybackService::class.java),
@@ -168,14 +194,30 @@ class MusicWidgetProvider : AppWidgetProvider() {
             future.addListener(
                 {
                     try {
-                        deferred.complete(future.get() to future)
+                        deferred.complete(future.get())
                     } catch (t: Throwable) {
                         deferred.completeExceptionally(t)
                     }
                 },
                 MoreExecutors.directExecutor(),
             )
-            return deferred.await()
+            var handedOff = false
+            return try {
+                val controller = withTimeoutOrNull(timeoutMs) { deferred.await() }
+                if (controller != null) {
+                    handedOff = true
+                    controller to future
+                } else {
+                    null
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                null
+            } finally {
+                if (!handedOff) {
+                    runCatching { MediaController.releaseFuture(future) }
+                }
+            }
         }
     }
 }

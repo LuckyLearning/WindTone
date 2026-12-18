@@ -467,10 +467,12 @@ internal object DiagnosticsReport {
         file.absolutePath
     }.getOrElse { null }
 
-    private fun prune(dir: java.io.File) {
-        val files = dir.listFiles()?.filter { it.isFile } ?: return
+    internal fun prune(dir: java.io.File) {
+        val files = dir.listFiles()?.filter { it.isFile && it.name.startsWith("diag_") } ?: return
         if (files.size <= KEEP_FILES) return
-        files.sortedByDescending { it.lastModified() }
+        files.sortedWith(
+            compareByDescending<java.io.File> { it.lastModified() }.thenByDescending { it.name },
+        )
             .drop(KEEP_FILES)
             .forEach { runCatching { it.delete() } }
     }

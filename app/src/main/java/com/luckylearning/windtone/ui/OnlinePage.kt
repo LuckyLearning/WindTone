@@ -485,7 +485,7 @@ internal fun OnlinePage(
         loadingMore[group.source] = true
         scope.launch {
             try {
-                val more = runCatching {
+                val more = runCatchingCancellable {
                     BuiltInSearch.search(q, listOf(group.source), page = next)
                 }.getOrNull()
                 // 用户已经发起了新搜索：旧翻页结果不能拼到新结果后面
@@ -540,7 +540,7 @@ internal fun OnlinePage(
                 return@launch
             }
             val songs = withContext(Dispatchers.IO) {
-                runCatching { OnlineLibrary(context).upsertAll(tracks) }.getOrDefault(emptyList())
+                runCatchingCancellable { OnlineLibrary(context).upsertAll(tracks) }.getOrDefault(emptyList())
             }
             if (songs.isEmpty()) {
                 postNotice(AppStrings.s(R.string.online_error_title))
@@ -691,7 +691,7 @@ internal fun OnlinePage(
                     // 已订阅歌单每次拉取都把完整曲目归档，后续离线快照也能直接取直链播放
                     if (subscribed && tracks.isNotEmpty()) {
                         withContext(Dispatchers.IO) {
-                            runCatching { OnlineTrackStore(context.applicationContext).putAll(tracks) }
+                            runCatchingCancellable { OnlineTrackStore(context.applicationContext).putAll(tracks) }
                         }
                     }
                     // putAll 会挂起。这中间用户可能已经打开另一张歌单，
@@ -749,7 +749,7 @@ internal fun OnlinePage(
                     val mergedTracks = (sheetTracks + r.tracks).distinctBy { it.stableKey }
                     if (sheetSubscribed) {
                         withContext(Dispatchers.IO) {
-                            runCatching { OnlineTrackStore(context.applicationContext).putAll(r.tracks) }
+                            runCatchingCancellable { OnlineTrackStore(context.applicationContext).putAll(r.tracks) }
                         }
                     }
                     if (sheetKey != key) return@launch
@@ -931,7 +931,7 @@ internal fun OnlinePage(
 
     suspend fun reloadSubscriptions() {
         subscriptions = withContext(Dispatchers.IO) {
-            runCatching { SubscriptionStore.list(context) }.getOrDefault(emptyList())
+            runCatchingCancellable { SubscriptionStore.list(context) }.getOrDefault(emptyList())
         }
     }
 
@@ -943,7 +943,7 @@ internal fun OnlinePage(
 
     LaunchedEffect(sheetKey, downloadTasks, place.section) {
         offlineKeys = withContext(Dispatchers.IO) {
-            runCatching { DownloadedIndex.downloadedKeys(context) }.getOrDefault(emptySet())
+            runCatchingCancellable { DownloadedIndex.downloadedKeys(context) }.getOrDefault(emptySet())
         }
     }
 
@@ -970,10 +970,10 @@ internal fun OnlinePage(
                 }.getOrNull()
                 val fetched = detail?.tracks.orEmpty()
                 if (fetched.isNotEmpty()) {
-                    runCatching { OnlineTrackStore(context.applicationContext).putAll(fetched) }
+                    runCatchingCancellable { OnlineTrackStore(context.applicationContext).putAll(fetched) }
                     fetched
                 } else {
-                    runCatching { SubscriptionStore.tracksAsOnline(context.applicationContext, sub.key) }
+                    runCatchingCancellable { SubscriptionStore.tracksAsOnline(context.applicationContext, sub.key) }
                         .getOrDefault(emptyList())
                 }
             }
@@ -991,7 +991,7 @@ internal fun OnlinePage(
         scope.launch {
             val preview = try {
                 withContext(Dispatchers.IO) {
-                    runCatching { SubscriptionStore.preview(context, sub.toSheet()) }.getOrNull()
+                    runCatchingCancellable { SubscriptionStore.preview(context, sub.toSheet()) }.getOrNull()
                 }
             } finally {
                 subPreviewLoading = false
@@ -1014,7 +1014,7 @@ internal fun OnlinePage(
         scope.launch {
             val ok = try {
                 withContext(Dispatchers.IO) {
-                    runCatching { SubscriptionStore.applyPreview(context, pair.second) }.getOrDefault(false)
+                    runCatchingCancellable { SubscriptionStore.applyPreview(context, pair.second) }.getOrDefault(false)
                 }
             } finally {
                 subApplying = false
@@ -1041,7 +1041,7 @@ internal fun OnlinePage(
         scope.launch {
             val result = try {
                 withContext(Dispatchers.IO) {
-                    runCatching {
+                    runCatchingCancellable {
                         SubscriptionStore.previewAll(context) { done, total ->
                             scope.launch { subscriptionsProgress = done to total }
                         }
@@ -1068,7 +1068,7 @@ internal fun OnlinePage(
             val okCount = try {
                 withContext(Dispatchers.IO) {
                     valid.count { pair ->
-                        runCatching { SubscriptionStore.applyPreview(context, pair.second) }.getOrDefault(false)
+                        runCatchingCancellable { SubscriptionStore.applyPreview(context, pair.second) }.getOrDefault(false)
                     }
                 }
             } finally {
@@ -1087,7 +1087,10 @@ internal fun OnlinePage(
         if (sheetSubscribed) {
             sheetSavingSub = true
             scope.launch {
-                val ok = withContext(Dispatchers.IO) { SubscriptionStore.unsubscribe(context, sheet.key) }
+                val ok = withContext(Dispatchers.IO) {
+                    runCatchingCancellable { SubscriptionStore.unsubscribe(context, sheet.key) }
+                        .getOrDefault(false)
+                }
                 sheetSavingSub = false
                 if (sheetKey == key) sheetSubscribed = !ok
                 reloadSubscriptions()
@@ -1099,10 +1102,16 @@ internal fun OnlinePage(
         sheetSubCollected = 0
         scope.launch {
             try {
-                val tracks = if (sheetHasMore) {
+                val needCollectAll = sheetHasMore
+                val initialTracks = sheetTracks
+                val sourceId = sheet.source
+                val sheetId = sheet.id
+                val tracks = if (needCollectAll) {
                     val all = withContext(Dispatchers.IO) {
-                        OnlineSonglists.collect(sheet.source, sheet.id) { collected, _ ->
-                            if (sheetKey == key) sheetSubCollected = collected
+                        OnlineSonglists.collect(sourceId, sheetId) { collected, _ ->
+                            scope.launch {
+                                if (sheetKey == key) sheetSubCollected = collected
+                            }
                         }
                     }
                     if (sheetKey == key && all.tracks.isNotEmpty()) {
@@ -1116,13 +1125,15 @@ internal fun OnlinePage(
                     }
                     all.tracks
                 } else {
-                    sheetTracks
+                    initialTracks
                 }
                 val target = (openSheet ?: sheet).let { base ->
                     if (sheetKey == key) base else sheet
                 }
+                val tracksForSub = tracks.takeIf { it.isNotEmpty() }
                 val ok = withContext(Dispatchers.IO) {
-                    SubscriptionStore.subscribe(context, target, tracks.takeIf { it.isNotEmpty() })
+                    runCatchingCancellable { SubscriptionStore.subscribe(context, target, tracksForSub) }
+                        .getOrDefault(false)
                 }
                 if (sheetKey == key) sheetSubscribed = ok
                 reloadSubscriptions()
@@ -1230,10 +1241,10 @@ internal fun OnlinePage(
         if (keys.isEmpty()) return
         scope.launch {
             val removed = withContext(Dispatchers.IO) {
-                runCatching { DownloadedIndex.removeDownloaded(context, keys) }.getOrDefault(0)
+                runCatchingCancellable { DownloadedIndex.removeDownloaded(context, keys) }.getOrDefault(0)
             }
             offlineKeys = withContext(Dispatchers.IO) {
-                runCatching { DownloadedIndex.downloadedKeys(context) }.getOrDefault(emptySet())
+                runCatchingCancellable { DownloadedIndex.downloadedKeys(context) }.getOrDefault(emptySet())
             }
             postNotice(AppStrings.s(R.string.online_detail_removed_offline, removed))
         }
@@ -1355,7 +1366,7 @@ internal fun OnlinePage(
         if (tracks.isEmpty()) return
         scope.launch {
             val songs = withContext(Dispatchers.IO) {
-                runCatching { OnlineLibrary(context).upsertAll(tracks) }.getOrDefault(emptyList())
+                runCatchingCancellable { OnlineLibrary(context).upsertAll(tracks) }.getOrDefault(emptyList())
             }
             if (songs.isEmpty()) {
                 postNotice(AppStrings.s(R.string.online_error_title))
@@ -1368,7 +1379,7 @@ internal fun OnlinePage(
     fun toggleFavorite(track: OnlineTrack) {
         scope.launch {
             val fav = withContext(Dispatchers.IO) {
-                runCatching {
+                runCatchingCancellable {
                     val song = OnlineLibrary(context).upsert(track)
                     app?.container?.favorites?.toggleSong(song)
                 }.getOrNull()
@@ -1387,7 +1398,7 @@ internal fun OnlinePage(
     fun toggleFavoriteSong(song: Song) {
         scope.launch {
             val fav = withContext(Dispatchers.IO) {
-                runCatching { app?.container?.favorites?.toggleSong(song) }.getOrNull()
+                runCatchingCancellable { app?.container?.favorites?.toggleSong(song) }.getOrNull()
             }
             // 收藏夹页内取消收藏：这一条要立刻消失，否则用户以为红心没生效
             if (openVirtual == VirtualPlaylist.FAVORITES && fav != null) {
@@ -1841,7 +1852,7 @@ internal fun OnlinePage(
                                 onMovePlaylistsToFolder = { ids, folder ->
                                     scope.launch {
                                         val moved = withContext(Dispatchers.IO) {
-                                            runCatching {
+                                            runCatchingCancellable {
                                                 val norm = folder.trim().take(60)
                                                 historyDb.playlistDao().setFolder(ids, norm)
                                                 ids.size

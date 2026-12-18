@@ -117,6 +117,12 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
     internal var displayContext: Context? = null
 
     /**
+     * 当前输出屏解析出的 UI `Context`（副屏时指向副屏 DisplayContext，主屏或回退时为 `null`）。
+     * 构建悬浮窗 View 与换算 `sp` 时优先取 `(overlayDisplayContext ?: this)`，保证副屏 DPI 准确。
+     */
+    internal var overlayDisplayContext: Context? = null
+
+    /**
      * 输出屏的配置回调：把该屏 uiMode 喂给 [Prefs]，并重算尺寸后重绘。
      *
      * 与引擎那条 `registerOverlayThemeWatcher` 的区别只在「哪块屏」：那条看应用所在屏，
@@ -305,7 +311,9 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
     internal var appliedTextColor = COLOR_NOT_APPLIED
 
     /** 行切换淡入淡出是否正在进行——动画期间不许别处再改 alpha，否则两处打架 */
-    private var fading = false
+    internal var fading = false
+
+    private var screenReceiverRegistered = false
 
     /**
      * 灭屏广播：灭屏即隐藏，亮屏即恢复。
@@ -329,29 +337,77 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         }
     }
 
-    override fun onCreate() {
-        super.onCreate()
+    private fun ensureForeground(): Boolean = try {
+        val notification = OverlayNotification.build(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                OverlayNotification.ID,
+                notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+        } else {
+            startForeground(OverlayNotification.ID, notification)
+        }
+        true
+    } catch (t: Throwable) {
+        val detail = AppStrings.s(R.string.los_start_fail, t.javaClass.simpleName, t.message ?: "")
+            .ifEmpty { "启动悬浮窗服务失败：${t.javaClass.simpleName}: ${t.message}" }
+        if (!isBackgroundFgsRestriction(t)) {
+            CrashLog.record(this, "LyricOverlay", detail + "\n\n" + t.stackTraceToString())
+        }
+        false
+    }
+
+    private fun initRuntimeIfNeeded() {
+        if (serviceAlive) return
         serviceAlive = true
-        startForeground(OverlayNotification.ID, OverlayNotification.build(this))
         windowManager = resolveOverlayWindowManager()
         registerDisplayListener()
         // 灭屏 / 亮屏：只在代码里注册才收得到（清单注册 Android 不会派发）
-        runCatching {
-            val filter = IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_OFF)
-                addAction(Intent.ACTION_SCREEN_ON)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                registerReceiver(screenReceiver, filter)
+        if (!screenReceiverRegistered) {
+            runCatching {
+                val filter = IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_SCREEN_ON)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    registerReceiver(screenReceiver, filter)
+                }
+                screenReceiverRegistered = true
             }
         }
-        LyricOverlayBridge.report(LyricOverlayBus.Status.RUNNING, AppStrings.s(R.string.los_svc_started).ifEmpty { "服务已启动" })
         observeState()
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        if (!ensureForeground()) {
+            serviceAlive = false
+            LyricOverlayBridge.report(
+                LyricOverlayBus.Status.IDLE,
+                "后台启动前台服务受限，待回到前台后恢复",
+            )
+            stopSelf()
+            return
+        }
+        initRuntimeIfNeeded()
+        LyricOverlayBridge.report(LyricOverlayBus.Status.RUNNING, AppStrings.s(R.string.los_svc_started).ifEmpty { "服务已启动" })
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // 必须在任何提前 stopSelf() 之前先调 startForeground，满足 Android 的 5 秒契约，
+        // 防止重复 startForegroundService 后提前退出触发 ForegroundServiceDidNotStartInTimeException。
+        if (!ensureForeground()) {
+            serviceAlive = false
+            LyricOverlayBridge.report(
+                LyricOverlayBus.Status.IDLE,
+                "后台启动前台服务受限，待回到前台后恢复",
+            )
+            stopSelf()
+            return START_NOT_STICKY
+        }
         // 每次被拉起都对齐一次开关状态：关闭了就地退出，打开着就补挂窗口。
         val enabled = OverlayPrefs.enabled(this)
         if (!enabled) {
@@ -365,6 +421,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
             stopSelf()
             return START_NOT_STICKY
         }
+        initRuntimeIfNeeded()
         if (container == null) attachWindow()
         if (intent?.action == ACTION_TOGGLE_COLLAPSE) {
             // v1.1.93：通知栏的「收起 / 展开」入口 —— 万一屏上那个小钮在车机上
@@ -374,6 +431,10 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         if (intent?.action == ACTION_RESET_POSITION) {
             // 自检里的「重置位置」：清掉存下来的坐标，回到默认位置
             pendingPositionSave = false
+            appliedXPct = -1
+            appliedYPct = -1
+            appliedFullOffsetPercent = -1
+            appliedFullYPercent = -1
             applyPosition()
         }
         return START_STICKY
@@ -423,7 +484,11 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         }
         displayListener = null
         unbindDisplayConfigCallbacks()
-        runCatching { unregisterReceiver(screenReceiver) }
+        overlayDisplayContext = null
+        if (screenReceiverRegistered) {
+            screenReceiverRegistered = false
+            runCatching { unregisterReceiver(screenReceiver) }
+        }
         scope.cancel()
         // 侧钮是**独立窗口**，四颗（收起 / 播放 / 暂停 / 无障碍）都必须显式摘掉。
         // detachWindow() 只负责歌词窗与前三颗（v1.1.91 的历史代码），第 4 颗无障碍钮是
@@ -750,7 +815,20 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * 每帧调用，所以每一步都要先和自己记的值比一次——不然每帧重建
      * `GradientDrawable` 会造成无谓的分配与重排。
      */
+    private fun revokeIfPermissionLost(): Boolean {
+        if (canDraw()) return false
+        detachHandles()
+        detachWindow()
+        LyricOverlayBridge.report(
+            LyricOverlayBus.Status.FAILED,
+            AppStrings.s(R.string.los_no_overlay_perm).ifEmpty { "未获得「出现在其他应用上」权限" },
+        )
+        stopSelf()
+        return true
+    }
+
     override fun applyAppearance(prefs: Prefs) {
+        if (revokeIfPermissionLost()) return
         // 360 全景属性轮询（v1.4.0）：放在最前，显示切换重建也照常启停，
         // 否则换输出屏时会漏掉一次开关状态同步。
         syncPanoTracking(prefs.lyricOverlayHideWhenPano)
@@ -1181,7 +1259,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         if (!renderDeduper.begin(renderKey)) {
             if (!fading && tv.alpha != targetAlpha) {
                 // 暂停 / 恢复：只改透明度，不动文字
-                tv.animate().cancel()
+                cancelLyricAnimator(tv)
                 tv.alpha = targetAlpha
             }
             return false
@@ -1211,24 +1289,53 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         val fadeOutMs = fadeInMs * 9L / 16L
 
         if (!sameText) {
-            tv.animate().cancel()
+            cancelLyricAnimator(tv)
             if (fadeInMs <= 0L) {
                 // 动画关掉：直接换字，别再走 animate 链
                 tv.text = spanned
                 tv.alpha = targetAlpha
-            } else if (!fading && container?.visibility == View.VISIBLE) {
+            } else if (container?.visibility == View.VISIBLE) {
                 fading = true
                 tv.animate()
                     .alpha(0f)
                     .setDuration(fadeOutMs)
-                    .withEndAction {
-                        tv.text = spanned
-                        tv.animate()
-                            .alpha(targetAlpha)
-                            .setDuration(fadeInMs)
-                            .withEndAction { fading = false }
-                            .start()
-                    }
+                    .setListener(
+                        object : android.animation.AnimatorListenerAdapter() {
+                            private var cancelled = false
+
+                            override fun onAnimationCancel(animation: android.animation.Animator) {
+                                cancelled = true
+                                fading = false
+                                tv.animate().setListener(null)
+                            }
+
+                            override fun onAnimationEnd(animation: android.animation.Animator) {
+                                tv.animate().setListener(null)
+                                if (cancelled || !fading || lyricView !== tv) {
+                                    fading = false
+                                    return
+                                }
+                                tv.text = spanned
+                                tv.animate()
+                                    .alpha(targetAlpha)
+                                    .setDuration(fadeInMs)
+                                    .setListener(
+                                        object : android.animation.AnimatorListenerAdapter() {
+                                            override fun onAnimationCancel(anim: android.animation.Animator) {
+                                                fading = false
+                                                tv.animate().setListener(null)
+                                            }
+
+                                            override fun onAnimationEnd(anim: android.animation.Animator) {
+                                                fading = false
+                                                tv.animate().setListener(null)
+                                            }
+                                        },
+                                    )
+                                    .start()
+                            }
+                        },
+                    )
                     .start()
             } else {
                 tv.text = spanned
@@ -1237,11 +1344,17 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
         } else {
             // 文字相同、角色或样式变了：直接换 span，不做淡入淡出
             // （同一句歌词在间奏 ⇄ 演唱之间来回时，闪烁比硬切更刺眼）
-            tv.animate().cancel()
+            cancelLyricAnimator(tv)
             tv.text = spanned
             tv.alpha = targetAlpha
         }
         return true
+    }
+
+    private fun cancelLyricAnimator(tv: TextView) {
+        tv.animate().setListener(null)
+        tv.animate().cancel()
+        fading = false
     }
 
     /**
@@ -1293,6 +1406,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
      * 看不见还继续画是纯浪费——车机导航整段灭屏时这点电费是要省的。
      */
     override fun applyVisibility() {
+        if (revokeIfPermissionLost()) return
         val box = container ?: return
         // 调用次数与真正改动次数分开记；v1.2.42 起：未改显隐时不再刷无障碍 /
         // 重算侧钮坐标（那两步各带跨进程 / updateViewLayout，歌词推进时无意义）。
@@ -1447,7 +1561,7 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
          */
         @Volatile
         var serviceAlive: Boolean = false
-            private set
+            internal set
 
         /** 悬浮窗是否已挂到 WindowManager（服务活着但窗口没挂上 = 挂窗被拒） */
         @Volatile
@@ -1501,16 +1615,27 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
             Prefs(context).apply {
                 lyricOverlayX = Int.MIN_VALUE
                 lyricOverlayY = Int.MIN_VALUE
+                lyricOverlayXPercent = com.luckylearning.windtone.data.SettingsDefaults.OVERLAY_X_PERCENT
+                lyricOverlayYPercent = com.luckylearning.windtone.data.SettingsDefaults.OVERLAY_Y_PERCENT
+                lyricOverlayFullOffsetPercent = com.luckylearning.windtone.data.SettingsDefaults.OVERLAY_FULL_OFFSET_PERCENT
+                lyricOverlayFullYPercent = com.luckylearning.windtone.data.SettingsDefaults.OVERLAY_FULL_Y_PERCENT
             }
+            LyricOverlayBus.notifyPositionSaved()
+            if (!serviceAlive) return
             val intent = Intent(context, LyricOverlayService::class.java)
                 .setAction(ACTION_RESET_POSITION)
-            runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
+            runCatching { context.startService(intent) }
+        }
+
+        internal fun isBackgroundFgsRestriction(t: Throwable): Boolean {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                t is android.app.ForegroundServiceStartNotAllowedException
+            ) {
+                return true
             }
+            val name = t.javaClass.name
+            return name.endsWith("ForegroundServiceStartNotAllowedException") ||
+                name.endsWith("BackgroundServiceStartNotAllowedException")
         }
 
         /**
@@ -1535,14 +1660,19 @@ class LyricOverlayService : Service(), OverlayStateBinder.Host {
                     context.startService(intent)
                 }
             } catch (t: Throwable) {
-                // Android 12+ 禁止后台应用起前台服务；厂商 ROM 也可能直接拒绝。
-                // 这种失败原先被 runCatching 吞掉，用户侧就是「开关开了但什么都没发生」。
+                // Android 12+ 禁止后台应用起前台服务；若属于后台 FGS 限制，只报 IDLE（不报 FAILED），
+                // 避免后台小组件/磁贴/MediaBrowser 唤醒进程时误把用户的 lyricOverlay 偏好抹成 false。
                 val detail = AppStrings.s(R.string.los_start_fail, t.javaClass.simpleName, t.message ?: "")
                     .ifEmpty { "启动悬浮窗服务失败：${t.javaClass.simpleName}: ${t.message}" }
-                CrashLog.record(context, "LyricOverlay", detail + "\n\n" + t.stackTraceToString())
-                LyricOverlayBus.report(LyricOverlayBus.Status.FAILED, detail)
-                runCatching { context.stopService(intent) }
-                LyricOverlayBus.setPreview(false)
+                if (isBackgroundFgsRestriction(t)) {
+                    LyricOverlayBus.report(LyricOverlayBus.Status.IDLE, detail)
+                    LyricOverlayBus.setPreview(false)
+                } else {
+                    CrashLog.record(context, "LyricOverlay", detail + "\n\n" + t.stackTraceToString())
+                    LyricOverlayBus.report(LyricOverlayBus.Status.FAILED, detail)
+                    runCatching { context.stopService(intent) }
+                    LyricOverlayBus.setPreview(false)
+                }
             }
         }
     }

@@ -53,6 +53,8 @@ class LibraryBrowserTest {
 
     @After
     fun tearDown() {
+        CloudUrlMemo.clear()
+        com.luckylearning.windtone.data.online.OnlineUrlMemo.clear()
         db.close()
     }
 
@@ -313,6 +315,91 @@ class LibraryBrowserTest {
         assertEquals("怪东西", browser.resolve(listOf(weird)).single().mediaId)
     }
 
+    @Test
+    fun resolveHandlesAliyunMediaIdPrefixAndPendingFallback() = runBlocking {
+        var resolvedCalls = 0
+        val cloudBrowser = LibraryBrowser(
+            store = LibraryBrowseStore(db),
+            cloudUrlResolver = { driveId, fileId ->
+                resolvedCalls++
+                "https://cdn.aliyundrive.test/$driveId/$fileId.flac"
+            },
+        )
+        val first = MediaItem.Builder().setMediaId("aliyun:ay=driveA/file1").build()
+        val second = MediaItem.Builder().setMediaId("aliyun:ay=driveB/file2").build()
+
+        val resolved = cloudBrowser.resolve(listOf(first, second), startIndex = 0)
+        assertEquals(2, resolved.size)
+        assertEquals(1, resolvedCalls)
+        assertEquals(
+            "https://cdn.aliyundrive.test/driveA/file1.flac",
+            resolved[0].localConfiguration?.uri?.toString()?.substringBefore('#'),
+        )
+        assertEquals("ay=driveA/file1", resolved[0].localConfiguration?.uri?.fragment)
+        assertEquals(
+            "aliyun-pending://track",
+            resolved[1].localConfiguration?.uri?.toString()?.substringBefore('#'),
+        )
+        assertEquals("ay=driveB/file2", resolved[1].localConfiguration?.uri?.fragment)
+    }
+
+    @Test
+    fun resolveExpandsPlaylistContainingOnlineAndAliyunSongsIntoPlayableUris() = runBlocking {
+        val onlineStart = newSong("lx:kw:9001", "起播在线曲", source = "ONLINE")
+        val onlineOffline = newSong("lx:kg:9002", "已离线在线曲", source = "ONLINE")
+        val onlinePending = newSong("lx:tx:9003", "待补链在线曲", source = "ONLINE")
+        val aliyunSong = newSong("aliyun:ay=drv9/fil9", "歌单内云盘曲", source = "REMOTE")
+        val p = db.playlistDao().insert(PlaylistEntity(name = "混合歌单", createdAt = 10L))
+        db.playlistDao().insertSong(PlaylistSongEntity(p, onlineStart, 0, 1L))
+        db.playlistDao().insertSong(PlaylistSongEntity(p, onlineOffline, 1, 1L))
+        db.playlistDao().insertSong(PlaylistSongEntity(p, onlinePending, 2, 1L))
+        db.playlistDao().insertSong(PlaylistSongEntity(p, aliyunSong, 3, 1L))
+
+        val richBrowser = LibraryBrowser(
+            store = LibraryBrowseStore(db),
+            cloudUrlResolver = { d, f -> "https://cloud.example/$d/$f.mp3" },
+            onlineUrlResolver = { key ->
+                com.luckylearning.windtone.data.online.ResolvedUrl(
+                    url = "https://online.example/${key.replace(':', '_')}.mp3",
+                    quality = com.luckylearning.windtone.data.online.source.Quality.Q320,
+                    sourceId = "kw",
+                )
+            },
+            offlineLocalResolver = { key ->
+                if (key == "lx:kg:9002") "content://downloads/offline_9002.mp3" else null
+            },
+        )
+
+        val expanded = richBrowser.resolve(
+            listOf(browseFolderItem(BrowseIds.playlist(p), "混合歌单", 4)),
+            startIndex = 0,
+        )
+        assertEquals(4, expanded.size)
+        // 首曲走实时取链并附带 #lx:kw:9001 fragment
+        assertEquals(
+            "https://online.example/lx_kw_9001.mp3",
+            expanded[0].localConfiguration?.uri?.toString()?.substringBefore('#'),
+        )
+        assertEquals("lx:kw:9001", expanded[0].localConfiguration?.uri?.fragment)
+        // 已离线下载曲优先走本地 URI 并保留稳定键 fragment
+        assertEquals(
+            "content://downloads/offline_9002.mp3",
+            expanded[1].localConfiguration?.uri?.toString()?.substringBefore('#'),
+        )
+        assertEquals("lx:kg:9002", expanded[1].localConfiguration?.uri?.fragment)
+        // 后续未取链在线曲与云盘曲必须落到各自的 pending 占位 URI，绝不能裸露 lx: 或空配置
+        assertEquals(
+            "lx-pending://track",
+            expanded[2].localConfiguration?.uri?.toString()?.substringBefore('#'),
+        )
+        assertEquals("lx:tx:9003", expanded[2].localConfiguration?.uri?.fragment)
+        assertEquals(
+            "aliyun-pending://track",
+            expanded[3].localConfiguration?.uri?.toString()?.substringBefore('#'),
+        )
+        assertEquals("ay=drv9/fil9", expanded[3].localConfiguration?.uri?.fragment)
+    }
+
     // ------------------------------------------------------------ 造数
 
     private suspend fun newSong(
@@ -321,11 +408,12 @@ class LibraryBrowserTest {
         artist: String? = null,
         durationMs: Long = 0L,
         dateAdded: Long = 0L,
+        source: String = "FOLDER",
     ): Long =
         db.songDao().insert(
             SongEntity(
                 uri = uri,
-                source = "FOLDER",
+                source = source,
                 title = title,
                 artist = artist,
                 durationMs = durationMs,

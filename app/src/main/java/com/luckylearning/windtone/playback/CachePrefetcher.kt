@@ -17,6 +17,7 @@ import androidx.media3.exoplayer.offline.ProgressiveDownloader
 import com.luckylearning.windtone.data.aliyun.AliyunEndpoints
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.model.TrackFragment
+import com.luckylearning.windtone.data.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.InterruptedIOException
 
 /**
  * 队列后续曲目的**后台预取**（v1.1.46）。
@@ -98,7 +100,7 @@ object CachePrefetcher {
         var left = started
         val newJobs = picked.map { song ->
             scope.launch {
-                val ok = runCatching { download(app, song) }
+                val ok = runCatchingCancellable { download(app, song) }
                     .onFailure { Log.d(TAG, "预取失败（忽略）: ${song.displayName}", it) }
                     .getOrDefault(false)
                 synchronized(lock) {
@@ -244,7 +246,12 @@ private class ThrottledDataSource(
         val elapsed = now - windowStart
         if (elapsed < budgetMs) {
             // 超预算：睡到「该到的时间」，连接慢时这条路根本不会走到（本来就没超）
-            runCatching { Thread.sleep(budgetMs - elapsed) }
+            try {
+                Thread.sleep(budgetMs - elapsed)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw InterruptedIOException()
+            }
         } else if (elapsed > 3_000L) {
             // 窗口滚动：预算按累计字节算，不滚动的话越跑越宽松，等于没限速
             windowStart = now

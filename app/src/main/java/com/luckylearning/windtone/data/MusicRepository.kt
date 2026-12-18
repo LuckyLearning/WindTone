@@ -285,9 +285,13 @@ class MusicRepository(
             return when {
                 !rich(exists) && rich(song) -> song.copy(
                     id = exists.id,
+                    uri = exists.uri,
+                    source = exists.source,
                     dbId = exists.dbId,
                     lrcUri = exists.lrcUri ?: song.lrcUri,
                     path = song.path ?: exists.path,
+                    discNumber = song.discNumber ?: exists.discNumber,
+                    trackNo = if (song.trackNo > 0) song.trackNo else exists.trackNo,
                 )
 
                 else -> exists.copy(
@@ -299,6 +303,8 @@ class MusicRepository(
                     genre = normalizeGenre(exists.genre) ?: song.genre,
                     year = exists.year?.let { parseYearInt(it) } ?: song.year,
                     albumArtist = normalizeAlbumArtist(exists.albumArtist) ?: song.albumArtist,
+                    discNumber = exists.discNumber ?: song.discNumber,
+                    trackNo = if (exists.trackNo > 0) exists.trackNo else song.trackNo,
                 )
             }
         }

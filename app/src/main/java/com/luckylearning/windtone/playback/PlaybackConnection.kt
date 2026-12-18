@@ -22,33 +22,99 @@ class PlaybackConnection(private val context: Context) {
     var controller: MediaController? = null
         private set
 
+    var onDisconnected: (() -> Unit)? = null
+
     suspend fun connect(): MediaController {
-        controller?.let { return it }
+        controller?.takeIf { it.isConnected }?.let { return it }
+        synchronized(lock) {
+            controller?.let { existing ->
+                if (existing.isConnected) return existing
+                controllerFuture?.let { MediaController.releaseFuture(it) }
+                controllerFuture = null
+                runCatching { existing.release() }
+                controller = null
+            }
+        }
         val deferred = CompletableDeferred<MediaController>()
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        val future = MediaController.Builder(context, token).buildAsync()
+        val future = MediaController.Builder(context, token)
+            .setListener(object : MediaController.Listener {
+                override fun onDisconnected(controller: MediaController) {
+                    val matched = synchronized(lock) {
+                        if (this@PlaybackConnection.controller === controller) {
+                            this@PlaybackConnection.controller = null
+                            controllerFuture = null
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (matched) {
+                        this@PlaybackConnection.onDisconnected?.invoke()
+                    }
+                }
+            })
+            .buildAsync()
         synchronized(lock) { controllerFuture = future }
         future.addListener(
             {
                 try {
                     val c = future.get()
-                    controller = c
-                    deferred.complete(c)
+                    val accepted = synchronized(lock) {
+                        if (controllerFuture === future) {
+                            controller = c
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (accepted) {
+                        if (!deferred.complete(c)) {
+                            synchronized(lock) {
+                                if (controller === c) {
+                                    controller = null
+                                    controllerFuture = null
+                                }
+                            }
+                            MediaController.releaseFuture(future)
+                        }
+                    } else {
+                        MediaController.releaseFuture(future)
+                        deferred.cancel()
+                    }
                 } catch (t: Throwable) {
+                    synchronized(lock) {
+                        if (controllerFuture === future) {
+                            controllerFuture = null
+                        }
+                    }
                     deferred.completeExceptionally(t)
                 }
             },
             MoreExecutors.directExecutor(),
         )
-        return deferred.await()
+        return try {
+            deferred.await()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            synchronized(lock) {
+                if (controllerFuture === future && controller == null) {
+                    MediaController.releaseFuture(future)
+                    controllerFuture = null
+                }
+            }
+            throw e
+        }
     }
 
     fun release() {
+        val old: MediaController?
         synchronized(lock) {
+            old = controller
+            controller = null
             controllerFuture?.let { MediaController.releaseFuture(it) }
             controllerFuture = null
         }
-        controller = null
+        old?.let { runCatching { it.release() } }
     }
 
     companion object {

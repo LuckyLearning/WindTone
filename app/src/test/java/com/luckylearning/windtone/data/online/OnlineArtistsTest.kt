@@ -403,4 +403,17 @@ class OnlineArtistsTest {
         assertEquals("bad", OnlineArtists.parseWyArtistSearch("not-json", 1).error)
         assertEquals("code", OnlineArtists.parseTxArtistSearch("""{"req":{"code":1}}""", 1).error)
     }
+
+    @Test
+    fun txRequestBodiesEscapeSpecialCharactersInIds() {
+        val trickyId = """mid"with\quotes"""
+        val songJson = org.json.JSONObject(OnlineArtists.txSongBody(trickyId, 0, 50))
+        assertEquals(trickyId, songJson.getJSONObject("req").getJSONObject("param").getString("singerMid"))
+
+        val albumListJson = org.json.JSONObject(OnlineArtists.txAlbumListBody(trickyId, 30, 30))
+        assertEquals(trickyId, albumListJson.getJSONObject("req").getJSONObject("param").getString("singerMid"))
+
+        val albumSongsJson = org.json.JSONObject(OnlineArtists.txAlbumSongsBody(trickyId, 0, 50))
+        assertEquals(trickyId, albumSongsJson.getJSONObject("req").getJSONObject("param").getString("albumMid"))
+    }
 }

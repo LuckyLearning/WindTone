@@ -45,8 +45,12 @@ object StereoBalanceFx {
     fun setBalance(balance: Int) {
         val b = StereoBalance.coerce(balance)
         prefs?.stereoBalance = b
+        val wasActive = processor.isActive
         processor.setBalance(b)
         _state.value = State(balance = b)
+        if (wasActive != processor.isActive) {
+            PlayerHandle.refreshAudioPipelineIfNeeded()
+        }
     }
 
     fun reset() {

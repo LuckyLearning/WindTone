@@ -3,6 +3,7 @@ package com.luckylearning.windtone.data.db
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.luckylearning.windtone.data.DataMaintenance
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -369,5 +370,111 @@ class LibraryDbTest {
         assertNull("本地软删行已被清理", db.songDao().byUri("content://media/1.mp3"))
         assertNotNull("在线曲目不能被 deleteMissing 顺手清掉", db.songDao().byUri("lx:kw:228908"))
         assertTrue("收藏也还在", db.songStateDao().favoriteOf(online) == true)
+    }
+
+    // ------------------------------------------------------------ 重置曲库保留用户数据 & SQLite 999 参数分块
+
+    @Test
+    fun resetLibraryPreservesUserDataAndOnlineSongsAndReconnectsOnRescan() = runBlocking {
+        val folderId = newFolder("primary:Music")
+        val localFav = db.songDao().insert(
+            SongEntity(
+                uri = "content://media/fav.flac",
+                source = "FOLDER",
+                title = "夜曲",
+                folderId = folderId,
+                folderPath = "primary:Music",
+                excluded = true,
+            ),
+        )
+        val localInPlaylist = db.songDao().insert(
+            SongEntity(
+                uri = "content://media/pl.flac",
+                source = "MEDIA_STORE",
+                title = "晴天",
+            ),
+        )
+        val localUnreferenced = db.songDao().insert(
+            SongEntity(
+                uri = "content://media/plain.mp3",
+                source = "FILE",
+                title = "路人曲",
+            ),
+        )
+
+        db.songStateDao().ensure(localFav, 10L)
+        db.songStateDao().setFavorite(localFav, true, 10L)
+        db.songStateDao().bump(localFav, 20L)
+        db.songStateDao().bump(localFav, 30L)
+        db.songStateDao().setOverride(localFav, "夜曲（重制）", null, null, 30L)
+
+        val pid = db.playlistDao().insert(PlaylistEntity(name = "常听", createdAt = 1L))
+        db.playlistDao().insertSong(PlaylistSongEntity(pid, localInPlaylist, position = 0, addedAt = 1L))
+
+        db.queueDao().replaceAll(listOf(QueueSongEntity(position = 0, songId = localUnreferenced)))
+        db.playerStateDao().put(PlayerStateEntity(id = 1, currentSongId = localFav, positionMs = 9_000L))
+
+        val maintenance = DataMaintenance(context, db)
+        // 纯本地场景下重置后可见歌曲数为 0
+        maintenance.resetLibrary()
+        assertEquals("重置曲库后本地可见歌曲应归零", 0, db.songDao().countVisible())
+        assertNull("无任何用户数据引用的本地行应直接物理删除", db.songDao().byUri("content://media/plain.mp3"))
+        assertEquals(0, db.folderDao().all().size)
+        assertEquals(0, db.queueDao().all().size)
+        assertNull(db.playerStateDao().get())
+
+        // 再放入一首在线歌曲并再次重置，确认 ONLINE 行完全不受影响
+        val onlineId = db.songDao().insert(
+            SongEntity(uri = "lx:kw:777", source = "ONLINE", title = "在线歌", lastSeenAt = 0L),
+        )
+        db.songStateDao().ensure(onlineId, 40L)
+        db.songStateDao().setFavorite(onlineId, true, 40L)
+        maintenance.resetLibrary()
+
+        assertEquals("ONLINE 曲目必须保留可见", listOf(onlineId), db.songDao().visible().map { it.id })
+        assertEquals(0, db.songDao().visible().count { it.source != "ONLINE" })
+
+        val favState = db.songStateDao().bySongId(localFav)!!
+        assertTrue("收藏标记必须保留", favState.favorite)
+        assertEquals("播放次数必须保留", 2, favState.playCount)
+        assertEquals("自定义标题覆盖必须保留", "夜曲（重制）", favState.overrideTitle)
+        assertEquals("歌单曲目关联必须保留", listOf(localInPlaylist), db.playlistDao().songsOf(pid).map { it.songId })
+
+        val hiddenRow = db.songDao().byUri("content://media/fav.flac")!!
+        assertTrue("被引用的本地歌转为软隐藏", hiddenRow.missingSince > 0L)
+        assertEquals("排除标记在整库重置时清除", false, hiddenRow.excluded)
+        assertNull("目录外键已解绑", hiddenRow.folderId)
+
+        // 模拟重新扫描到同一 URI：按原主键更新 missingSince = 0，收藏与播放次数自动接回
+        db.songDao().update(hiddenRow.copy(missingSince = 0L, lastSeenAt = 500L))
+        assertTrue(db.songDao().visible().any { it.id == localFav && it.uri == "content://media/fav.flac" })
+        val reconnectedState = db.songStateDao().bySongId(localFav)!!
+        assertTrue(reconnectedState.favorite)
+        assertEquals(2, reconnectedState.playCount)
+    }
+
+    @Test
+    fun byIdsAndSetExcludedSucceedWith1500Ids() = runBlocking {
+        val rows = (1..1_500).map { i ->
+            SongEntity(uri = "content://media/bulk/$i", source = "MEDIA_STORE", title = "Song $i")
+        }
+        val ids = db.songDao().insertAll(rows)
+        assertEquals(1_500, ids.size)
+
+        val fetched = db.songDao().byIds(ids)
+        assertEquals("超过 999 参数上限时 byIds 必须分块取回全部 1500 行", 1_500, fetched.size)
+
+        db.songDao().setExcluded(ids, true)
+        assertEquals(1_500, db.songDao().countExcluded())
+        assertEquals(0, db.songDao().byIds(ids).size)
+
+        db.songDao().setExcluded(ids, false)
+        assertEquals(0, db.songDao().countExcluded())
+        assertEquals(1_500, db.songDao().byIds(ids).size)
+
+        // 空列表边界也不应触发无效 SQL
+        assertTrue(db.songDao().byIds(emptyList()).isEmpty())
+        db.songDao().setExcluded(emptyList(), true)
+        assertEquals(0, db.songDao().countExcluded())
     }
 }

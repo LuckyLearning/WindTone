@@ -51,7 +51,8 @@ internal object OverlayNotification {
         )
 
         // v1.1.93：动作按钮「收起 / 展开」。屏上的小圆钮可能点不到（车机触摸被吞），
-        // 通知栏这条是稳定可用的兜底入口。
+        // 通知栏这条是稳定可用的兜底入口。刻意保持 getService（而非 getForegroundService）：
+        // 服务已在运行，且 onStartCommand 首行统一 ensureForeground()，避免后台重触发 FGS 超时契约。
         val toggle = PendingIntent.getService(
             context,
             1,
@@ -69,6 +70,7 @@ internal object OverlayNotification {
             .addAction(0, context.getString(R.string.ovn_toggle), toggle)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }
 }

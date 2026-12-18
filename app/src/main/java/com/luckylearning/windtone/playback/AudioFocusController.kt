@@ -5,8 +5,10 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.luckylearning.windtone.data.Prefs
+import com.luckylearning.windtone.ui.AppStrings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,15 +35,30 @@ object AudioFocusController {
     private var request26: AudioFocusRequest? = null
     private var standardResume: StandardFocusResume? = null
     private var onResumeFinished: (() -> Unit)? = null
+    private var modeInitialized = false
     val isResumePending: Boolean get() = standardResume?.isPending == true
 
     private val _mode = MutableStateFlow(FocusLossMode.STANDARD)
 
-    /** 当前档位（设置页展示用） */
-    val mode: StateFlow<FocusLossMode> = _mode.asStateFlow()
+    /** 当前档位（设置页展示用；服务未起时用全局 ApplicationContext 懒同步一次 Prefs） */
+    val mode: StateFlow<FocusLossMode>
+        get() {
+            syncModeFromPrefsIfNeeded()
+            return _mode.asStateFlow()
+        }
+
+    private fun resolveContext(): Context? = appContext ?: AppStrings.appContext
+
+    private fun syncModeFromPrefsIfNeeded() {
+        if (modeInitialized) return
+        val ctx = resolveContext() ?: return
+        modeInitialized = true
+        val stored = runCatching { Prefs(ctx).focusLossMode }.getOrDefault("")
+        _mode.value = runCatching { FocusLossMode.valueOf(stored) }.getOrDefault(FocusLossMode.STANDARD)
+    }
 
     private val audioManager: AudioManager?
-        get() = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        get() = resolveContext()?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         applyReaction(AudioFocusPolicy.react(change, _mode.value))
@@ -54,6 +71,7 @@ object AudioFocusController {
         this.appContext = context.applicationContext
         this.player = player
         this.onResumeFinished = onResumeFinished
+        this.modeInitialized = true
         val stored = runCatching { Prefs(context).focusLossMode }.getOrDefault("")
         apply(
             runCatching { FocusLossMode.valueOf(stored) }.getOrDefault(FocusLossMode.STANDARD),
@@ -84,8 +102,11 @@ object AudioFocusController {
 
     /** 切换档位并立即生效（设置页调用；写 prefs + 重套播放器） */
     fun setMode(newMode: FocusLossMode) {
-        val ctx = appContext ?: return
-        Prefs(ctx).focusLossMode = newMode.name
+        val ctx = resolveContext()
+        if (ctx != null) {
+            Prefs(ctx).focusLossMode = newMode.name
+            modeInitialized = true
+        }
         apply(newMode)
     }
 
@@ -112,7 +133,7 @@ object AudioFocusController {
         _mode.value = newMode
         TrackVolume.setDucked(false)
         if (!custom) {
-            standardResume = StandardFocusResume(checkNotNull(appContext), p) {
+            standardResume = StandardFocusResume(checkNotNull(resolveContext()), p) {
                 onResumeFinished?.invoke()
             }.also { p.addListener(it) }
         } else if (p.isPlaying) {
@@ -123,14 +144,31 @@ object AudioFocusController {
     /** [PlaybackService] 的 `onIsPlayingChanged` 挂钩：自定义档位下起播要 / 停播不要焦点 */
     fun onIsPlayingChanged(isPlaying: Boolean) {
         if (_mode.value == FocusLossMode.STANDARD) return
-        if (isPlaying) requestFocus() else abandonFocus()
+        if (isPlaying) {
+            requestFocus()
+        } else {
+            val p = player
+            // 网络短暂缓冲（playWhenReady=true 且 STATE_BUFFERING）不交还焦点、不解除降音，避免反复抖动
+            if (p?.playWhenReady == true && p.playbackState == Player.STATE_BUFFERING) {
+                return
+            }
+            abandonFocus()
+        }
     }
 
     private fun requestFocus() {
         val am = audioManager ?: return
+        val inCall = runCatching {
+            val m = am.mode
+            m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION
+        }.getOrDefault(false)
+        if (inCall) {
+            applyReaction(AudioFocusPolicy.Reaction.PAUSE)
+            return
+        }
         // ⚠️ 必须直接写 `Build.VERSION.SDK_INT >= O`：先取到局部变量再比，lint 的
         // NewApi 检查认不出来，会误报下面几行（项目 lint 要求 Error = 0）。
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val req = request26 ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -142,11 +180,15 @@ object AudioFocusController {
                 .build()
                 .also { request26 = it }
             runCatching { am.requestAudioFocus(req) }
+                .getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
         } else {
             @Suppress("DEPRECATION")
             runCatching {
                 am.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-            }
+            }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        }
+        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED && _mode.value != FocusLossMode.KEEP_PLAYING) {
+            applyReaction(AudioFocusPolicy.Reaction.PAUSE)
         }
     }
 

@@ -31,6 +31,9 @@ object TrackFragment {
 
     fun cacheKeyOfMediaId(mediaId: String): Boolean = mediaId.startsWith("aliyun:$PREFIX")
 
+    fun parseMediaId(mediaId: String): Pair<String, String>? =
+        if (cacheKeyOfMediaId(mediaId)) parse(mediaId.removePrefix("aliyun:")) else null
+
     private fun enc(value: String): String =
         value.replace("%", "%25").replace("/", "%2F").replace(":", "%3A")
 

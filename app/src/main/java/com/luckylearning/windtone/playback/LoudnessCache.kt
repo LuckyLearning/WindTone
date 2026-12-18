@@ -44,12 +44,22 @@ class LoudnessCache(
         }
     }
 
-    /** 保护 LRU 表：accessOrder=true 时连 `get` 都会改结构，必须串行 */
+    /** 保护 LRU 表与重写计数：accessOrder=true 时连 `get` 都会改结构，必须串行 */
     private val lock = Any()
+
+    /** 串行化磁盘追加与全量重写；锁顺序固定为 `fileLock -> lock` */
+    private val fileLock = Any()
 
     @Volatile private var loaded = false
 
-    /** 距上次全量重写又追加了多少条 */
+    internal val isLoaded: Boolean
+        get() = loaded
+
+    internal fun preload() {
+        ensureLoaded()
+    }
+
+    /** 距上次全量重写又追加了多少条（受 [lock] 保护） */
     private var appendsSinceRewrite = 0
 
     /**
@@ -94,20 +104,29 @@ class LoudnessCache(
     /** 首次访问时把文件读进内存；坏行跳过、重行后写覆盖前值 */
     private fun ensureLoaded() {
         if (loaded) return
-        synchronized(lock) {
+        synchronized(fileLock) {
             if (loaded) return
-            // 先置位再读：文件不存在时不该每首歌都 stat 一次（与旧实现同语义）
-            loaded = true
+            val parsed = ArrayList<Pair<String, Int>>()
             runCatching {
-                if (!file.isFile) return
-                file.readLines().forEach { line ->
-                    val trimmed = line.trim()
-                    if (trimmed.isEmpty()) return@forEach
-                    val space = trimmed.indexOf(' ')
-                    if (space <= 0) return@forEach
-                    val gain = trimmed.substring(0, space).toIntOrNull() ?: return@forEach
-                    val key = trimmed.substring(space + 1)
-                    if (key.isNotBlank()) map[key] = gain
+                if (file.isFile) {
+                    file.readLines().forEach { line ->
+                        val trimmed = line.trim()
+                        if (trimmed.isEmpty()) return@forEach
+                        val space = trimmed.indexOf(' ')
+                        if (space <= 0) return@forEach
+                        val gain = trimmed.substring(0, space).toIntOrNull() ?: return@forEach
+                        val key = trimmed.substring(space + 1)
+                        if (key.isNotBlank()) parsed.add(key to gain)
+                    }
+                }
+            }
+            synchronized(lock) {
+                if (!loaded) {
+                    for ((key, gain) in parsed) {
+                        map[key] = gain
+                    }
+                    // 先置位：文件不存在时不该每首歌都 stat 一次（与旧实现同语义）
+                    loaded = true
                 }
             }
         }
@@ -132,23 +151,27 @@ class LoudnessCache(
      */
     fun put(stableKey: String, gainMb: Int) {
         ensureLoaded()
-        synchronized(lock) { map[stableKey] = gainMb }
-        runCatching {
-            file.parentFile?.mkdirs()
-            // 淘汰发生后，磁盘上仍留着被淘汰 key 的行 —— 下次启动会重新读回来。
-            // 因此除了常规的条数整理，淘汰攒够一批也要整理一次。
-            file.appendText("$gainMb $stableKey\n")
-            appendsSinceRewrite++
-            val evicted = synchronized(lock) { evictionsSinceRewrite }
-            if (appendsSinceRewrite >= REWRITE_EVERY || evicted >= EVICT_REWRITE_EVERY) rewriteAll()
-        }.onFailure {
-            // 追加失败（目录被清、存储不可用）退化为全量写，缓存丢了能重算
-            rewriteAll()
+        synchronized(fileLock) {
+            val needRewrite = synchronized(lock) {
+                map[stableKey] = gainMb
+                appendsSinceRewrite++
+                appendsSinceRewrite >= REWRITE_EVERY || evictionsSinceRewrite >= EVICT_REWRITE_EVERY
+            }
+            runCatching {
+                file.parentFile?.mkdirs()
+                // 淘汰发生后，磁盘上仍留着被淘汰 key 的行 —— 下次启动会重新读回来。
+                // 因此除了常规的条数整理，淘汰攒够一批也要整理一次。
+                file.appendText("$gainMb $stableKey\n")
+                if (needRewrite) rewriteAllLocked()
+            }.onFailure {
+                // 追加失败（目录被清、存储不可用）退化为全量写，缓存丢了能重算
+                rewriteAllLocked()
+            }
         }
     }
 
-    /** 全量重写一份有序、无重复的文件 */
-    private fun rewriteAll() {
+    /** 全量重写一份有序、无重复的文件（调用方须已持有 [fileLock]） */
+    private fun rewriteAllLocked() {
         runCatching {
             file.parentFile?.mkdirs()
             val sb = StringBuilder()
@@ -165,8 +188,10 @@ class LoudnessCache(
                 file.writeText(sb.toString())
                 tmp.delete()
             }
-            appendsSinceRewrite = 0
-            synchronized(lock) { evictionsSinceRewrite = 0 }
+            synchronized(lock) {
+                appendsSinceRewrite = 0
+                evictionsSinceRewrite = 0
+            }
         }
     }
 }

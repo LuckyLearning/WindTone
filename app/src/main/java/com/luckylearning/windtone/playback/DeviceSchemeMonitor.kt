@@ -40,7 +40,7 @@ class DeviceSchemeMonitor(
         }
     }
 
-    /** 按 Prefs 开关同步注册；设置页切换后调用。 */
+    /** 按 Prefs 开关同步注册；设置页切换后调用。关闭开关时顺手还原已挂档的设备音效快照。 */
     fun syncRegistration() {
         val want = prefs.deviceSchemeEnabled
         if (want && !registered) {
@@ -50,8 +50,14 @@ class DeviceSchemeMonitor(
                 registered = true
                 evaluate("register")
             }
-        } else if (!want && registered) {
-            unregisterQuiet()
+        } else if (!want) {
+            val wasRegistered = registered
+            if (wasRegistered) {
+                unregisterQuiet()
+            }
+            if (wasRegistered || prefs.deviceStash.isNotEmpty() || prefs.deviceSchemeCurrent.isNotEmpty()) {
+                AudioFx.exitDeviceProfile(app)
+            }
         }
     }
 
