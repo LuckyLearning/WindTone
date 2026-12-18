@@ -7,9 +7,9 @@ import com.luckylearning.windtone.data.SettingsDefaults
  * 音频焦点丢失策略（竞品借鉴：Salt Player v12.2.1「音频焦点丢失策略」）。
  *
  * 场景：车载导航播报、来电、其它应用抢焦点时，音乐怎么办。三档：
- * - [STANDARD] **标准（默认）**：交给 Media3 内建处理 —— 瞬时丢失暂停、
- *   可闪避（can-duck）自动降音量、焦点归还自动恢复。长期丢失时由 Media3 暂停，
- *   对方停播后的续播由 [StandardFocusResume] 处理。
+ * - [STANDARD] **标准（默认）**：瞬时 / 永久丢失都暂停，可闪避（can-duck）降音量；
+ *   因失焦暂停的，**焦点归还时自动续播**（[StandardFocusResume]）。Media3 内建处理
+ *   只在瞬时丢失后恢复，永久丢失后即便系统归还焦点也不会再播，所以这一档也自己管焦点。
  * - [DUCK] **降音量让行**：瞬时丢失（含播报类 can-duck）不暂停，只把音量
  *   乘上 [Prefs] 无关的 [DUCK_VOLUME]；焦点归还自动恢复原音量；**永久**丢失
  *   仍然暂停（别的应用已长期接管，死扛只会两边都不出声）。
@@ -17,13 +17,12 @@ import com.luckylearning.windtone.data.SettingsDefaults
  * - [KEEP_PLAYING] **继续播放**：完全忽略焦点丢失（不降音量也不暂停）。
  *   适合「我就是要盖过一切」的场景；注意部分系统 / 车机可能因此直接压制音频流。
  *
- * 实现形态：STANDARD 档沿用 Media3 内建焦点管理；另两档由
- * [AudioFocusController] 自管 `AudioFocusRequest`（服务侧把
- * `handleAudioFocus` 关掉），决策集中在本纯函数，可 JVM 单测。
+ * 实现形态：三档都由 [AudioFocusController] 自管 `AudioFocusRequest`（服务侧把
+ * 播放器的 `handleAudioFocus` 关掉），决策集中在本纯函数，可 JVM 单测。
  */
 enum class FocusLossMode {
 
-    /** 标准：Media3 内建（暂停 / 降音量 / 自动恢复） */
+    /** 标准：失焦暂停、可闪避时降音量、焦点归还自动续播 */
     STANDARD,
 
     /** 瞬时丢失降音量、归还包括原音量；永久丢失暂停 */
@@ -55,21 +54,25 @@ object AudioFocusPolicy {
         /** 恢复原音量（焦点归还） */
         UNDUCK,
 
-        /** 暂停（永久丢失，DUCK 档也认） */
+        /** 暂停（DUCK 档只在永久丢失时暂停） */
         PAUSE,
     }
 
     /** @param focusChange `AudioManager` 的 AUDIOFOCUS_* 常量 */
     fun react(focusChange: Int, mode: FocusLossMode): Reaction {
-        if (mode == FocusLossMode.STANDARD) return Reaction.NONE // 该档由 Media3 内建处理，控制器不接管
+        if (focusChange != android.media.AudioManager.AUDIOFOCUS_GAIN &&
+            mode == FocusLossMode.KEEP_PLAYING
+        ) {
+            return Reaction.NONE // 该档不理会任何丢失；归还仍恢复音量，防止残留降音量
+        }
         return when (focusChange) {
             android.media.AudioManager.AUDIOFOCUS_GAIN -> Reaction.UNDUCK
-            android.media.AudioManager.AUDIOFOCUS_LOSS ->
-                if (mode == FocusLossMode.DUCK) Reaction.PAUSE else Reaction.NONE
-            android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
-            ->
-                if (mode == FocusLossMode.DUCK) Reaction.DUCK else Reaction.NONE
+            // 永久丢失：两档都暂停（别的应用已接管，死扛只会两边都不出声）
+            android.media.AudioManager.AUDIOFOCUS_LOSS -> Reaction.PAUSE
+            // 标准档瞬时丢失也暂停，焦点归还后续播；降音量档照常只降音量
+            android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ->
+                if (mode == FocusLossMode.DUCK) Reaction.DUCK else Reaction.PAUSE
+            android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> Reaction.DUCK
             else -> Reaction.NONE
         }
     }

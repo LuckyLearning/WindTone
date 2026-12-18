@@ -235,10 +235,10 @@ class PlaybackService : MediaLibraryService() {
         AudioFx.attach(player.audioSessionId)
         // 切歌淡入淡出 + 曲间响度平衡（v1.1.52）：挂自己的 Player.Listener 管理 player.volume
         TrackVolume.attach(player, this)
-        // 音频焦点丢失策略（竞品借鉴：Salt Player）：STANDARD 档走 Media3 内建，
-        // 另两档由此接管焦点（内部会改 handleAudioFocus）。
+        // 音频焦点丢失策略（竞品借鉴：Salt Player）：三档都由它接管焦点
+        // （内部会关掉 Media3 的 handleAudioFocus；标准档靠自己的焦点请求收「归还」事件来续播）。
         AudioFocusController.attach(player, this) {
-            // 让同一轮的 play() 先申请焦点；只有取消、超时或申请失败才需要主动降回普通通知。
+            // 让同一轮的 play() 先申请焦点；只有取消等待或申请失败才需要主动降回普通通知。
             scope.launch(Dispatchers.Main) {
                 if (mediaSession === session && !player.playWhenReady && !AudioFocusController.isResumePending) {
                     onUpdateNotification(session, false)

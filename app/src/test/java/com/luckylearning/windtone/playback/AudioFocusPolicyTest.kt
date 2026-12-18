@@ -8,18 +8,32 @@ import org.junit.Test
  * 音频焦点丢失策略决策（竞品借鉴：Salt Player v12.2.1）。
  *
  * 关键契约：
- * - STANDARD 档永远返回 NONE（控制器旁路，Media3 内建接管，行为与历史版本一致）；
+ * - STANDARD 档：瞬时 / 永久丢失都暂停（控制器登记等焦点归还后续播），可闪避时降音量；
  * - DUCK 档：瞬时丢失（含 can-duck）降音量、归还恢复、永久丢失暂停；
  * - KEEP_PLAYING 档：一切丢失都忽略，只有归还恢复音量（防御性，正常不会 duck 过）。
  */
 class AudioFocusPolicyTest {
 
     @Test
-    fun standardModeIsFullyDelegatedToMedia3() {
-        AudioManager.AUDIOFOCUS_GAIN.let { assertEquals(AudioFocusPolicy.Reaction.NONE, AudioFocusPolicy.react(it, FocusLossMode.STANDARD)) }
-        AudioManager.AUDIOFOCUS_LOSS.let { assertEquals(AudioFocusPolicy.Reaction.NONE, AudioFocusPolicy.react(it, FocusLossMode.STANDARD)) }
-        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT.let { assertEquals(AudioFocusPolicy.Reaction.NONE, AudioFocusPolicy.react(it, FocusLossMode.STANDARD)) }
-        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK.let { assertEquals(AudioFocusPolicy.Reaction.NONE, AudioFocusPolicy.react(it, FocusLossMode.STANDARD)) }
+    fun standardModePausesOnEveryLossAndRestoresVolumeOnGain() {
+        // 永久与瞬时丢失都暂停；续播由控制器在焦点归还时触发（StandardFocusResume）
+        assertEquals(
+            AudioFocusPolicy.Reaction.PAUSE,
+            AudioFocusPolicy.react(AudioManager.AUDIOFOCUS_LOSS, FocusLossMode.STANDARD),
+        )
+        assertEquals(
+            AudioFocusPolicy.Reaction.PAUSE,
+            AudioFocusPolicy.react(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, FocusLossMode.STANDARD),
+        )
+        // 导航播报属 can-duck：与系统默认一致，只压低音量
+        assertEquals(
+            AudioFocusPolicy.Reaction.DUCK,
+            AudioFocusPolicy.react(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, FocusLossMode.STANDARD),
+        )
+        assertEquals(
+            AudioFocusPolicy.Reaction.UNDUCK,
+            AudioFocusPolicy.react(AudioManager.AUDIOFOCUS_GAIN, FocusLossMode.STANDARD),
+        )
     }
 
     @Test

@@ -43,22 +43,7 @@ class StandardFocusResumeTest {
         override fun handleSetPlayWhenReady(playWhenReady: Boolean) = Futures.immediateVoidFuture().also {
             if (playWhenReady) plays++
             snapshot = snapshot.buildUpon()
-                .setPlaybackSuppressionReason(Player.PLAYBACK_SUPPRESSION_REASON_NONE)
                 .setPlayWhenReady(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST).build()
-        }
-
-        fun suppress(suppressed: Boolean) {
-            val reason = if (suppressed) Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
-                else Player.PLAYBACK_SUPPRESSION_REASON_NONE
-            snapshot = snapshot.buildUpon().setPlaybackSuppressionReason(reason).build()
-            invalidateState()
-        }
-
-        fun loseFocus() {
-            snapshot = snapshot.buildUpon()
-                .setPlaybackSuppressionReason(Player.PLAYBACK_SUPPRESSION_REASON_NONE)
-                .setPlayWhenReady(false, Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS).build()
-            invalidateState()
         }
 
         fun changeTrack(id: String) {
@@ -71,7 +56,8 @@ class StandardFocusResumeTest {
     private val audio = checkNotNull(app.getSystemService(AudioManager::class.java))
     private val player = TestPlayer()
     private var finished = 0
-    private val resume = StandardFocusResume(app, player) { finished++ }
+    private var requested = 0
+    private val resume = StandardFocusResume(app, player, onRequestResume = { requested++ }) { finished++ }
 
     @Before fun attach() {
         player.addListener(resume)
@@ -82,141 +68,145 @@ class StandardFocusResumeTest {
         player.removeListener(resume)
     }
 
+    /** 对方永久抢走焦点：先登记，再因失焦暂停 */
+    private fun loseFocus() {
+        resume.arm()
+        player.pause()
+    }
+
+    /** 瞬时丢失（来电、导航等）：只暂停等归还，不启用兜底 */
+    private fun loseFocusBriefly() {
+        resume.arm(watchForSilence = false)
+        player.pause()
+    }
+
     private fun media(active: Boolean, ms: Long) {
         shadowOf(audio).setIsMusicActive(active)
         shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
     }
 
-    @Test fun resumesOnceAfterOtherPlaybackStopsWithoutFocusGain() {
-        player.loseFocus()
+    // ------------------------------------------------------------ 焦点归还（主路径）
+
+    @Test fun resumesAsSoonAsFocusIsRegained() {
+        loseFocus()
         assertTrue(resume.isPending)
-        media(false, 1_000) // 对方申请焦点后还未出声
-        media(true, 3_000)
-        media(false, 500)
-        media(true, 2_000)
         assertEquals(0, player.plays)
-        media(false, 5_000)
+        resume.onFocusRegained()
         assertEquals(1, player.plays)
         assertFalse(resume.isPending)
         assertEquals(1, finished)
+    }
+
+    @Test fun longLossResumesOnRegainWithoutWatchingTheClock() {
+        loseFocus()
+        media(true, 35 * 60_000) // 对方连续播了 35 分钟
+        assertTrue(resume.isPending)
+        resume.onFocusRegained()
+        assertEquals(1, player.plays)
+        assertEquals(0, requested) // 走的是归还事件，不是兜底申请
+    }
+
+    @Test fun transientLossResumesOnRegainAndNeverGrabsFocusBack() {
+        loseFocusBriefly()
+        assertTrue(resume.isPending)
+        // 瞬时持有者安静再久也不能抢回来（对方只是还没出声，比如语音助手在听）
+        media(false, 60_000)
+        assertEquals(0, requested)
+        assertTrue(resume.isPending)
+        resume.onFocusRegained()
+        assertEquals(1, player.plays)
+    }
+
+    @Test fun regainWithoutLossDoesNothing() {
+        resume.onFocusRegained()
+        assertEquals(0, player.plays)
+        assertEquals(0, finished)
+    }
+
+    @Test fun userPlayBeforeRegainClearsPending() {
+        loseFocus()
+        player.play() // 用户自己点了播放
+        assertFalse(resume.isPending)
+        resume.onFocusRegained()
+        assertEquals(1, player.plays)
     }
 
     @Test fun manualPauseDoesNotArmResume() {
         player.pause()
-        media(true, 2_000)
-        media(false, 3_000)
+        assertFalse(resume.isPending)
+        resume.onFocusRegained()
+        media(false, 10_000)
         assertEquals(0, player.plays)
-    }
-
-    @Test fun pauseWhileAlreadyPausedCancelsResume() {
-        player.loseFocus()
-        media(true, 1_000)
-        resume.cancel()
-        media(false, 3_000)
-        assertEquals(0, player.plays)
+        assertEquals(0, requested)
     }
 
     @Test fun switchingAwayAndBackCancelsResume() {
-        player.loseFocus()
-        media(true, 1_000)
+        loseFocus()
         player.changeTrack("b")
         player.changeTrack("a")
-        media(false, 3_000)
+        assertFalse(resume.isPending)
+        resume.onFocusRegained()
         assertEquals(0, player.plays)
     }
 
     @Test fun unpluggingHeadphonesCancelsResume() {
-        player.loseFocus()
-        media(true, 1_000)
+        loseFocus()
         app.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
-        media(false, 3_000)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(resume.isPending)
+        resume.onFocusRegained()
         assertEquals(0, player.plays)
+    }
+
+    // ------------------------------------------------------------ 兜底：对方停声却占着焦点
+
+    @Test fun reRequestsFocusOnceSystemStaysQuiet() {
+        loseFocus()
+        media(true, 30_000)
+        assertEquals(0, requested)
+        media(false, 2_000)
+        assertEquals(0, requested)
+        media(false, 3_000)
+        assertEquals(1, requested)
+        assertFalse(resume.isPending)
+        assertEquals(1, finished)
+    }
+
+    @Test fun longOtherPlaybackStillRequestsAfterItStops() {
+        loseFocus()
+        media(true, 35 * 60_000)
+        assertTrue(resume.isPending)
+        assertEquals(0, requested)
+        media(false, 5_000)
+        assertEquals(1, requested)
     }
 
     @Test fun doesNotResumeDuringCall() {
-        player.loseFocus()
-        media(true, 1_000)
+        loseFocus()
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
-        media(false, 3_000)
-        assertEquals(0, player.plays)
+        media(false, 10_000)
+        assertEquals(0, requested)
         audio.mode = AudioManager.MODE_NORMAL
-        media(false, 3_000)
-        assertEquals(1, player.plays)
+        media(false, 5_000)
+        assertEquals(1, requested)
     }
 
-    @Test fun clipAlreadyClosedByTheTimePermanentLossArrives() {
-        player.loseFocus()
-        media(false, 3_000)
-        assertEquals(0, player.plays)
-        media(false, 2_000)
-        assertEquals(1, player.plays)
-    }
-
-    @Test fun videoTrackWithoutMusicFlagBlocksUntilItStops() {
-        player.loseFocus()
-        val video = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+    @Test fun pausedPlayersInSystemListDoNotBlockResume() {
+        // 系统的播放配置列表里留着已暂停、未释放的播放器（旧版据此判定「系统忙」而永不续播）
+        loseFocus()
+        val dormant = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()
-        shadowOf(audio).setActivePlaybackConfigurationsFor(listOf(video))
-        media(false, 12_000)
-        assertEquals(0, player.plays)
-        shadowOf(audio).setActivePlaybackConfigurationsFor(emptyList())
-        media(false, 2_000)
-        assertEquals(1, player.plays)
+        shadowOf(audio).setActivePlaybackConfigurationsFor(listOf(dormant))
+        media(false, 5_000)
+        assertEquals(1, requested)
     }
 
-    @Test fun transientLossWithoutGainReissuesPlayAfterVideoStops() {
-        player.suppress(true)
-        assertTrue(player.playWhenReady)
+    @Test fun resumedPlaybackStopsTheWatchdog() {
+        loseFocus()
         media(true, 3_000)
-        assertEquals(0, player.plays)
-        media(false, 2_000)
+        resume.onFocusRegained()
+        media(false, 10_000)
         assertEquals(1, player.plays)
-        assertTrue(player.isPlaying)
-    }
-
-    @Test fun normalTransientGainDoesNotIssueAnotherPlay() {
-        player.suppress(true)
-        media(true, 1_000)
-        player.suppress(false)
-        media(false, 3_000)
-        assertFalse(resume.isPending)
-        assertEquals(0, player.plays)
-    }
-
-    @Test fun transientLossBecomingPermanentKeepsActivityHistory() {
-        player.suppress(true)
-        media(true, 1_000)
-        player.loseFocus()
-        media(false, 2_000)
-        assertEquals(1, player.plays)
-        assertEquals(1, finished)
-    }
-
-    @Test fun silentTransientFocusHolderIsNotInterrupted() {
-        player.suppress(true)
-        media(false, 12_000)
-        assertFalse(resume.isPending)
-        assertEquals(0, player.plays)
-    }
-
-    @Test fun longOtherPlaybackStillResumesWhenItStops() {
-        // 对方连续播了 35 分钟（超过旧版 10 分钟上限）：等待必须还在，停播后要续播。
-        player.loseFocus()
-        assertTrue(resume.isPending)
-        media(true, 35 * 60_000)
-        assertTrue(resume.isPending)
-        assertEquals(0, player.plays)
-        media(false, 2_000)
-        assertEquals(1, player.plays)
-        assertFalse(resume.isPending)
-        assertEquals(1, finished)
-    }
-
-    @Test fun longTransientSuppressionStillReissuesPlayAfterVideoStops() {
-        player.suppress(true)
-        media(true, 35 * 60_000)
-        assertEquals(0, player.plays)
-        media(false, 2_000)
-        assertEquals(1, player.plays)
+        assertEquals(0, requested)
     }
 }
