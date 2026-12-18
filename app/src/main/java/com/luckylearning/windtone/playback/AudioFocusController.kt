@@ -7,7 +7,6 @@ import android.media.AudioManager
 import android.os.Build
 import androidx.media3.exoplayer.ExoPlayer
 import com.luckylearning.windtone.data.Prefs
-import com.luckylearning.windtone.data.SettingsDefaults
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,8 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * 音频焦点丢失策略的**服务端执行者**（竞品借鉴：Salt Player）。
  *
  * 职责边界：
- * - **STANDARD 档**：什么都不做 —— `handleAudioFocus = true` 交给 Media3 内建，
- *   行为与历史版本完全一致；
+ * - **STANDARD 档**：Media3 管理焦点，[StandardFocusResume] 在系统未归还焦点时补续播；
  * - **DUCK / KEEP_PLAYING 档**：接管焦点 —— 把播放器的 `handleAudioFocus` 关掉，
  *   自己持有 `AudioFocusRequest`，按 [AudioFocusPolicy.react] 的决策落动作
  *   （降音量走 [TrackVolume.setDucked]，暂停走 `player.pause()`）。
@@ -33,10 +31,13 @@ object AudioFocusController {
     private var appContext: Context? = null
     private var player: ExoPlayer? = null
     private var request26: AudioFocusRequest? = null
+    private var standardResume: StandardFocusResume? = null
+    private var onResumeFinished: (() -> Unit)? = null
+    val isResumePending: Boolean get() = standardResume?.isPending == true
 
     private val _mode = MutableStateFlow(FocusLossMode.STANDARD)
 
-    /** 当前档位（设置页展示用；STANDARD 时控制器实际上是旁路） */
+    /** 当前档位（设置页展示用） */
     val mode: StateFlow<FocusLossMode> = _mode.asStateFlow()
 
     private val audioManager: AudioManager?
@@ -49,9 +50,10 @@ object AudioFocusController {
     // ------------------------------------------------------------ 生命周期
 
     /** [PlaybackService.onCreate] 调用：读 prefs 初始化，并把档位套到播放器上 */
-    fun attach(player: ExoPlayer, context: Context) {
+    fun attach(player: ExoPlayer, context: Context, onResumeFinished: () -> Unit) {
         this.appContext = context.applicationContext
         this.player = player
+        this.onResumeFinished = onResumeFinished
         val stored = runCatching { Prefs(context).focusLossMode }.getOrDefault("")
         apply(
             runCatching { FocusLossMode.valueOf(stored) }.getOrDefault(FocusLossMode.STANDARD),
@@ -60,8 +62,22 @@ object AudioFocusController {
 
     /** [PlaybackService.onDestroy] 调用：归还焦点、撤请求 */
     fun release() {
+        onResumeFinished = null
+        detachStandardResume()
         abandonFocus()
         player = null
+    }
+
+    fun cancelPendingResume(reason: String) {
+        standardResume?.cancel(reason)
+    }
+
+    private fun detachStandardResume() {
+        standardResume?.let {
+            player?.removeListener(it)
+            it.cancel("切换档位或释放服务")
+        }
+        standardResume = null
     }
 
     // ------------------------------------------------------------ 设置入口
@@ -81,6 +97,7 @@ object AudioFocusController {
             return
         }
         // 先撤掉旧档的请求，再换档 —— 反过来会出现「Media3 与自管同时持焦点」
+        detachStandardResume()
         abandonFocus()
 
         val custom = newMode != FocusLossMode.STANDARD
@@ -94,7 +111,13 @@ object AudioFocusController {
 
         _mode.value = newMode
         TrackVolume.setDucked(false)
-        if (custom && p.isPlaying) requestFocus()
+        if (!custom) {
+            standardResume = StandardFocusResume(checkNotNull(appContext), p) {
+                onResumeFinished?.invoke()
+            }.also { p.addListener(it) }
+        } else if (p.isPlaying) {
+            requestFocus()
+        }
     }
 
     /** [PlaybackService] 的 `onIsPlayingChanged` 挂钩：自定义档位下起播要 / 停播不要焦点 */

@@ -33,6 +33,7 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.lyrics.LockScreenLyricPublisher
 import com.luckylearning.windtone.data.CrashLog
 import com.luckylearning.windtone.data.Prefs
+import com.luckylearning.windtone.diag.DiagLog
 import com.luckylearning.windtone.data.online.OnlineResolver
 import com.luckylearning.windtone.data.online.OnlineTrackStore
 import com.luckylearning.windtone.data.online.ResolvedUrl
@@ -172,7 +173,10 @@ class PlaybackService : MediaLibraryService() {
 
         PlayerHandle.player = player
         PlaybackQualityProbe.attach(player)
-        SleepTimer.fireAction = { player.pause() }
+        SleepTimer.fireAction = {
+            AudioFocusController.cancelPendingResume("睡眠定时")
+            player.pause()
+        }
 
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -185,7 +189,6 @@ class PlaybackService : MediaLibraryService() {
                 // 「先开 App 后放歌」的用户会一直停在「不可用」，只能杀进程重来。
                 if (isPlaying) AudioFx.retryIfUnavailable(player.audioSessionId)
                 // 音频焦点丢失策略（DUCK / KEEP_PLAYING 档）：起播要焦点、停播归还。
-                // STANDARD 档内部直接短路，零开销。
                 AudioFocusController.onIsPlayingChanged(isPlaying)
                 pushWidget()
             }
@@ -232,8 +235,23 @@ class PlaybackService : MediaLibraryService() {
         TrackVolume.attach(player, this)
         // 音频焦点丢失策略（竞品借鉴：Salt Player）：STANDARD 档走 Media3 内建，
         // 另两档由此接管焦点（内部会改 handleAudioFocus）。
-        AudioFocusController.attach(player, this)
+        AudioFocusController.attach(player, this) {
+            // 让同一轮的 play() 先申请焦点；只有取消、超时或申请失败才需要主动降回普通通知。
+            scope.launch(Dispatchers.Main) {
+                if (mediaSession === session && !player.playWhenReady && !AudioFocusController.isResumePending) {
+                    onUpdateNotification(session, false)
+                }
+            }
+        }
         pushWidget()
+    }
+
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        // Media3 1.4.1 在 playWhenReady=false 时会退出前台。target 35 起，退到后台
+        // 且没有前台服务的应用无法再次取得音频焦点。仅保留已经开始播放的这次等待。
+        val waiting = session === mediaSession && AudioFocusController.isResumePending
+        if (waiting && !startInForegroundRequired) DiagLog.log("FOCUS", "等待续播，保留前台播放服务")
+        super.onUpdateNotification(session, startInForegroundRequired || waiting)
     }
 
     // ================================================================ 浏览树
@@ -246,6 +264,19 @@ class PlaybackService : MediaLibraryService() {
      * 与项目里其它 catch 块的口径一致（见《AI 开发指南》「诊断可观测性」）。
      */
     private inner class LibraryCallback : MediaLibrarySession.Callback {
+
+        override fun onPlayerInteractionFinished(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            playerCommands: Player.Commands,
+        ) {
+            // 焦点暂停后再收到暂停指令，播放器状态可能不变，仍须尊重用户操作。
+            if (playerCommands.contains(Player.COMMAND_PLAY_PAUSE) ||
+                playerCommands.contains(Player.COMMAND_STOP)
+            ) {
+                AudioFocusController.cancelPendingResume("媒体控制指令")
+            }
+        }
 
         override fun onConnect(
             session: MediaSession,
@@ -498,6 +529,7 @@ class PlaybackService : MediaLibraryService() {
         runCatching { (application as com.luckylearning.windtone.MusicApp).container.playback.flushPendingListen() }
         val player = mediaSession?.player
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
+            AudioFocusController.cancelPendingResume("移除任务")
             stopSelf()
         }
     }

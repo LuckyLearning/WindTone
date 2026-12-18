@@ -8,8 +8,8 @@ import com.luckylearning.windtone.data.SettingsDefaults
  *
  * 场景：车载导航播报、来电、其它应用抢焦点时，音乐怎么办。三档：
  * - [STANDARD] **标准（默认）**：交给 Media3 内建处理 —— 瞬时丢失暂停、
- *   可闪避（can-duck）自动降音量、焦点归还自动恢复、永久丢失暂停。
- *   与既有行为完全一致（`handleAudioFocus = true`），不引入任何新风险。
+ *   可闪避（can-duck）自动降音量、焦点归还自动恢复。长期丢失时由 Media3 暂停，
+ *   对方停播后的续播由 [StandardFocusResume] 处理。
  * - [DUCK] **降音量让行**：瞬时丢失（含播报类 can-duck）不暂停，只把音量
  *   乘上 [Prefs] 无关的 [DUCK_VOLUME]；焦点归还自动恢复原音量；**永久**丢失
  *   仍然暂停（别的应用已长期接管，死扛只会两边都不出声）。
