@@ -15,8 +15,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,19 +54,18 @@ fun PlaylistCover(
     val customPath = coverUri.trim().takeIf { it.isNotBlank() && !it.startsWith("track:") }
     val targetPx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(64) }
     val cacheKey = customPath?.let { "$it@$targetPx" }
-    val bitmap by produceState<ImageBitmap?>(
-        initialValue = cacheKey?.let { playlistCoverCache.get(it) },
-        customPath,
-        targetPx,
-    ) {
+    var bitmap by remember(customPath, targetPx) {
+        mutableStateOf<ImageBitmap?>(cacheKey?.let { playlistCoverCache.get(it) })
+    }
+    LaunchedEffect(customPath, targetPx) {
         if (customPath == null || cacheKey == null) {
-            value = null
-            return@produceState
+            bitmap = null
+            return@LaunchedEffect
         }
         val cached = playlistCoverCache.get(cacheKey)
         if (cached != null) {
-            value = cached
-            return@produceState
+            bitmap = cached
+            return@LaunchedEffect
         }
         val decoded = withContext(Dispatchers.IO) {
             decodeSampledCoverBitmap(customPath, targetPx)
@@ -71,7 +73,7 @@ fun PlaylistCover(
         if (decoded != null) {
             playlistCoverCache.put(cacheKey, decoded)
         }
-        value = decoded
+        bitmap = decoded
     }
     val shownBitmap = bitmap
     if (shownBitmap != null) {
