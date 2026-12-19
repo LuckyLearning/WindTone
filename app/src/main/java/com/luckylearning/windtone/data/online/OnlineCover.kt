@@ -133,6 +133,9 @@ object OnlineCover {
      *
      * 直接地址（搜索结果里的 https 图、展开过 `{size}` 的酷狗图）立刻返回。
      * 酷我只有 `pic.web` 或干脆没有 coverUrl 时，再请求一次换出真实地址并缓存。
+     * 酷狗（v1.3.76）：歌单详情 / 榜单 / 艺人曲目只给 `album_id`，入库后 coverUrl 为空，
+     * 这里按 `imge.kugou.com/stdmusic/480/{albumId}.jpg` 兜底拼出地址（实测可直接下到 JPEG）。
+     * 一处兜底覆盖缩略图、播放页与「边播边存 / 整单下载」的内嵌封面。
      * 缓存里只放归一后的图片地址，不放解析端点。
      */
     internal suspend fun imageUrl(track: OnlineTrack): String? {
@@ -140,6 +143,13 @@ object OnlineCover {
         OnlineCoverUrls.directImage(track.coverUrl, rawImg(track))?.let { direct ->
             synchronized(urlCache) { urlCache.put(track.stableKey, direct) }
             return direct
+        }
+        // 酷狗兜底：无封面地址时用 raw.albumId 拼图床地址（歌单详情等来源没有 Image 字段）
+        if (track.sourceId == "kg") {
+            OnlineCoverUrls.kugouAlbumCover(rawAlbumId(track))?.let { kg ->
+                synchronized(urlCache) { urlCache.put(track.stableKey, kg) }
+                return kg
+            }
         }
         if (track.sourceId != "kw" && !OnlineCoverUrls.isKuwoResolver(track.coverUrl)) return null
         val resolved = resolveImageUrl(track.coverUrl, track.songId) ?: return null
@@ -527,6 +537,10 @@ object OnlineCover {
 
     private fun rawImg(track: OnlineTrack): String? =
         runCatching { JSONObject(track.raw).optString("img") }.getOrNull()
+
+    /** raw 里的专辑号（酷狗封面兜底用；各家 JSON 里的键统一是 `albumId`） */
+    private fun rawAlbumId(track: OnlineTrack): String? =
+        runCatching { JSONObject(track.raw).optString("albumId") }.getOrNull()
 
     /** `pic.web` 返回图片 URL 文本，再归一（https / `{size}`）。 */
     private fun resolveKuwo(songId: String): String? {

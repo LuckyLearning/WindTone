@@ -118,6 +118,7 @@ internal fun AdaptiveHeader(
     onOpenDrawer: () -> Unit,
     onQuery: (String) -> Unit,
     onSort: (SortOrder) -> Unit,
+    onToggleSortDirection: () -> Unit = {},
     onFormatFilter: (LibraryFormatFilter) -> Unit,
     onSubmitSearch: (String) -> Unit,
     onClearSearchHistory: () -> Unit,
@@ -133,6 +134,7 @@ internal fun AdaptiveHeader(
             toolsActions = tools,
             onSelectView = onSelectView,
             onSort = onSort,
+            onToggleSortDirection = onToggleSortDirection,
         )
     } else {
         LibraryHeader(
@@ -141,6 +143,7 @@ internal fun AdaptiveHeader(
             onOpenDrawer = onOpenDrawer,
             onQuery = onQuery,
             onSort = onSort,
+            onToggleSortDirection = onToggleSortDirection,
             onFormatFilter = onFormatFilter,
             onRequestPermission = tools.onRequestPermission,
             onImportFolder = tools.onImportFolder,

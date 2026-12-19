@@ -7,6 +7,7 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.ui.defaultSort
+import com.luckylearning.windtone.ui.isAscending
 import com.luckylearning.windtone.ui.labelRes
 import com.luckylearning.windtone.ui.sortOptions
 import org.junit.After
@@ -203,6 +204,97 @@ class SortOrderPrefsTest {
             SortOrder.SIZE,
         )
         assertEquals(listOf("big.flac", "mid.mp3", "small.mp3"), sorted.map { it.displayName })
+    }
+
+    // ------------------------------------------------------------ v1.3.76 升 / 降序切换
+
+    /** 天然方向：文本类升序，时长 / 添加时间 / 大小降序（切换以它为基准） */
+    @Test
+    fun naturalDirectionMatchesEachSortKind() {
+        assertTrue(SortOrder.TITLE.naturalAscending)
+        assertTrue(SortOrder.ARTIST.naturalAscending)
+        assertTrue(SortOrder.FILE_NAME.naturalAscending)
+        assertFalse(SortOrder.DATE_ADDED.naturalAscending)
+        assertFalse(SortOrder.DURATION.naturalAscending)
+        assertFalse(SortOrder.SIZE.naturalAscending)
+    }
+
+    /**
+     * 实际方向 = 天然方向 xor 反转位。UI 文案与排序结果都从这里取，
+     * 两条路径必须一致，否则会出现「写着升序、排出来是降序」。
+     */
+    @Test
+    fun effectiveDirectionIsNaturalXorReversed() {
+        assertTrue(SortOrder.TITLE.isAscending(false))
+        assertFalse(SortOrder.TITLE.isAscending(true))
+        assertFalse(SortOrder.DATE_ADDED.isAscending(false))
+        assertTrue(SortOrder.DATE_ADDED.isAscending(true))
+    }
+
+    /** 反转位确实把按标题、按添加时间都掉个头 */
+    @Test
+    fun reversedFlipsBothTextAndTimeSorts() {
+        fun song(name: String, added: Long) = Song(
+            id = name.hashCode().toLong(),
+            uri = Uri.parse("file:///music/$name"),
+            title = name,
+            artist = "a",
+            album = "b",
+            dateAdded = added,
+            sizeBytes = 1_000L,
+            displayName = name,
+        )
+        val songs = listOf(
+            song("c.mp3", 300L),
+            song("a.mp3", 100L),
+            song("b.mp3", 200L),
+        )
+        val repo = MusicRepository(context, prefs)
+        assertEquals(
+            listOf("a.mp3", "b.mp3", "c.mp3"),
+            repo.sort(songs, SortOrder.TITLE, reversed = false).map { it.displayName },
+        )
+        assertEquals(
+            listOf("c.mp3", "b.mp3", "a.mp3"),
+            repo.sort(songs, SortOrder.TITLE, reversed = true).map { it.displayName },
+        )
+        assertEquals(
+            listOf("c.mp3", "b.mp3", "a.mp3"),
+            repo.sort(songs, SortOrder.DATE_ADDED, reversed = false).map { it.displayName },
+        )
+        assertEquals(
+            listOf("a.mp3", "b.mp3", "c.mp3"),
+            repo.sort(songs, SortOrder.DATE_ADDED, reversed = true).map { it.displayName },
+        )
+    }
+
+    /** 歌单内顺序是用户亲手拖出来的，反转位对它无效（UI 也因此不显示切换项） */
+    @Test
+    fun playlistOrderIgnoresReversed() {
+        fun song(name: String) = Song(
+            id = name.hashCode().toLong(),
+            uri = Uri.parse("file:///music/$name"),
+            title = name,
+            artist = "a",
+            album = "b",
+            displayName = name,
+        )
+        val songs = listOf(song("z"), song("a"), song("m"))
+        val repo = MusicRepository(context, prefs)
+        assertEquals(
+            listOf("z", "a", "m"),
+            repo.sort(songs, SortOrder.PLAYLIST_ORDER, reversed = true).map { it.displayName },
+        )
+    }
+
+    /** 反转位落盘后重新构造 Prefs 仍读得到（切换方向跨重启保留） */
+    @Test
+    fun sortReversedPersistsAcrossPrefsInstances() {
+        assertFalse(Prefs(context).sortReversed)
+        prefs.sortReversed = true
+        assertTrue(Prefs(context).sortReversed)
+        prefs.sortReversed = false
+        assertFalse(Prefs(context).sortReversed)
     }
 
     private fun rawPreferences() =

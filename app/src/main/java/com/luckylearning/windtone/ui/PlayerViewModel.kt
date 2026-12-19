@@ -17,6 +17,7 @@ import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.runCatchingCancellable
 import com.luckylearning.windtone.overlay.LyricOverlayBus
 import com.luckylearning.windtone.playback.PlayerActions
+import com.luckylearning.windtone.playback.SongDownloader
 import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.state.PlayerUiState
@@ -127,6 +128,27 @@ class PlayerViewModel(private val app: Application) :
         }
         audioInfoCache.put(song.stableKey, info)
         return info
+    }
+
+    /**
+     * 播放页「下载当前歌曲」：把正在听的这一首显式存到下载目录（v1.3.76）。
+     *
+     * 结果通过 MessageBus 弹提示，界面只管调用。本地曲 / 未配置目录 / 未授权等情况
+     * 都给出明确文案，而不是静默无反应。
+     */
+    fun downloadCurrentSong() {
+        val song = engine.player.value.current ?: return
+        viewModelScope.launch {
+            when (SongDownloader.download(app, song)) {
+                SongDownloader.Result.Saved -> messages.post("已下载到本地音乐")
+                SongDownloader.Result.AlreadySaved -> messages.post("这首歌已在下载目录")
+                SongDownloader.Result.NotOnline -> messages.post("本地歌曲无需下载")
+                SongDownloader.Result.NoDirectory -> messages.post("请先在设置中选择下载目录")
+                SongDownloader.Result.NoPermission -> messages.post("下载目录无写入权限，请重新选择")
+                SongDownloader.Result.NoSource -> messages.post("暂无法解析该歌曲，下载失败")
+                SongDownloader.Result.Failed -> messages.post("下载失败，请稍后重试")
+            }
+        }
     }
 
     /** 播放页展开 / 再次进入时的歌词兜底：只在当前曲没有歌词时重载一次 */

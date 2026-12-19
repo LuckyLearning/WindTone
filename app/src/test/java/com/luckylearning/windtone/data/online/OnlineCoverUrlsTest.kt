@@ -119,6 +119,28 @@ class OnlineCoverUrlsTest {
     }
 
     @Test
+    fun kugouAlbumIdBuildsARealCoverUrl() {
+        // 歌单详情 / 榜单只给 album_id，没有 Image 字段；按专辑号拼图床地址兜底
+        assertEquals(
+            "https://imge.kugou.com/stdmusic/480/15294699.jpg",
+            OnlineCoverUrls.kugouAlbumCover("15294699"),
+        )
+        assertEquals(
+            "https://imge.kugou.com/stdmusic/480/15294699.jpg",
+            OnlineCoverUrls.kugouAlbumCover(" 15294699 "),
+        )
+    }
+
+    @Test
+    fun kugouAlbumCoverRejectsNonNumericIds() {
+        assertNull(OnlineCoverUrls.kugouAlbumCover(null))
+        assertNull(OnlineCoverUrls.kugouAlbumCover(""))
+        assertNull(OnlineCoverUrls.kugouAlbumCover("abc"))
+        assertNull(OnlineCoverUrls.kugouAlbumCover("15294699.jpg"))
+        assertNull(OnlineCoverUrls.kugouAlbumCover("0x123"))
+    }
+
+    @Test
     fun webpMagicCountsAsAnImage() {
         val bytes = ByteArray(16)
         "RIFF".toByteArray().copyInto(bytes, 0)

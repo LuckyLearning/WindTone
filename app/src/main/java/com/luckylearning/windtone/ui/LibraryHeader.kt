@@ -150,6 +150,8 @@ internal fun LibraryHeader(
     onOpenDrawer: () -> Unit,
     onQuery: (String) -> Unit,
     onSort: (SortOrder) -> Unit,
+    /** 切换当前排序项的升 / 降序（v1.3.76） */
+    onToggleSortDirection: () -> Unit = {},
     onFormatFilter: (LibraryFormatFilter) -> Unit,
     onRequestPermission: () -> Unit,
     onImportFolder: () -> Unit,
@@ -167,8 +169,21 @@ internal fun LibraryHeader(
     var sortMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf(false) }
+    // v1.3.76：搜索框是「草稿态」，输入的字不即时过滤；点搜索 / 回车提交后，关键词
+    // 作为结果筛选面板上的 chip 生效（library.query），输入框随即清空。这样搜索词不再
+    // 一直占着输入框，结果页顶部能一眼看到「当前筛的是什么」并可点掉。
+    var searchDraft by remember { mutableStateOf("") }
     var filterSheet by remember { mutableStateOf(false) }
     var viewMenu by remember { mutableStateOf(false) }
+
+    fun commitSearch(text: String) {
+        val q = text.trim()
+        if (q.isEmpty()) return
+        onQuery(q)
+        onSubmitSearch(q)
+        searchDraft = ""
+        searchMode = false
+    }
 
     // ------------------------------------------------------ 搜索框语音听写（2026-10-27）
     //
@@ -188,10 +203,7 @@ internal fun LibraryHeader(
         val text = result.data
             ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             ?.firstOrNull()
-        if (!text.isNullOrBlank()) {
-            onQuery(text)
-            onSubmitSearch(text)
-        }
+        if (!text.isNullOrBlank()) commitSearch(text)
     }
 
     // v2 玻璃顶栏：规范要求「顶栏统一半透明 + 彩色描边」。此前这里是透明裸 Column，
@@ -240,7 +252,12 @@ internal fun LibraryHeader(
                 Spacer(Modifier.weight(1f))
             }
 
-            IconButton(onClick = { searchMode = !searchMode }) {
+            IconButton(onClick = {
+                searchMode = !searchMode
+                // 收起搜索框时清掉未提交的草稿；已生效的搜索词（query）不受影响，
+                // 仍以 chip 形式留在结果筛选面板上。
+                if (!searchMode) searchDraft = ""
+            }) {
                 Icon(
                     imageVector = if (searchMode) Icons.Filled.Close else Icons.Filled.Search,
                     contentDescription = stringResource(
@@ -279,6 +296,23 @@ internal fun LibraryHeader(
                 // （v1.1.4 排序下沉：歌曲选按标题、专辑选按专辑名，互不影响）。
                 // 文案也跟着视图变，如文件夹视图下 TITLE 显示成「按文件夹名」。
                 AppMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    // v1.3.76：排序项之后紧跟一个「升 / 降序」切换项，当前实际方向直接写在
+                    // 文案里（`naturalAscending xor sortReversed`），点一下即翻转。
+                    // 歌单内顺序是用户亲手拖出来的，反转无意义（见 MusicRepository.sort），
+                    // 此时不显示该项，避免出现「点了没反应」的按钮。
+                    if (library.sortOrder != SortOrder.PLAYLIST_ORDER) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.sort_toggle_direction) +
+                                        " · " + library.sortOrder.directionLabel(library.sortReversed),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            onClick = { onToggleSortDirection(); sortMenu = false },
+                        )
+                    }
                     library.view.sortOptions.forEach { order ->
                         DropdownMenuItem(
                             text = {
@@ -396,13 +430,13 @@ internal fun LibraryHeader(
 
         if (searchMode) {
             OutlinedTextField(
-                value = library.query,
-                onValueChange = onQuery,
+                value = searchDraft,
+                onValueChange = { searchDraft = it },
                 placeholder = { Text(stringResource(R.string.lib_search_hint)) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.small,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSubmitSearch(library.query) }),
+                keyboardActions = KeyboardActions(onSearch = { commitSearch(searchDraft) }),
                 trailingIcon = {
                     IconButton(onClick = {
                         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -440,7 +474,7 @@ internal fun LibraryHeader(
                     .padding(top = 6.dp)
                     .focusRequester(searchFocus),
             )
-            if (library.query.isBlank() && library.searchHistory.isNotEmpty()) {
+            if (searchDraft.isBlank() && library.searchHistory.isNotEmpty()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -459,10 +493,7 @@ internal fun LibraryHeader(
                     ) {
                         library.searchHistory.forEach { h ->
                             AssistChip(
-                                onClick = {
-                                    onQuery(h)
-                                    onSubmitSearch(h)
-                                },
+                                onClick = { commitSearch(h) },
                                 label = { Text(h, fontSize = 12.sp) },
                             )
                         }
@@ -540,8 +571,9 @@ internal fun LibraryHeader(
                 // 点这段文字与点排序图标等价，打开同一个当前视图的排序菜单。
                 Text(
                     text = stringResource(
-                        R.string.lib_sort_current,
+                        R.string.lib_sort_current_with_direction,
                         library.sortOrder.displayName(library.view),
+                        library.sortOrder.directionLabel(library.sortReversed),
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
@@ -565,7 +597,7 @@ internal fun LibraryHeader(
             }
         }
 
-        if (library.formatFilter.isActive) {
+        if (library.formatFilter.isActive || library.query.isNotBlank()) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -574,6 +606,19 @@ internal fun LibraryHeader(
                     .horizontalScroll(rememberScrollState())
                     .padding(top = 6.dp),
             ) {
+                // v1.3.76：提交的搜索词作为筛选 chip 显示在结果面板上，点它清除。
+                // 搜索框已经清空，用户不会以为「搜索框里还留着词」；筛的是什么一眼可见。
+                if (library.query.isNotBlank()) {
+                    AssistChip(
+                        onClick = { onQuery("") },
+                        label = {
+                            Text(
+                                stringResource(R.string.lib_search_chip, library.query),
+                                fontSize = 12.sp,
+                            )
+                        },
+                    )
+                }
                 if (library.formatFilter.losslessOnly) {
                     AssistChip(
                         onClick = {

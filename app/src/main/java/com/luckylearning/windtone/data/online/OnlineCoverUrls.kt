@@ -61,6 +61,23 @@ internal object OnlineCoverUrls {
     fun directImage(coverUrl: String?, rawImg: String?): String? =
         normalizeImage(coverUrl) ?: normalizeImage(rawImg)
 
+    /**
+     * 酷狗「专辑号 → 封面」的拼装（2026-12-19 实测）。
+     *
+     * 酷狗歌单详情 / 榜单 / 艺人热门曲目**只给 `album_id`、不给图片地址**（搜索结果才给
+     * 带 `{size}` 的 `Image`）。这些来源入库后 coverUrl 为空，[OnlineCover.imageUrl] 以前
+     * 只对酷我有一条兜底，酷狗就直接返回 null → 播放页 / 列表 / 保存的封面全是占位图。
+     *
+     * 实测 `https://imge.kugou.com/stdmusic/480/{albumId}.jpg` 可直接下到 JPEG
+     * （与搜索那条 `{size}` 模板同主机，Referer 同样用 `https://www.kugou.com/`）。
+     * 只接受纯数字专辑号，避免把空串 / 非数字拼成一个必然 404 的地址。
+     */
+    fun kugouAlbumCover(albumId: String?): String? {
+        val id = albumId?.trim()?.takeIf { it.isNotEmpty() && it.all { ch -> ch in '0'..'9' } }
+            ?: return null
+        return normalizeImage("https://imge.kugou.com/stdmusic/480/$id.jpg")
+    }
+
     fun refererFor(url: String): String? {
         val host = hostOf(url)
         return when {

@@ -129,6 +129,8 @@ internal fun CarLibraryHeader(
     onSelectView: (LibraryView) -> Unit = {},
     /** 排序（当前视图，偏好按视图保存）：车机此前完全没有入口，v1.3.57 补齐 */
     onSort: (SortOrder) -> Unit = {},
+    /** 切换当前排序项的升 / 降序（v1.3.76） */
+    onToggleSortDirection: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     var searchMode by remember { mutableStateOf(false) }
@@ -253,8 +255,9 @@ internal fun CarLibraryHeader(
             Spacer(Modifier.width(14.dp))
             Text(
                 text = stringResource(
-                    R.string.lib_sort_current,
+                    R.string.lib_sort_current_with_direction,
                     library.sortOrder.displayName(library.view),
+                    library.sortOrder.directionLabel(library.sortReversed),
                 ),
                 style = MaterialTheme.typography.titleMedium,
                 color = scheme.primary,
@@ -271,6 +274,25 @@ internal fun CarLibraryHeader(
                     )
                 }
                 AppMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    // v1.3.76：升 / 降序切换项，与手机端同一份文案与行为。
+                    // 歌单内顺序是用户亲手拖出来的，反转无意义，此时不显示（同手机端）。
+                    if (library.sortOrder != SortOrder.PLAYLIST_ORDER) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(R.string.sort_toggle_direction) + " · " +
+                                        library.sortOrder.directionLabel(library.sortReversed),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.primary,
+                                )
+                            },
+                            onClick = {
+                                sortMenu = false
+                                onToggleSortDirection()
+                            },
+                        )
+                    }
                     library.view.sortOptions.forEach { order ->
                         DropdownMenuItem(
                             text = {

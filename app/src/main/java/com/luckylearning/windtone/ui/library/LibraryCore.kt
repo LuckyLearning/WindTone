@@ -600,6 +600,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         // 排序方式按**当前视图**取（v1.1.4 排序下沉）；老用户新键缺失时会继承旧的全局值。
         val view = _library.value.view
         val currentSort = prefs.sortOrder(view.name, view.defaultSort)
+        val currentReversed = prefs.sortReversed
         val sorted = withContext(Dispatchers.Default) {
             // 流派 / 年代 / 合辑艺人 / 碟号自 v8 起是 songs 表的列，装载时随行读出，
             // 不必再向 Prefs 侧 JSON 缓存 overlay 三次（旧实现每首歌要 copy 三遍）
@@ -611,7 +612,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                     album = if (st.overrideAlbum != null) st.overrideAlbum else song.album,
                 )
             }
-            val ordered = repository.sort(decorated, currentSort)
+            val ordered = repository.sort(decorated, currentSort, currentReversed)
             PinyinIndex.build(ordered)
             ordered
         }
@@ -646,6 +647,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 songs = sorted,
                 formatFilter = filter,
                 sortOrder = currentSort,
+                sortReversed = currentReversed,
                 visible = visible,
                 letterIndex = letters,
                 detailSongs = if (currentGroup != null) detail else it.detailSongs,
@@ -742,7 +744,11 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         // 只改**当前视图**的排序（v1.1.4 排序下沉）：在专辑里选「按歌手」，
         // 歌曲列表的「按标题」不受影响。
         prefs.setSortOrder(_library.value.view.name, order)
-        // 全库排序 + 过滤 + 字母索引移到 Default，避免主线程卡顿（万首库几十毫秒）。
+        applySort(order, prefs.sortReversed)
+    }
+
+    /** setSort / toggleSortDirection 共用的重排：全库排序 + 过滤 + 字母索引移到 Default。 */
+    private fun applySort(order: SortOrder, reversed: Boolean) {
         val generation = ++browseGeneration
         browseJob?.cancel()
         browseJob = scope.launch {
@@ -750,7 +756,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             val query = _library.value.query
             val filter = _library.value.formatFilter
             val (sorted, visible, letters) = withContext(Dispatchers.Default) {
-                val s = repository.sort(source, order)
+                val s = repository.sort(source, order, reversed)
                 val v = searchSongs(applyLibraryFormatFilter(s, filter), query)
                 Triple(s, v, buildLetterIndex(v))
             }
@@ -758,6 +764,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             _library.update {
                 it.copy(
                     sortOrder = order,
+                    sortReversed = reversed,
                     songs = sorted,
                     visible = visible,
                     letterIndex = letters,
@@ -766,6 +773,12 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             playback.setLibrarySongs(sorted)
             refreshGroups()
         }
+    }
+
+    override fun toggleSortDirection() {
+        val next = !prefs.sortReversed
+        prefs.sortReversed = next
+        applySort(_library.value.sortOrder, next)
     }
 
     // ---------------------------------------------------------- 视图切换
@@ -794,12 +807,19 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             val query = _library.value.query
             val filter = _library.value.formatFilter
             val result = withContext(Dispatchers.Default) {
-                val sorted = repository.sort(source, order)
+                val sorted = repository.sort(source, order, prefs.sortReversed)
                 val v = searchSongs(applyLibraryFormatFilter(sorted, filter), query)
                 Triple(sorted, v, buildLetterIndex(v))
             }
             if (generation != browseGeneration) return@launch
-            _library.update { it.copy(songs = result.first, visible = result.second, letterIndex = result.third) }
+            _library.update {
+                it.copy(
+                    songs = result.first,
+                    visible = result.second,
+                    letterIndex = result.third,
+                    sortReversed = prefs.sortReversed,
+                )
+            }
             playback.setLibrarySongs(result.first)
             if (view.isGroupView()) refreshGroups()
             if (view == LibraryView.PLAYLIST) session.playlists.refreshPlaylists()
@@ -851,6 +871,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         // 文件夹名 / 专辑名 / 歌手名，统一走拼音首字母序 —— 也正是原来的固定行为，
         // 所以默认值下这里与重构前完全一致。
         val order = prefs.sortOrder(view.name, view.defaultSort)
+        val reversed = snapshot.sortReversed
         val ordered = when {
             // 年代默认按年份数字降序（未知垫底）；其它排序仍跟通用分支
             view == LibraryView.YEAR && order != SortOrder.DATE_ADDED -> sortYearGroups(groups)
@@ -861,7 +882,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             SortOrder.DATE_ADDED -> groups.sortedByDescending { it.sample?.dateAdded ?: 0L }
             else -> groups.sortedWith(compareBy({ PinyinIndex.initialOf(it.title) }, { it.title.lowercase() }))
         
-            }
+            }.let { if (reversed) it.asReversed() else it }
         }
         // 搜索框在分组视图下按「分组标题」过滤（文本 / 全拼 / 首字母），与歌曲视图的
         // visible 过滤各管各的——分组视图显示的是 groups，不叠加这一层就会「搜了没反应」。

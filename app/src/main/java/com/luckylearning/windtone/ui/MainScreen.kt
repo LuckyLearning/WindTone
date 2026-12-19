@@ -826,6 +826,7 @@ fun MainScreen(
                     onOpenDrawer = { drawerOpen = true },
                     onQuery = lib::setQuery,
                     onSort = lib::setSort,
+                    onToggleSortDirection = lib::toggleSortDirection,
                     onFormatFilter = lib::setFormatFilter,
                     onSubmitSearch = lib::submitSearch,
                     onClearSearchHistory = lib::clearSearchHistory,

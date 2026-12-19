@@ -31,6 +31,18 @@ enum class SortOrder {
     ;
 
     /**
+     * 该排序项的**自然方向**（v1.3.76）：文本类天然升序、数量/时长/时间类天然降序。
+     *
+     * 用作「升降序切换」的基准：用户没切换过时维持原样（历史行为完全不变），
+     * 切换后把比较结果反转。实际方向 = `naturalAscending xor sortReversed`。
+     */
+    val naturalAscending: Boolean
+        get() = when (this) {
+            DURATION, DATE_ADDED, SIZE -> false
+            else -> true
+        }
+
+    /**
      * 非 Compose 兜底文案（Toast / 旁路）。界面主路径走 UiText.labelRes。
      * AppStrings 未就绪时回落中文，避免进程早期空串。
      */
@@ -391,6 +403,18 @@ class Prefs private constructor(context: Context) {
         val perView = KEY_SORT_PREFIX + viewName
         sp.edit().remove(perView).apply()
     }
+
+    /**
+     * 排序方向（v1.3.76）：true = 相对自然方向反转。
+     *
+     * 与 [sortOrder] 正交——方向是「当前排序方式往哪排」，切换视图 / 排序项都保留。
+     * 默认 false 表示各排序项维持自己的自然方向（标题升序、添加时间/时长/大小降序），
+     * 历史行为零变化；true 时把比较结果反转，于是标题变降序、添加时间变升序。
+     * 界面文案用 `order.naturalAscending xor sortReversed` 得出当前实际是升还是降。
+     */
+    var sortReversed: Boolean
+        get() = sp.getBoolean(KEY_SORT_ASCENDING, false)
+        set(value) { sp.edit().putBoolean(KEY_SORT_ASCENDING, value).apply() }
 
     /** 上次停留的浏览视图（歌曲 / 专辑 / 歌手 / 文件夹 / 歌单），重启后恢复 */
     var libraryView: String

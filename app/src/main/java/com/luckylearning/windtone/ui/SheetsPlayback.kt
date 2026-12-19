@@ -439,6 +439,9 @@ fun PlayerOptionsSheet(
     onSearchLyrics: () -> Unit = {},
     /** 加入指定列表（播放页内唯一的「存到某个歌单」入口） */
     onAddToPlaylist: () -> Unit = {},
+    /** 下载当前歌曲到下载目录（仅在线曲显示；v1.3.76） */
+    onDownloadSong: () -> Unit = {},
+    showDownload: Boolean = false,
     /** 打开歌曲评论（只读，洛雪同款；车机版同样显示） */
     onOpenComments: () -> Unit = {},
     onAudioInfo: () -> Unit,
@@ -489,6 +492,15 @@ fun PlayerOptionsSheet(
                 subtitle = stringResource(R.string.po_add_to_list_sub),
                 onClick = onAddToPlaylist,
             )
+            // 下载当前在线曲到下载目录（v1.3.76）：本地曲不需要下载，故仅在在线曲显示。
+            if (showDownload) {
+                OptionRow(
+                    icon = AppIcons.Download,
+                    title = stringResource(R.string.po_download_song),
+                    subtitle = stringResource(R.string.po_download_song_sub),
+                    onClick = onDownloadSong,
+                )
+            }
             // 当前歌词缺失 / 对不上时的兜底入口：搜索平台歌词并手动选定。
             OptionRow(
                 icon = AppIcons.Search,

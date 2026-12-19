@@ -149,7 +149,13 @@ class MusicRepository(
         }
     }
 
-    fun sort(songs: List<Song>, order: SortOrder): List<Song> {
+    /**
+     * 按 [order] 排序。[reversed] = true 时相对该排序项的自然方向反转（v1.3.76 升降序切换）。
+     *
+     * 默认 false 保持各排序项原有方向，既有调用点无需改动。注意「歌单内顺序」是用户
+     * 亲手拖出来的，方向切换对它无意义，始终原样返回。
+     */
+    fun sort(songs: List<Song>, order: SortOrder, reversed: Boolean = false): List<Song> {
         // 「歌单内顺序」= 调用方给什么顺序就是什么（用户拖出来的那个），不能过
         // sortedWith —— 那会把它重新排掉，用户自己拖出来的顺序就白拖了。
         if (order == SortOrder.PLAYLIST_ORDER) return songs
@@ -196,7 +202,16 @@ class MusicRepository(
             // 已在函数开头提前返回，这里只是让 when 穷尽
             SortOrder.PLAYLIST_ORDER -> Comparator { _, _ -> 0 }
         }
-        return songs.sortedWith(cmp)
+        // v1.3.76：升降序切换。反转只作用于「主比较」，次级 tie-break（同歌手按专辑、
+        // 同专辑按曲目号）保持自然顺序，避免反转后同一专辑里的曲目倒着放。
+        return if (reversed) {
+            songs.sortedWith { a, b ->
+                val r = cmp.compare(a, b)
+                if (r != 0) -r else 0
+            }
+        } else {
+            songs.sortedWith(cmp)
+        }
     }
 
     /** 单曲文本匹配（标题/歌手/专辑/文件名），供拼音搜索组合使用。逻辑住在 [LibrarySearch] */

@@ -238,6 +238,8 @@ data class LibraryUiState(
     /** 曲库格式筛选（H5）；落盘见 Prefs.libraryFormatFilter */
     val formatFilter: LibraryFormatFilter = LibraryFormatFilter.NONE,
     val sortOrder: SortOrder = SortOrder.TITLE,
+    /** 升降序切换（v1.3.76）：true = 相对当前排序项的自然方向反转 */
+    val sortReversed: Boolean = false,
     val scanning: Boolean = false,
     val statusText: String = "",
     val skippedUnsupported: Int = 0,

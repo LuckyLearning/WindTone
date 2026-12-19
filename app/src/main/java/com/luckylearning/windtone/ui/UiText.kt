@@ -90,6 +90,16 @@ internal fun LibraryView.displayName(): String = stringResource(labelRes())
 @Composable
 internal fun SortOrder.displayName(view: LibraryView): String = stringResource(labelRes(view))
 
+/**
+ * 当前排序的**实际方向**（v1.3.76）：项的天然方向被 `sortReversed` 反转后的结果。
+ * 文案层统一从这里取，手机 / 车机顶栏与排序菜单显示同一句话。
+ */
+internal fun SortOrder.isAscending(reversed: Boolean): Boolean = naturalAscending xor reversed
+
+@Composable
+internal fun SortOrder.directionLabel(reversed: Boolean): String =
+    stringResource(if (isAscending(reversed)) R.string.sort_ascending else R.string.sort_descending)
+
 @Composable
 internal fun PlayMode.displayName(): String = stringResource(labelRes())
 

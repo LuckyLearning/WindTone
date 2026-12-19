@@ -113,6 +113,7 @@ internal fun PlayerPane(
             onClearSearchedLyrics = playerVm::clearSearchedLyrics,
             onShowAudioInfo = onShowAudioInfo,
             onAddToPlaylist = onAddToPlaylist,
+            onDownloadSong = playerVm::downloadCurrentSong,
             onResolveOnlineTrack = onResolveOnlineTrack,
             // 车载沉浸态常驻歌名行的红心：收藏状态存在 LibraryUiState 里，
             // 用 stableKey 做集合查找，和长按菜单保持一致。

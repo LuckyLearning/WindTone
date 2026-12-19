@@ -226,6 +226,8 @@ fun PlayerScreen(
     onShowAudioInfo: () -> Unit = {},
     /** 加入指定列表：把当前曲交给主界面的 AddToPlaylistSheet */
     onAddToPlaylist: (Song) -> Unit = {},
+    /** 下载当前在线曲到下载目录（v1.3.76） */
+    onDownloadSong: () -> Unit = {},
     /**
      * 悬浮歌词的快捷入口（播放设置弹层 → 歌词分组）。
      *
@@ -1147,6 +1149,11 @@ fun PlayerScreen(
                 showOptions = false
                 song?.let(onAddToPlaylist)
             },
+            onDownloadSong = {
+                showOptions = false
+                onDownloadSong()
+            },
+            showDownload = song?.isOnline == true,
             onOpenComments = {
                 showOptions = false
                 val current = song

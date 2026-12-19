@@ -13,6 +13,9 @@ internal const val KEY_MIN_DURATION_SEC = "min_song_duration_sec"
 /** 旧的**全局**排序键：v1.1.4 起排序按视图各存一份，它只作老数据兼容回落 */
 internal const val KEY_SORT = "sort"
 
+/** 排序方向（升序 / 降序）：v1.3.76 新增，作用于当前排序方式 */
+internal const val KEY_SORT_ASCENDING = "sort_ascending"
+
 /** 各视图的排序键前缀：`sort_SONGS` / `sort_ALBUM` / `sort_ARTIST` / `sort_FOLDER` / `sort_PLAYLIST` */
 internal const val KEY_SORT_PREFIX = "sort_"
 internal const val KEY_VIEW = "library_view"

@@ -77,7 +77,10 @@
     <string name="cd_sort">排序</string>
     <string name="cd_format_filter">按格式筛选</string>
     <string name="cd_refresh_library">刷新列表</string>
-    <string name="lib_sort_current">排序：%1$s</string>
+    <string name="lib_sort_current_with_direction">排序：%1$s · %2$s</string>
+    <string name="sort_ascending">升序</string>
+    <string name="sort_descending">降序</string>
+    <string name="sort_toggle_direction">切换升序 / 降序</string>
     <string name="lib_refresh_starting">正在刷新列表…</string>
     <string name="lib_refresh_done">列表已刷新，共 %1$d 首</string>
     <string name="lib_refresh_busy">正在刷新中，请稍候</string>
@@ -107,6 +110,7 @@
     <string name="lib_search_hint">搜索歌名 / 歌手 / 专辑 / 文件名 / 拼音</string>
     <string name="lib_voice_unavailable">本机没有语音识别服务，请改用输入法的语音键</string>
     <string name="lib_search_history">历史</string>
+    <string name="lib_search_chip">搜索：%1$s</string>
 
     <string name="lib_setup_title">选择音乐位置</string>
     <string name="lib_setup_desc">本应用默认不会扫描整个手机存储。\n请选择一种方式建立你的音乐库：</string>
@@ -1006,6 +1010,8 @@
     <string name="po_section_current_song">当前歌曲</string>
     <string name="po_add_to_list">加入列表</string>
     <string name="po_add_to_list_sub">收进指定歌单</string>
+    <string name="po_download_song">下载歌曲</string>
+    <string name="po_download_song_sub">保存到下载目录，离线可听</string>
     <string name="po_audio_info">音频信息</string>
     <string name="po_audio_info_sub">格式 / 编码 / 采样率 / 文件路径</string>
     <string name="po_section_effects">音效</string>

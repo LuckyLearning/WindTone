@@ -37,6 +37,8 @@ interface LibraryActions {
     fun setQuery(q: String)
     fun setFormatFilter(filter: LibraryFormatFilter)
     fun setSort(order: SortOrder)
+    /** 切换当前排序项的升 / 降序（v1.3.76） */
+    fun toggleSortDirection()
     fun setView(view: LibraryView)
     fun openGroup(group: GroupInfo)
 
