@@ -1419,7 +1419,9 @@ private fun PlayerCoverBackdrop(song: Song?) {
         }
         bitmap = runCatching { CoverRepository.cover(appContext, current, 64) }.getOrNull()
     }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // clipToBounds：blur(40dp) 的 RenderEffect 会把模糊边缘画到节点外，播放页下滑收起时
+    // 在页顶露出一条浅色光带；裁在背景自己的边界内，光带随页面一起走。
+    Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
         val bmp = bitmap
         if (bmp != null) {
             val image = remember(bmp) { bmp.asImageBitmap() }

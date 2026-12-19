@@ -64,7 +64,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -721,19 +723,29 @@ fun MainScreen(
                 // 组合、测量、绘制。而车机启动即进播放页，`playerExpanded` 长期为真，
                 // 这份浪费是常驻的。
                 //
-                // 延迟一个动画时长再摘除：直接摘会让 slideIn 期间露出背景。
+                // 延迟一个动画时长再隐藏：直接隐藏会让 slideIn 期间露出背景。
                 // 收起时立刻恢复，动画一开始底层就在，不会有空档。
-                var underlyingVisible by remember { mutableStateOf(true) }
+                //
+                // v1.3.78 修复「从播放页回播放条时卡一下」：以前隐藏时直接把整棵
+                // 子树**摘出组合**，收起瞬间再整页重新挂载 —— 可见的 LazyColumn 行、
+                // 封面、列表状态在同帧重走组合+测量+解码，正好压在收起动画第一帧上。
+                // 现在改为只停画（drawWithContent 跳过 drawContent），组合与已测量的
+                // 列表节点保留；重新露出只是把缓存的绘制结果再画一遍，不再重挂。
+                var underlyingHidden by remember { mutableStateOf(false) }
                 LaunchedEffect(player.playerExpanded) {
                     if (player.playerExpanded) {
                         // 再次进入播放页：当前曲歌词为空时补一次（在线曲首屏最容易落空）
                         playerVm.ensureLyrics()
+                        underlyingHidden = false
                         delay(PLAYER_EXPAND_ANIM_MS)
-                        underlyingVisible = false
+                        underlyingHidden = true
                     } else {
-                        underlyingVisible = true
+                        underlyingHidden = false
                     }
                 }
+                // 收起时用 `!playerExpanded` 当场放行，不等上面 effect 回来再写一次状态：
+                // 否则退出动画第一帧仍按「被盖住」跳过绘制，会在顶部露一帧底色。
+                val underlyingVisible = !player.playerExpanded || !underlyingHidden
 
                 Column(Modifier.weight(1f)) {
                 if (showOnline) {
@@ -845,23 +857,37 @@ fun MainScreen(
                     onSelectView = { lib.setView(it) },
                 )
 
-                Box(Modifier.weight(1f)) {
-                    if (underlyingVisible) {
-                        if (library.selecting) {
-                            SelectionBar(
-                                count = library.selection.size,
-                                onExit = lib::exitSelection,
-                                onSelectAll = lib::selectAllVisible,
-                                onInvert = lib::invertSelection,
-                                onAddToPlaylist = { showBulkAddToPlaylist = true },
-                                onFavorite = { lib.bulkSetFavorite(true) },
-                                onEnqueue = lib::bulkAddToQueue,
-                                onRemoveFromLibrary = { lib.bulkRemoveFromLibrary() },
-                                onDeleteFiles = { bulkDeleteConfirm = true },
-                            )
-                        } else {
-                            listArea()
+                // 停画而不摘除：组合保留 → 收起时不重挂整页；隐藏期间 drawContent 直接
+                // 跳过 → 被播放页盖住时不产生任何绘制（车机常驻播放页的收益不丢）。
+                // 底部迷你播放条仍在下面按 `underlyingVisible` 摘除，它才是每 500ms
+                // 跟着进度重绘的那一个。
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .drawWithContent {
+                            if (underlyingVisible) drawContent()
                         }
+                        // 被播放页盖住时清掉无障碍语义：否则 TalkBack 仍能聚焦到看不见的
+                        // 曲库条目（以前整棵子树被摘出组合自然不存在这个问题）。
+                        .then(
+                            if (underlyingVisible) Modifier
+                            else Modifier.clearAndSetSemantics { }
+                        )
+                ) {
+                    if (library.selecting) {
+                        SelectionBar(
+                            count = library.selection.size,
+                            onExit = lib::exitSelection,
+                            onSelectAll = lib::selectAllVisible,
+                            onInvert = lib::invertSelection,
+                            onAddToPlaylist = { showBulkAddToPlaylist = true },
+                            onFavorite = { lib.bulkSetFavorite(true) },
+                            onEnqueue = lib::bulkAddToQueue,
+                            onRemoveFromLibrary = { lib.bulkRemoveFromLibrary() },
+                            onDeleteFiles = { bulkDeleteConfirm = true },
+                        )
+                    } else {
+                        listArea()
                     }
                 }
                 } // else（曲库页）：阿里云盘一级页时不渲染曲库头部与列表
