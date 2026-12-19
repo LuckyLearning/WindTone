@@ -50,6 +50,7 @@ import com.luckylearning.windtone.playback.OnlineMediaCache
 @Composable
 internal fun SettingsOnlinePage(
     onOpenSources: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var limit by remember { mutableLongStateOf(OnlineMediaCache.limitBytes(context)) }
@@ -190,6 +191,13 @@ internal fun SettingsOnlinePage(
         },
     )
 
+    SectionTitle(stringResource(R.string.download_manager_title))
+    ActionRow(
+        title = stringResource(R.string.download_manager_title),
+        subtitle = stringResource(R.string.download_manager_sub),
+        onClick = onOpenDownloads,
+        chevron = true,
+    )
     ActionRow(
         title = stringResource(R.string.online_save_directory),
         subtitle = when {

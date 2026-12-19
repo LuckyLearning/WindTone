@@ -104,6 +104,31 @@ object DownloadedIndex {
     }
 
     /**
+     * 反查：下载目录里的本地文档 URI → 在线稳定键。
+     * 下载管理按本地曲目删除时，需要先找回索引键才能走 [removeDownloaded] 一并清索引。
+     */
+    fun keyForLocalUri(context: Context, docUri: String): String? {
+        if (docUri.isBlank()) return null
+        synchronized(lock) {
+            ensureLoaded(context)
+            val current = Prefs(context).onlineSaveDirectoryUri
+            return map.entries.firstOrNull { (_, e) ->
+                e.uri == docUri && (e.tree.isBlank() || current.isBlank() || e.tree == current)
+            }?.key
+        }
+    }
+
+    /** 无法映射到在线稳定键时直接删下载目录里的单个文档（兜底）。 */
+    fun deleteLocalDocument(context: Context, docUri: String): Boolean {
+        if (docUri.isBlank()) return false
+        val resolver = context.applicationContext.contentResolver
+        return runCatching {
+            val uri = Uri.parse(docUri)
+            DocumentsContract.deleteDocument(resolver, uri) || resolver.delete(uri, null, null) > 0
+        }.getOrDefault(false)
+    }
+
+    /**
      * 从离线索引移除给定曲目，并尽力删除下载目录里对应的文档。
      * 即使 SAF 删除失败也先移除索引，避免界面继续把它们标成「离线」。
      */

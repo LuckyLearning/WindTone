@@ -55,6 +55,8 @@ internal fun PlaylistDownloadSheet(
     tracks: List<OnlineTrack>,
     onDismiss: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
+    /** 打开「下载管理」全屏页（v1.3.77）；传 null 则不显示入口 */
+    onOpenDownloadManager: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
@@ -242,8 +244,24 @@ internal fun PlaylistDownloadSheet(
                     }
                 }
             }
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-                Text(stringResource(R.string.dl_close))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onOpenDownloadManager != null) {
+                    TextButton(onClick = {
+                        onDismiss()
+                        onOpenDownloadManager()
+                    }) {
+                        Text(stringResource(R.string.download_manager_title))
+                    }
+                } else {
+                    Spacer(Modifier)
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.dl_close))
+                }
             }
             Spacer(Modifier.height(8.dp))
         }

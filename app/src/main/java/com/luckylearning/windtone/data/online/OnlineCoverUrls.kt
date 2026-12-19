@@ -1,5 +1,7 @@
 package com.luckylearning.windtone.data.online
 
+import org.json.JSONObject
+
 /**
  * 在线封面地址的归一（纯函数，可单测）。
  *
@@ -62,20 +64,56 @@ internal object OnlineCoverUrls {
         normalizeImage(coverUrl) ?: normalizeImage(rawImg)
 
     /**
-     * 酷狗「专辑号 → 封面」的拼装（2026-12-19 实测）。
+     * 酷狗「只有 albumId / hash、没有封面地址」时的真实封面解析（v1.3.77）。
      *
-     * 酷狗歌单详情 / 榜单 / 艺人热门曲目**只给 `album_id`、不给图片地址**（搜索结果才给
-     * 带 `{size}` 的 `Image`）。这些来源入库后 coverUrl 为空，[OnlineCover.imageUrl] 以前
-     * 只对酷我有一条兜底，酷狗就直接返回 null → 播放页 / 列表 / 保存的封面全是占位图。
-     *
-     * 实测 `https://imge.kugou.com/stdmusic/480/{albumId}.jpg` 可直接下到 JPEG
-     * （与搜索那条 `{size}` 模板同主机，Referer 同样用 `https://www.kugou.com/`）。
-     * 只接受纯数字专辑号，避免把空串 / 非数字拼成一个必然 404 的地址。
+     * ⚠️ 以前的 `imge.kugou.com/stdmusic/480/{albumId}.jpg` 实测是**默认黑胶占位图**：
+     * 任何专辑号都返回同一张 17853 字节的黑胶唱片图，看起来「有图」，实际全是占位。
+     * 真实封面路径带日期目录与随机文件名，只能从官方接口拿：
+     *  - 专辑接口 `album/info` 的 `data.imgurl`（如 `.../stdmusic/{size}/20261211/xxx.jpg`）；
+     *  - 歌曲接口 `getSongInfo` 的 `album_img`（无专辑号时兜底）。
+     * 两者都是 `{size}` 模板，交给 [normalizeImage] 展开成 480 并升到 https。
      */
-    fun kugouAlbumCover(albumId: String?): String? {
-        val id = albumId?.trim()?.takeIf { it.isNotEmpty() && it.all { ch -> ch in '0'..'9' } }
-            ?: return null
-        return normalizeImage("https://imge.kugou.com/stdmusic/480/$id.jpg")
+    fun kugouAlbumInfoUrl(albumId: String?): String? {
+        val id = albumId?.trim().orEmpty()
+        if (id.isEmpty() || id == "0" || !id.all { ch -> ch in '0'..'9' }) return null
+        return "http://mobilecdn.kugou.com/api/v3/album/info?albumid=$id&version=9108"
+    }
+
+    fun kugouSongInfoUrl(hash: String?): String? {
+        val h = hash?.trim().orEmpty()
+        // 酷狗 hash 是 32 位十六进制；太短 / 带别的字符只可能是坏数据
+        if (h.length < 16 || !h.all { ch -> ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F' }) return null
+        return "http://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=$h"
+    }
+
+    /** 解析专辑接口返回的 JSON，取出真实封面模板地址。 */
+    fun parseKugouAlbumCover(json: String?): String? {
+        val root = runCatching { JSONObject(json.orEmpty()) }.getOrNull() ?: return null
+        val data = root.optJSONObject("data") ?: return null
+        return kugouJsonUrl(data.optString("imgurl"))
+    }
+
+    /** 解析歌曲信息接口返回的 JSON，用 `album_img` 兜底。 */
+    fun parseKugouSongCover(json: String?): String? {
+        val root = runCatching { JSONObject(json.orEmpty()) }.getOrNull() ?: return null
+        return kugouJsonUrl(root.optString("album_img"))
+    }
+
+    /**
+     * 酷狗接口 JSON 里的 `/` 写成 `\/`，Android 的 org.json 解出来会变成连续多个斜杠
+     * （实测 `stdmusic\/{size}\/x.jpg` → `stdmusic//{size}//x.jpg`，scheme 也变成 `http:////`）。
+     * 先把转义与重复斜杠收拢回正常形态，再交给 [normalizeImage] 展开模板、升 https。
+     */
+    private fun kugouJsonUrl(raw: String?): String? {
+        val s = raw?.trim().orEmpty()
+        if (s.isEmpty()) return null
+        val collapsed = s.replace("\\/", "/").replace(Regex("/{2,}"), "/")
+        val fixed = when {
+            collapsed.startsWith("https:/") -> "https://" + collapsed.removePrefix("https:/")
+            collapsed.startsWith("http:/") -> "http://" + collapsed.removePrefix("http:/")
+            else -> collapsed
+        }
+        return normalizeImage(fixed)
     }
 
     fun refererFor(url: String): String? {

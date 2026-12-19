@@ -155,6 +155,8 @@ internal fun OnlinePage(
     onConsumeRequestedSheet: () -> Unit = {},
     /** 打开设置页（整单下载缺目录时跳转） */
     onOpenSettings: (() -> Unit)? = null,
+    /** 打开「下载管理」全屏页（离线下载列表顶部入口 / 下载面板入口，v1.3.77） */
+    onOpenDownloadManager: () -> Unit = {},
     /**
      * 起播一整组：`(曲目, 起始下标, 来源名)`。
      *
@@ -1884,6 +1886,11 @@ internal fun OnlinePage(
                                         emptyTitleRes = emptyResOf(virtualId),
                                         // 下载目录的曲目不在曲库里，没有收藏外键
                                         showFavorite = virtualId != VirtualPlaylist.DOWNLOADS,
+                                        onOpenDownloadManager = if (virtualId == VirtualPlaylist.DOWNLOADS) {
+                                            onOpenDownloadManager
+                                        } else {
+                                            null
+                                        },
                                     )
                                 }
                             }
@@ -2058,6 +2065,11 @@ internal fun OnlinePage(
                     downloadRequest = null
                 },
                 onOpenSettings = onOpenSettings,
+                onOpenDownloadManager = {
+                    downloadSheetOpen = false
+                    downloadRequest = null
+                    onOpenDownloadManager()
+                },
             )
         } else {
             downloadSheetOpen = false

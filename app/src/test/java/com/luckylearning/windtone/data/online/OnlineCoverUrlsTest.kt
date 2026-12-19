@@ -5,12 +5,16 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * 封面「有时有、有时没有」对得上的几条地址规则。
  *
  * 不发网络：真正的下载在 [OnlineCover]，这里钉死「什么样的字符串根本不是图片」。
+ * 酷狗真实封面解析用到 `org.json.JSONObject`，纯 JVM 下 android.jar 是桩实现，所以走 Robolectric。
  */
+@RunWith(RobolectricTestRunner::class)
 class OnlineCoverUrlsTest {
 
     @Test
@@ -119,25 +123,63 @@ class OnlineCoverUrlsTest {
     }
 
     @Test
-    fun kugouAlbumIdBuildsARealCoverUrl() {
-        // 歌单详情 / 榜单只给 album_id，没有 Image 字段；按专辑号拼图床地址兜底
+    fun kugouAlbumInfoJsonYieldsRealCoverUrl() {
+        // v1.3.77：stdmusic/480/{albumId}.jpg 实测是酷狗默认黑胶占位图（任何专辑同图）。
+        // 真实封面路径带日期目录，只能从 album/info 的 imgurl 拿，{size} 展开成 480 并升 https。
+        val json = """{"data":{"albumid":217524132,"imgurl":"http:\/\/imge.kugou.com\/stdmusic\/{size}\/20261211\/20261211171143496789.jpg"}}"""
         assertEquals(
-            "https://imge.kugou.com/stdmusic/480/15294699.jpg",
-            OnlineCoverUrls.kugouAlbumCover("15294699"),
-        )
-        assertEquals(
-            "https://imge.kugou.com/stdmusic/480/15294699.jpg",
-            OnlineCoverUrls.kugouAlbumCover(" 15294699 "),
+            "https://imge.kugou.com/stdmusic/480/20261211/20261211171143496789.jpg",
+            OnlineCoverUrls.parseKugouAlbumCover(json),
         )
     }
 
     @Test
-    fun kugouAlbumCoverRejectsNonNumericIds() {
-        assertNull(OnlineCoverUrls.kugouAlbumCover(null))
-        assertNull(OnlineCoverUrls.kugouAlbumCover(""))
-        assertNull(OnlineCoverUrls.kugouAlbumCover("abc"))
-        assertNull(OnlineCoverUrls.kugouAlbumCover("15294699.jpg"))
-        assertNull(OnlineCoverUrls.kugouAlbumCover("0x123"))
+    fun kugouSongInfoAlbumImgIsTheSecondFallback() {
+        val json = """{"hash":"7D6CA6D87811E878E88FBD6B34F6D7CD","album_img":"http:\/\/imge.kugou.com\/stdmusic\/{size}\/20260901\/20260901162016206731.jpg"}"""
+        assertEquals(
+            "https://imge.kugou.com/stdmusic/480/20260901/20260901162016206731.jpg",
+            OnlineCoverUrls.parseKugouSongCover(json),
+        )
+    }
+
+    @Test
+    fun kugouCoverParsersRejectEmptyOrGarbage() {
+        assertNull(OnlineCoverUrls.parseKugouAlbumCover(null))
+        assertNull(OnlineCoverUrls.parseKugouAlbumCover(""))
+        assertNull(OnlineCoverUrls.parseKugouAlbumCover("not json"))
+        assertNull(OnlineCoverUrls.parseKugouAlbumCover("""{"data":{}}"""))
+        assertNull(OnlineCoverUrls.parseKugouAlbumCover("""{"status":1}"""))
+        // 无专辑号的歌返回空 album_img
+        assertNull(OnlineCoverUrls.parseKugouSongCover("""{"hash":"x","album_img":""}"""))
+        assertNull(OnlineCoverUrls.parseKugouSongCover("""{"err_code":1}"""))
+        assertNull(OnlineCoverUrls.parseKugouSongCover("not json"))
+    }
+
+    @Test
+    fun kugouInfoUrlsRejectInvalidIds() {
+        // 专辑号只接受纯数字且非 0；hash 只接受十六进制
+        assertEquals(
+            "http://mobilecdn.kugou.com/api/v3/album/info?albumid=217524132&version=9108",
+            OnlineCoverUrls.kugouAlbumInfoUrl("217524132"),
+        )
+        assertEquals(
+            "http://mobilecdn.kugou.com/api/v3/album/info?albumid=217524132&version=9108",
+            OnlineCoverUrls.kugouAlbumInfoUrl(" 217524132 "),
+        )
+        assertNull(OnlineCoverUrls.kugouAlbumInfoUrl(null))
+        assertNull(OnlineCoverUrls.kugouAlbumInfoUrl(""))
+        assertNull(OnlineCoverUrls.kugouAlbumInfoUrl("0"))
+        assertNull(OnlineCoverUrls.kugouAlbumInfoUrl("abc"))
+        assertNull(OnlineCoverUrls.kugouAlbumInfoUrl("15294699.jpg"))
+
+        assertEquals(
+            "http://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=7D6CA6D87811E878E88FBD6B34F6D7CD",
+            OnlineCoverUrls.kugouSongInfoUrl("7D6CA6D87811E878E88FBD6B34F6D7CD"),
+        )
+        assertNull(OnlineCoverUrls.kugouSongInfoUrl(null))
+        assertNull(OnlineCoverUrls.kugouSongInfoUrl(""))
+        assertNull(OnlineCoverUrls.kugouSongInfoUrl("short"))
+        assertNull(OnlineCoverUrls.kugouSongInfoUrl("not-a-hex-hash-at-all-xxxxxxxx"))
     }
 
     @Test

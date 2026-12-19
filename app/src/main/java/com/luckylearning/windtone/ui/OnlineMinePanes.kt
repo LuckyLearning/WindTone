@@ -612,16 +612,54 @@ internal fun MyListDetailPane(
     emptyTitleRes: Int = R.string.online_mine_empty,
     /** 下载目录的曲目不在曲库里，没有收藏外键；这一列对它无意义 */
     showFavorite: Boolean = true,
+    /** 离线下载列表顶部 / 空态的「下载管理」入口（v1.3.77）；其它虚拟列表传 null */
+    onOpenDownloadManager: (() -> Unit)? = null,
 ) {
     when {
         loading && songs.isEmpty() -> LxListSkeleton(rows = 8)
-        songs.isEmpty() -> LxEmptyPane(title = stringResource(emptyTitleRes))
+        songs.isEmpty() -> LxEmptyPane(
+            title = stringResource(emptyTitleRes),
+            action = onOpenDownloadManager?.let { open ->
+                { TextButton(onClick = open) { Text(stringResource(R.string.download_manager_title)) } }
+            },
+        )
         else -> LazyColumn(
             state = rememberSmoothLazyListState(),
             modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         ) {
+            if (onOpenDownloadManager != null) {
+                item(key = "download-manager-entry") {
+                    LxCard(
+                        onClick = onOpenDownloadManager,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(R.string.download_manager_title),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    stringResource(R.string.download_manager_sub),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(
+                                AppIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
             // 用 itemsIndexed 直接拿下标：旧写法每行 indexOfFirst 全表线性查找，
             // 组合期 O(N²)，Recent 100 首 / 详情数百首时滚动掉帧。
             itemsIndexed(

@@ -214,6 +214,8 @@ fun MainScreen(
     var showQueue by remember { mutableStateOf(false) }
     var showScanScope by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    // 下载管理全屏页（v1.3.77）：设置 → 在线与下载、我的列表 → 离线下载、整单下载面板都可打开
+    var showDownloadManager by remember { mutableStateOf(false) }
     // v1.1.80：设置页打开时落在哪一页。默认主页；播放页「更多设置…」深链到悬浮歌词。
     var settingsEntryPage by remember { mutableStateOf(SettingsPage.ROOT) }
     var showReport by remember { mutableStateOf(false) }
@@ -553,9 +555,11 @@ fun MainScreen(
     BackHandler(enabled = showCalendar) { showCalendar = false }
     BackHandler(enabled = showDuplicates) { showDuplicates = false }
     BackHandler(enabled = showLibraryStats) { showLibraryStats = false }
+    BackHandler(enabled = showDownloadManager) { showDownloadManager = false }
 
     // 播放页：只有它上面**没有任何覆盖层**时才消费返回，避免「关掉播放页、设置还盖着」。
-    val overlayAbovePlayer = showSettings || showReport || showCalendar || showDuplicates || showLibraryStats
+    val overlayAbovePlayer = showSettings || showReport || showCalendar || showDuplicates ||
+        showLibraryStats || showDownloadManager
     BackHandler(enabled = player.playerExpanded && !overlayAbovePlayer) { playerVm.closePlayer() }
 
     // 一级列表的滚动位置托管：按视图各存一份，切视图（歌曲↔专辑↔歌手↔文件夹↔歌单）
@@ -581,7 +585,7 @@ fun MainScreen(
                 // 覆盖层（播放页 / 设置页）或车机形态下不接管：车机触摸板误触率高，
                 // 且车机版本来就没有抽屉入口（视图切换走顶部横向 Tab）。
                 .drawerSwipe(
-                    enabled = !carMode && !drawerOpen && !showSettings && !player.playerExpanded,
+                    enabled = !carMode && !drawerOpen && !showSettings && !showDownloadManager && !player.playerExpanded,
                     opener = drawerOpener,
                 )
         ) {
@@ -769,7 +773,7 @@ fun MainScreen(
                         // 详情打开时必须让位给 closePlaylist（见 onlineBackEnabled 注释）
                         backEnabled = onlineBackEnabled(
                             drawerOpen = drawerOpen,
-                            settingsOpen = showSettings,
+                            settingsOpen = showSettings || showDownloadManager,
                             playerExpanded = player.playerExpanded,
                             playlistDetailOpen = library.selectedPlaylist != null,
                         ),
@@ -781,6 +785,7 @@ fun MainScreen(
                         requestedSheet = pendingSheet,
                         onConsumeRequestedSheet = { pendingSheet = null },
                         onOpenSettings = { showSettings = true },
+                        onOpenDownloadManager = { showDownloadManager = true },
                         localSongs = library.songs,
                         onPlayLocal = { songs, index ->
                             playerVm.setQueueOrigin(context.getString(R.string.lib_title_local_music))
@@ -977,6 +982,11 @@ fun MainScreen(
                         showSettings = false
                         navigate(LxBackStack.select(lxStack, LxSection.SOURCES))
                     },
+                    onOpenDownloads = {
+                        showSettings = false
+                        crashLogText = null
+                        showDownloadManager = true
+                    },
                     onDynamicTheme = { dynamicThemeOn = it; playerVm.setDynamicTheme(it) },
                     onMaterialYou = { materialYouOn = it; playerVm.setMaterialYou(it) },
                     onThemeMode = playerVm::setThemeMode,
@@ -1157,6 +1167,29 @@ fun MainScreen(
                 LibraryStatsScreen(
                     stats = remember(library.songs) { buildLibraryStats(library.songs) },
                     onClose = { showLibraryStats = false },
+                )
+            }
+
+            AnimatedVisibility(
+                visible = showDownloadManager,
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                DownloadManagerPage(
+                    onClose = { showDownloadManager = false },
+                    onOpenSettings = {
+                        showDownloadManager = false
+                        settingsEntryPage = SettingsPage.ONLINE_HUB
+                        showSettings = true
+                    },
+                    onPlay = { songs, index ->
+                        if (songs.isNotEmpty()) {
+                            playerVm.setQueueOrigin("下载管理")
+                            playerVm.playQueue(songs, index)
+                        }
+                        showDownloadManager = false
+                    },
                 )
             }
 

@@ -224,6 +224,8 @@ fun SettingsScreen(
     onClose: () -> Unit,
     /** 音源管理唯一入口：从在线设置页跳到发现页的音源管理分区 */
     onOpenSources: () -> Unit = {},
+    /** 打开下载管理（v1.3.77 起设置页「在线与下载」顶部有入口） */
+    onOpenDownloads: () -> Unit = {},
     onDynamicTheme: (Boolean) -> Unit,
     /** Material You 跟随壁纸取色开关 */
     onMaterialYou: (Boolean) -> Unit = {},
@@ -627,6 +629,7 @@ fun SettingsScreen(
 
                         SettingsPage.ONLINE_HUB -> SettingsOnlinePage(
                             onOpenSources = onOpenSources,
+                            onOpenDownloads = onOpenDownloads,
                         )
 
                         SettingsPage.MENU_ORDER -> SettingsMenuOrderPage(

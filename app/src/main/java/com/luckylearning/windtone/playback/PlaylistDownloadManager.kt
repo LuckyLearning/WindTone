@@ -72,6 +72,9 @@ object PlaylistDownloadManager {
 
     fun taskOf(sheetKey: String): Task? = _tasks.value[sheetKey]
 
+    /** 该任务是否还有可重试的请求记录（下载管理页据此决定显不显示「重试」）。 */
+    fun canRetry(sheetKey: String): Boolean = synchronized(lock) { requests[sheetKey] != null }
+
     fun start(
         context: Context,
         sheet: OnlineSonglists.Sheet,

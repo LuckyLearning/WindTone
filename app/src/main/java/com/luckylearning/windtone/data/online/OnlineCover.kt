@@ -133,8 +133,9 @@ object OnlineCover {
      *
      * 直接地址（搜索结果里的 https 图、展开过 `{size}` 的酷狗图）立刻返回。
      * 酷我只有 `pic.web` 或干脆没有 coverUrl 时，再请求一次换出真实地址并缓存。
-     * 酷狗（v1.3.76）：歌单详情 / 榜单 / 艺人曲目只给 `album_id`，入库后 coverUrl 为空，
-     * 这里按 `imge.kugou.com/stdmusic/480/{albumId}.jpg` 兜底拼出地址（实测可直接下到 JPEG）。
+     * 酷狗（v1.3.77）：歌单详情 / 榜单 / 艺人曲目只给 `album_id` / `hash`、不给图片地址，
+     * 入库后 coverUrl 为空 —— 这里调官方接口换出**真实**封面模板地址（见 [resolveKugouCover]）。
+     * ⚠️ 别再拼 `stdmusic/480/{albumId}.jpg`：那是酷狗的默认黑胶占位图，任何专辑都同图。
      * 一处兜底覆盖缩略图、播放页与「边播边存 / 整单下载」的内嵌封面。
      * 缓存里只放归一后的图片地址，不放解析端点。
      */
@@ -144,9 +145,9 @@ object OnlineCover {
             synchronized(urlCache) { urlCache.put(track.stableKey, direct) }
             return direct
         }
-        // 酷狗兜底：无封面地址时用 raw.albumId 拼图床地址（歌单详情等来源没有 Image 字段）
+        // 酷狗兜底：无封面地址时向官方接口换真实封面地址（albumId → 专辑接口，hash → 歌曲接口）
         if (track.sourceId == "kg") {
-            OnlineCoverUrls.kugouAlbumCover(rawAlbumId(track))?.let { kg ->
+            resolveKugouCover(track)?.let { kg ->
                 synchronized(urlCache) { urlCache.put(track.stableKey, kg) }
                 return kg
             }
@@ -155,6 +156,73 @@ object OnlineCover {
         val resolved = resolveImageUrl(track.coverUrl, track.songId) ?: return null
         synchronized(urlCache) { urlCache.put(track.stableKey, resolved) }
         return resolved
+    }
+
+    /**
+     * 酷狗真实封面解析：先按专辑号问 `album/info`，失败再按 hash 问 `getSongInfo`。
+     * 结果按 albumId / hash 进 [resolvedUrlCache]，同一张专辑 / 同一条曲只问一次网络。
+     */
+    private suspend fun resolveKugouCover(track: OnlineTrack): String? {
+        val albumId = rawAlbumId(track)?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
+        val hash = rawHash(track)?.trim()?.takeIf { it.isNotEmpty() }
+        val albumKey = albumId?.let { "kg:album:$it" }
+        val hashKey = hash?.let { "kg:hash:$it" }
+        val cached = albumKey?.let { synchronized(resolvedUrlCache) { resolvedUrlCache.get(it) } }
+            ?: hashKey?.let { synchronized(resolvedUrlCache) { resolvedUrlCache.get(it) } }
+        if (cached != null) return cached
+
+        val real = withTimeoutOrNull(TIMEOUT_MS + 3_000L) {
+            runCatchingCancellable {
+                albumId?.let { resolveKugouAlbum(it) }
+                    ?: hash?.let { resolveKugouSong(it) }
+            }.getOrNull()
+        } ?: return null
+        albumKey?.let { synchronized(resolvedUrlCache) { resolvedUrlCache.put(it, real) } }
+        hashKey?.let { synchronized(resolvedUrlCache) { resolvedUrlCache.put(it, real) } }
+        return real
+    }
+
+    private suspend fun resolveKugouAlbum(albumId: String): String? {
+        val url = OnlineCoverUrls.kugouAlbumInfoUrl(albumId) ?: return null
+        return kugouGetJson(url)?.let { OnlineCoverUrls.parseKugouAlbumCover(it) }
+    }
+
+    private suspend fun resolveKugouSong(hash: String): String? {
+        val url = OnlineCoverUrls.kugouSongInfoUrl(hash) ?: return null
+        return kugouGetJson(url)?.let { OnlineCoverUrls.parseKugouSongCover(it) }
+    }
+
+    /** 酷狗接口返回 JSON 文本；与封面下载同一份 client / UA / 超时，可随调用取消。 */
+    private suspend fun kugouGetJson(url: String): String? = suspendCancellableCoroutine { cont ->
+        val request = try {
+            Request.Builder().url(url)
+                .header("User-Agent", UA)
+                .header("Referer", "https://www.kugou.com/")
+                .build()
+        } catch (_: Exception) {
+            cont.resume(null)
+            return@suspendCancellableCoroutine
+        }
+        val call = client.newCall(request)
+        cont.invokeOnCancellation { runCatching { call.cancel() } }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resume(null)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val text = runCatching {
+                    val charset = response.body?.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                    if (!response.isSuccessful) {
+                        response.close()
+                        null
+                    } else {
+                        String(readBodyCapped(response, 64 * 1024), charset)
+                    }
+                }.getOrNull()
+                if (cont.isActive) cont.resume(text)
+            }
+        })
     }
 
     /** 下载封面字节（受 [MAX_BYTES] 限制，超限视为失败 —— 播放页封面不值得为它爆堆） */
@@ -541,6 +609,10 @@ object OnlineCover {
     /** raw 里的专辑号（酷狗封面兜底用；各家 JSON 里的键统一是 `albumId`） */
     private fun rawAlbumId(track: OnlineTrack): String? =
         runCatching { JSONObject(track.raw).optString("albumId") }.getOrNull()
+
+    /** raw 里的曲目 hash（酷狗专辑接口失败 / 无专辑号时的歌曲接口兜底用） */
+    private fun rawHash(track: OnlineTrack): String? =
+        runCatching { JSONObject(track.raw).optString("hash") }.getOrNull()
 
     /** `pic.web` 返回图片 URL 文本，再归一（https / `{size}`）。 */
     private fun resolveKuwo(songId: String): String? {
