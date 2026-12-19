@@ -593,8 +593,13 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
 
     /** 应用歌曲列表：状态装载 → 信息覆盖 → 排序 → 拼音索引 → 分组 */
     private suspend fun applyLibrary(raw: List<Song>, skipped: Int, fromCache: Boolean) {
-        // 每曲状态（收藏 / 标签覆盖 / 歌词偏移）一次读全，之后同步可用
-        val states = withContext(Dispatchers.IO) { db.songStateDao().all() }
+        // 每曲状态（收藏 / 标签覆盖 / 歌词偏移）一次读全，之后同步可用；
+        // 收藏键顺带从库里取全（含不在本地内存曲库里的在线曲），
+        // 否则重扫落地后 `favoriteUris = favs` 会把在线收藏从红心集合里冲掉。
+        val (states, dbFavoriteKeys) = withContext(Dispatchers.IO) {
+            val stateDao = db.songStateDao()
+            stateDao.all() to stateDao.favoriteStableKeys().toSet()
+        }
         index.replaceStates(states)
         // 信息覆盖 + 排序 + 拼音索引都是纯 CPU 活（万首库上百毫秒），必须在 Default 跑：
         // 旧实现调用方是 scope.launch（Main.immediate），这几步会直接卡冷启动首帧。
@@ -622,8 +627,9 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         // 留在当前线程写（index 内部是普通 Map，别和主线程的读并发）。
         index.rebuild(sorted)
 
+        // 三路并集：本地内存曲库（当前可见行）、库里全部已收藏稳定键（含在线曲）、云盘收藏
         val favs = sorted.filter { index.stateOf(it.dbId)?.favorite == true }.map { it.stableKey }.toSet() +
-            AliyunTrackStore(app).favoriteKeys()
+            dbFavoriteKeys + AliyunTrackStore(app).favoriteKeys()
 
         // 重活全部在进入 update 之前算完：
         // update 的 lambda 走 CAS 重试，若在里面做全量搜索会被重复执行。

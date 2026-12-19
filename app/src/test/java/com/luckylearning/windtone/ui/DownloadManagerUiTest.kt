@@ -2,7 +2,9 @@ package com.luckylearning.windtone.ui
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -116,6 +118,10 @@ class DownloadManagerUiTest {
         compose.onNodeWithText("完成 0 / 2 · 失败 0").assertExists()
         compose.onNodeWithText("请先在设置中选择下载目录").assertExists()
         compose.onNodeWithText("重试").assertDoesNotExist()
+        // 下载中页同时给出逐首歌曲卡片（与已下载列表同款），失败任务里尚未开始的曲目显示等待中
+        compose.onNodeWithText("第一首").assertExists()
+        compose.onNodeWithText("第二首").assertExists()
+        compose.onAllNodesWithText("等待中").assertCountEquals(2)
         compose.onNodeWithText("仅 Wi-Fi 下载").assertExists()
         compose.onNodeWithText("清除").performClick()
         compose.waitForIdle()
@@ -131,6 +137,54 @@ class DownloadManagerUiTest {
         // 未取得持久授权时应提示重新选择目录
         compose.onNodeWithText("下载目录无写入权限，请重新选择").assertExists()
         compose.onNodeWithText("更改目录").assertExists()
+    }
+
+    @Test
+    fun downloadingTrackCardShowsCurrentSongProgress() {
+        compose.setContent {
+            MusicPlayerTheme {
+                DownloadTrackCard(
+                    track = OnlineTrack(
+                        sourceId = "kw",
+                        songId = "9",
+                        title = "晴天",
+                        artist = "周杰伦",
+                        durationMs = 269_000L,
+                    ),
+                    progress = PlaylistDownloadManager.ItemProgress(
+                        state = PlaylistDownloadManager.ItemState.RUNNING,
+                        progress = 0.42f,
+                        quality = "flac",
+                    ),
+                    taskState = PlaylistDownloadManager.State.RUNNING,
+                    fallbackQuality = "",
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("晴天").assertExists()
+        compose.onNodeWithText("周杰伦 · 4:29").assertExists()
+        compose.onNodeWithText("FLAC").assertExists()
+        compose.onNodeWithText("下载中 42%").assertExists()
+    }
+
+    @Test
+    fun pendingTrackCardShowsWaitingAndQualityFallback() {
+        compose.setContent {
+            MusicPlayerTheme {
+                DownloadTrackCard(
+                    track = OnlineTrack(sourceId = "kw", songId = "10", title = "夜曲", artist = "周杰伦"),
+                    progress = PlaylistDownloadManager.ItemProgress(),
+                    taskState = PlaylistDownloadManager.State.RUNNING,
+                    fallbackQuality = "flac",
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("夜曲").assertExists()
+        compose.onNodeWithText("等待中").assertExists()
+        compose.onNodeWithText("下载中").assertDoesNotExist()
+        compose.onNodeWithText("FLAC").assertExists()
     }
 
     @Test

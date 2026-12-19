@@ -69,7 +69,7 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 | APK 产物名 | 本地 debug：`WindTone-v<版本>-debug.apk`；正式 Release 按 ABI 分包 4 个（arm64-v8a / armeabi-v7a / x86 / x86_64） |
 | 应用显示名 | 只有中文 `听风`（`values/strings.xml`，`translatable="false"`） |
 | 数据库 | `music_player.db`，Room **v9**，11 张表（schema 快照在 `app/schemas/`） |
-| 单元测试 | **251 类 / 1978 项**：`lyrics/` / `UpdateChecker` / `PlayMode` 为纯 JVM；`db/` 与 `playback/` 走 Robolectric（真实 SQLite）；`ui/` 是 Compose 界面冒烟（见 §11.13）；另有 6 个真机仪器测试类，用 `bash scripts/device-test.sh` 跑 |
+| 单元测试 | **251 类 / 1981 项**：`lyrics/` / `UpdateChecker` / `PlayMode` 为纯 JVM；`db/` 与 `playback/` 走 Robolectric（真实 SQLite）；`ui/` 是 Compose 界面冒烟（见 §11.13）；另有 6 个真机仪器测试类，用 `bash scripts/device-test.sh` 跑 |
 
 ### ⚠️ 兼容口径（2026-10-14 起，务必先读）
 
@@ -999,7 +999,7 @@ export JAVA_HOME="${WINDTONE_JDK:-$JAVA_HOME}"  # 需指向非 GraalVM 的 JDK 2
 # 看某条配置实际解析出的版本（改完 catalog 后核对依赖有没有按预期落位）
 ./gradlew :app:dependencies --configuration debugRuntimeClasspath --offline
 
-# 单元测试（251 类 / 1978 项；lyrics / UpdateChecker / PlayMode 纯 JVM 秒级，db/ 与 playback/ 及 ui/ 走 Robolectric，首跑要下 android-all）
+# 单元测试（251 类 / 1981 项；lyrics / UpdateChecker / PlayMode 纯 JVM 秒级，db/ 与 playback/ 及 ui/ 走 Robolectric，首跑要下 android-all）
 ./gradlew testDebugUnitTest --offline --console=plain
 
 # Debug 包（快）

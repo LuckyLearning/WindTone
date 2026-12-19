@@ -170,8 +170,10 @@ internal fun OnlinePage(
     onPlayNextAll: (List<Song>) -> Unit = {},
     /** 批量追加到播放队列尾部 */
     onEnqueueAll: (List<Song>) -> Unit = {},
-    /** 当前播放曲目的 stableKey，用于详情「定位当前」 */
+    /** 当前播放曲目的 stableKey，用于详情「定位当前」与行内当前播放标识 */
     currentKey: String? = null,
+    /** 当前是否在播放：与 [currentKey] 一起决定行内三柱是跳动还是冻结 */
+    isPlaying: Boolean = false,
     onOpenDrawer: () -> Unit,
     /** 播放页是否展开：展开时本页的返回键必须让位（播放页在最上层） */
     playerExpanded: Boolean = false,
@@ -1891,6 +1893,8 @@ internal fun OnlinePage(
                                         } else {
                                             null
                                         },
+                                        currentKey = currentKey,
+                                        isPlaying = isPlaying,
                                     )
                                 }
                             }

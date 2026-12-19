@@ -279,6 +279,20 @@ interface SongStateDao {
     @Query("SELECT songId FROM song_state WHERE favorite = 1")
     suspend fun favoriteIds(): List<Long>
 
+    /**
+     * 全部已收藏曲目的稳定键（`songs.uri`），供界面红心 / 迷你条收藏态使用。
+     *
+     * 必须走 `song_state ⨝ songs` 而不是只在内存曲库里筛：在线曲、云盘曲与本地曲共用
+     * 同一份收藏表，而内存曲库只装本地扫描结果 —— 之前在启动重扫后，在线收藏的
+     * 红心会全部变回空心，迷你条也点不亮。「我的收藏」页与曲库虚拟歌单共用同一口径：
+     * 已移出曲库（excluded）或文件丢失（missingSince != 0）的不算。
+     */
+    @Query(
+        "SELECT s.uri FROM song_state st INNER JOIN songs s ON s.id = st.songId " +
+            "WHERE st.favorite = 1 AND s.excluded = 0 AND s.missingSince = 0"
+    )
+    suspend fun favoriteStableKeys(): List<String>
+
     // ------------------------------------------------------------
     // 车机浏览树（`playback/LibraryBrowser.kt`）用的有序 id 列表。
     //

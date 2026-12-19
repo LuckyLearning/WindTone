@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.luckylearning.windtone.data.MessageBus
 import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.ReportFilter
+import com.luckylearning.windtone.data.aliyun.AliyunTrackStore
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.ui.library.DuplicateActions
@@ -16,6 +17,7 @@ import com.luckylearning.windtone.ui.library.SongInfoActions
 import com.luckylearning.windtone.ui.library.PlaylistActions
 import com.luckylearning.windtone.ui.library.ReportActions
 import com.luckylearning.windtone.ui.library.SelectionActions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 曲库域 ViewModel：界面与 [LibrarySession] 之间的那一层。
@@ -68,9 +71,19 @@ class LibraryViewModel private constructor(
             }
         }
         // 磁贴与播放页共用 FavoriteToggle：这里订阅变更，让 favoriteUris / 虚拟歌单对齐。
+        // 订阅前先把库里全部已收藏键装进状态：在线曲不在本地内存曲库（`_library.songs`
+        // 只有扫描结果），冷启动未扫描 / 尚未 applyLibrary 时 `favoriteUris` 会是空集，
+        // 表现为「我的收藏」里每首红心都是空心、迷你条也点不亮。
         viewModelScope.launch {
-            val favorites = (getApplication<Application>() as com.luckylearning.windtone.MusicApp)
-                .container.favorites
+            val app = getApplication<Application>()
+            val initial = withContext(Dispatchers.IO) {
+                session.db.songStateDao().favoriteStableKeys().toSet() +
+                    AliyunTrackStore(app).favoriteKeys()
+            }
+            if (initial.isNotEmpty()) {
+                session._library.update { it.copy(favoriteUris = it.favoriteUris + initial) }
+            }
+            val favorites = (app as com.luckylearning.windtone.MusicApp).container.favorites
             favorites.changes.collect { change ->
                 session._library.update {
                     val next = if (change.favorite) {

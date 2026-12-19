@@ -2395,4 +2395,9 @@
     <string name="dm_active_empty_hint">在歌单详情或播放页开始下载后会显示在这里</string>
     <string name="dm_cancel_all">全部取消</string>
     <string name="dm_more">更多</string>
+    <string name="dm_item_pending">等待中</string>
+    <string name="dm_item_running">下载中 %1$d%%</string>
+    <string name="dm_item_done">已完成</string>
+    <string name="dm_item_failed">下载失败</string>
+    <string name="dm_item_canceled">已取消</string>
 </resources>

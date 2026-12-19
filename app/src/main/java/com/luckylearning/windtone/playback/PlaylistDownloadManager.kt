@@ -36,6 +36,15 @@ object PlaylistDownloadManager {
 
     enum class State { RUNNING, COMPLETED, CANCELED, FAILED }
 
+    /** 单首曲目在整单下载里的状态（下载中页逐首歌曲卡片据此画进度） */
+    enum class ItemState { PENDING, RUNNING, DONE, FAILED }
+
+    data class ItemProgress(
+        val state: ItemState = ItemState.PENDING,
+        val progress: Float = 0f,
+        val quality: String = "",
+    )
+
     data class Task(
         val sheetKey: String,
         val title: String,
@@ -49,10 +58,26 @@ object PlaylistDownloadManager {
         val quality: String = "",
         val directory: String = "",
         val updatedAt: Long = 0L,
+        /**
+         * 本任务的曲目清单（同一份列表引用，进度更新只 copy Task 不复制元素）。
+         * 下载中页按它渲染与「已下载」同款的歌曲卡片列表。
+         */
+        val tracks: List<OnlineTrack> = emptyList(),
+        /** 每首曲目的实时状态，键为 [OnlineTrack.stableKey] */
+        val items: Map<String, ItemProgress> = emptyMap(),
     ) {
         val overallProgress: Float
             get() = if (total <= 0) 0f else ((completed + failed + currentProgress) / total).coerceIn(0f, 1f)
     }
+
+    private fun initialItems(tracks: List<OnlineTrack>): Map<String, ItemProgress> =
+        tracks.associate { it.stableKey to ItemProgress() }
+
+    /** 取消 / 异常中止时把正在下的那首退回等待态，已完成的保持完成 */
+    private fun settleRunning(items: Map<String, ItemProgress>): Map<String, ItemProgress> =
+        items.mapValues { (_, p) ->
+            if (p.state == ItemState.RUNNING) p.copy(state = ItemState.PENDING, progress = 0f) else p
+        }
 
     private data class Request(
         val context: Context,
@@ -85,19 +110,20 @@ object PlaylistDownloadManager {
     ) {
         val app = context.applicationContext
         if (tracks.isEmpty()) return
+        val items = initialItems(tracks)
         if (treeUri.isBlank()) {
-            setTask(sheet.key, Task(sheet.key, sheet.name, tracks.size, state = State.FAILED, error = "请先在设置中选择下载目录"))
+            setTask(sheet.key, Task(sheet.key, sheet.name, tracks.size, state = State.FAILED, error = "请先在设置中选择下载目录", tracks = tracks, items = items))
             return
         }
         val hasPermission = app.contentResolver.persistedUriPermissions.any {
             it.uri.toString() == treeUri && it.isWritePermission
         }
         if (!hasPermission) {
-            setTask(sheet.key, Task(sheet.key, sheet.name, tracks.size, state = State.FAILED, error = "下载目录没有写入权限，请重新选择目录"))
+            setTask(sheet.key, Task(sheet.key, sheet.name, tracks.size, state = State.FAILED, error = "下载目录没有写入权限，请重新选择目录", tracks = tracks, items = items))
             return
         }
         if (wifiOnly && !NetworkPolicy.isWifiConnected(app)) {
-            setTask(sheet.key, Task(sheet.key, sheet.name, tracks.size, state = State.FAILED, error = "当前不是 Wi-Fi 网络，已暂停整单下载"))
+            setTask(sheet.key, Task(sheet.key, sheet.name, tracks.size, state = State.FAILED, error = "当前不是 Wi-Fi 网络，已暂停整单下载", tracks = tracks, items = items))
             return
         }
         synchronized(lock) {
@@ -110,6 +136,8 @@ object PlaylistDownloadManager {
                     sheet.key, sheet.name, tracks.size,
                     quality = quality?.id ?: Prefs(app).onlineQuality,
                     directory = treeUri,
+                    tracks = tracks,
+                    items = items,
                 ),
             )
             jobs[sheet.key] = scope.launch { runRequest(req) }
@@ -121,7 +149,15 @@ object PlaylistDownloadManager {
         val req = synchronized(lock) { requests[sheetKey] } ?: return
         val pending = req.tracks.filter { !DownloadedIndex.isDownloaded(req.context, it.stableKey) }
         if (pending.isEmpty()) {
-            setTask(sheetKey, (taskOf(sheetKey) ?: Task(sheetKey, req.sheet.name, req.tracks.size)).copy(state = State.COMPLETED, failed = 0))
+            val current = taskOf(sheetKey)
+            val doneItems = current?.items.orEmpty().mapValues { (_, p) ->
+                ItemProgress(ItemState.DONE, 1f, p.quality)
+            }
+            setTask(
+                sheetKey,
+                (current ?: Task(sheetKey, req.sheet.name, req.tracks.size, tracks = req.tracks))
+                    .copy(state = State.COMPLETED, failed = 0, items = doneItems),
+            )
             return
         }
         start(req.context, req.sheet, req.tracks, req.treeUri, req.wifiOnly, req.quality)
@@ -135,7 +171,13 @@ object PlaylistDownloadManager {
         _tasks.update { map ->
             val t = map[sheetKey] ?: return@update map
             if (t.state != State.RUNNING) return@update map
-            map + (sheetKey to t.copy(state = State.CANCELED, error = "已取消", currentProgress = 0f, updatedAt = System.currentTimeMillis()))
+            map + (sheetKey to t.copy(
+                state = State.CANCELED,
+                error = "已取消",
+                currentProgress = 0f,
+                items = settleRunning(t.items),
+                updatedAt = System.currentTimeMillis(),
+            ))
         }
     }
 
@@ -203,10 +245,18 @@ object PlaylistDownloadManager {
                 }
                 if (DownloadedIndex.isDownloaded(req.context, track.stableKey)) {
                     completed++
-                    updateProgress(key, req, thisJob, completed, failed, index, track.title, 1f, lastQuality)
+                    updateProgress(
+                        key, req, thisJob, completed, failed, index, track.title, 1f, lastQuality,
+                        itemKey = track.stableKey,
+                        item = ItemProgress(ItemState.DONE, 1f, lastQuality),
+                    )
                     continue
                 }
-                updateProgress(key, req, thisJob, completed, failed, index, track.title, 0f, lastQuality)
+                updateProgress(
+                    key, req, thisJob, completed, failed, index, track.title, 0f, lastQuality,
+                    itemKey = track.stableKey,
+                    item = ItemProgress(ItemState.RUNNING, 0f, lastQuality),
+                )
                 // 单首解析 / 保存异常只记这一首失败，不中断整单任务，之后可「重试失败曲目」
                 val ok = try {
                     val resolved = OnlineResolver.resolve(track, preferred)
@@ -218,7 +268,11 @@ object PlaylistDownloadManager {
                             uri = Uri.parse(resolved.url).buildUpon().fragment(track.stableKey).build(),
                         )
                         OnlineSongSaver.saveForDownload(req.context, song, req.treeUri) { p ->
-                            updateProgress(key, req, thisJob, completed, failed, index, track.title, p, lastQuality)
+                            updateProgress(
+                                key, req, thisJob, completed, failed, index, track.title, p, lastQuality,
+                                itemKey = track.stableKey,
+                                item = ItemProgress(ItemState.RUNNING, p.coerceIn(0f, 1f), lastQuality),
+                            )
                         }
                     }
                 } catch (e: CancellationException) {
@@ -227,10 +281,20 @@ object PlaylistDownloadManager {
                     false
                 }
                 if (ok) completed++ else failed++
-                updateProgress(key, req, thisJob, completed, failed, index + 1, "", 0f, lastQuality)
+                val itemQuality = if (ok) lastQuality else ""
+                updateProgress(
+                    key, req, thisJob, completed, failed, index + 1, "", 0f, lastQuality,
+                    itemKey = track.stableKey,
+                    item = ItemProgress(
+                        if (ok) ItemState.DONE else ItemState.FAILED,
+                        if (ok) 1f else 0f,
+                        itemQuality,
+                    ),
+                )
             }
             if (isCurrentJob(key, thisJob)) {
                 val state = if (failed == 0) State.COMPLETED else State.FAILED
+                val prev = taskOf(key)
                 setTask(
                     key,
                     Task(
@@ -243,11 +307,14 @@ object PlaylistDownloadManager {
                         error = if (failed == 0) null else "有 $failed 首下载失败，可重试",
                         quality = lastQuality,
                         directory = req.treeUri,
+                        tracks = req.tracks,
+                        items = prev?.items ?: initialItems(req.tracks),
                     ),
                 )
             }
         } catch (e: CancellationException) {
             if (isCurrentJob(key, thisJob)) {
+                val prev = taskOf(key)
                 setTask(
                     key,
                     Task(
@@ -260,12 +327,15 @@ object PlaylistDownloadManager {
                         error = "已取消",
                         quality = lastQuality,
                         directory = req.treeUri,
+                        tracks = req.tracks,
+                        items = settleRunning(prev?.items.orEmpty()),
                     ),
                 )
             }
             throw e
         } catch (e: Exception) {
             if (isCurrentJob(key, thisJob)) {
+                val prev = taskOf(key)
                 setTask(
                     key,
                     Task(
@@ -278,6 +348,8 @@ object PlaylistDownloadManager {
                         error = e.message?.take(120) ?: "整单下载失败",
                         quality = lastQuality,
                         directory = req.treeUri,
+                        tracks = req.tracks,
+                        items = settleRunning(prev?.items.orEmpty()),
                     ),
                 )
             }
@@ -301,11 +373,14 @@ object PlaylistDownloadManager {
         title: String,
         itemProgress: Float,
         quality: String,
+        itemKey: String? = null,
+        item: ItemProgress? = null,
     ) {
         if (!isCurrentJob(key, thisJob)) return
         _tasks.update { map ->
-            val old = map[key] ?: Task(key, req.sheet.name, req.tracks.size)
+            val old = map[key] ?: Task(key, req.sheet.name, req.tracks.size, tracks = req.tracks)
             if (old.state != State.RUNNING) return@update map
+            val items = if (itemKey != null && item != null) old.items + (itemKey to item) else old.items
             map + (key to old.copy(
                 completed = completed,
                 failed = failed,
@@ -313,6 +388,7 @@ object PlaylistDownloadManager {
                 currentProgress = if (index < old.total) itemProgress.coerceIn(0f, 1f) else 0f,
                 quality = quality.ifBlank { old.quality },
                 directory = req.treeUri,
+                items = items,
                 updatedAt = System.currentTimeMillis(),
             ))
         }

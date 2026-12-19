@@ -786,6 +786,7 @@ fun MainScreen(
                         onPlayNextAll = { playerVm.playNextAll(it) },
                         onEnqueueAll = { playerVm.enqueue(it) },
                         currentKey = player.current?.stableKey,
+                        isPlaying = player.isPlaying,
                         onOpenDrawer = { drawerOpen = true },
                         playerExpanded = player.playerExpanded,
                         // 详情打开时必须让位给 closePlaylist（见 onlineBackEnabled 注释）

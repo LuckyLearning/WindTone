@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -70,12 +69,14 @@ import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.formatByteSize
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.treeDisplayName
 import com.luckylearning.windtone.playback.PlaylistDownloadManager
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /** 下载管理顶部两页：与主流音乐 App 一致，默认看「已下载」，有任务时自动落到「下载中」。 */
 private enum class DmTab { DOWNLOADED, ACTIVE }
@@ -413,14 +414,34 @@ internal fun DownloadManagerPage(
                                 )
                             }
                         } else {
-                            items(activeTasks, key = { "task:${it.sheetKey}" }) { task ->
-                                DownloadTaskCard(
-                                    task = task,
-                                    retryable = PlaylistDownloadManager.canRetry(task.sheetKey),
-                                    onCancel = { PlaylistDownloadManager.cancel(task.sheetKey) },
-                                    onRetry = { PlaylistDownloadManager.retry(app, task.sheetKey) },
-                                    onDismiss = { PlaylistDownloadManager.dismiss(task.sheetKey) },
-                                )
+                            activeTasks.forEach { task ->
+                                item(key = "task:${task.sheetKey}") {
+                                    DownloadTaskCard(
+                                        task = task,
+                                        retryable = PlaylistDownloadManager.canRetry(task.sheetKey),
+                                        onCancel = { PlaylistDownloadManager.cancel(task.sheetKey) },
+                                        onRetry = { PlaylistDownloadManager.retry(app, task.sheetKey) },
+                                        onDismiss = { PlaylistDownloadManager.dismiss(task.sheetKey) },
+                                    )
+                                }
+                                // 与「已下载」同款的歌曲卡片列表：逐首展示状态与当前曲下载进度，
+                                // 已完成的自动收起（已在已下载页可见），列表焦点留在进行中 / 等待中的曲目上。
+                                val visibleTracks = task.tracks.filter { track ->
+                                    task.items[track.stableKey]?.state != PlaylistDownloadManager.ItemState.DONE
+                                }
+                                itemsIndexed(
+                                    visibleTracks,
+                                    key = { _, track -> "task-track:${task.sheetKey}:${track.stableKey}" },
+                                    contentType = { _, _ -> "track" },
+                                ) { _, track ->
+                                    DownloadTrackCard(
+                                        track = track,
+                                        progress = task.items[track.stableKey]
+                                            ?: PlaylistDownloadManager.ItemProgress(),
+                                        taskState = task.state,
+                                        fallbackQuality = task.quality,
+                                    )
+                                }
                             }
                         }
                         item(key = "wifi") {
@@ -900,6 +921,105 @@ private fun DownloadTaskCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+/**
+ * 下载中页的逐首歌曲卡片（对齐「已下载」列表的卡片样式）。
+ *
+ * 参考主流音乐 App 下载页：封面 + 歌名 + 音质角标 + 歌手/时长，右侧给出当前状态；
+ * 正在下载的那一首高亮并在卡片底部画一条实时进度条 + 百分比，等待/失败/已完成都有明确标识。
+ */
+@Composable
+internal fun DownloadTrackCard(
+    track: OnlineTrack,
+    progress: PlaylistDownloadManager.ItemProgress,
+    taskState: PlaylistDownloadManager.State,
+    fallbackQuality: String,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val running = progress.state == PlaylistDownloadManager.ItemState.RUNNING
+    val percent = (progress.progress * 100f).roundToInt().coerceIn(0, 100)
+    val statusText = when (progress.state) {
+        PlaylistDownloadManager.ItemState.RUNNING -> stringResource(R.string.dm_item_running, percent)
+        PlaylistDownloadManager.ItemState.DONE -> stringResource(R.string.dm_item_done)
+        PlaylistDownloadManager.ItemState.FAILED -> stringResource(R.string.dm_item_failed)
+        PlaylistDownloadManager.ItemState.PENDING -> stringResource(
+            if (taskState == PlaylistDownloadManager.State.CANCELED) R.string.dm_item_canceled
+            else R.string.dm_item_pending,
+        )
+    }
+    val statusColor = when (progress.state) {
+        PlaylistDownloadManager.ItemState.RUNNING,
+        PlaylistDownloadManager.ItemState.DONE -> scheme.primary
+        PlaylistDownloadManager.ItemState.FAILED -> scheme.error
+        PlaylistDownloadManager.ItemState.PENDING -> scheme.onSurfaceVariant
+    }
+    val badge = progress.quality.ifBlank { fallbackQuality }
+        .takeIf { it.isNotBlank() }?.uppercase()
+
+    LxCard(
+        color = if (running) scheme.primaryContainer.copy(alpha = 0.45f) else scheme.surfaceContainerLow,
+        contentPadding = PaddingValues(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LxTrackCover(
+                track = track,
+                targetPx = COVER_PX,
+                modifier = Modifier.size(46.dp),
+                shape = RoundedCornerShape(10.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        track.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (running) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (running) scheme.primary else scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (badge != null) {
+                        Spacer(Modifier.width(6.dp))
+                        CodecBadge(badge)
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        listOf(track.displayArtist, formatDuration(track.durationMs))
+                            .filter { it.isNotBlank() && it != "--:--" }
+                            .joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        statusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor,
+                        maxLines = 1,
+                    )
+                }
+                if (running) {
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { progress.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp)),
+                        color = scheme.primary,
+                        trackColor = scheme.surfaceContainerHighest,
+                    )
+                }
+            }
         }
     }
 }

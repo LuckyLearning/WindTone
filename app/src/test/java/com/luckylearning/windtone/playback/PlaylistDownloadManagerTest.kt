@@ -61,6 +61,12 @@ class PlaylistDownloadManagerTest {
         assertNotNull(task)
         assertEquals(PlaylistDownloadManager.State.FAILED, task!!.state)
         assertTrue(task.error.orEmpty().contains("下载目录"))
+        // 任务带上逐首曲目与初始等待态：下载中页可以立即画出歌曲卡片列表
+        assertEquals(tracks, task.tracks)
+        assertEquals(
+            PlaylistDownloadManager.ItemState.PENDING,
+            task.items[tracks.first().stableKey]?.state,
+        )
         PlaylistDownloadManager.dismiss(sheet.key)
         assertNull(PlaylistDownloadManager.taskOf(sheet.key))
     }

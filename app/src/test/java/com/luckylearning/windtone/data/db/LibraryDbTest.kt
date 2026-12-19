@@ -320,6 +320,37 @@ class LibraryDbTest {
         assertEquals(listOf(songId), db.songStateDao().favoriteIds())
     }
 
+    /**
+     * 收藏红心集合必须覆盖「不在本地内存曲库里」的在线曲，并排除已移出曲库 / 文件丢失的行。
+     * 回归：「我的收藏」里每首红心都是空心、迷你条点不亮。
+     */
+    @Test
+    fun favoriteStableKeysCoversOnlineSongsAndSkipsExcludedOrMissing() = runBlocking {
+        val local = newSong("file:///local/1.mp3")
+        val online = db.songDao().insert(
+            SongEntity(uri = "lx:kw:s1", source = "ONLINE", title = "在线曲"),
+        )
+        val excluded = newSong("file:///local/2.mp3")
+        val missing = db.songDao().insert(
+            SongEntity(uri = "file:///local/3.mp3", source = "FOLDER", title = "丢了", missingSince = 9L),
+        )
+        val plain = newSong("file:///local/4.mp3")
+
+        val dao = db.songStateDao()
+        listOf(local, online, excluded, missing).forEach { id ->
+            dao.ensure(id, 1L)
+            dao.setFavorite(id, true, 1L)
+        }
+        // 没收藏的曲目即使有状态行也不该出现
+        dao.ensure(plain, 1L)
+        db.songDao().setExcluded(listOf(excluded), true)
+
+        assertEquals(
+            setOf("file:///local/1.mp3", "lx:kw:s1"),
+            dao.favoriteStableKeys().toSet(),
+        )
+    }
+
     // ------------------------------------------------------------------ 队列与播放态
 
     @Test
