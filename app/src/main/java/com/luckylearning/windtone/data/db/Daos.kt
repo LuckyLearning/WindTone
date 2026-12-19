@@ -640,6 +640,10 @@ interface SearchHistoryDao {
     @Query("SELECT query FROM search_history ORDER BY usedAt DESC, rowid DESC LIMIT :limit")
     suspend fun recent(limit: Int): List<String>
 
+    /** 当前库内最大 usedAt；记录新搜索时用来保证时间戳严格递增（同一毫秒连点时排序不飘） */
+    @Query("SELECT COALESCE(MAX(usedAt), 0) FROM search_history")
+    suspend fun maxUsedAt(): Long
+
     @Query("INSERT OR IGNORE INTO search_history (query, usedAt, hits) VALUES (:query, :usedAt, 0)")
     suspend fun insertIfAbsent(query: String, usedAt: Long)
 

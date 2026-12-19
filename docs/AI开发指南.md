@@ -10,8 +10,8 @@ parent: 开发文档
 
 > **读者**：在本仓库新开上下文接手的 AI 助手（也适用于新人开发者）
 > **目的**：读完这一份就能直接改代码，不用再翻遍全仓
-> **对应版本**：v1.1.1（versionCode 11）
-> **最后更新**：2026-10-14（分域架构重构 + 去兼容层）
+> **对应版本**：v1.3.78（versionCode 250）
+> **最后更新**：2026-12-20（同步 v1.3.78 发布状态、文档归档与真机回归脚本；事实表 / CI / 视觉真源计数）
 
 ---
 
@@ -19,8 +19,8 @@ parent: 开发文档
 
 ### 这是什么
 
-**听风 WindTone** 是一个纯本地的 Android 音乐播放器（Kotlin + Jetpack Compose + Media3）。
-不依赖任何在线音乐服务，播的是本机音频文件；唯一的联网功能是「应用内更新」——读公共分发仓库的 latest.json 查新版本。
+**听风 WindTone** 是一个以本地曲库为核心的 Android 音乐播放器（Kotlin + Jetpack Compose + Media3）。
+本机音频文件始终是主路径；在此基础上提供**可选的在线能力**（在线搜索 / 在线歌单 / LX 音源脚本 / 阿里云盘）与「应用内更新」（读公共分发仓库 latest.json 查新版本）。联网只在用户主动使用在线能力或检查更新时发生，不采集、不上传个人数据。
 
 - 仓库：`https://github.com/LuckyLearning/WindTone`（**public**）
 - 发布方式：打 `v*` tag → GitHub Actions 自动构建**已签名** APK 并创建 Release
@@ -61,15 +61,15 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 | 包名 / namespace / applicationId | `com.luckylearning.windtone`（debug 版加 `.debug` 后缀，可与 release 共存） |
 | 版本号定义位置 | **`app/build.gradle.kts` 顶部** `appVersionName` / `appVersionCode`（单一来源） |
 | 依赖/插件版本定义位置 | **`gradle/libs.versions.toml`**（Version Catalog）；脚本里只写 `libs.*` 访问器 |
-| 当前版本 | `1.1.1` / code `11` |
+| 当前版本 | `1.3.78` / code `250`（2026-12-20 已发版） |
 | minSdk / targetSdk / compileSdk | 24 / 35 / 35 |
 | Java / Kotlin | Java 17（source/target/jvmTarget）、Kotlin 2.0.21 |
 | Gradle / AGP | 8.9（Wrapper）/ 8.7.2 |
 | 签名库 | `.toolchain/keystore/windtone.jks`（alias `windtone`）—— **本地与 CI 同一套** |
-| APK 产物名 | `WindTone-v1.1.3.apk`（debug：`WindTone-v1.1.3-debug.apk`）—— 版本号随发版变化 |
+| APK 产物名 | 本地 debug：`WindTone-v<版本>-debug.apk`；正式 Release 按 ABI 分包 4 个（arm64-v8a / armeabi-v7a / x86 / x86_64） |
 | 应用显示名 | 只有中文 `听风`（`values/strings.xml`，`translatable="false"`） |
-| 数据库 | `music_player.db`，Room **v8**，9 张表（schema 快照在 `app/schemas/`） |
-| 单元测试 | **1766 个**：`lyrics/` / `UpdateChecker` / `PlayMode` 为纯 JVM；`db/` 与 `playback/` 走 Robolectric（真实 SQLite）；`ui/` 是 Compose 界面冒烟（见 §11.13） |
+| 数据库 | `music_player.db`，Room **v9**，11 张表（schema 快照在 `app/schemas/`） |
+| 单元测试 | **251 类 / 1978 项**：`lyrics/` / `UpdateChecker` / `PlayMode` 为纯 JVM；`db/` 与 `playback/` 走 Robolectric（真实 SQLite）；`ui/` 是 Compose 界面冒烟（见 §11.13）；另有 6 个真机仪器测试类，用 `bash scripts/device-test.sh` 跑 |
 
 ### ⚠️ 兼容口径（2026-10-14 起，务必先读）
 
@@ -279,20 +279,21 @@ WindTone/                        ← 仓库根 == Gradle 根（已扁平化，�
 ├─ app/                          ← 唯一的 Gradle 模块（`app/schemas/` 是 Room schema 快照，**入库**）
 ├─ .github/
 │   └─ workflows/
-│       ├─ android-release.yml   打 v* tag → 单测/lint 门禁 + 签名包 + Release（唯一自动 CI）
+│       ├─ android-release.yml   打 v* tag → lint Error 门禁 + 签名包 + Release（唯一自动 CI）
 │       ├─ pages.yml             docs/** → GitHub Pages（亦可手动）
-│       └─ android-ci.yml        仅 workflow_dispatch → 单测 + debug 包（日常 push 不跑）
+│       └─ android-ci.yml        仅手动 workflow_dispatch（full / lint / test）→ 单测 + lint + debug 包
 ├─ docs/                         项目文档（已入库；公开仓库可见；Pages 已关，不再作为发布入口）
 │   ├─ AI开发指南.md（本文）      接手必读
 │   ├─ 数据库设计-MusicDb.md     表结构 / 红线
-│   ├─ 数据层重构规划.md         v3→v4 的来龙去脉
+│   ├─ 文档盘点.md / DOC_INVENTORY.md  现行 / 已归档清单（新增或归档文档后须同步）
 │   ├─ 版本号发版规则.md          版本号规则 + 发版流程（唯一真源，含一键发版与验证链）
-│   ├─ ui/                       ⭐ 唯一视觉真源（88 屏 / 8 章；07-spec 为统一规范）
+│   ├─ ui/                       ⭐ 唯一视觉真源（97 屏 / 9 个分章；07-spec 为统一规范）
 │   ├─ 设计-一体化UI-v2.md       审查结论 / 设计系统 / 组件矩阵 / 阶段路线图
 │   └─ archive/                  已替代 / 已废弃文档（一次性规划、i18n 批次、spike 等）
 ├─ scripts/
 │   ├─ push.sh                   用 .github-token 推送（GIT_ASKPASS，token 不落盘；退出码已根治 trap 污染）
-│   ├─ release.sh                跑单测 → 改版本号 → 提交 → 打 tag → 推送 + 推后查证（--verify 接着跑验证链）
+│   ├─ release.sh                改版本号 → 提交 → 打 tag → 推送 + 推后查证（--verify 接着跑验证链；默认不跑本地单测）
+│   ├─ device-test.sh            真机仪器测试：组装/安装 debug+androidTest → 逐类 am instrument → 汇总（绕过 MIUI 安装弹窗、锁屏提示）
 │   ├─ verify-release.sh         ★ 四步验证链：tag → workflow → 4 资产 → latest.json → 验签（--skip-ci 跳过轮询）
 │   ├─ verify_apk.py             ★ 下 arm64-v8a 包验签名证书 + 包内版本串（无 apksigner，自解析 Signing Block）
 │   ├─ publish-release-repo.sh   CI 用：把产物发到公共仓库 LuckyLearning/Release（快照 force push）
@@ -596,7 +597,7 @@ engine.loadLyrics(song)
 | `playlist_songs` | `(playlistId, songId)`，双外键 CASCADE | 歌单-歌曲关联 + `position` |
 | `queue_songs` | `id`，外键 CASCADE | 播放队列（整体重写语义） |
 | `player_state` | `id = 1`（永远一行） | 当前曲 / 进度 / 随机 / 循环模式 |
-| `search_history` | `query` | 搜索历史（上限 10，写入用 INSERT OR IGNORE + UPDATE） |
+| `search_history` | `query` | 搜索历史（上限 10，写入用 INSERT OR IGNORE + UPDATE；`SearchHistoryStore.record` 保证 `usedAt` 严格递增，同毫秒连点也置顶；本地/在线共用该入口） |
 | `listen_log` | `hourEpoch`（= `epochMillis / HOUR_MS`） | **收听时长小时桶**（v5 新增），`addMs` 累加 + 写时 `prune`，`RETENTION_DAYS = 400` |
 
 **分家原则（v4 的分界线）**：**凡是"跟着某首歌走"的数据一律进 Room 并挂 `songId` 外键**，
@@ -998,7 +999,7 @@ export JAVA_HOME="${WINDTONE_JDK:-$JAVA_HOME}"  # 需指向非 GraalVM 的 JDK 2
 # 看某条配置实际解析出的版本（改完 catalog 后核对依赖有没有按预期落位）
 ./gradlew :app:dependencies --configuration debugRuntimeClasspath --offline
 
-# 单元测试（193 个；lyrics / UpdateChecker / PlayMode 纯 JVM 秒级，db/ 与 playback/ 及 ui/ 走 Robolectric，首跑要下 android-all）
+# 单元测试（251 类 / 1978 项；lyrics / UpdateChecker / PlayMode 纯 JVM 秒级，db/ 与 playback/ 及 ui/ 走 Robolectric，首跑要下 android-all）
 ./gradlew testDebugUnitTest --offline --console=plain
 
 # Debug 包（快）
@@ -1277,9 +1278,9 @@ WindTone-v{版本}-x86_64.apk         # 64 位 x86 模拟器 / 设备
 
 ### 9.2 `android-ci.yml`（Android CI）
 
-- **触发**：push / PR 到 `main`、`master`；可手动。
+- **触发**：**仅手动** `workflow_dispatch`（`mode = full | lint | test`，默认 `full`）；日常 push / PR 不再自动跑（2026-10-31 起省 Actions 分钟；发版质量闸由 Release workflow 的 lint Error 门禁承担）。
 - **权限**：`contents: read`。
-- **流程**：JDK 17 → SDK → 单测 → `assembleDebug` → 上传 debug 包（保留 7 天）+ 测试报告。
+- **流程**：JDK 17 → SDK → 按 mode 跑 `testDebugUnitTest` / `lintDebug` / `assembleDebug` → 解析 lint XML，Error 级非 0 即失败 → 上传 debug 包（保留 7 天，配额不足时不阻断）+ 测试报告。
 
 ### 9.3 两个已修复的历史坑（别再踩）
 
@@ -1298,13 +1299,13 @@ WindTone-v{版本}-x86_64.apk         # 64 位 x86 模拟器 / 设备
 3. **数据类加 `@Immutable`**（如 `Song`）。所有字段 `val`，更新走 `copy()`。漏了注解会让 Compose 判定类型不稳定，列表滚动掉帧。
 4. **IO 一律 `Dispatchers.IO`**。扫描、文件读写、歌词解码、位图解码都要 `withContext(Dispatchers.IO)`。
 5. **依赖版本一律走 Version Catalog**：坐标与版本只写在 `gradle/libs.versions.toml`，脚本里只出现 `libs.xxx.yyy` 访问器。**任何 `implementation("group:name:version")` 字符串坐标都算违规**（唯一例外是 `appVersionName` / `appVersionCode`，见 §2）。加依赖照 §11.8 走。
-6. **不加不必要的依赖**。网络用 `HttpURLConnection` + `org.json`；取色自己实现；不引 Hilt/Retrofit/OkHttp。
+6. **不加不必要的依赖**。更新检查用 `HttpURLConnection` + `org.json`；在线能力用 `data/online/OnlineHttp` 的 OkHttp（已接入，不再新增第二个 HTTP 栈）；取色自己实现；不引 Hilt/Retrofit。
 7. **改包名要同步 5 处**：源码目录、`namespace`、`applicationId`、`proguard-rules.pro` 的 `-keep`、`MusicWidgetProvider` 的 action 常量（+ Manifest 的 `intent-filter`）。FileProvider authority 用 `${applicationId}` 占位符，**不用动**。
 8. **新增 `.sh` 脚本后补可执行位**（见 §9.3）。
 9. **项目文档写 `docs/`**（已入库、公开仓库可见；**不要放密钥 / token / 本地私有路径**）。Pages 已关，docs 只作仓库内文档与版本依据。
 10. **敏感值绝不硬编码**：token、口令一律走「本地 gitignore 文件 + CI Secrets」。
 11. **版本号只在用户主动要求发版时才改**：日常功能开发不动 `appVersionName` / `appVersionCode`；只有当用户明确说「发个版本」/「release」时才用 `scripts/release.sh` 改版本号、打 tag、触发 CI。
-12. **改 UI 先改视觉真源（硬约定）**：**`docs/ui/` 是唯一视觉真源**（88 屏 / 8 章；统一规范在 `07-spec.html` §七·C）。「改哪屏只读哪一章」，先改对应 HTML 并预览确认，再改 Compose 代码、出包核对。早期 `ui-v2/index.html` 已于 2026-12-09 移入 `docs/archive/ui-v2/`，**不再是真源**。设计系统与组件矩阵见 `docs/设计-一体化UI-v2.md`。改代码时：**形态判定只认 `LocalUiFormFactor` / `LocalUiDensity`**（由 `MusicPlayerTheme` 根部注入），禁止再写 `screenWidthDp >= 840` 之类的局部判据；间距 / 圆角 / 图标 / 海拔 / 时长一律引用 `ui/theme/Tokens.kt`，字阶走 `AppTypography`，密度尺寸查 `ui/theme/Density.kt`；新增底部弹层一律用 `AppSheet`（统一玻璃底 + 70% 限高），弹窗限高用 `DialogMaxHeight`。
+12. **改 UI 先改视觉真源（硬约定）**：**`docs/ui/` 是唯一视觉真源**（97 屏 / 9 个分章文件；统一规范在 `07-spec.html` §七·C）。「改哪屏只读哪一章」，先改对应 HTML 并预览确认，再改 Compose 代码、出包核对。早期 `ui-v2/index.html` 已于 2026-12-09 移入 `docs/archive/ui-v2/`，**不再是真源**。设计系统与组件矩阵见 `docs/设计-一体化UI-v2.md`。改代码时：**形态判定只认 `LocalUiFormFactor` / `LocalUiDensity`**（由 `MusicPlayerTheme` 根部注入），禁止再写 `screenWidthDp >= 840` 之类的局部判据；间距 / 圆角 / 图标 / 海拔 / 时长一律引用 `ui/theme/Tokens.kt`，字阶走 `AppTypography`，密度尺寸查 `ui/theme/Density.kt`；新增底部弹层一律用 `AppSheet`（统一玻璃底 + 70% 限高），弹窗限高用 `DialogMaxHeight`。
 13. **设置页是「一主六子」结构（v1.1.3 二次重构）**：主页面**只放六张二级分类入口卡**（`CategoryRow`，一屏放下）；外观 / 播放 / 歌词 / 音乐库 / 更新 / 关于与诊断各成一个子页。
     - v1.0.7 起曾是「主页面平铺外观 / 播放 / 歌词三组 + 三条子页入口」，**v1.1.3 把三组也下沉成子页** —— 起因是桌面悬浮歌词的五个外观选项加入后「歌词」一组独占两屏，主页又开始长回去。
     - 子页是 `SettingsScreen` 内部的 `SettingsPage` 枚举状态（**7 项**，`pagePositions` 数组长度必须同步），**不新建 Activity、不引导航库**；子页里返回键先回主页面。
@@ -2084,8 +2085,8 @@ internal fun Modifier.good(): Modifier = pointerInput(Unit) {
 
 | 项 | 现状 | 影响 / 建议 |
 |---|---|---|
-| `MainScreen.kt` 1026 行 | ✅ 拆过两轮：2026-10-15 按 §8.6 把列表区抽成 `LibraryHeader.kt`（424 行）+ `LibraryLists.kt`（742 行）；2026-10-21 把 `PlayerPane` / `SelectionBar` / `SaveQueueAsPlaylistDialog` 等自包含子组件抽成 `MainScreenParts.kt`（228 行）。`MainScreen` 只留编排（单栏骨架 / 抽屉 / 播放页挂载 / 深链消费）——**主体不再拆**，理由见 `docs/数据层重构规划.md` §13.1 | 同轮 `PlayerScreen.kt`（1046 → 791）拆出 `PlayerScreenParts.kt`（319 行）、`Sheets.kt`（1015 行）按域拆成四个 `Sheets*.kt`。下一个偏大的文件是 `overlay/LyricOverlayService.kt`（1266 行，悬浮窗绘制 + 夹取 + 按应用隐藏混在一块，见 §11.15） |
-| 测试覆盖 | **579 个**（`db/`、`playback/` 有 Robolectric 用例，`ui/` 是 Compose 界面冒烟） | 已覆盖 CASCADE / 软删 / 排除 / 统计 / 队列 / 搜索历史 / 歌词解析 / 悬浮歌词内容解析与排版（32 项）/ 悬浮窗摆放与夹取（14 项）/ 悬浮窗按应用隐藏与前台记录（v1.1.29，见 §11.15）/ 更新检查（24 项，含说明正文的通道无关性，见 §6.2）/ 收听报告日历聚合（15 项）/ 重复歌曲指纹（13 项）/ 侧边抽屉行为（6 项）/ 设置页一主六子导航（3 项）/ 车机浏览树（12 项，见 §6.9）/ 均衡器预设曲线与预览归一化（14 项）+ 混响档位表（7 项，见 §6.10）/ 启动器快捷方式契约（4 项）+ 桌面入口就绪判据（6 项）+ 虚拟歌单条目（4 项，均见 §6.7）/ 设置双写迁移（8 + 7 项）/ 搜索纯函数（17 项）/ 多选态纯函数（22 项）/ 在线播放列表（17 + 17 + 22 项，见 `docs/数据层重构规划.md` §十四）；仍缺 `MusicRepository` 的排序 / 搜索，以及 ViewModel 层的行为测试 |
+| `MainScreen.kt` 1026 行 | ✅ 拆过两轮：2026-10-15 按 §8.6 把列表区抽成 `LibraryHeader.kt`（424 行）+ `LibraryLists.kt`（742 行）；2026-10-21 把 `PlayerPane` / `SelectionBar` / `SaveQueueAsPlaylistDialog` 等自包含子组件抽成 `MainScreenParts.kt`（228 行）。`MainScreen` 只留编排（单栏骨架 / 抽屉 / 播放页挂载 / 深链消费）——**主体不再拆**，理由见 `docs/archive/数据层重构规划.md` §13.1 | 同轮 `PlayerScreen.kt`（1046 → 791）拆出 `PlayerScreenParts.kt`（319 行）、`Sheets.kt`（1015 行）按域拆成四个 `Sheets*.kt`。下一个偏大的文件是 `overlay/LyricOverlayService.kt`（1266 行，悬浮窗绘制 + 夹取 + 按应用隐藏混在一块，见 §11.15） |
+| 测试覆盖 | **579 个**（`db/`、`playback/` 有 Robolectric 用例，`ui/` 是 Compose 界面冒烟） | 已覆盖 CASCADE / 软删 / 排除 / 统计 / 队列 / 搜索历史 / 歌词解析 / 悬浮歌词内容解析与排版（32 项）/ 悬浮窗摆放与夹取（14 项）/ 悬浮窗按应用隐藏与前台记录（v1.1.29，见 §11.15）/ 更新检查（24 项，含说明正文的通道无关性，见 §6.2）/ 收听报告日历聚合（15 项）/ 重复歌曲指纹（13 项）/ 侧边抽屉行为（6 项）/ 设置页一主六子导航（3 项）/ 车机浏览树（12 项，见 §6.9）/ 均衡器预设曲线与预览归一化（14 项）+ 混响档位表（7 项，见 §6.10）/ 启动器快捷方式契约（4 项）+ 桌面入口就绪判据（6 项）+ 虚拟歌单条目（4 项，均见 §6.7）/ 设置双写迁移（8 + 7 项）/ 搜索纯函数（17 项）/ 多选态纯函数（22 项）/ 在线播放列表（17 + 17 + 22 项，见 `docs/archive/数据层重构规划.md` §十四）；仍缺 `MusicRepository` 的排序 / 搜索，以及 ViewModel 层的行为测试 |
 | **`java.time` 不能用**（`minSdk = 24`） | `isCoreLibraryDesugaringEnabled = false` 是**有意**的 | `java.time` / `java.util.stream` / `Optional` 都要 **API 26**，低版本上直接 `NoClassDefFoundError`（不是降级，是崩）。要日历运算走 `java.util.Calendar` + `TimeZone`（见 `data/ListeningReport.kt` 的实现与注释），日期加减用 `Calendar.add(DAY_OF_MONTH, ±n)` 而不是加减 86_400_000 毫秒。真要引入 `java.time`，先开脱糖并加 `desugar_jdk_libs`（会全局影响构建，别为一个小功能开） |
 | **lint 的 `abortOnError = false`** | 2026-10-15 收尾时已把 **Error 清到 0**（warnings 仍在，不阻塞构建） | 也就是说"构建成功"≠"lint 干净"。改完代码别只看 `BUILD SUCCESSFUL`，要扫一眼 `app/build/reports/lint-results-debug.xml` 里的 **Error** 级条目。当天共三次收敛：**32 → 5**（21 条 `java.time` 的 `NewApi` 见上一行，5 条 `Tile.setSubtitle` 的 `NewApi` 见 `tile/TileCompat.kt`，`StartActivityAndCollapseDeprecated` 改显式 `@Suppress` 并写明理由），再 **5 → 0**（5 条 `UnsafeOptInUsageError`：`kotlinOptions.freeCompilerArgs` 里的 `-opt-in=...UnstableApi` 编译器认、lint 不认，改为在 `PlaybackService` / `PlayerHandle` 上挂 `@androidx.annotation.OptIn`）。⚠️ 注意 `w:` 开头的 `-opt-in ... is not an opt-in requirement marker` 是**历史告警**，Kotlin 编译期就带着，不是新引入的 |
 | 无迁移 = 无版本兼容 | 已定口径：重装即可 | 需要保住老用户数据时，得补 `addMigrations(...)` 并配迁移回归测试（见 §5.1 末）。**v1.0.6（DB v2）→ v1.1.0（DB v4）就是按这条走的：覆盖安装会整库重建** |
@@ -2410,7 +2411,7 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 核对：`ReplayGainReader` + `ReplayGainTags`（ID3 / FLAC / Ogg / MP4 iTunNORM / APEv2 / R128）已由 **v1.2.14** 接入 `TrackVolume`（标签优先，无标签回落 RMS）；**v1.2.29** N6 曲目/专辑模式。本轮：**规划文档对齐** + `ReplayGainTagsTest` 补 APEv2 用例。性能铁律：音量平衡可关；标签解析只走既有 IO `analyzeScope`，不堵切歌热路径；无新常驻线程、无大缓存；无标签回落与现网一致。不改 SoftEq / 播放内核行为。
 
-- 文档：`docs/功能-ReplayGain模式.md`、`docs/规划-下一步.md`
+- 文档：`docs/功能-ReplayGain模式.md`、`docs/archive/规划-下一步.md`
 - **2026-11-01 规划盘点**：本机可审写码队列已空；下一项以真机 §5 / E6 为主（仅上车）；详见 `功能-规划盘点收口.md`。
 - **2026-11-01 本机暂停点**：暂缓项（C4/D4/B3 等）评估后停写码；等真机 §5；见 `功能-本机暂停点.md` / 规划 §8。
 - 下一项产品建议：**i18n 可选残余**（OnlinePlaylistRules / BootStatus / AppShortcut）
@@ -2452,6 +2453,6 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 - D2 歌单 M3U 导入：**2026-12-08 已整体移除**（用户「导入 M3U / 导出为 M3U 都去掉」）；
   `M3uLocalImport` 与单测已删，`M3uStore` 只留歌曲信息编辑；历史见 `功能-歌单M3U导入.md`
 - 元数据 Prefs 侧缓存裁剪：**已随 MusicDb v8 整体撤销** —— 流派/年代/合辑艺人/碟号进入 `songs` 表四列，
-  三个 `*Cache` 与 `MetadataPrefsPolicy` 已删除；见 `docs/重构-架构收口-v1.3.35.md`
+  三个 `*Cache` 与 `MetadataPrefsPolicy` 已删除；见 `docs/archive/重构-架构收口-v1.3.35.md`
 - 下一项建议：真机 §5（用户）；开发侧可选 **内容库名 i18n（P3）**（仍勿把 E6/长稳当写码）
 

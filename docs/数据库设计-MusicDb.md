@@ -140,7 +140,7 @@ parent: 开发文档
 
 > 若日后要恢复兼容：补 `addMigrations(...)`，Room 会优先走迁移而非兜底，其余代码不用动。
 > 历史 v3→v4 迁移踩过两个"真机必崩"的坑（`playlist_songs` 同名旧表被 `IF NOT EXISTS` 跳过、占位歌 INSERT 漏 NOT NULL 列），
-> 记录在 `docs/数据层重构规划.md` §十，将来重写迁移时可当参考。
+> 记录在 `docs/archive/数据层重构规划.md` §十，将来重写迁移时可当参考。
 
 ---
 

@@ -27,7 +27,7 @@
   <div class="bh-row">
     <a class="backdocs" href="https://luckylearning.github.io/WindTone/">← 文档站</a>
     <div class="bh-title">听风 WindTone · UI 效果图<small>设计基准 / Design Source of Truth</small></div>
-    <span class="bh-badge"><span id="screenCount">88</span> 屏 · 8 章</span>
+    <span class="bh-badge"><span id="screenCount">97</span> 屏</span>
     <span class="bh-badge">对齐 v1.1.33 · 视觉 v2（设计规范）</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
@@ -40,20 +40,20 @@
   <b>资产约定</b>：样式全在 <code>ui.css</code>、行为全在 <code>ui.js</code>、图标池与抽屉模板在 <code>ui-sprite.js</code> —— <b>分章文件里不写内联样式、不写内联脚本</b>。<br>
   <b>屏数、章节徽标、屏索引都由脚本现算</b>：新增屏只需在对应分章里写一个 <code>&lt;figure class="fig"&gt;</code>，计数自动跟上，不要手改任何数字。
   <b>视觉已升级到设计规范 v2</b>：「风之渐变 + 玻璃拟态 + 靛蓝投影 + 统一动效」全部沉淀在 <code>ui.css</code> 的「视觉升级层」，改视觉只动这一处，分章零改动。
- 合计 <b>88</b> 屏（手机 72 / 车机 16）。工具与实验章已移除（代码保留、不再维护设计稿）；新一轮融合改造以 <a href="../设计-统一播放器.md">统一播放器设计</a> 与下方的统一规范为准。详细屏表见 <a href="UI清单.md">UI清单.md</a>；模拟器命令见 <a href="verify.html">verify.html</a>。<br>
+ 合计 <b>97</b> 屏（手机 79 / 车机 18）。工具与实验章已移除（代码保留、不再维护设计稿）；新一轮融合改造以 <a href="../设计-统一播放器.md">统一播放器设计</a> 与下方的统一规范为准。详细屏表见 <a href="UI清单.md">UI清单.md</a>；模拟器命令见 <a href="verify.html">verify.html</a>。<br>
 </div>
 
 <div class="hub-grid">
   <a class="hub-card" data-chapter="01-main.html" href="01-main.html">
-    <span class="hub-n">14 屏</span><b>一、主界面</b>
+    <span class="hub-n">15 屏</span><b>一、主界面</b>
     <span>①~⑪ · MainScreen.kt · MainScreenParts.kt · Common.kt —— 顶栏（汉堡开抽屉）+ 列表 + 迷你播放条 + 侧边抽屉</span>
   </a>
   <a class="hub-card" data-chapter="02-player.html" href="02-player.html">
-    <span class="hub-n">6 屏</span><b>二、播放页</b>
+    <span class="hub-n">7 屏</span><b>二、播放页</b>
     <span>⑫~⑯ · PlayerScreen.kt · PlayerScreenParts.kt · LyricsPane.kt —— 歌词态 / 封面态 / 音量浮层 / 暂无歌词 / 纯文本 / 沉浸态（手机 + 车机）</span>
   </a>
   <a class="hub-card" data-chapter="03-sheets.html" href="03-sheets.html">
-    <span class="hub-n">13 屏</span><b>三、抽屉与弹窗</b>
+    <span class="hub-n">14 屏</span><b>三、抽屉与弹窗</b>
     <span>⑰~㉘ · Sheets*.kt · MainScreen.kt · MainScreenParts.kt —— ModalBottomSheet / AlertDialog / DropdownMenu</span>
   </a>
   <a class="hub-card" data-chapter="04-settings.html" href="04-settings.html">
@@ -65,12 +65,12 @@
     <span>㉜~㉞ · MusicWidgetProvider · PlaybackTileService · Snackbar</span>
   </a>
   <a class="hub-card" data-chapter="06-car.html" href="06-car.html">
-    <span class="hub-n">15 屏</span><b>六、车机版（2560×1600 中控屏）</b>
+    <span class="hub-n">17 屏</span><b>六、车机版（2560×1600 中控屏）</b>
     <span>㊱~㊴ · v3 布局（2026-10-20）· 左常驻导航 + 底部播放条 · 1707×1067dp 基准</span>
   </a>
   
   <a class="hub-card" data-chapter="09-online.html" href="09-online.html">
-    <span class="hub-n">9 屏</span><b>九、在线与云盘（手机）</b>
+    <span class="hub-n">12 屏</span><b>九、在线与云盘（手机）</b>
     <span>阿里云盘 / 在线歌单 / 收听报告 — AliyunPanPage · OnlinePlaylistsPage</span>
   </a>
   <a class="hub-card" href="verify.html">
@@ -83,7 +83,7 @@
   </a>
 
   <a class="hub-card" data-chapter="08-floating-lyrics.html" href="08-floating-lyrics.html">
-    <span class="hub-n">12 屏</span><b>八、歌词菜单整合与悬浮窗样式</b>
+    <span class="hub-n">13 屏</span><b>八、歌词菜单整合与悬浮窗样式</b>
     <span>㉔~㊱ · v1.1.78 开发基准 —— 歌词菜单挂悬浮歌词入口 / 手机 4 套 + 车机 3 套预设（全形态只展示）/ 设置页布局优化</span>
   </a>
   <a class="hub-card" data-chapter="07-spec.html" href="07-spec.html">

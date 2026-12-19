@@ -8,7 +8,7 @@ title: 功能 · 元数据 Prefs 侧缓存裁剪（已撤销）
 > **本文为历史记录，机制已整体撤销（v1.3.35）。**
 > `genre` / `year` / `albumArtist` / `discNumber` 现随扫描直接落 `songs` 四列（`MusicDb` v8），
 > `GenreYearCache` / `AlbumArtistCache` / `DiscNumberCache` / `MetadataPrefsPolicy` 与对应单测已删除。
-> 现状见 [数据库设计-MusicDb](数据库设计-MusicDb.md) 与 [重构-架构收口-v1.3.35](重构-架构收口-v1.3.35.md)。
+> 现状见 [数据库设计-MusicDb](../数据库设计-MusicDb.md) 与 [重构-架构收口-v1.3.35](重构-架构收口-v1.3.35.md)。
 > 下文保留为「为什么当时要 prune / 限上限」的推理记录。
 
 ## 背景

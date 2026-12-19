@@ -23,7 +23,7 @@ Android 原生本地音乐播放器。**数据全部留在本机**，只在你�
 
 <div class="cards">
 <a class="card" href="功能说明.html"><b>功能说明</b><span>音乐库、歌词、播放、桌面组件与设置页的完整说明</span></a>
-<a class="card" href="ui/"><b>界面效果图</b><span>唯一视觉真源 · 8 章 / 88 屏（手机 / 车机）；见 ui/README.md</span></a>
+<a class="card" href="ui/"><b>界面效果图</b><span>唯一视觉真源 · 97 屏（手机 79 / 车机 18）；见 ui/README.md</span></a>
 <a class="card" href="权限与更新.html"><b>权限与更新</b><span>申请哪些权限、什么时候申请；应用内更新怎么工作</span></a>
 <a class="card" href="版本历史.html"><b>版本历史</b><span>从 1.0.0 到现在，每个版本改了什么</span></a>
 <a class="card" href="https://github.com/LuckyLearning/WindTone"><b>源码仓库</b><span>已公开 · Apache-2.0 · Issues / PR 欢迎</span></a>
@@ -53,7 +53,7 @@ Android 原生本地音乐播放器。**数据全部留在本机**，只在你�
 
 > **关于「覆盖升级会不会保留数据」——请先读这段**
 >
-> 同一套数据表结构（当前 `schema v5`）的版本之间覆盖升级，**数据完整保留**。
+> 同一套数据表结构（当前 `schema v9`）的版本之间覆盖升级，**数据完整保留**。
 > 但一旦版本升级改变了表结构，应用会**重建数据库**：曲库重新扫描即可恢复，
 > **歌单、收藏、播放统计、歌词偏移会清空**。
 >
@@ -69,11 +69,11 @@ Android 原生本地音乐播放器。**数据全部留在本机**，只在你�
 |---|---|
 | 语言 / UI | Kotlin 2.0.21 + Jetpack Compose（Material 3，BOM 2024.10.01） |
 | 播放内核 | Media3 1.4.1（`MediaSessionService` / ExoPlayer） |
-| 本地存储 | Room 2.6.1（KSP），schema v5，9 张表 |
+| 本地存储 | Room 2.6.1（KSP），schema v9，11 张表 |
 | 构建 | AGP 8.7.2 / Gradle 8.9（Version Catalog 统一管控） |
 | 最低版本 | Android 7.0（API 24），targetSdk 35 |
 | 架构 | 分域 ViewModel + 手写服务定位器（`AppContainer`），无 Hilt / Koin |
-| 网络 | **只有**一个用途 —— 访问公共分发仓库检查 / 下载更新；不引入 OkHttp / Gson |
+| 网络 | 两类用途：① 访问公共分发仓库检查 / 下载更新；② 在线音乐时向所选音源 / 平台请求搜索、直链、歌词与封面（不中转、不采集）。网络层用 OkHttp |
 | 许可证 | [Apache-2.0](https://github.com/LuckyLearning/WindTone/blob/main/LICENSE) |
 
 工程结构、构建命令与签名说明见仓库根的 [README](https://github.com/LuckyLearning/WindTone#readme)。
@@ -96,11 +96,12 @@ Android 原生本地音乐播放器。**数据全部留在本机**，只在你�
 - [数据库设计 MusicDb](数据库设计-MusicDb.html)
 - [发版规则（版本号 + 发版流程）](版本号发版规则.html)
 - [可复现构建](可复现构建.html)
-- [文档归档](archive/) —— 已替代 / 已废弃文档（i18n 批次、spike、旧 UI v2、转 public 预检等）
+- [文档盘点（现行 / 归档）](DOC_INVENTORY.html) —— 哪些文档还现行、哪些已过期归档
+- [文档归档](archive/) —— 已替代 / 已废弃文档（i18n 批次、spike、旧 UI v2、阶段规划 / 体检、v2.0 自主开发报告等）
 - [真机验证清单](真机验证清单.html) —— 维护者发版前勾选；含车机 / 手机专项，非面向最终用户
 - [设计 · 悬浮歌词预设化](设计-悬浮歌词预设化.html) · [车载模式](设计-车载模式.html) · [悬浮窗按应用隐藏](设计-悬浮窗按应用隐藏.html)
-- [数据层重构规划](数据层重构规划.html) · [联网播放架构评审](架构评审-联网播放可行性.html)
-- [重构 · 架构收口 v1.3.35](重构-架构收口-v1.3.35.html) —— 状态流拆分 / DataStore 移除 / 元数据入 Room / 在线错误语义 / Capability 裁剪 / OkHttp 收敛
+- [数据层重构规划](archive/数据层重构规划.md) · [联网播放架构评审](archive/架构评审-联网播放可行性.md)
+- [重构 · 架构收口 v1.3.35](archive/重构-架构收口-v1.3.35.md) —— 状态流拆分 / DataStore 移除 / 元数据入 Room / 在线错误语义 / Capability 裁剪 / OkHttp 收敛
 - [性能基线 · 基准测试](性能基线-基准测试.html) —— `:benchmark` 模块怎么跑、怎么读
 - [文档盘点](DOC_INVENTORY.html) · [删除/归档记录](DELETIONS.html)
 

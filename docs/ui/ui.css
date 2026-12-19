@@ -961,3 +961,47 @@ body{
 .p-info-row>span.dim{color:var(--on-surface-variant);opacity:.55}
 .p-info-chips{display:flex;flex-wrap:wrap;gap:6px}
 .p-info-chip{background:var(--badge-lrc-bg);color:var(--primary);border-radius:999px;padding:5px 12px;font-size:14px}
+
+/* ============================================================ v1.3.78 收尾（2026-12-20）
+   当前播放三柱标识 / 空态一键清除 / 队列空态 / 车机大触控空态与扫描引导。
+   对应 Compose：Common.NowPlayingBars（internal，队列复用）、EmptyHint(carMode)、
+   LibraryEmptyHint(carMode)、ScanSetupView(carMode)、QueueSheetBody。 */
+.bars{display:inline-flex;align-items:flex-end;gap:2.5px;height:12px;flex:none;vertical-align:middle}
+.bars i{display:block;width:2.5px;height:12px;border-radius:2px;background:var(--primary);
+  transform-origin:bottom;animation:wt-bar 780ms var(--ease) infinite alternate}
+.bars i:nth-child(1){--b0:.35;animation-duration:620ms}
+.bars i:nth-child(2){--b0:.6;animation-duration:780ms}
+.bars i:nth-child(3){--b0:.45;animation-duration:900ms}
+@keyframes wt-bar{from{transform:scaleY(var(--b0,.45))}to{transform:scaleY(1)}}
+.bars.paused i{animation:none;background:var(--on-surface-variant);transform:scaleY(var(--b0,.45))}
+.song-title .bars{margin-right:6px;margin-top:-2px}
+.q-idx .bars{display:inline-flex}
+.cv3-t .bars{margin-right:8px}
+.btn:disabled,.btn[disabled]{opacity:.42}
+.txtbtn[disabled]{opacity:.42;pointer-events:none}
+.q-actions{display:flex;align-items:center;justify-content:flex-end;gap:2px;padding:0 2px 4px;flex:none}
+.q-actions .txtbtn{font-size:12px;padding:6px 8px}
+.q-snap{margin:2px 4px 8px;padding:8px 10px;border-radius:var(--r-m);background:var(--c-low);
+  border:1px dashed var(--outline);font-size:11px;color:var(--on-surface-variant)}
+.q-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:28px 20px 34px}
+.q-empty .halo{width:56px;height:56px;border-radius:50%;background:var(--primary-container);color:var(--on-primary-container);
+  display:grid;place-items:center}
+.q-empty .halo svg{width:26px;height:26px}
+.q-empty .t{font-size:15px;font-weight:700;color:var(--on-bg)}
+.q-empty .s{font-size:12px;line-height:1.65;color:var(--on-surface-variant);max-width:280px}
+/* 车机大触控：EmptyHint / LibraryEmptyHint / ScanSetupView 的 carMode 档（76dp 高 · 240dp 宽起） */
+.cv3-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:0 40px}
+.cv3-empty .vinyl{width:168px;height:168px}
+.cv3-empty .t{font-size:28px;font-weight:800;color:var(--on-bg);margin-top:8px}
+.cv3-empty .s{font-size:16px;line-height:24px;color:var(--on-surface-variant);max-width:640px}
+.cv3-bigbtn{min-height:76px;min-width:240px;padding:0 36px;border-radius:28px;border:0;background:var(--primary);
+  color:var(--on-primary);font-size:18px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:10px}
+.cv3-bigbtn.ghost{background:transparent;color:var(--primary);border:1.5px solid var(--outline)}
+.cv3-btnrow{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:6px}
+.cv3-btnrow .cv3-bigbtn{width:min(420px,100%)}
+.cv3-btnnote{font-size:13px;line-height:20px;color:var(--on-surface-variant);max-width:560px}
+.cv3-setup{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:0 40px}
+.cv3-setup .halo{width:96px;height:96px;border-radius:50%;background:var(--primary-container);color:var(--on-primary-container);display:grid;place-items:center}
+.cv3-setup .halo svg{width:44px;height:44px}
+.cv3-setup .t{font-size:30px;font-weight:800;color:var(--on-bg)}
+.cv3-setup .s{font-size:16px;line-height:24px;color:var(--on-surface-variant);max-width:620px;white-space:pre-line}

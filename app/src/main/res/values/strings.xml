@@ -1527,6 +1527,24 @@
     <string name="ss_kw_online_save_to_directory">边播边存 下载 保存 离线</string>
     <string name="ss_kw_online_save_directory">下载目录 文件夹 保存位置</string>
     <string name="ss_kw_listening_report">收听报告 听歌</string>
+    <string name="ss_kw_material_you">动态取色 壁纸 Material You dynamic color wallpaper</string>
+    <string name="ss_kw_focus_loss">音频焦点 导航 来电 降音量 暂停 焦点 focus duck</string>
+    <string name="ss_kw_scan_blocklist">扫描黑名单 排除 文件夹 目录 blocklist</string>
+    <string name="ss_kw_overlay_lines">行数 悬浮歌词 lines</string>
+    <string name="ss_kw_overlay_position">位置 左右 拖动 调整 全屏 position</string>
+    <string name="ss_kw_overlay_alignment">对齐 居中 左 右 alignment</string>
+    <string name="ss_kw_overlay_color">颜色 文字 背景 边框 描边 标题 color</string>
+    <string name="ss_kw_overlay_title">歌名 歌手 标题 显示 title artist</string>
+    <string name="ss_kw_overlay_hide">隐藏 应用 360 全景 侧钮 hide pano</string>
+    <string name="ss_kw_overlay_paused">暂停 悬浮歌词 pause</string>
+    <string name="ss_kw_overlay_defaults">恢复默认 重置 reset defaults</string>
+    <string name="ss_kw_online_sources">音源 来源 管理 source</string>
+    <string name="ss_kw_clear_cache">清空缓存 清理 缓存 cache</string>
+    <string name="ss_kw_download_manager">下载管理 下载任务 离线 download</string>
+    <string name="ss_kw_auto_update">自动更新 订阅 仅 Wi-Fi auto update wifi</string>
+    <string name="ss_kw_battery">电池优化 后台 保活 battery optimization</string>
+    <string name="ss_kw_debug_tools">调试 日志 诊断 诊断包 debug log</string>
+    <string name="ss_kw_bt_car_lyric">蓝牙歌词 车载歌词 bluetooth lyric</string>
 
     <!-- i18n 第 23 批：ForegroundProbe 前台识别排障报告正文（fp_*） -->
     <string name="fp_yes">是</string>

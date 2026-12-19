@@ -28,7 +28,7 @@
     <a class="backdocs" href="index.html">← 效果图总览</a>
     <div class="bh-title">七、颜色与尺寸规范<small>UI 效果图 · 设计基准（第 7 / 7 章）</small></div>
     <span class="bh-badge">设计令牌 · 尺寸口径</span>
-    <span class="bh-badge">对齐 v1.1.33 · 视觉 v2（设计规范）</span>
+    <span class="bh-badge">对齐 v1.3.78 · 视觉 v2（设计规范）</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
   <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">抽屉与弹窗</a><a href="04-settings.html">设置页</a><a href="05-extras.html">小组件·通知</a><a href="06-car.html">车机版</a><a href="09-online.html">在线与云盘</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html" class="on">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
@@ -113,6 +113,7 @@
     <b>6. 页面模板</b>：列表页（顶栏 + 单列 + 空态）、详情页（封面头 + 操作行 + 曲目区）、设置页（分类入口卡 → 二级子页）、搜索页（输入 + 来源 chips + 分区结果）。模板的可复用区域直接照搬，不为同构页面新增屏。<br>
     <b>7. 交互约定</b>：返回层级沿用「Compose BackHandler 后注册者优先」——内容页 → 子页/多选 → 抽屉 → 覆盖层 → 播放页最后；tab 根上返回回桌面（不 finish，前台服务继续）。抽屉不再是主导航，只承载低频项；动效跟随系统动画缩放；长按出操作菜单。<br>
     <b>8. 文案</b>：中文单份，不建其他语言副本；按钮与提示 ≤16 字且动词开头；发版说明每条 ≤10 字。「歌单」二字只指平台公开歌单，本机列表一律写「列表」。<br>
+    <b>v1.3.78 补充令牌（2026-12-20）</b>：① <b>当前播放标识</b> <code>NowPlayingBars</code>（<code>internal</code>，列表与队列共用）——三根 2.5dp×12dp 圆角柱，周期 620 / 780 / 900ms 错峰 <code>Reverse</code> 伸缩，<code>transformOrigin</code> 底部；暂停时冻结为静态柱（scaleY 0.34 / 0.62 / 0.46）并切 <code>onSurfaceVariant</code>；只读 <code>graphicsLayer</code>，带「正在播放 / 已暂停」语义。② <b>动效缩放</b>：全站动效走 <code>MotionPrefs</code>（<code>motionMs</code> / <code>loopMs</code> / <code>MotionPrefs.ms</code>），系统动画缩放为 0 时 tween 压到 1ms、循环冻结；主题外硬编码色仅剩诊断探针（<code>SplitProbeView</code> 5 处、<code>BootDiagView</code> 1 处）。③ <b>对比前景色</b> <code>AppVisual.ContrastInkOnLight</code> #1B1B1B / <code>ContrastInkOnDark</code> #FFFFFF；播放器底色 <code>AppVisual.Player</code>（BackdropStops / VinylDisc / VinylSpindle）。④ <b>车机触控</b>：主 / 次按钮 ≥76dp 高 × 240dp 宽（<code>CAR_TOUCH_TARGET</code>），首次扫描引导按钮限宽 420dp；空态标题 <code>titleLarge</code>、正文 <code>bodyMedium</code>。<br>
     <b>维护方式</b>：改通用组件先改本节与 <code>ui.css</code>，再同步 Compose；只有当新页面无法套用任何模板时才在分章里新增一屏，并同步 <code>UI清单.md</code>。
   </div>
 </section>

@@ -28,7 +28,7 @@
     <a class="backdocs" href="index.html">← 效果图总览</a>
     <div class="bh-title">二、播放页<small>UI 效果图 · 设计基准（第 2 / 7 章）</small></div>
     <span class="bh-badge"><span id="pageCount">7</span> 屏</span>
-    <span class="bh-badge">对齐 v1.2.55</span>
+    <span class="bh-badge">对齐 v1.3.78</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
   <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html" class="on">播放页</a><a href="03-sheets.html">抽屉与弹窗</a><a href="04-settings.html">设置页</a><a href="05-extras.html">小组件·通知</a><a href="06-car.html">车机版</a><a href="09-online.html">在线与云盘</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
@@ -401,8 +401,9 @@
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>无歌词时不隐藏歌词区，而是给出获取路径说明（信任感 + 可自助解决）；
-  顺序播放档位下播放模式图标用 onSurfaceVariant，其余三档用 primary，便于一眼分辨「非循环」状态。</p>
+  <p class="note"><b>关键点：</b>无歌词时不隐藏歌词区，而是给出获取路径说明（信任感 + 可自助解决），手机档保留「搜索歌词」文字按钮（用户主动触发，不自动联网）；
+  顺序播放档位下播放模式图标用 onSurfaceVariant，其余三档用 primary，便于一眼分辨「非循环」状态。<br>
+  <b>v1.3.78：</b>车机档无歌词态改为 ≥76dp×240dp 实心主按钮「搜索歌词」（见 06-car ㊲B）；歌词高亮统一由主题 <code>colorScheme</code> 派生；播放页「播放设置」歌词分组的偏移控件提供两排细调（±0.1s / ±0.5s）。</p>
 </figure>
 
 <figure class="fig" id="scr-player-plain">

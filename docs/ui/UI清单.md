@@ -1,7 +1,7 @@
 # WindTone UI 图清单
 
 > 自动/半自动维护：以 `docs/ui/*.html` 中 `<figure class="fig" id="scr-…">` 为准。
-> 更新日：2026-10-25（Asia/Shanghai）。对照 Compose 以仓库当前代码为准。
+> 更新日：2026-12-20（Asia/Shanghai）。对照 Compose 以仓库当前代码为准（v1.3.78）。
 
 ## 使用方式
 
@@ -11,15 +11,15 @@
 
 ## 汇总
 
-- 效果图屏数（figure）：**88**
-- 其中手机形态：**78**；车机形态：**16**
+- 效果图屏数（figure）：**97**（含 v1.3.78 新增 4 屏：scr-queue-empty / scr-empty-actions / scr-car-empty / scr-car-scan）
+- 其中手机形态：**79**；车机形态：**18**（06-car 17 + 08 车机预设 1）
 - 另列车机 N/A 对照：**4** 条
 
 ## 完整清单
 
 | id | 标题 | 形态 | 章节文件 | Compose / 来源 | 状态 | 备注 |
 |---|---|---|---|---|---|---|
-| scr-songs | ① 歌曲列表（主态） | 手机 | 01-main.html | MainScreen · SongsList / Common.SongRow | 已有 |  |
+| scr-songs | ① 歌曲列表（主态） | 手机 | 01-main.html | MainScreen · SongsList / Common.SongRow | 已有 | 当前曲行首显示三柱动效标识 NowPlayingBars（v1.3.78） |
 | scr-moremenu | ①B 顶栏「更多」下拉菜单（展开态） | 手机 | 01-main.html | MainScreen · LibraryHeader DropdownMenu | 已有 |  |
 | scr-drawer | ①C 主界面 · 侧边抽屉（展开态） | 手机 | 01-main.html | MainScreen · ModalNavigationDrawer（顶栏汉堡按钮开合） | 已有 |  |
 | scr-search | ② 歌曲列表 · 搜索态 | 手机 | 01-main.html | MainScreen · LibraryHeader.searchMode | 已有 |  |
@@ -32,14 +32,16 @@
 | scr-playlistdetail | ⑧ 歌单详情 | 手机 | 01-main.html | MainScreen · PlaylistDetail + PlaylistActionsMenu | 已有 |  |
 | scr-setup | ⑨ 首次进入 · 选择音乐位置 | 手机 | 01-main.html | MainScreen · ScanSetupView（扫描范围 UNSET 且库为空） | 已有 |  |
 | scr-scanning | ⑩ 扫描中 · 骨架屏 | 手机 | 01-main.html | MainScreen · ScanningState + Common.LibrarySkeleton | 已有 |  |
-| scr-emptyscan | ⑪ 空状态 · 未扫到音频 / 无匹配结果 | 手机 | 01-main.html | Common.EmptyHint（黑胶插画 128dp） | 已有 |  |
+| scr-emptyscan | ⑪ 空状态 · 未扫到音频 / 无匹配结果 | 手机 | 01-main.html | Common.EmptyHint（黑胶插画 128dp） | 已有 | 车机档 carMode：标题升 titleLarge、主/次按钮 ≥76dp×240dp（v1.3.78） |
+| scr-empty-actions | ⑪B 空状态 · 搜索无结果（一键清除） | 手机 | 01-main.html | LibraryLists.kt · SongsList / GroupListView / PlaylistDetail 的 EmptyHint | 新建 | 「清除搜索 / 清除格式筛选」主按钮；分组视图不再误报「暂无分组」（v1.3.78） |
 | scr-player-lyrics | ⑫ 播放页 · 歌词态（默认） | 手机 | 02-player.html | PlayerScreen.kt · LyricsPane（showLyrics = true） | 已有 |  |
 | scr-player-car | ⑫D 播放页 · 沉浸态（歌词态 · 5 秒无操作） | 手机 | 02-player.html | PlayerScreen.kt · immersive —— 歌词态 5 秒无操作触发（手机 / 车机通用）；车机横屏见第六节 ㊲（v3 布局：左导航 + 内容区 + 底部播放条） | 已有 |  |
 | scr-player-cover | ⑬ 播放页 · 封面态（含播放模式提示） | 手机 | 02-player.html | PlayerScreen.kt · PlayerPanes.kt(CoverLyricPane) + modeHint | 已有 |  |
 | scr-player-vol | ⑭ 播放页 · 音量浮层 | 手机 | 02-player.html | PlayerScreen.kt · 上下滑手势反馈（约 1.2s 后消失） | 已有 |  |
 | scr-player-nolyric | ⑮ 播放页 · 暂无歌词 | 手机 | 02-player.html | LyricsPane.kt · NoLyricsHint | 已有 |  |
 | scr-player-plain | ⑯ 播放页 · 纯文本歌词 / 加载中 | 手机 | 02-player.html | LyricsPane.kt · PlainLyrics · LyricsLoading | 已有 |  |
-| scr-queue | ⑰ 播放队列 | 手机 | 03-sheets.html | SheetsPlayback.kt · QueueSheet（播放页顶栏「队列」图标打开） | 已有 |  |
+| scr-queue | ⑰ 播放队列 | 手机 | 03-sheets.html | SheetsPlayback.kt · QueueSheet → QueueSheetBody（播放页顶栏「队列」图标打开） | 已有 | 当前曲行首复用 NowPlayingBars；非当前曲序号次级色；列表高上限屏高 60%（v1.3.78） |
+| scr-queue-empty | ⑰B 播放队列 · 空态 | 手机 | 03-sheets.html | SheetsPlayback.kt · QueueSheetBody → QueueEmptyHint | 新建 | 空队列图标 + 标题 + 下一步说明；清空/存为列表/打乱禁用，快照区仍可恢复（v1.3.78） |
 | scr-options | ⑱ 播放设置 | 手机 | 03-sheets.html | SheetsPlayback.kt · PlayerOptionsSheet（播放页 Tune 图标打开） | 已有 |  |
 | scr-eq | ⑲ 均衡器与音效 · 上半屏 | 手机 | 03-sheets.html | ui/EqSheet.kt · EqSheet（需先开始播放，否则提示不可用） | 已有 |  |
 | scr-eq-fx | ⑲B 均衡器与音效 · 下半屏 | 手机 | 03-sheets.html | ui/EqSheet.kt · 同一页向下滚：增强音效（低音 / 环绕 / 响度 / 混响）+ 播放过渡（淡入淡出 / 音量平衡 / 按住对比原声） | 已有 |  |
@@ -71,11 +73,13 @@
 | scr-widget | ㉜ 桌面小组件 + 快捷设置磁贴 | 手机（系统能力） | 05-extras.html | MusicWidgetProvider · PlaybackTileService | 已有 |  |
 | scr-notif | ㉝ 媒体通知 / 锁屏 | 手机 | 05-extras.html | PlaybackService（Media3 默认 MediaStyle） | 已有 |  |
 | scr-snack | ㉞ 顶部提示（Snackbar） | 手机 | 05-extras.html | MainScreen · SnackbarHost（TopCenter + statusBarsPadding + top 6dp） | 已有 |  |
-| scr-car-library | ㊱ 车机 · 全部歌曲 · 最近播放（v3 布局 · 现行） | 车机 | 06-car.html | CarLibraryScreen.kt —— 左导航 188px + 内容区 + 底部常驻播放条 92px | 已有 |  |
+| scr-car-library | ㊱ 车机 · 全部歌曲 · 最近播放（v3 布局 · 现行） | 车机 | 06-car.html | CarLibraryScreen.kt —— 左导航 188px + 内容区 + 底部常驻播放条 92px | 已有 | 当前曲行首三柱动效标识（v1.3.78） |
+| scr-car-empty | ㊱I 车机 · 空态 / 搜索无结果（大触控） | 车机 | 06-car.html | Common.EmptyHint(carMode) · LibraryEmptyHint(carMode) | 新建 | 标题 titleLarge、正文 bodyMedium、主按钮 ≥76dp×240dp（v1.3.78） |
+| scr-car-scan | ㊱J 车机 · 首次进入 · 选择音乐位置（大触控） | 车机 | 06-car.html | MainScreen · ScanSetupView(carMode = true) | 新建 | 主/次按钮 76dp 高并限宽 420dp（v1.3.78） |
 | scr-car-albums | ㊱B 车机 · 专辑（网格 · v3 布局） | 车机 | 06-car.html | CarLibraryScreen.kt —— 同一导航壳，内容区换成 6 列封面网格；「歌手」同构 | 已有 |  |
 | scr-car-player-full | ㊲ 车机 · 播放页 · 歌词态（v3 布局） | 车机 | 06-car.html | PlayerScreen.kt —— 导航壳保留，内容区换成歌词 + 进度 + 大控制键；5 秒无触摸收成沉浸态 | 已有 |  |
 | scr-car-player-cover | ㊲A 车机 · 播放页 · 封面态 | 车机 | 06-car.html | PlayerScreen.kt · PlayerPanes.kt(CoverLyricPane) —— 歌词↔封面切换；含播放模式提示（顺序 / 单曲 / 随机） | 已有 |  |
-| scr-car-player-nolyr | ㊲B 车机 · 播放页 · 暂无歌词 | 车机 | 06-car.html | PlayerScreen.kt —— 本地无 .lrc / 内嵌歌词时的占位态，绝不联网抓取 | 已有 |  |
+| scr-car-player-nolyr | ㊲B 车机 · 播放页 · 暂无歌词 | 车机 | 06-car.html | PlayerScreen.kt · LyricsPane.NoLyricsHint(carMode = true) —— 本地无 .lrc / 内嵌歌词时的占位态；不自动联网，提供「搜索歌词」主按钮（用户主动触发） | 已有 | 按钮 ≥76dp×240dp（v1.3.78） |
 | scr-car-player-vol | ㊲C 车机 · 播放页 · 音量浮层 | 车机 | 06-car.html | PlayerScreen.kt · VolumeHud —— 方向盘音量键 / 旋钮触发，2 秒无操作自动消失 | 已有 |  |
 | scr-car-player-immersive | ㊲D 车机 · 播放页 · 沉浸态（歌词态 · 5 秒无触摸） | 车机 | 06-car.html | PlayerScreen.kt · immersive —— 歌词态 5 秒无触摸触发（手机 / 车机通用）；车机收起左导航与控制键，歌词铺满全宽 | 已有 |  |
 | scr-car-settings-flat | ㊳ 车机 · 设置（与手机同一套 · v1.2.8） | 车机 | 06-car.html | SettingsScreen.kt —— 车载复用手机版「六卡 → 子页」，**唯一区别**：左下角每页常驻「播放页」按钮一步回播放（v1.2.8 用户拍板：方便驾驶员点）；旧扁平大卡 CarSettingsScreen.kt 已删除 | 改版 |  |
@@ -136,6 +140,7 @@
 - `BootDiagView`：仅异常启动路径，代码保留，已从设计稿移除。
 - 设置主页六卡文案 / 图标：若与最新字符串资源有出入，以 `SettingsPages.kt` 为准再回写 `scr-settings-1`。
 - 车机阿里云盘未登录态：复用手机 `scr-aliyun-login` 信息架构，车机框可再出一版细稿。
+- 设计稿历史基线：01/02/03/04/06 各章正文标注保留历史版本号，属设计沿革记录；本轮（v1.3.78）仅回写队列空态、三柱标识、空态一键清除、车机大触控与规范补充，不改写历史条目。
 - `flow.html` 用户流程图未纳入本清单屏表（非 figure 屏）。
 - **FR-08 驾驶中简化**：用户 2026-10-25 **否决 / 不做**；`08-floating-lyrics.html` 已改为 PASS 标注，不再当交付功能。
 - **FR-07 车机三枚大卡**：v1.2.8 起随 `CarSettingsScreen` 删除，车机走与手机同一套设置页（悬浮歌词子页内预设池含 🚗 三套，行为不变、套用写全局）。

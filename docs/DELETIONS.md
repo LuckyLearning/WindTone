@@ -69,3 +69,19 @@ title: 文档删除与归档记录
 | 2026-11-24 | 硬删 | `app/src/main/res/values-zh/`（`strings.xml` + `widget_strings.xml`）与 `values/strings.xml` 的英文文案 | 用户拍板「不做任何的国际化，只要中文」；双份文案等于每条都要维护两遍，而英文从未被真正使用 | 中文单份落在默认桶 `values/`（1988 条，key 集合与原英文版一致）；`resourceConfigurations` 从 `["zh","en"]` 收为 `["zh"]`（APK 5.3MB → 5.0MB）；`EqUnavailableCopyTest` / `SoftEqCopyTest` 的 3 条英文文案断言改为中文断言 |
 | 2026-12-18 | 硬删 | 无缝播放设置项全链（`SettingsPages` 只读说明行与弹窗、`SettingsSearch` 条目、`Prefs.gaplessPlayback` / `KEY_GAPLESS_PLAYBACK`、`SettingsDefaults.GAPLESS_PLAYBACK`、诊断包 `dr_gapless` 行、相关字符串 6 条、`SettingsCollapsibleTest` 用例）与 `docs/功能-gapless.md` | 该设置项无可操作功能（Media3 无关闭 API，设置页仅只读说明），用户要求移除无用的只读项 | `版本历史.md` 1.2.24 留作历史记录；老用户 SharedPreferences 中历史键不再读写 |
 | 2026-12-18 | 硬删 | 速度与变调、跳过静音、跳过片头/片尾全链（`IntroOutroSkip.kt`、`Pitch.kt`、`PlayerActions`/`Prefs`/`PrefsKeys`/`SettingsDefaults`/`SettingsRepository`/`UiState`/`PlaybackEngine`/`PlaybackEngineSession`/`QueueManager`/`PlayerHandle`/`PlaybackService`/`SceneProfiles`/`SceneMode` 相关字段与路径、设置页与播放设置抽屉的滑块/开关/折叠组件 `CollapsibleSectionTitle`、速调图标 `AppIcons.Speed`/`SpeedAlt`、搜索条目与诊断行、相关字符串、`SettingsCollapsibleTest`/`PitchTest`/`IntroOutroSkipTest` 及对应场景/设置单测断言）与 `docs/功能-片头片尾跳过.md` | 用户要求移除：片头片尾与跳过静音对音乐软件无用，速度变调用不上 | `SceneStash` 升为 `v2`（9 字段），老 `v1` 快照（含 speed/pitch 列）仍兼容解码并忽略两列；`ChoiceRow` 新增 `descriptions` 逐项说明并用于音频焦点三档；诊断 `scn_snap_fmt` 同步 9 参 |
+
+## 2026-12-20 归档（v1.3.78 发布后文档整理）
+
+| 日期（Asia/Shanghai (UTC+8)） | 动作 | 原路径 | 现路径 | 原因 | 替代 / 备注 |
+|---|---|---|---|---|---|
+| 2026-12-20 | 归档（移动） | `docs/ai-upgrade/`（00~05 + FINAL_REPORT，7 份） | `docs/archive/ai-upgrade-2026-12/` | 「WindTone 2.0 自主开发」阶段报告；任务完成、v1.3.78 已发布 | `版本历史.md` / `AI开发指南.md` |
+| 2026-12-20 | 归档（移动） | `docs/数据层重构规划.md` | `docs/archive/数据层重构规划.md` | v3→v4 史实方案，双写与旧在线列表已删 | `数据库设计-MusicDb.md` |
+| 2026-12-20 | 归档（移动） | `docs/架构评审-联网播放可行性.md` | `docs/archive/架构评审-联网播放可行性.md` | 2026-10-21 评审底稿，在线能力已落地 | `AI开发指南.md` |
+| 2026-12-20 | 归档（移动） | `docs/诊断-全量体检-v1.3.49.md` | `docs/archive/诊断-全量体检-v1.3.49.md` | 单版本时点体检，非现行规范 | `性能基线-基准测试.md` |
+| 2026-12-20 | 归档（移动） | `docs/重构-架构收口-v1.3.35.md` | `docs/archive/重构-架构收口-v1.3.35.md` | 已完成的重构记录 | `AI开发指南.md` |
+| 2026-12-20 | 归档（移动） | `docs/规划-下一步.md` | `docs/archive/规划-下一步.md` | 锚点 v1.2.3 的旧排期 | `版本历史.md` |
+| 2026-12-20 | 归档（移动） | `docs/规划-在线音乐与音源接入.md` | `docs/archive/规划-在线音乐与音源接入.md` | 锚点 v1.2.61 史实方案 | `功能-在线歌单体验增强.md` |
+| 2026-12-20 | 归档（移动） | `docs/规划-资源性能续开发.md` | `docs/archive/规划-资源性能续开发.md` | 锚点 v1.2.44/45 任务书已完成 | `性能基线-基准测试.md` |
+| 2026-12-20 | 归档（移动） | `docs/功能-侧钮无障碍状态.md` / `docs/功能-无障碍掉线.md` | `docs/archive/` | 无障碍服务与第四颗侧钮已于 v1.3.51 移除 | `设计-悬浮窗按应用隐藏.md` |
+| 2026-12-20 | 归档（移动） | `docs/功能-元数据Prefs侧缓存裁剪.md` | `docs/archive/` | 机制已于 v1.3.35 撤销 | `数据库设计-MusicDb.md` |
+| 2026-12-20 | 归档（移动） | `docs/功能-分享当前曲.md` / `docs/功能-播放书签.md` / `docs/功能-歌单M3U导入.md` | `docs/archive/` | 功能已移除（2026-12-08 / v1.3.36） | `版本历史.md` |

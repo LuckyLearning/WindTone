@@ -23,7 +23,10 @@ object SearchHistoryStore {
         val q = query.trim()
         if (q.isEmpty()) return recent(db)
         return db.withTransaction {
-            db.searchHistoryDao().add(q, System.currentTimeMillis())
+            // 时间戳必须严格大于库内已有值：同一毫秒内连记两次（或系统时钟回拨）时，
+            // 仅按 usedAt 排序会出现「刚搜的词没置顶」，再加 1ms 兜底。
+            val now = maxOf(System.currentTimeMillis(), db.searchHistoryDao().maxUsedAt() + 1)
+            db.searchHistoryDao().add(q, now)
             db.searchHistoryDao().trim(LIMIT)
             recent(db)
         }

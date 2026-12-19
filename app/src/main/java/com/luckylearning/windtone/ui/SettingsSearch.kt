@@ -63,6 +63,34 @@ object SettingsSearchCatalog {
         SettingsSearchEntry(R.string.online_save_to_directory, SettingsPage.ONLINE_HUB, sectionRes = R.string.playback_cache, keywordsRes = R.string.ss_kw_online_save_to_directory),
         SettingsSearchEntry(R.string.online_save_directory, SettingsPage.ONLINE_HUB, sectionRes = R.string.playback_cache, keywordsRes = R.string.ss_kw_online_save_directory),
         SettingsSearchEntry(R.string.lib_listening_report, SettingsPage.LIBRARY, sectionRes = R.string.playback_history, keywordsRes = R.string.ss_kw_listening_report),
+
+        // 低频子项补齐（2026-12-20）：此前只覆盖各页主项，悬浮歌词、在线、安全维护里
+        // 具体选项要翻页才找得到；以下与设置页实际行一一对应（标题资源即该行文案）。
+        SettingsSearchEntry(R.string.material_you, SettingsPage.APPEARANCE, sectionRes = R.string.theme, keywordsRes = R.string.ss_kw_material_you),
+        SettingsSearchEntry(R.string.focus_loss_mode, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_focus_loss),
+        SettingsSearchEntry(R.string.scan_blocklist, SettingsPage.LIBRARY, sectionRes = R.string.local_library, keywordsRes = R.string.ss_kw_scan_blocklist),
+        SettingsSearchEntry(R.string.full_screen_height, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_position),
+        SettingsSearchEntry(R.string.floating_lyric_lines, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_lines),
+        SettingsSearchEntry(R.string.adjust_horizontal_position_on_the, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_position),
+        SettingsSearchEntry(R.string.floating_lyric_alignment, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_alignment),
+        SettingsSearchEntry(R.string.floating_lyric_text_color, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_color),
+        SettingsSearchEntry(R.string.background_color, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_color),
+        SettingsSearchEntry(R.string.show_title_and_artist, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_title),
+        SettingsSearchEntry(R.string.floating_lyrics_when_paused, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_paused),
+        SettingsSearchEntry(R.string.hide_while_360_pano, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_hide),
+        SettingsSearchEntry(R.string.apps_without_the_overlay, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_hide),
+        SettingsSearchEntry(R.string.oh_show_handles, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_hide),
+        SettingsSearchEntry(R.string.restore_all_defaults, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_defaults),
+        SettingsSearchEntry(R.string.online_manage_sources, SettingsPage.ONLINE_HUB, sectionRes = R.string.sources, keywordsRes = R.string.ss_kw_online_sources),
+        SettingsSearchEntry(R.string.download_manager_title, SettingsPage.ONLINE_HUB, sectionRes = R.string.download_manager_title, keywordsRes = R.string.ss_kw_download_manager),
+        SettingsSearchEntry(R.string.online_auto_update_title, SettingsPage.ONLINE_HUB, sectionRes = R.string.download_manager_title, keywordsRes = R.string.ss_kw_auto_update),
+        SettingsSearchEntry(R.string.online_auto_update_wifi_title, SettingsPage.ONLINE_HUB, sectionRes = R.string.download_manager_title, keywordsRes = R.string.ss_kw_auto_update),
+        SettingsSearchEntry(R.string.online_download_wifi_title, SettingsPage.ONLINE_HUB, sectionRes = R.string.download_manager_title, keywordsRes = R.string.ss_kw_auto_update),
+        SettingsSearchEntry(R.string.clear_cache, SettingsPage.ONLINE_HUB, sectionRes = R.string.playback_cache, keywordsRes = R.string.ss_kw_clear_cache),
+        SettingsSearchEntry(R.string.battery_optimization, SettingsPage.ABOUT, sectionRes = R.string.background_run, keywordsRes = R.string.ss_kw_battery),
+        SettingsSearchEntry(R.string.show_debug_tools, SettingsPage.DIAGNOSIS, sectionRes = R.string.debug, keywordsRes = R.string.ss_kw_debug_tools),
+        SettingsSearchEntry(R.string.diag_pack_title, SettingsPage.DIAGNOSIS, sectionRes = R.string.debug, keywordsRes = R.string.ss_kw_debug_tools),
+        SettingsSearchEntry(R.string.bt_car_lyric_title, SettingsPage.LAB, sectionRes = R.string.set_lab_title, keywordsRes = R.string.ss_kw_bt_car_lyric),
     )
 }
 

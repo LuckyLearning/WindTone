@@ -28,7 +28,7 @@
     <a class="backdocs" href="index.html">← 效果图总览</a>
     <div class="bh-title">三、抽屉与弹窗<small>UI 效果图 · 设计基准（第 3 / 7 章）</small></div>
     <span class="bh-badge"><span id="pageCount">13</span> 屏</span>
-    <span class="bh-badge">对齐 v1.1.29</span>
+    <span class="bh-badge">对齐 v1.3.78</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
   <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html" class="on">抽屉与弹窗</a><a href="04-settings.html">设置页</a><a href="05-extras.html">小组件·通知</a><a href="06-car.html">车机版</a><a href="09-online.html">在线与云盘</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
@@ -56,7 +56,7 @@
         <div class="handle"></div>
         <div class="sheet-title"><svg class="ic" style="color:var(--primary)"><use href="#i-queue"/></svg>播放队列 · 500 首</div>
         <div style="height:420px;overflow:hidden;margin-top:4px">
-          <div class="queue-item cur"><span class="q-idx">▶</span>
+          <div class="queue-item cur"><span class="q-idx"><span class="bars" aria-label="正在播放"><i></i><i></i><i></i></span></span>
             <div class="q-main"><div class="q-title">夜曲</div><div class="q-sub">周杰伦</div></div>
             <div class="q-btns"><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-up"/></svg></button><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-down"/></svg></button><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-close"/></svg></button></div>
           </div>
@@ -80,8 +80,44 @@
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>标题「播放队列 · N 首」；列表固定高 420dp；当前项显示 ▶ 且标题 primary 加粗、行底 primaryContainer 55%；
-  每行右侧「上移（首项禁用）/ 下移（末项禁用）/ 移除」；点击整行跳转到该曲。</p>
+  <p class="note"><b>关键点：</b>标题「播放队列 · N 首」；列表高上限为屏高 60%（短队列按内容收缩）；当前项行首显示<b>三柱动效标识</b>（与歌曲列表共用 <code>NowPlayingBars</code>：播放时错峰跳动、暂停时冻结为静态高低柱并切 <code>onSurfaceVariant</code>，无障碍语义「正在播放 / 已暂停」），标题 primary 加粗、行底 primaryContainer 55%；非当前曲序号用 <code>onSurfaceVariant</code>；
+  每行右侧「上移（首项禁用）/ 下移（末项禁用）/ 移除」；点击整行跳转到该曲；上方保留「打乱顺序 / 清空（二次确认）/ 存为列表」与队列快照区。
+
+  <b>空队列（v1.3.78，scr-queue-empty）：</b>不再是一片空白，列表区改为图标 + 「播放队列是空的」+ 下一步说明；</p>
+</figure>
+
+<figure class="fig" id="scr-queue-empty">
+  <div class="cap"><b>⑰B 播放队列 · 空态</b><em>SheetsPlayback.kt · QueueSheetBody（空队列分支 QueueEmptyHint）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="app">
+      <div class="player" style="padding-bottom:40px">
+        <div class="p-top">
+          <button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button>
+          <div class="t-main"><div class="sp"></div></div>
+          <button class="ibtn"><svg class="ic"><use href="#i-queue"/></svg></button>
+        </div>
+        <div class="p-mid"><div class="p-cover"><div class="cov cov-292 c2" style="width:200px;height:200px"><svg><use href="#i-note"/></svg></div></div></div>
+      </div>
+      <div class="dim"></div>
+      <div class="sheet">
+        <div class="handle"></div>
+        <div class="sheet-title"><svg class="ic" style="color:var(--primary)"><use href="#i-queue"/></svg>播放队列 · 0 首</div>
+        <div class="q-actions">
+          <button class="txtbtn" disabled>打乱顺序</button>
+          <button class="txtbtn" disabled>清空</button>
+          <button class="txtbtn" disabled>存为列表</button>
+        </div>
+        <div class="q-snap">队列快照（可恢复之前存下的队列）</div>
+        <div class="q-empty">
+          <div class="halo"><svg class="ic ic-22"><use href="#i-queue"/></svg></div>
+          <div class="t">播放队列是空的</div>
+          <div class="s">从曲库点一首歌开始播放，队列会显示在这里。也可以在上方的队列快照里恢复之前存下的队列。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>关键点（v1.3.78）：</b>空队列时「清空 / 存为列表 / 打乱顺序」保持禁用（弱化 42%），<b>快照区仍可用</b>，恢复后队列即时回填；空态给出下一步说明而非留白。文案 `queue_empty_body`、标题复用 `qm_queue_empty`（播放队列是空的）。</p>
 </figure>
 
 <figure class="fig" id="scr-options">

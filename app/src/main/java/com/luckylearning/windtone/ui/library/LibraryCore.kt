@@ -19,6 +19,7 @@ import com.luckylearning.windtone.data.LibrarySearch
 import com.luckylearning.windtone.data.applyLibraryFormatFilter
 import com.luckylearning.windtone.data.PinyinIndex
 import com.luckylearning.windtone.data.ScanScope
+import com.luckylearning.windtone.data.SearchHistoryStore
 import com.luckylearning.windtone.data.StorageHotplugBus
 import com.luckylearning.windtone.data.SongDeleter
 import com.luckylearning.windtone.data.SortOrder
@@ -1154,10 +1155,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         if (q.isEmpty()) return
         scope.launch {
             withContext(Dispatchers.IO) {
-                runCatching {
-                    db.searchHistoryDao().add(q, System.currentTimeMillis())
-                    db.searchHistoryDao().trim(SEARCH_HISTORY_LIMIT)
-                }
+                runCatching { SearchHistoryStore.record(db, q) }
             }
             reloadSearchHistory()
         }
@@ -1165,14 +1163,14 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
 
     override fun clearSearchHistory() {
         scope.launch {
-            withContext(Dispatchers.IO) { db.searchHistoryDao().clear() }
+            withContext(Dispatchers.IO) { SearchHistoryStore.clear(db) }
             _library.update { it.copy(searchHistory = emptyList()) }
         }
     }
 
     /** 重新装载搜索历史 */
     private suspend fun reloadSearchHistory() {
-        val history = withContext(Dispatchers.IO) { db.searchHistoryDao().recent(SEARCH_HISTORY_LIMIT) }
+        val history = withContext(Dispatchers.IO) { SearchHistoryStore.recent(db) }
         _library.update { if (it.searchHistory == history) it else it.copy(searchHistory = history) }
     }
 
@@ -1220,8 +1218,6 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
 
     companion object {
         private const val TAG = "LibraryViewModel"
-        /** 搜索历史保留条数 */
-        private const val SEARCH_HISTORY_LIMIT = 10
 
         /**
          * 冷启动自动扫描的最小间隔。
