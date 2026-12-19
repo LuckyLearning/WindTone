@@ -119,6 +119,7 @@ import com.luckylearning.windtone.state.overlayPresetParams
 import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.MotionPrefs
+import com.luckylearning.windtone.ui.theme.motionMs
 import com.luckylearning.windtone.ui.theme.PhonePlayerColors
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 import com.luckylearning.windtone.ui.theme.adaptiveFormFactor
@@ -807,7 +808,7 @@ fun PlayerScreen(
                     // 播放模式切换提示：浮在页面之上，不参与布局，所以不会顶动其他元素
                     val hintAlpha by animateFloatAsState(
                         targetValue = if (modeHintVisible) 1f else 0f,
-                        animationSpec = tween(180),
+                        animationSpec = tween(motionMs(AppVisual.Motion.FastMs)),
                         label = "playModeHint",
                     )
                     if (hintAlpha > 0.01f) {
@@ -1439,9 +1440,7 @@ private fun PlayerCoverBackdrop(song: Song?) {
                 Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF2C2C2E), Color(0xFF000000)),
-                        ),
+                        Brush.verticalGradient(AppVisual.Player.BackdropStops),
                     ),
             )
         }
@@ -1645,7 +1644,7 @@ internal fun CarVinylPane(
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 val radius = size.minDimension / 2f
-                drawCircle(Color(0xFF121214), radius = radius)
+                drawCircle(AppVisual.Player.VinylDisc, radius = radius)
                 // 细密同心纹：黑胶的"沟槽"。透明度压得很低，只是让深色盘面有层次
                 val rings = 18
                 val ringStroke = Stroke(width = 1.dp.toPx())
@@ -1676,7 +1675,7 @@ internal fun CarVinylPane(
                 modifier = Modifier
                     .size(side * 0.035f)
                     .clip(CircleShape)
-                    .background(Color(0xFF08080A)),
+                    .background(AppVisual.Player.VinylSpindle),
             )
         }
     }

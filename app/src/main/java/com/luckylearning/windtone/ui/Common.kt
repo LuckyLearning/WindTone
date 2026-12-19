@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -73,6 +74,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -291,15 +294,24 @@ fun SongRow(
             CoverArt(song = song, size = coverSize, cornerRadius = if (large) 14.dp else 10.dp)
             Spacer(Modifier.width(textGap))
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = song.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = if (large) MaterialTheme.typography.titleLarge
-                    else MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                    color = tint,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 当前播放项：歌名前挂三根轻跳的短竖条（暂停/关动画时冻结），
+                    // 只靠文字变色+加粗在长列表里一眼找不出「哪首正在响」。
+                    if (isCurrent) {
+                        NowPlayingBars(isPlaying = isPlaying)
+                        Spacer(Modifier.width(if (large) 8.dp else 6.dp))
+                    }
+                    Text(
+                        text = song.title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = if (large) MaterialTheme.typography.titleLarge
+                        else MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                        color = tint,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
                 Spacer(Modifier.height(if (large) 5.dp else 3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -358,6 +370,62 @@ fun SongRow(
 /** 车机档位：把图标按钮撑到 56dp 触控目标（配合 64dp 行高） */
 private fun Modifier.largeSize(large: Boolean): Modifier =
     if (large) size(56.dp) else this
+
+/**
+ * 当前播放曲目的小标识：三根错峰伸缩的短竖条（12dp 高，整体约 11dp 宽）。
+ *
+ * - 正在播放：三根柱按 620 / 780 / 900ms 周期轻跳，一眼可辨；
+ * - 已暂停：冻结成静态高低柱，仍标明「这是当前曲」但不跳动；
+ * - 系统关闭动画：`loopMs` 冻结在起点，不产生高频循环。
+ *
+ * 动画值只在 `graphicsLayer` 的绘制阶段读取（延迟读），不触发逐帧重组；
+ * 尺寸刻意压得比文字小，不抢歌名。
+ */
+@Composable
+private fun NowPlayingBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
+    // 暂停态退到 onSurfaceVariant（随主题明暗取色），不在 token 里写死中性灰
+    val tint = if (isPlaying) MaterialTheme.colorScheme.primary
+    else MaterialTheme.colorScheme.onSurfaceVariant
+    val label = stringResource(
+        if (isPlaying) R.string.cd_now_playing_indicator else R.string.tile_paused,
+    )
+    val transition = rememberInfiniteTransition(label = "nowPlayingBars")
+    val periods = remember { intArrayOf(620, 780, 900) }
+    val starts = remember { floatArrayOf(0.35f, 0.6f, 0.45f) }
+    val paused = remember { floatArrayOf(0.34f, 0.62f, 0.46f) }
+    val scales = periods.indices.map { i ->
+        transition.animateFloat(
+            initialValue = starts[i],
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(loopMs(periods[i]), easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "nowPlayingBar$i",
+        )
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .height(12.dp)
+            .semantics { contentDescription = label },
+    ) {
+        for (i in periods.indices) {
+            Box(
+                Modifier
+                    .padding(horizontal = 1.dp)
+                    .width(2.5.dp)
+                    .height(12.dp)
+                    .graphicsLayer {
+                        val anim = scales[i].value
+                        scaleY = if (isPlaying) anim else paused[i]
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    }
+                    .background(tint, RoundedCornerShape(1.5.dp)),
+            )
+        }
+    }
+}
 
 /** 歌曲行上的小徽标：目前只有「这首歌有独立歌词文件」一种含义。 */
 @Composable

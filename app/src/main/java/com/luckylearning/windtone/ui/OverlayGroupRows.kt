@@ -32,6 +32,7 @@ import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.overlay.OverlayCollapseHelper
 import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.motionMs
 import com.luckylearning.windtone.ui.theme.windShadow
 
 /**
@@ -59,10 +60,10 @@ internal fun OverlayGroup(
     content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(14.dp)
-    // 展开 / 收起的箭头转 180°，给一次明确的状态反馈（180ms，与全站转场同速）
+    // 展开 / 收起的箭头转 180°，给一次明确的状态反馈（180ms，与全站转场同速，随系统动画缩放）
     val arrowAngle by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(AppVisual.Motion.FastMs),
+        animationSpec = tween(motionMs(AppVisual.Motion.FastMs)),
         label = "overlayGroupArrow",
     )
     Surface(

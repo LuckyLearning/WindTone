@@ -60,7 +60,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.ui.pressScale
+import com.luckylearning.windtone.data.LibrarySearch
 import com.luckylearning.windtone.data.ScanScope
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.online.OnlineKeys
@@ -130,6 +130,10 @@ internal fun SongsList(
      * 单曲的「更多」仍然在行尾 ⋮ 上。
      */
     carMode: Boolean = false,
+    /** 空结果态的一键清除：清空搜索词（与顶栏搜索 chip 同一入口） */
+    onClearQuery: () -> Unit = {},
+    /** 空结果态的一键清除：清掉格式筛选（仅无损 / 扩展名） */
+    onClearFormatFilter: () -> Unit = {},
 ) {
     // 队列来源：整表播放时记「本地音乐」，队列弹层据此显示「来自 · 本地音乐」
     val localOrigin = stringResource(R.string.lib_title_local_music)
@@ -156,15 +160,21 @@ internal fun SongsList(
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (library.query.isBlank() && library.formatFilter.isActive) {
+            // 空态给一键出口：此前只有一句「去上方点清除」，用户还得自己找图标
             EmptyHint(
                 title = stringResource(R.string.lib_lists_empty_format_title),
                 subtitle = stringResource(R.string.lib_lists_empty_format_body),
+                actionLabel = stringResource(R.string.lib_lists_action_clear_format),
+                onAction = onClearFormatFilter,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
+            val hasQuery = library.query.isNotBlank()
             EmptyHint(
                 title = stringResource(R.string.lib_lists_empty_search_title),
                 subtitle = stringResource(R.string.lib_lists_empty_search_body),
+                actionLabel = if (hasQuery) stringResource(R.string.lib_lists_action_clear_search) else null,
+                onAction = if (hasQuery) onClearQuery else null,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -351,6 +361,9 @@ internal fun GroupListView(
     onImportFolder: () -> Unit = {},
     onFullScan: () -> Unit = {},
     onOpenScanScope: () -> Unit = {},
+    /** 空结果态的一键清除（搜索词 / 格式筛选），与歌曲列表同一套口径 */
+    onClearQuery: () -> Unit = {},
+    onClearFormatFilter: () -> Unit = {},
 ) {
     if (library.groups.isEmpty()) {
         if (library.songs.isEmpty()) {
@@ -366,6 +379,18 @@ internal fun GroupListView(
             EmptyHint(
                 stringResource(R.string.lib_lists_empty_format_title),
                 stringResource(R.string.lib_lists_empty_format_body),
+                actionLabel = stringResource(R.string.lib_lists_action_clear_format),
+                onAction = onClearFormatFilter,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (library.query.isNotBlank()) {
+            // 分组是由筛选后的曲目聚合出来的：搜索无命中时此前显示「暂无分组」，
+            // 用户会以为分组功能坏了 —— 这里与歌曲列表统一成「搜索无结果 + 清除搜索」
+            EmptyHint(
+                stringResource(R.string.lib_lists_empty_search_title),
+                stringResource(R.string.lib_lists_empty_search_body),
+                actionLabel = stringResource(R.string.lib_lists_action_clear_search),
+                onAction = onClearQuery,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -569,10 +594,34 @@ private fun DiscSectionHeader(disc: Int, carMode: Boolean) {
 
 
 /** 歌单内排序视图：只有「手动顺序」允许拖动，另外两种是只读投影（不改库）。 */
-private enum class PlaylistSort { MANUAL, ADDED, ARTIST }
+internal enum class PlaylistSort { MANUAL, ADDED, ARTIST }
 
 /** 歌单内搜索的显示阈值：低于这个数量时肉眼扫比调键盘快。 */
 private const val PLAYLIST_SEARCH_THRESHOLD = 30
+
+/**
+ * 歌单详情列表的纯投影：搜索（与曲库主列表同一套 [LibrarySearch] 三路口径）→ 排序。
+ * 抽成 internal 纯函数，便于单测直接验证拼音 / 排序组合，而不必起 Compose 组合树。
+ */
+internal fun playlistVisibleSongs(
+    songs: List<Song>,
+    query: String,
+    sort: PlaylistSort,
+    addedAt: Map<Long, Long>,
+): List<Song> {
+    val q = query.trim()
+    val filtered = if (q.isEmpty()) songs else LibrarySearch.search(songs, q)
+    return when (sort) {
+        PlaylistSort.MANUAL -> filtered
+        // 新加入的排前面；极端情况下没有 addedAt（理论上不该有）按 0 落底
+        PlaylistSort.ADDED -> filtered.sortedByDescending { s ->
+            addedAt[s.dbId] ?: 0L
+        }
+        PlaylistSort.ARTIST -> filtered.sortedWith(
+            compareBy<Song> { it.artist.orEmpty().lowercase() }.thenBy { it.title.lowercase() }
+        )
+    }
+}
 
 @Composable
 private fun sortLabel(mode: PlaylistSort): String = when (mode) {
@@ -598,7 +647,7 @@ internal fun PlaylistDetail(
     var renameDialog by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf(info.name) }
     // 以下状态按歌单重置：换一个歌单不该继承上一个的搜索词 / 排序 / 勾选
-    var query by remember(info.id) { mutableStateOf("") }
+    var query by rememberSaveable(info.id) { mutableStateOf("") }
     var sort by remember(info.id) { mutableStateOf(PlaylistSort.MANUAL) }
     var sortMenu by remember { mutableStateOf(false) }
     var selecting by remember(info.id) { mutableStateOf(false) }
@@ -607,6 +656,8 @@ internal fun PlaylistDetail(
     // 删除列表仍要过一次确认：菜单里点错一下就把整份列表（含几百首关联）删掉，
     // 而本工程不提供撤销。
     var deleteConfirm by remember { mutableStateOf(false) }
+    // 去重同样不可撤销（只摘歌单关联、不删文件），点菜单立即执行前先确认
+    var dedupeConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val detailScope = rememberCoroutineScope()
     var metaDialog by remember { mutableStateOf(false) }
@@ -633,11 +684,9 @@ internal fun PlaylistDetail(
                         } != null
                     }.getOrDefault(false)
                 }
-                Toast.makeText(
-                    context,
+                postNotice(
                     context.getString(if (ok) R.string.pl_export_ready else R.string.pl_backup_failed),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                )
             }
         }
     }
@@ -651,26 +700,7 @@ internal fun PlaylistDetail(
 
     // 过滤 + 排序都是**只读投影**：不改 `playlist_songs`，切回「手动顺序」还是用户拖出来的那一个。
     val visible = remember(songs, query, sort, library.playlistAddedAt) {
-        val q = query.trim()
-        val filtered = if (q.isEmpty()) {
-            songs
-        } else {
-            songs.filter { s ->
-                s.title.contains(q, ignoreCase = true) ||
-                    s.artist?.contains(q, ignoreCase = true) == true ||
-                    s.album?.contains(q, ignoreCase = true) == true
-            }
-        }
-        when (sort) {
-            PlaylistSort.MANUAL -> filtered
-            // 新加入的排前面；极端情况下没有 addedAt（理论上不该有）按 0 落底
-            PlaylistSort.ADDED -> filtered.sortedByDescending { s ->
-                s.dbId?.let { library.playlistAddedAt[it] } ?: 0L
-            }
-            PlaylistSort.ARTIST -> filtered.sortedWith(
-                compareBy<Song> { it.artist.orEmpty().lowercase() }.thenBy { it.title.lowercase() }
-            )
-        }
+        playlistVisibleSongs(songs, query, sort, library.playlistAddedAt)
     }
 
     fun chosen(): List<Song> = songs.filter { it.stableKey in selectedKeys }
@@ -683,7 +713,7 @@ internal fun PlaylistDetail(
         if (downloadPreparing || target.isEmpty()) return
         val onlineSongs = target.filter { it.isOnline || OnlineKeys.parse(it.stableKey) != null }
         if (onlineSongs.isEmpty()) {
-            Toast.makeText(context, context.getString(R.string.pl_download_local_only), Toast.LENGTH_SHORT).show()
+            postNotice(context.getString(R.string.pl_download_local_only))
             return
         }
         downloadPreparing = true
@@ -710,16 +740,12 @@ internal fun PlaylistDetail(
             }
             downloadPreparing = false
             if (resolved.isEmpty()) {
-                Toast.makeText(context, context.getString(R.string.pl_download_unavailable), Toast.LENGTH_SHORT).show()
+                postNotice(context.getString(R.string.pl_download_unavailable))
                 return@launch
             }
             val skipped = onlineSongs.size - resolved.size
             if (skipped > 0) {
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.pl_download_skipped, skipped),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                postNotice(context.getString(R.string.pl_download_skipped, skipped))
             }
             val sheet = OnlineSonglists.Sheet(
                 source = "local",
@@ -787,7 +813,7 @@ internal fun PlaylistDetail(
                             onDismiss = { menuOpen = false },
                             onRename = { renameDialog = true },
                             onDelete = { deleteConfirm = true },
-                            onDedupe = { lib.dedupePlaylist(info.id) },
+                            onDedupe = { dedupeConfirm = true },
                             onSelect = { selecting = true },
                             onPlayNextAll = { playerVm.playNextAll(songs) },
                             onEnqueueAll = { playerVm.enqueue(songs) },
@@ -801,11 +827,7 @@ internal fun PlaylistDetail(
                                     if (json != null) {
                                         pendingExport = json
                                     } else {
-                                        Toast.makeText(
-                                            context,
-                                            context.getString(R.string.pl_backup_failed),
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
+                                        postNotice(context.getString(R.string.pl_backup_failed))
                                     }
                                 }
                             },
@@ -902,11 +924,19 @@ internal fun PlaylistDetail(
                 onValueChange = { query = it },
                 placeholder = { Text(stringResource(R.string.pl_search_hint)) },
                 singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.cd_search),
+                    )
+                },
                 trailingIcon = if (query.isNotEmpty()) {
                     {
                         IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = null)
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.cd_clear_search),
+                            )
                         }
                     }
                 } else {
@@ -970,10 +1000,12 @@ internal fun PlaylistDetail(
                 else stringResource(R.string.pl_empty_user_body),
                 modifier = Modifier.fillMaxSize(),
             )
-            // 搜不到 / 排序后为空：与曲库搜索同一套空态文案
+            // 搜不到 / 排序后为空：与曲库搜索同一套空态文案，并给一键清除搜索
             visible.isEmpty() -> EmptyHint(
                 stringResource(R.string.lib_lists_empty_search_title),
                 stringResource(R.string.lib_lists_empty_search_body),
+                actionLabel = if (query.isNotBlank()) stringResource(R.string.lib_lists_action_clear_search) else null,
+                onAction = if (query.isNotBlank()) ({ query = "" }) else null,
                 modifier = Modifier.fillMaxSize(),
             )
             draggable -> ReorderablePlaylist(
@@ -1061,6 +1093,25 @@ internal fun PlaylistDetail(
             },
             dismissButton = {
                 TextButton(onClick = { deleteConfirm = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    if (dedupeConfirm) {
+        AppDialog(
+            onDismissRequest = { dedupeConfirm = false },
+            title = { Text(stringResource(R.string.pl_remove_duplicates)) },
+            text = { Text(stringResource(R.string.pl_dedupe_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        dedupeConfirm = false
+                        lib.dedupePlaylist(info.id)
+                    },
+                ) { Text(stringResource(R.string.pl_dedupe_confirm_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { dedupeConfirm = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

@@ -4,6 +4,7 @@ import com.luckylearning.windtone.state.PlaybackProgress
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.adaptiveFormFactor
 import com.luckylearning.windtone.ui.theme.motionTweenFloat
 import androidx.compose.foundation.background
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -24,6 +27,7 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -103,7 +107,7 @@ fun LyricsPane(
         when {
             loading -> LyricsLoading()
 
-            lyrics.isEmpty -> NoLyricsHint(onSearchLyrics)
+            lyrics.isEmpty -> NoLyricsHint(onSearchLyrics, carMode)
 
             !lyrics.synced -> PlainLyrics(lyrics, effectiveScale)
 
@@ -149,28 +153,47 @@ private fun LyricsLoading() {
 }
 
 @Composable
-private fun NoLyricsHint(onSearchLyrics: (() -> Unit)? = null) {
+private fun NoLyricsHint(onSearchLyrics: (() -> Unit)? = null, carMode: Boolean = false) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.padding(28.dp),
     ) {
         Text(
             stringResource(R.string.lyrics_none),
-            style = MaterialTheme.typography.titleMedium,
+            style = if (carMode) MaterialTheme.typography.titleLarge
+            else MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(10.dp))
         Text(
             stringResource(R.string.lyrics_fetch_order_hint),
-            style = MaterialTheme.typography.bodySmall,
+            style = if (carMode) MaterialTheme.typography.bodyMedium
+            else MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            lineHeight = 18.sp,
+            lineHeight = if (carMode) 24.sp else 18.sp,
         )
         if (onSearchLyrics != null) {
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onSearchLyrics) {
-                Text(stringResource(R.string.lyrics_search))
+            Spacer(Modifier.height(if (carMode) 20.dp else 8.dp))
+            if (carMode) {
+                // 车机：原先是小号 TextButton（~40dp 高），行驶中按不准。
+                // 升为实心主按钮，高度对齐 CAR_TOUCH_TARGET（76dp 触控目标）。
+                Button(
+                    onClick = onSearchLyrics,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier
+                        .heightIn(min = CAR_TOUCH_TARGET)
+                        .widthIn(min = 240.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.lyrics_search),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            } else {
+                TextButton(onClick = onSearchLyrics) {
+                    Text(stringResource(R.string.lyrics_search))
+                }
             }
         }
     }
@@ -333,7 +356,7 @@ private fun LyricLineItem(
     onLongClick: ((Int, Long) -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val phonePlayer = !adaptiveFormFactor().isCar
+    val carPlayer = adaptiveFormFactor().isCar
     val alpha by animateFloatAsState(
         targetValue = if (active) 1f else 0.42f,
         animationSpec = motionTweenFloat(AppVisual.Motion.LyricMs),
@@ -353,14 +376,20 @@ private fun LyricLineItem(
     } else {
         Modifier
     }
-    val corner = remember { RoundedCornerShape(16.dp) }
-    val lineColor = if (active) {
-        if (phonePlayer) Color.White else scheme.primary
+    val corner = remember { RoundedCornerShape(Radius.m) }
+    // v2：高亮色与高亮底一律从主题色板派生，不再写死白字 / 0x2C2C2E：
+    //  - 手机播放页被 PlayerThemeGate 固定为深色 PhonePlayerColors，onSurface / surfaceContainerHigh
+    //    恰好就是原先的白字与 #2C2C2E；
+    //  - 车机播放页跟随当前主题（浅/深/动态取色），用 primary 及其 10% 淡底。
+    val activeColor = if (carPlayer) scheme.primary else scheme.onSurface
+    val activeBackdrop = if (carPlayer) {
+        scheme.primary.copy(alpha = 0.10f)
     } else {
-        scheme.onSurface
+        scheme.surfaceContainerHigh.copy(alpha = 0.90f)
     }
+    val lineColor = if (active) activeColor else scheme.onSurface
     val translationColor = if (active) {
-        if (phonePlayer) Color.White.copy(alpha = 0.8f) else scheme.primary.copy(alpha = 0.8f)
+        activeColor.copy(alpha = 0.8f)
     } else {
         scheme.onSurfaceVariant
     }
@@ -372,8 +401,7 @@ private fun LyricLineItem(
             .background(
                 when {
                     !active -> Color.Transparent
-                    phonePlayer -> Color(0xE62C2C2E)
-                    else -> scheme.primary.copy(alpha = 0.10f)
+                    else -> activeBackdrop
                 },
             )
             .then(gestureModifier)

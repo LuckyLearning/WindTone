@@ -16,6 +16,7 @@ import com.luckylearning.windtone.state.QueueEntry
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -665,26 +666,42 @@ private fun LyricScaleControl(scale: Float, onScale: (Float) -> Unit) {
     }
 }
 
-/** 歌词时间轴偏移：逐曲记忆，负值表示歌词延后 */
+/** 歌词时间轴偏移：轻点 ±0.5s 粗调、±0.1s 细调；负值表示歌词延后，逐曲记忆 */
+@Composable
+internal fun LyricOffsetControl(offsetMs: Int, onOffset: (Int) -> Unit, onReset: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.po_lyric_offset), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.po_lyric_offset_sub, offsetMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onReset, enabled = offsetMs != 0) { Text(stringResource(R.string.po_reset)) }
+        }
+        // 逐曲偏移常见误差是 100~300ms：只给 ±0.5s 永远对不齐，多一排 ±0.1s 细调
+        // 比长按隐藏手势更好发现；负向在左、正向在右，中间留空形成对照。
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        ) {
+            OffsetStepButton("-0.5s", -500, onOffset)
+            OffsetStepButton("-0.1s", -100, onOffset)
+            Spacer(Modifier.weight(1f))
+            OffsetStepButton("+0.1s", 100, onOffset)
+            OffsetStepButton("+0.5s", 500, onOffset)
+        }
+    }
+}
 
 @Composable
-private fun LyricOffsetControl(offsetMs: Int, onOffset: (Int) -> Unit, onReset: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.po_lyric_offset), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                stringResource(R.string.po_lyric_offset_sub, offsetMs),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        TextButton(onClick = { onOffset(-500) }) { Text("-0.5s") }
-        TextButton(onClick = { onOffset(500) }) { Text("+0.5s") }
-        TextButton(onClick = onReset, enabled = offsetMs != 0) { Text(stringResource(R.string.po_reset)) }
-    }
+private fun OffsetStepButton(label: String, delta: Int, onOffset: (Int) -> Unit) {
+    TextButton(
+        onClick = { onOffset(delta) },
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+    ) { Text(label, maxLines = 1) }
 }
 
 // ================================================================ 悬浮窗样式速选面板（v1.1.78）

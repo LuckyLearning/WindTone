@@ -2,6 +2,7 @@ package com.luckylearning.windtone.ui
 
 import androidx.compose.ui.res.stringResource
 import com.luckylearning.windtone.R
+import com.luckylearning.windtone.ui.theme.AppVisual
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
@@ -285,7 +286,7 @@ private fun contrastTint(argb: Int): Color {
     val g = (argb shr 8) and 0xFF
     val b = argb and 0xFF
     val luma = 0.299f * r + 0.587f * g + 0.114f * b
-    return if (luma > 150f) Color(0xFF1B1B1B) else Color.White
+    return if (luma > 150f) AppVisual.ContrastInkOnLight else AppVisual.ContrastInkOnDark
 }
 
 /** ARGB → `[色相 0..360, 饱和度 0..1, 亮度 0..1]`（自定义滑块的初始位置） */

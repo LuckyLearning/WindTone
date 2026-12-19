@@ -135,6 +135,7 @@ internal fun AdaptiveHeader(
             onSelectView = onSelectView,
             onSort = onSort,
             onToggleSortDirection = onToggleSortDirection,
+            onClearSearchHistory = onClearSearchHistory,
         )
     } else {
         LibraryHeader(

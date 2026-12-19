@@ -20,7 +20,7 @@ Android 原生本地音乐播放器 —— Kotlin + Jetpack Compose，**数据�
 | `WindTone-vX.Y.Z-arm64-v8a.apk` | **绝大多数手机 / 车机装这个**（64 位 ARM 设备） |
 | `WindTone-vX.Y.Z-universal.apk` | 全架构合一，体积略大；**拿不准架构时用它** |
 
-> **升级前请看**：同一套数据表结构（当前 `schema v5`）之间覆盖升级数据完整保留；
+> **升级前请看**：同一套数据表结构（当前 `schema v9`）之间覆盖升级数据完整保留；
 > 一旦版本改变了表结构，应用会**重建数据库**——曲库重新扫描即可恢复，但**歌单、收藏、
 > 播放统计、歌词偏移会清空**。本应用**不做跨版本数据迁移**，这是既定取舍。
 
@@ -51,12 +51,12 @@ Android 原生本地音乐播放器 —— Kotlin + Jetpack Compose，**数据�
 |---|---|
 | 语言 / UI | Kotlin 2.0.21 + Jetpack Compose（Material 3，BOM 2024.10.01） |
 | 播放内核 | Media3 1.4.1（`MediaSessionService` / ExoPlayer） |
-| 本地存储 | Room 2.6.1（KSP），schema v5，9 张表 |
+| 本地存储 | Room 2.6.1（KSP），schema v9，11 张表 |
 | 构建 | AGP 8.7.2 / Gradle 8.9；依赖与插件版本统一由 Version Catalog 管控 |
 | 最低版本 | Android 7.0（API 24），compileSdk / targetSdk 35 |
 | 架构 | 分域 ViewModel（播放 / 曲库 / 设置 / 更新）+ 手写服务定位器 `AppContainer`，无 Hilt / Koin |
 | 网络 | 两类用途：① 访问 `api.github.com` 检查 / 下载更新；② 使用在线音乐时向所选音源或平台请求搜索、播放地址、歌词与封面（不中转、不采集）。网络层用 OkHttp |
-| 单元测试 | 1700+ 项（JVM + Robolectric），lint Error 级 0 |
+| 单元测试 | 1950+ 项（JVM + Robolectric），lint Error 级 0 |
 
 ---
 
@@ -77,7 +77,7 @@ WindTone/
 │  ├─ ui/                       Compose 界面与四个分域 ViewModel
 │  ├─ overlay/ widget/ tile/    悬浮歌词 / 桌面小部件 / 快捷磁贴
 │  └─ MusicApp.kt MainActivity.kt
-├─ app/src/test/                1700+ 个单元测试
+├─ app/src/test/                1950+ 个单元测试
 ├─ docs/                        文档站源目录（GitHub Pages 发布目录）
 ├─ scripts/                     图标生成、本地 SDK 引导、发版与推送助手
 ├─ gradle/                      Wrapper + `libs.versions.toml`（依赖与插件版本唯一来源）

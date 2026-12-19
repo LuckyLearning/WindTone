@@ -64,6 +64,27 @@ object AppVisual {
         val Ease: Easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
     }
 
+    // ============================================================ 播放页固定深色底
+    /**
+     * 手机播放页由 `PlayerThemeGate` 固定为深色（[PhonePlayerColors]）：封面缺失时的渐变底、
+     * 车机/手机封面页的黑胶盘面与轴孔。原先散落在 `PlayerScreen.kt` 里写死，收进 token 统一维护。
+     */
+    object Player {
+        val BackdropStops = listOf(Color(0xFF2C2C2E), Color(0xFF000000))
+        val VinylDisc = Color(0xFF121214)
+        val VinylSpindle = Color(0xFF08080A)
+    }
+
+    /** 在线源加载成功的状态点（原 `OnlineComponents.kt` 内联绿）。 */
+    val StatusOk = Color(0xFF34C759)
+
+    /**
+     * 在任意彩色底上叠 ✓ / 图标时的对比前景（`SettingsColors.contrastTint`）：
+     * 浅底用墨色、深底用白色。BT.601 感知亮度阈值在调用处判断，颜色本身收进 token。
+     */
+    val ContrastInkOnLight = Color(0xFF1B1B1B)
+    val ContrastInkOnDark = Color.White
+
     // ============================================================ 语义强调色
     /**
      * 车机左导航的入口色（设计稿 `.ac-*`）：图标带语义色、文字中性，一眼区分入口又不花。

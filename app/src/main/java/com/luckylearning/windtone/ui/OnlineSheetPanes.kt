@@ -95,6 +95,7 @@ import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.Duration
 import com.luckylearning.windtone.ui.theme.Radius
+import com.luckylearning.windtone.ui.theme.motionMs
 import com.luckylearning.windtone.ui.theme.glassContainerColor
 import com.luckylearning.windtone.ui.theme.Spacing
 import kotlinx.coroutines.launch
@@ -1882,7 +1883,7 @@ private fun SheetChoiceChip(
     val fg = if (inverted) scheme.inverseOnSurface else scheme.onSurface
     val rotation by animateFloatAsState(
         targetValue = if (chevronUp) 180f else 0f,
-        animationSpec = tween(Duration.fastMs),
+        animationSpec = tween(motionMs(Duration.fastMs)),
         label = "sheetChevron",
     )
     Row(

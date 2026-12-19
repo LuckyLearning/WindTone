@@ -317,7 +317,10 @@ internal fun DownloadManagerPage(
                                     trailingIcon = if (query.isNotEmpty()) {
                                         {
                                             IconButton(onClick = { query = "" }) {
-                                                Icon(Icons.Filled.Close, contentDescription = null)
+                                                Icon(
+                                                    Icons.Filled.Close,
+                                                    contentDescription = stringResource(R.string.cd_clear_search),
+                                                )
                                             }
                                         }
                                     } else {

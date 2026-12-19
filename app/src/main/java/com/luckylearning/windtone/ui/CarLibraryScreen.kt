@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +20,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -34,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -131,13 +138,16 @@ internal fun CarLibraryHeader(
     onSort: (SortOrder) -> Unit = {},
     /** 切换当前排序项的升 / 降序（v1.3.76） */
     onToggleSortDirection: () -> Unit = {},
+    /** 清空搜索历史（与手机端同一份历史记录，v2 补齐车机入口） */
+    onClearSearchHistory: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
-    var searchMode by remember { mutableStateOf(false) }
+    // 搜索态与输入词跨配置变更保留：车机旋转 / 分屏重排后不该把输入到一半的关键词清掉
+    var searchMode by rememberSaveable { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var viewMenu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
-    var input by remember { mutableStateOf(library.query) }
+    var input by rememberSaveable { mutableStateOf(library.query) }
     val focus = remember { FocusRequester() }
 
     Row(
@@ -147,39 +157,102 @@ internal fun CarLibraryHeader(
             .padding(horizontal = rememberCarMetrics().headerPadH, vertical = rememberCarMetrics().headerPadV),
     ) {
         if (searchMode) {
-            TextField(
-                value = input,
-                onValueChange = {
-                    input = it
-                    onQuery(it)
-                },
-                singleLine = true,
-                placeholder = {
-                    Text(
-                        stringResource(R.string.car_search_hint),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = scheme.onSurfaceVariant,
+            // v2：车机搜索保持「边输边过滤」（大屏 + 大键盘，等待提交反而慢），
+            // 补齐与手机端相同的两项能力：键盘搜索键提交（记入历史）、历史词速选（大触控目标）。
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextField(
+                        value = input,
+                        onValueChange = {
+                            input = it
+                            onQuery(it)
+                        },
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                stringResource(R.string.car_search_hint),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.headlineSmall,
+                        shape = MaterialTheme.shapes.large,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = scheme.surfaceContainerHigh,
+                            unfocusedContainerColor = scheme.surfaceContainerHigh,
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = { if (input.isNotBlank()) onSubmitSearch(input.trim()) },
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(focus),
                     )
-                },
-                textStyle = MaterialTheme.typography.headlineSmall,
-                shape = MaterialTheme.shapes.large,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = scheme.surfaceContainerHigh,
-                    unfocusedContainerColor = scheme.surfaceContainerHigh,
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(focus),
-            )
-            CarIconButton(onClick = { onSubmitSearch(input) }) {
-                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.cd_search), tint = scheme.onBackground)
-            }
-            CarIconButton(onClick = {
-                input = ""
-                onQuery("")
-                searchMode = false
-            }) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close_search), tint = scheme.onBackground)
+                    CarIconButton(onClick = { if (input.isNotBlank()) onSubmitSearch(input.trim()) }) {
+                        Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.cd_search), tint = scheme.onBackground)
+                    }
+                    CarIconButton(onClick = {
+                        input = ""
+                        onQuery("")
+                        searchMode = false
+                    }) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close_search), tint = scheme.onBackground)
+                    }
+                }
+                if (input.isBlank() && library.searchHistory.isNotEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.lib_search_history),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            library.searchHistory.forEach { h ->
+                                Surface(
+                                    onClick = {
+                                        input = h
+                                        onQuery(h)
+                                        onSubmitSearch(h)
+                                    },
+                                    shape = MaterialTheme.shapes.large,
+                                    color = scheme.surfaceContainerHigh,
+                                    contentColor = scheme.onSurface,
+                                    modifier = Modifier.height(56.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 22.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(h, fontSize = 18.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        TextButton(
+                            onClick = onClearSearchHistory,
+                            modifier = Modifier.height(56.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.common_clear),
+                                fontSize = 18.sp,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
             LaunchedEffect(Unit) { focus.requestFocus() }
         } else {
@@ -579,6 +652,7 @@ internal fun CarPlayerBar(
     // v2 玻璃常驻条：规范把「车机常驻条」列在玻璃拟态清单里（半透明 + 描边 + 靛蓝投影）。
     // 此前是纯 surfaceContainerLow 实底，与手机迷你播放条（已玻璃化）不是一套观感。
     val barDark = isDarkScheme()
+    val openPlayerLabel = stringResource(R.string.los_cd_open_player)
     Surface(
         color = AppVisual.glassBg(barDark),
         border = androidx.compose.foundation.BorderStroke(1.dp, AppVisual.glassBorder(barDark)),
@@ -591,14 +665,14 @@ internal fun CarPlayerBar(
                 .height(rememberCarMetrics().barHeight)
                 .padding(horizontal = 20.dp),
         ) {
-            Box(Modifier.clip(COVER_CLIP_SHAPE).clickable(onClick = onExpand)) {
+            Box(Modifier.clip(COVER_CLIP_SHAPE).clickable(onClickLabel = openPlayerLabel, onClick = onExpand)) {
                 CoverArt(song = song, size = CAR_COVER_SIZE, cornerRadius = 16.dp)
             }
             Spacer(Modifier.width(16.dp))
             Column(
                 modifier = Modifier
                     .width(260.dp)
-                    .clickable(onClick = onExpand),
+                    .clickable(onClickLabel = openPlayerLabel, onClick = onExpand),
             ) {
                 Text(
                     text = song.title,

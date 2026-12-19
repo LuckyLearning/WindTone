@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.MotionPrefs
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.OnlineResolver
@@ -73,10 +74,10 @@ internal fun LxStackedDetail(
         AnimatedVisibility(
             visible = showDetail,
             modifier = Modifier.fillMaxSize(),
-            enter = slideInHorizontally(tween(SettingsMotion.SlideMs)) { width -> width } +
-                fadeIn(tween(SettingsMotion.FadeMs)),
-            exit = slideOutHorizontally(tween(SettingsMotion.SlideMs)) { width -> width } +
-                fadeOut(tween(SettingsMotion.FadeMs)),
+            enter = slideInHorizontally(tween(MotionPrefs.ms(SettingsMotion.SlideMs))) { width -> width } +
+                fadeIn(tween(MotionPrefs.ms(SettingsMotion.FadeMs))),
+            exit = slideOutHorizontally(tween(MotionPrefs.ms(SettingsMotion.SlideMs))) { width -> width } +
+                fadeOut(tween(MotionPrefs.ms(SettingsMotion.FadeMs))),
         ) {
             Box(
                 Modifier
@@ -128,7 +129,7 @@ internal fun PhonePinnedTitle(
                 Modifier
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF34C759)),
+                    .background(AppVisual.StatusOk),
             )
             Spacer(Modifier.width(6.dp))
             Text(
@@ -215,7 +216,7 @@ internal fun SourceStatusBanner(
             Modifier
                 .size(6.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF34C759)),
+                .background(AppVisual.StatusOk),
         )
         Spacer(Modifier.width(6.dp))
         Text(

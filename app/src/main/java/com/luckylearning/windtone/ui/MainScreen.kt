@@ -75,6 +75,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.ScanScope
+import com.luckylearning.windtone.data.LibraryFormatFilter
 import com.luckylearning.windtone.data.applyLibraryFormatFilter
 import com.luckylearning.windtone.data.LibrarySearch
 import com.luckylearning.windtone.data.buildLibraryStats
@@ -643,6 +644,8 @@ fun MainScreen(
                             onOpenScanScope = { showScanScope = true },
                             // 车载：行高 / 字号 / 触控目标放大，且**禁用长按多选**（车机手势不可靠）
                             carMode = carMode,
+                            onClearQuery = { lib.setQuery("") },
+                            onClearFormatFilter = { lib.setFormatFilter(LibraryFormatFilter.NONE) },
                         )
 
                         else -> GroupListView(
@@ -655,6 +658,8 @@ fun MainScreen(
                             onImportFolder = importFolder,
                             onFullScan = requestFullScan,
                             onOpenScanScope = { showScanScope = true },
+                            onClearQuery = { lib.setQuery("") },
+                            onClearFormatFilter = { lib.setFormatFilter(LibraryFormatFilter.NONE) },
                         )
                     }
                 }

@@ -3,7 +3,6 @@ package com.luckylearning.windtone.ui
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -51,9 +50,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,7 +64,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -168,11 +168,12 @@ internal fun LibraryHeader(
 ) {
     var sortMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
-    var searchMode by remember { mutableStateOf(false) }
+    // 搜索态 / 草稿跨配置变更保留：收起键盘触发重组或旋屏时，输入到一半的关键词不再丢
+    var searchMode by rememberSaveable { mutableStateOf(false) }
     // v1.3.76：搜索框是「草稿态」，输入的字不即时过滤；点搜索 / 回车提交后，关键词
     // 作为结果筛选面板上的 chip 生效（library.query），输入框随即清空。这样搜索词不再
     // 一直占着输入框，结果页顶部能一眼看到「当前筛的是什么」并可点掉。
-    var searchDraft by remember { mutableStateOf("") }
+    var searchDraft by rememberSaveable { mutableStateOf("") }
     var filterSheet by remember { mutableStateOf(false) }
     var viewMenu by remember { mutableStateOf(false) }
 
@@ -192,7 +193,6 @@ internal fun LibraryHeader(
     // 点麦克风 → 系统语音识别 → 结果直接落进搜索框并起播。
     // 本机没有识别服务时退回「聚焦输入框 + 弹键盘」，让用户用输入法自带的语音键 ——
     // 车机上装的讯飞输入法本身就有语音，这条路走得通，总比按钮点了没反应强。
-    val voiceContext = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val searchFocus = remember { FocusRequester() }
     val voicePrompt = stringResource(R.string.lib_search_hint)
@@ -459,7 +459,7 @@ internal fun LibraryHeader(
                         if (!started) {
                             searchFocus.requestFocus()
                             keyboard?.show()
-                            Toast.makeText(voiceContext, voiceFallback, Toast.LENGTH_LONG).show()
+                            postNotice(voiceFallback)
                         }
                     }) {
                         Icon(
@@ -474,6 +474,10 @@ internal fun LibraryHeader(
                     .padding(top = 6.dp)
                     .focusRequester(searchFocus),
             )
+            // 打开搜索即聚焦并弹键盘：此前只显示空输入框，用户还得再点一下才能打字
+            LaunchedEffect(Unit) {
+                runCatching { searchFocus.requestFocus() }
+            }
             if (searchDraft.isBlank() && library.searchHistory.isNotEmpty()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
