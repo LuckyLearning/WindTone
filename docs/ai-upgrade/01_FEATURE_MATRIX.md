@@ -7,7 +7,7 @@
 | 能力 | 手机 | 车机 | 状态 | 备注 |
 | --- | --- | --- | --- | --- |
 | 本地歌曲列表 | ✅ | ✅ | 已改（v2） | `SongsList`，分页窗口 `SONG_PAGE_SIZE=200`，长按多选；当前播放项带三柱动效标识（暂停冻结，随系统动画缩放） |
-| 空态 / 无结果引导 | ✅ | ✅ | 已改（v2） | 歌曲 / 分组 / 歌单详情：搜索或格式筛选无结果时显示「清除搜索 / 清除格式筛选」一键出口；分组视图不再把搜索无结果误报为「暂无分组」 |
+| 空态 / 无结果引导 | ✅ | ✅ | 已改（v3） | 歌曲 / 分组 / 歌单详情：搜索或格式筛选无结果时显示「清除搜索 / 清除格式筛选」一键出口；分组视图不再把搜索无结果误报为「暂无分组」；车机档 `EmptyHint` / `LibraryEmptyHint` 标题升 `titleLarge`、主/次按钮 ≥76dp 高 × 240dp 宽（手机档不变） |
 | 专辑 / 歌手 / 合辑艺人 / 流派 / 年代 / 文件夹 / 歌单视图 | ✅ | ✅ | 已有 | `LibraryViews` + `GroupListView`；车机复用同一导航壳 |
 | 字母快速索引 | ✅ | ✖ | 已有 | 车机 `!carMode` 时不绘制（`LibraryLists.kt`） |
 | 格式筛选（无损 / 有损 / 其他） | ✅ | ✅ | 已有 | `LibraryFormatFilter` |
@@ -16,7 +16,7 @@
 | 拼音全拼 / 首字母匹配 | ✅ | ✅ | 已有 | `LibrarySearch` + `PinyinIndex` |
 | 搜索历史 | ✅ | ✅ | 已改（v2） | 车机 `CarLibraryHeader` 新增历史 chips（56dp 触控目标）与清空按钮，共用同一份 `searchHistory` |
 | 语音听写搜索 | ✅ | ✖ | 已有（手机） | `RecognizerIntent`，无服务时聚焦输入框并经统一 Snackbar 提示 `lib_voice_unavailable` |
-| 扫描范围选择 / 全量扫描进度 | ✅ | ✅ | 已有 | `ScanScopeSheet`、`ScanningState` |
+| 扫描范围选择 / 全量扫描进度 | ✅ | ✅ | 已改（v3） | `ScanScopeSheet`、`ScanningState`；首次进入 `ScanSetupView` 车机档标题/说明升档、主/次按钮 76dp 高且限宽 420dp（不再横跨整块车机屏） |
 | 文件夹移除 / 排除 | ✅ | ✅ | 已有 | 移除扫描结果弹窗 |
 | 曲库统计 / 格式容量 | ✅ | — | 已有 | `LibraryStatsScreen` |
 
@@ -34,7 +34,7 @@
 | 均衡器与音效 | ✅ | ✅ | 已有 | `EqSheet`，需先开始播放 |
 | 睡眠定时 / 播放设置 | ✅ | ✅ | 已有 | `SleepSheet`、`PlayerOptionsSheet` |
 | 播放模式（顺序/单曲/随机） | ✅ | ✅ | 已有 | 模式提示 `modeHint` |
-| 队列 / 加入下一首 / 全部入队 | ✅ | ✅ | 已有 | `QueueSheet`、`SongActionsSheet` |
+| 队列 / 加入下一首 / 全部入队 | ✅ | ✅ | 已改（v3） | `QueueSheet` + `SongActionsSheet`；队列弹层空队列给出引导（不再留白，快照区仍可恢复），当前曲沿用共享「三柱」播放标识（正在播放跳动 / 暂停冻结），清空仍需二次确认 |
 | 音频焦点 / 自动续播 | ✅ | ✅ | 已有 | 标准焦点事件驱动；`AutoResume`、`AudioFocusPolicy` |
 | 车载模式开关 | ✅ | ✅ | 已有 | 设置 → 外观 → 车载模式；`player.carMode` |
 

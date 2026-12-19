@@ -29,9 +29,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -382,7 +384,7 @@ private fun Modifier.largeSize(large: Boolean): Modifier =
  * 尺寸刻意压得比文字小，不抢歌名。
  */
 @Composable
-private fun NowPlayingBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
+internal fun NowPlayingBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
     // 暂停态退到 onSurfaceVariant（随主题明暗取色），不在 token 里写死中性灰
     val tint = if (isPlaying) MaterialTheme.colorScheme.primary
     else MaterialTheme.colorScheme.onSurfaceVariant
@@ -742,12 +744,16 @@ fun EmptyHint(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
+    /** 车载模式：标题/正文升档、主/次按钮 ≥ 76dp 高 × 240dp 宽（行驶中好按） */
+    carMode: Boolean = false,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    // 车载大按钮：与 LyricsPane 无歌词主按钮、CAR_TOUCH_TARGET 同一口径
+    val carButtonModifier = if (carMode) Modifier.heightIn(min = CAR_TOUCH_TARGET).widthIn(min = 240.dp) else Modifier
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -757,25 +763,39 @@ fun EmptyHint(
     ) {
         EmptyVinyl(size = 128.dp)
         Spacer(Modifier.height(18.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            title,
+            style = if (carMode) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
         Spacer(Modifier.height(8.dp))
         Text(
             subtitle,
-            style = MaterialTheme.typography.bodySmall,
+            style = if (carMode) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            lineHeight = 19.sp,
+            lineHeight = if (carMode) 24.sp else 19.sp,
         )
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(20.dp))
-            Button(onClick = onAction, shape = MaterialTheme.shapes.large) {
-                Text(actionLabel)
+            Button(
+                onClick = onAction,
+                shape = MaterialTheme.shapes.large,
+                modifier = carButtonModifier,
+            ) {
+                if (carMode) Text(actionLabel, style = MaterialTheme.typography.titleMedium)
+                else Text(actionLabel)
             }
         }
         if (secondaryActionLabel != null && onSecondaryAction != null) {
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onSecondaryAction, shape = MaterialTheme.shapes.large) {
-                Text(secondaryActionLabel)
+            OutlinedButton(
+                onClick = onSecondaryAction,
+                shape = MaterialTheme.shapes.large,
+                modifier = carButtonModifier,
+            ) {
+                if (carMode) Text(secondaryActionLabel, style = MaterialTheme.typography.titleMedium)
+                else Text(secondaryActionLabel)
             }
         }
     }

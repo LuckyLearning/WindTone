@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +44,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -675,8 +677,13 @@ internal fun ScanSetupView(
     onFullScan: () -> Unit,
     onPickFolder: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 车载模式：标题/说明升档，主/次按钮 76dp 高并限宽 420dp（不横跨整块车机屏） */
+    carMode: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val buttonHeight = if (carMode) CAR_TOUCH_TARGET else 48.dp
+    val buttonWidth = if (carMode) Modifier.widthIn(max = 420.dp) else Modifier
+    val buttonTextStyle = if (carMode) MaterialTheme.typography.titleMedium else LocalTextStyle.current
     Column(
         modifier = modifier.padding(horizontal = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -699,35 +706,35 @@ internal fun ScanSetupView(
         Spacer(Modifier.height(20.dp))
         Text(
             stringResource(R.string.lib_setup_title),
-            style = MaterialTheme.typography.titleMedium,
+            style = if (carMode) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             stringResource(R.string.lib_setup_desc),
-            style = MaterialTheme.typography.bodySmall,
+            style = if (carMode) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            lineHeight = 19.sp,
+            lineHeight = if (carMode) 24.sp else 19.sp,
         )
         Spacer(Modifier.height(24.dp))
 
         Button(
             onClick = onFullScan,
             shape = MaterialTheme.shapes.large,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = buttonWidth.fillMaxWidth().height(buttonHeight),
         ) {
-            Icon(AppIcons.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(AppIcons.Sort, contentDescription = null, modifier = Modifier.size(if (carMode) 22.dp else 18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.lib_scan_full))
+            Text(stringResource(R.string.lib_scan_full), style = buttonTextStyle)
         }
         Spacer(Modifier.height(6.dp))
         Text(
             stringResource(R.string.lib_scan_full_desc),
-            style = MaterialTheme.typography.labelSmall,
+            style = if (carMode) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelSmall,
             color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            lineHeight = 16.sp,
+            lineHeight = if (carMode) 20.sp else 16.sp,
         )
 
         Spacer(Modifier.height(16.dp))
@@ -735,19 +742,19 @@ internal fun ScanSetupView(
         OutlinedButton(
             onClick = onPickFolder,
             shape = MaterialTheme.shapes.large,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = buttonWidth.fillMaxWidth().height(buttonHeight),
         ) {
-            Icon(AppIcons.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(AppIcons.Folder, contentDescription = null, modifier = Modifier.size(if (carMode) 22.dp else 18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.lib_pick_folder))
+            Text(stringResource(R.string.lib_pick_folder), style = buttonTextStyle)
         }
         Spacer(Modifier.height(6.dp))
         Text(
             stringResource(R.string.lib_pick_folder_desc),
-            style = MaterialTheme.typography.labelSmall,
+            style = if (carMode) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelSmall,
             color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            lineHeight = 16.sp,
+            lineHeight = if (carMode) 20.sp else 16.sp,
         )
 
         if (scanning) {
@@ -756,14 +763,14 @@ internal fun ScanSetupView(
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(if (carMode) 20.dp else 15.dp),
                     strokeWidth = 2.dp,
                     color = scheme.primary,
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     statusText.ifBlank { scanningLabel },
-                    style = MaterialTheme.typography.labelSmall,
+                    style = if (carMode) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelSmall,
                     color = scheme.onSurfaceVariant,
                 )
             }

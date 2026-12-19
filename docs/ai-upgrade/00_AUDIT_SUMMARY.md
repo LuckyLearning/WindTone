@@ -58,14 +58,14 @@
 | 指标 | 基线 | 最终 |
 | --- | --- | --- |
 | 主源码 Kotlin 文件 | 373 | 373（未新增文件，均为原地修改） |
-| 单元测试 Kotlin 文件 | 244 | **249**（+PlaylistVisibleSongsTest / CarSearchHistoryUiTest / LyricOffsetControlTest / UiPolishTest / UiPolishScreenshotTest） |
+| 单元测试 Kotlin 文件 | 244 | **252**（+PlaylistVisibleSongsTest / CarSearchHistoryUiTest / LyricOffsetControlTest / UiPolishTest / UiPolishScreenshotTest / QueueSheetBodyTest / CarEmptyStateTest / QueueAndCarScreenshotTest） |
 | 仪器测试 Kotlin 文件 | 5 | **6**（+LxRepoScriptDeviceTest） |
-| 单元测试项 | 1946 / 243 类 | **1964 / 248 类**，0 失败 / 0 错误 / 0 跳过 |
+| 单元测试项 | 1946 / 243 类 | **1976 / 251 类**，0 失败 / 0 错误 / 0 跳过（第五轮 +4 队列弹层、+4 车机空态/扫描引导、+4 渲染快照） |
 | 主题外硬编码 `Color(0x…)`（源码） | 13（含 SettingsColors、PlayerScreen、OnlineComponents、LyricsPane） | **6**（仅 `SplitProbeView` 5、`BootDiagView` 1，诊断探针，有意保留）；`SettingsColors.contrastTint` 改 `AppVisual.ContrastInkOnLight/OnDark` |
 | 未接系统动画缩放的裸 `tween` | 4 处 | **0**（全部经 `motionMs` / `MotionPrefs.ms`） |
 | lint | 0 Error / 26 Warning | **0 Error / 29 Warning**（均既有依赖/版本/旧 API 类告警，改动文件无新增） |
 | Room schema | v9 / 11 实体 | v9 / 11 实体（未变） |
-| 调试 APK | — | 23,623,560 字节（`WindTone-v1.3.77-debug.apk`，第四轮最终构建） |
+| 调试 APK | — | 23,623,748 字节（`WindTone-v1.3.77-debug.apk`，第五轮最终构建 2026-12-20 00:09） |
 
 剩余审计项 A1–A7 的落点：
 - A1 歌单搜索三路 → 已改（`playlistVisibleSongs` + `LibrarySearch`），7 项单测。

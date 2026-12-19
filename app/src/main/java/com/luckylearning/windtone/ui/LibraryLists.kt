@@ -158,6 +158,7 @@ internal fun SongsList(
                 onFullScan = onFullScan,
                 onOpenScanScope = onOpenScanScope,
                 modifier = Modifier.fillMaxSize(),
+                carMode = carMode,
             )
         } else if (library.query.isBlank() && library.formatFilter.isActive) {
             // 空态给一键出口：此前只有一句「去上方点清除」，用户还得自己找图标
@@ -167,6 +168,7 @@ internal fun SongsList(
                 actionLabel = stringResource(R.string.lib_lists_action_clear_format),
                 onAction = onClearFormatFilter,
                 modifier = Modifier.fillMaxSize(),
+                carMode = carMode,
             )
         } else {
             val hasQuery = library.query.isNotBlank()
@@ -176,6 +178,7 @@ internal fun SongsList(
                 actionLabel = if (hasQuery) stringResource(R.string.lib_lists_action_clear_search) else null,
                 onAction = if (hasQuery) onClearQuery else null,
                 modifier = Modifier.fillMaxSize(),
+                carMode = carMode,
             )
         }
         return
@@ -374,6 +377,7 @@ internal fun GroupListView(
                 onFullScan = onFullScan,
                 onOpenScanScope = onOpenScanScope,
                 modifier = Modifier.fillMaxSize(),
+                carMode = carMode,
             )
         } else if (library.formatFilter.isActive && library.query.isBlank()) {
             EmptyHint(
@@ -382,6 +386,7 @@ internal fun GroupListView(
                 actionLabel = stringResource(R.string.lib_lists_action_clear_format),
                 onAction = onClearFormatFilter,
                 modifier = Modifier.fillMaxSize(),
+                carMode = carMode,
             )
         } else if (library.query.isNotBlank()) {
             // 分组是由筛选后的曲目聚合出来的：搜索无命中时此前显示「暂无分组」，
@@ -392,12 +397,14 @@ internal fun GroupListView(
                 actionLabel = stringResource(R.string.lib_lists_action_clear_search),
                 onAction = onClearQuery,
                 modifier = Modifier.fillMaxSize(),
+                carMode = carMode,
             )
         } else {
             EmptyHint(
                 stringResource(R.string.lib_lists_group_empty_title),
                 stringResource(R.string.lib_lists_group_empty_body),
                 modifier = Modifier.fillMaxSize(),
+                carMode = carMode,
             )
         }
         return

@@ -142,3 +142,26 @@
 - `./gradlew :app:testDebugUnitTest --console=plain` → **BUILD SUCCESSFUL**（1m 47s）；**248 类 / 1964 项**，0 失败 / 0 错误 / 0 跳过。
 - `./gradlew :app:lintDebug --console=plain` → **BUILD SUCCESSFUL**（1m 55s）；**0 Error / 29 Warning**（`GradleDependency` 20、`StaticFieldLeak` 3、`AndroidGradlePluginVersion` 2、`VectorPath` 2、`OldTargetApi` 1、`ObsoleteSdkInt` 1，均既有；改动文件无新增告警）。
 - 最终 APK：`app/build/outputs/apk/debug/WindTone-v1.3.77-debug.apk`，23,623,560 字节（23:45 构建）。
+
+
+## 第五轮：队列弹层与车机大触控空态（按文档 E2/E4/F2 再开发）
+
+### 16. 队列弹层空态与当前曲标识（`SheetsPlayback.kt`、`Common.kt`、`MainScreen.kt`、`strings.xml`）
+- 抽出 `internal fun QueueSheetBody(...)`（不含 `ModalBottomSheet` 外壳），`QueueSheet` 仅负责包 `AppSheet` 并注入 `QueueSnapshotsSection()`；副作用依赖可留空，便于 Robolectric 直接挂载。
+- **空队列**不再是一片空白：`QueueEmptyHint()` 显示圆形图标 + 「播放队列是空的」+ 「从曲库点一首歌开始播放，队列会显示在这里。也可以在上方的队列快照里恢复之前存下的队列。」（新字符串 `queue_empty_body`，标题复用 `qm_queue_empty`）；清空 / 存为列表 / 打乱顺序保持禁用，快照区仍可用。
+- 当前曲行首由 `▶` 字符换成与歌曲行共享的 `NowPlayingBars(isPlaying)`（`Common.kt` 改 `internal`）：播放时三柱跳动、暂停冻结为静态柱并切到 `onSurfaceVariant`；非当前曲序号改为 `onSurfaceVariant`。`QueueSheet` 新增 `isPlaying` 参数，`MainScreen` 传 `player.isPlaying`。
+
+### 17. 车机空态 / 首次扫描引导大触控（`Common.kt`、`LibraryEmptyCta.kt`、`LibraryLists.kt`、`LibraryHeader.kt`、`MainScreen.kt`）
+- `EmptyHint` / `LibraryEmptyHint` 新增 `carMode`：车机档标题 `titleLarge`、正文 `bodyMedium`（行高 24sp），主/次按钮 `heightIn(min = CAR_TOUCH_TARGET)`=76dp、`widthIn(min = 240.dp)`、文字 `titleMedium`；手机档尺寸不变。
+- `SongsList` / `GroupListView` 所有空态调用点（空库、格式筛选为空、搜索无结果、无分组）透传 `carMode`。
+- `ScanSetupView` 新增 `carMode`：标题 `titleLarge`、说明 `bodyMedium`、主/次按钮 76dp 高并 `widthIn(max = 420.dp)`（车机横屏不再把按钮拉满整屏）；扫描中状态字号同步升档。
+
+### 18. 新增测试
+- `app/src/test/.../ui/QueueSheetBodyTest.kt`（4 项）：空队列显示引导且三个操作禁用；当前曲「正在播放 → 已暂停」切换 + 非当前曲序号 + 点击行回调下标；清空队列二次确认；下移 / 移除回调下标。
+- `app/src/test/.../ui/CarEmptyStateTest.kt`（4 项，1024×600 mdpi）：车机无结果态主按钮 ≥76dp×240dp 可点击；车机空库引导主/次按钮均满足大触控；车机首次扫描引导两个按钮 ≥76dp×240dp；手机空态保持原样渲染。
+- `app/src/test/.../ui/QueueAndCarScreenshotTest.kt`（4 项，渲染快照到 `app/build/screenshots/ui-round5/`）：队列空态白天/黑夜、队列有当前曲白天/黑夜、车机扫描引导、车机空库引导；已人工查看 6 张 PNG：空态引导居中可读、当前曲为红色三柱、禁用按钮为弱化色、车机 76dp 按钮宽 420dp 居中不溢出。
+
+### 第五轮验证
+- `./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --console=plain` → **BUILD SUCCESSFUL**（2m 11s）；**251 类 / 1976 项**，0 失败 / 0 错误 / 0 跳过（较第四轮 +3 类 / +12 项）。
+- `./gradlew :app:lintDebug --console=plain` → **BUILD SUCCESSFUL**（2m 6s）；**0 Error / 29 Warning**（与第四轮同一组既有告警，改动文件无新增）。注：收尾时删除的本地镜像 init 脚本为运行 lint 临时重建，跑完已再次删除。
+- 最终 APK：`app/build/outputs/apk/debug/WindTone-v1.3.77-debug.apk`，**23,623,748 字节**（2026-12-20 00:09 构建）。

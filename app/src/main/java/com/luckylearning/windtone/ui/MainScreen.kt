@@ -607,6 +607,7 @@ fun MainScreen(
                         onFullScan = requestFullScan,
                         onPickFolder = pickFolderAsScope,
                         modifier = Modifier.fillMaxSize(),
+                        carMode = carMode,
                     )
 
                 MainRoute.SCANNING -> ScanningState(library.statusText)
@@ -1417,6 +1418,7 @@ fun MainScreen(
                 QueueSheet(
                     queue = player.queue,
                     origin = player.queueOrigin,
+                    isPlaying = player.isPlaying,
                     onClose = { showQueue = false },
                     onJump = { playerVm.jumpToQueue(it) },
                     onRemove = { playerVm.removeQueueItem(it) },

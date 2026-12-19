@@ -44,6 +44,8 @@ fun LibraryEmptyHint(
     onFullScan: () -> Unit,
     onOpenScanScope: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 车载模式：交给 EmptyHint 升档字号与 76dp 主/次按钮 */
+    carMode: Boolean = false,
 ) {
     val folderScope = scanScope == ScanScope.FOLDERS
     val action = resolveLibraryEmptyCta(scanScope, granted)
@@ -81,5 +83,6 @@ fun LibraryEmptyHint(
         secondaryActionLabel = stringResource(R.string.lib_lists_action_scan_scope),
         onSecondaryAction = onOpenScanScope,
         modifier = modifier,
+        carMode = carMode,
     )
 }

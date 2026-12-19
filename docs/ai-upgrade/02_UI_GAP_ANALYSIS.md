@@ -29,7 +29,7 @@
 | 迷你播放器 | 已符合 | 玻璃卡片 + 可拖进度 + 左右滑切歌；既有测试覆盖 |
 | 播放页 | 已改（v2） | 深色硬编码色收进 `AppVisual.Player.*`；`modeHint` 动效接入系统动画缩放；三页横滑 / 沉浸态 / 返回手势未改 |
 | 歌词 | 已改（v2） | 高亮主题化；偏移控件新增 ±0.1s 细调（两排布局）；无歌词态保留「搜索歌词」入口 |
-| 队列 / 操作弹层 | 已符合 | `QueueSheet` / `SongActionsSheet` / `PlayerOptionsSheet` / `SleepSheet` / `EqSheet`；清空队列已有确认 |
+| 队列 / 操作弹层 | 已改（v3） | `QueueSheetBody` 抽出可测：**空队列**给出图标 + 「播放队列是空的」+ 下一步说明（清空 / 存为列表 / 打乱保持禁用，快照区可恢复）；当前曲行由 `▶` 字符换成与歌曲行共享的 `NowPlayingBars`（播放跳动 / 暂停冻结，带无障碍语义）；其余 `SongActionsSheet` / `PlayerOptionsSheet` / `SleepSheet` / `EqSheet` 已符合 |
 | 设置 | 已符合 | 六卡分类 + 主页即时搜索（`SettingsSearchCatalog` / `SettingsSearch` 已接线）+ 子页下钻动效跟随动画缩放；危险操作二次确认复核通过 |
 | 数据维护 / 诊断 | 已符合（有意保留） | 破坏性操作确认文案与反馈已复核；诊断探针色为有意保留 |
 
@@ -37,7 +37,7 @@
 
 | 页面 | 状态 | 说明 |
 | --- | --- | --- |
-| 车机首页 / 音乐库 | 已改（v2） | 左导航（188/300dp）+ 内容区 + `CarPlayerBar`；搜索实时过滤 + 历史 chips（56dp 高）+ 清空历史 + IME 提交；空态与播放标识复用共享列表组件 |
+| 车机首页 / 音乐库 | 已改（v3） | 左导航（188/300dp）+ 内容区 + `CarPlayerBar`；搜索实时过滤 + 历史 chips（56dp 高）+ 清空历史 + IME 提交；空库 / 无结果 / 首次扫描引导复用共享组件并启用 `carMode`：标题 `titleLarge`、正文 `bodyMedium`、主/次按钮 ≥76dp 高 × 240dp 宽（扫描引导限宽 420dp） |
 | 车机播放页 | 已改（v2） | 歌词高亮随主题（浅/深/动态）取色；**无歌词态**：小号 `TextButton` 换为 ≥`CAR_TOUCH_TARGET`(76dp) 高、≥240dp 宽的实心主按钮，标题/正文升档（此前行驶中按不准） |
 | 车机导航壳 / Dock 安全区 | 已符合 | `AdaptiveShells` 统一入口；`dockReserved = 56.dp`、`CAR_TOUCH_TARGET = 76.dp` 均保持（`LayoutContractTest` 通过） |
 | 车机设置 | 已符合 | 复用手机设置 + 加宽 ≤1100dp + 左下常驻「播放页」 |
@@ -55,3 +55,4 @@
 1. 手机/车机搜索节奏统一（改 `LibraryHeaderV1376UiTest` 与 chip 显隐，需产品拍板）。
 2. `SettingsSearchCatalog` 增补更多低频子项条目（当前覆盖六卡 + 30 条主要设置项）。
 3. `docs/ui/UI清单.md` 中「车机阿里云盘未登录态」细稿。
+4. 按 `docs/ui/README.md` 硬约定「UI 改动先改效果图」：本轮队列空态与车机空态/扫描引导的 Compose 改动尚未回写 `docs/ui/03-sheets.html` / `01-main.html` 新增屏；未改设计稿是刻意的（避免大段手写 HTML 失真），后续补细稿时一并对齐。

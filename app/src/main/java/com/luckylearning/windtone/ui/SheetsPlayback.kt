@@ -16,6 +16,7 @@ import com.luckylearning.windtone.state.QueueEntry
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -62,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,6 +85,8 @@ fun QueueSheet(
     queue: List<QueueEntry>,
     /** 队列来源（歌单 / 榜单 / 我的列表名）；空串不显示这一行 */
     origin: String = "",
+    /** 当前曲是否正在播放：只影响当前行「三柱」是跳动还是冻结 */
+    isPlaying: Boolean = false,
     onClose: () -> Unit,
     onJump: (Int) -> Unit,
     onRemove: (Int) -> Unit,
@@ -90,76 +95,116 @@ fun QueueSheet(
     onClear: () -> Unit = {},
     onShuffleOrder: () -> Unit = {},
 ) {
+    AppSheet(onDismissRequest = onClose, containerColor = glassContainerColor()) {
+        QueueSheetBody(
+            queue = queue,
+            origin = origin,
+            isPlaying = isPlaying,
+            snapshots = { QueueSnapshotsSection() },
+            onJump = onJump,
+            onRemove = onRemove,
+            onMove = onMove,
+            onSaveAsPlaylist = onSaveAsPlaylist,
+            onClear = onClear,
+            onShuffleOrder = onShuffleOrder,
+        )
+    }
+}
+
+/**
+ * 队列弹层的内容本体（不含 `ModalBottomSheet` 外壳）。
+ *
+ * 抽出来有两个目的：①空队列不再是一片空白，给出明确引导（清空/存为列表保持禁用）；
+ * ②能直接在 Robolectric Compose 测试里挂载。[snapshots] 由调用方注入
+ * （生产传 `QueueSnapshotsSection`，测试可留空避免读磁盘与 Application 容器）。
+ */
+@Composable
+internal fun QueueSheetBody(
+    queue: List<QueueEntry>,
+    origin: String = "",
+    isPlaying: Boolean = false,
+    snapshots: @Composable () -> Unit = {},
+    onJump: (Int) -> Unit = { _ -> },
+    onRemove: (Int) -> Unit = { _ -> },
+    onMove: (Int, Int) -> Unit = { _, _ -> },
+    onSaveAsPlaylist: () -> Unit = {},
+    onClear: () -> Unit = {},
+    onShuffleOrder: () -> Unit = {},
+) {
     // A3 清空要二次确认，避免车机误触一把清空
     var confirmClear by remember { mutableStateOf(false) }
-    AppSheet(onDismissRequest = onClose, containerColor = glassContainerColor()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) {
-                Icon(AppIcons.QueueMusic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        ) {
+            Icon(AppIcons.QueueMusic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    pluralStringResource(R.plurals.queue_sheet_title, queue.size, queue.size),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                // 从歌单 / 榜单 / 我的列表点进来的，这里写清这一串歌是哪来的；
+                // 直接点单曲（没有具体集合）时不留空行。
+                if (origin.isNotBlank()) {
                     Text(
-                        pluralStringResource(R.plurals.queue_sheet_title, queue.size, queue.size),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        stringResource(R.string.queue_origin_from, origin),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    // 从歌单 / 榜单 / 我的列表点进来的，这里写清这一串歌是哪来的；
-                    // 直接点单曲（没有具体集合）时不留空行。
-                    if (origin.isNotBlank()) {
-                        Text(
-                            stringResource(R.string.queue_origin_from, origin),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
             }
-            // A3/A4：清空 / 打乱顺序（改物理序，不是随机播放模式）+ 原有「存为歌单」
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-            ) {
+        }
+        // A3/A4：清空 / 打乱顺序（改物理序，不是随机播放模式）+ 原有「存为歌单」
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+        ) {
+            TextButton(
+                onClick = {
+                    confirmClear = false
+                    onShuffleOrder()
+                },
+                enabled = queue.size > 1,
+            ) { Text(stringResource(R.string.queue_shuffle_order)) }
+            if (confirmClear) {
+                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) }
                 TextButton(
                     onClick = {
                         confirmClear = false
-                        onShuffleOrder()
+                        onClear()
                     },
-                    enabled = queue.size > 1,
-                ) { Text(stringResource(R.string.queue_shuffle_order)) }
-                if (confirmClear) {
-                    TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) }
-                    TextButton(
-                        onClick = {
-                            confirmClear = false
-                            onClear()
-                        },
-                        enabled = queue.isNotEmpty(),
-                    ) {
-                        Text(stringResource(R.string.queue_confirm_clear), color = MaterialTheme.colorScheme.error)
-                    }
-                } else {
-                    TextButton(
-                        onClick = { confirmClear = true },
-                        enabled = queue.isNotEmpty(),
-                    ) { Text(stringResource(R.string.queue_clear)) }
-                }
-                TextButton(
-                    onClick = onSaveAsPlaylist,
                     enabled = queue.isNotEmpty(),
-                ) { Text(stringResource(R.string.queue_save_as_playlist)) }
+                ) {
+                    Text(stringResource(R.string.queue_confirm_clear), color = MaterialTheme.colorScheme.error)
+                }
+            } else {
+                TextButton(
+                    onClick = { confirmClear = true },
+                    enabled = queue.isNotEmpty(),
+                ) { Text(stringResource(R.string.queue_clear)) }
             }
-            Spacer(Modifier.height(8.dp))
-            // 多播放队列快照（竞品借鉴：Musicolet / Symfonium）：保存 / 恢复 / 删除
-            QueueSnapshotsSection()
-            Spacer(Modifier.height(4.dp))
+            TextButton(
+                onClick = onSaveAsPlaylist,
+                enabled = queue.isNotEmpty(),
+            ) { Text(stringResource(R.string.queue_save_as_playlist)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        // 多播放队列快照（竞品借鉴：Musicolet / Symfonium）：保存 / 恢复 / 删除
+        snapshots()
+        Spacer(Modifier.height(4.dp))
+        if (queue.isEmpty()) {
+            // 空队列不是「坏了」：队列清空 / 尚未开播时给引导，而不是留一块空白；
+            // 快照区仍留在上面，用户可以直接恢复之前存下的队列。
+            QueueEmptyHint()
+        } else {
             // 固定 420dp 在矮屏（平板横屏 / 车机）会连标题一起越过屏高 70%，
             // 改为「上限 = 屏高 60%」，队列短时按内容收缩。
             LazyColumn(Modifier.heightIn(max = sheetMaxHeight(0.60f))) {
@@ -172,12 +217,19 @@ fun QueueSheet(
                             .clickable { onJump(entry.index) }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
-                        Text(
-                            text = if (entry.isCurrent) "▶" else "${entry.index + 1}",
-                            color = MaterialTheme.colorScheme.primary,
-                            fontSize = 12.sp,
-                            modifier = Modifier.width(28.dp),
-                        )
+                        // 当前曲沿用歌曲列表同一套「三柱」标识（正在播放跳动 / 暂停冻结），
+                        // 不再用孤立的「▶」字符；其余条目显示序号。
+                        Box(Modifier.width(28.dp), contentAlignment = Alignment.CenterStart) {
+                            if (entry.isCurrent) {
+                                NowPlayingBars(isPlaying = isPlaying)
+                            } else {
+                                Text(
+                                    text = "${entry.index + 1}",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
                         Column(Modifier.weight(1f)) {
                             Text(
                                 entry.title,
@@ -217,8 +269,44 @@ fun QueueSheet(
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
         }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** 空队列引导：图标 + 一句状态 + 一句下一步（与列表空态「标题 + 说明」同构）。 */
+@Composable
+private fun QueueEmptyHint() {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 26.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier.size(56.dp).clip(CircleShape).background(scheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = AppIcons.QueueMusic,
+                contentDescription = null,
+                tint = scheme.onPrimaryContainer,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            stringResource(R.string.qm_queue_empty),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stringResource(R.string.queue_empty_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            lineHeight = 18.sp,
+        )
     }
 }
 

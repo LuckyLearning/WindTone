@@ -995,6 +995,7 @@
     <string name="set_search_cd">搜索设置项</string>
 
     <!-- i18n batch 4: SheetsPlayback (2026-10-31) -->
+    <string name="queue_empty_body">从曲库点一首歌开始播放，队列会显示在这里。也可以在上方的队列快照里恢复之前存下的队列。</string>
     <string name="queue_shuffle_order">打乱顺序</string>
     <string name="queue_confirm_clear">确认清空</string>
     <string name="queue_clear">清空队列</string>

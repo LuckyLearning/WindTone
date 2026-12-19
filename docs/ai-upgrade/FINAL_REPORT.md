@@ -2,7 +2,7 @@
 
 > 基线：`main` @ `3c8c9bfa`（release: v1.3.77 / versionCode 249）
 > 原则：不 push、不 tag、不 Release、不建 PR、不 commit；不改 applicationId / 包名；不触碰密钥与用户音乐文件。
-> 本报告覆盖四轮实际改动：①功能/UI 第一轮（H2–H6）②易用性收尾（Snackbar 统一 / 去重确认 / 歌词偏移细调）③真机实测（小米平板 Android 14 + `pdone/lx-music-source` 仓库音源）④UI 全面打磨（当前曲三柱动效、空态一键清除、车机无歌词主按钮、设计 token 收尾）。
+> 本报告覆盖五轮实际改动：①功能/UI 第一轮（H2–H6）②易用性收尾（Snackbar 统一 / 去重确认 / 歌词偏移细调）③真机实测（小米平板 Android 14 + `pdone/lx-music-source` 仓库音源）④UI 全面打磨（当前曲三柱动效、空态一键清除、车机无歌词主按钮、设计 token 收尾）⑤队列弹层空态/标识与车机大触控空态（空队列引导、队列行复用三柱标识、车机空态与首次扫描引导 76dp 主/次按钮）。
 
 ## J-1 总结
 
@@ -20,6 +20,9 @@
 10. **车机无歌词态主按钮**：`NoLyricsHint` 按 `carMode` 升档标题/正文，车机档「搜索歌词」由小号 `TextButton` 换为 `Button`（≥76dp 高、≥240dp 宽）；手机档保持文字按钮。
 11. **剩余动效统一接入系统动画缩放**：`PlayerScreen` 模式提示 `tween(180)`、`OverlayGroupRows` 箭头、`OnlineSheetPanes` chevron、`OnlineComponents` `AnimatedVisibility` 全部改走 `motionMs` / `MotionPrefs.ms`。
 12. **真机实测（第三轮）**：在小米平板 `23043RP34C`（Android 14 / SDK 34，MIUI）上用真实设备网络验证 `pdone/lx-music-source` 仓库 5 份脚本：全部加载注册成功，fish / xinghai / yuningxi 取得 kw 320k 直链并实测 Range 206 可播（64KB audio/mpeg）；changqing 取链成功但上游 `yinyue.haitangw.net` 返回 HTTP 522（PC 同时请求同样 522，第三方上游故障）；hyw 加载成功但未得可播直链。既有 4 个设备测试类（12 项）复跑通过。新增真机测试 `LxRepoScriptDeviceTest` 并修复了 MIUI 锁屏下 `MainActivityLaunchTest` 挂死问题（Intent 加 `SHOW_WHEN_LOCKED` + 60s 上限 + `Assume` 跳过提示）。
+
+13. **队列弹层（第五轮）**：抽出可测的 `QueueSheetBody`；空队列给出图标 + 「播放队列是空的」+ 下一步说明（清空 / 存为列表 / 打乱保持禁用，快照区仍可恢复，不再是一片空白）；当前曲行首由 `▶` 字符换成与歌曲行共享的 `NowPlayingBars`（播放跳动 / 暂停冻结，带无障碍语义），非当前曲序号改为次级文字色。
+14. **车机大触控空态 / 首次扫描引导（第五轮）**：`EmptyHint` / `LibraryEmptyHint` / `ScanSetupView` 新增 `carMode`——车机档标题升 `titleLarge`、正文 `bodyMedium`，主/次按钮 ≥76dp 高（`CAR_TOUCH_TARGET`）× ≥240dp 宽，扫描引导按钮限宽 420dp（车机横屏不再拉满整屏）；手机档尺寸不变。
 
 **有意保留（未改）**：
 - 手机搜索仍是 v1.3.76 发布并被 `LibraryHeaderV1376UiTest` 锁定的「草稿提交 + 结果 chip」模型；车机保持实时过滤。两端节奏不同属既有设计，后续如要统一需同步改测试。
@@ -39,21 +42,25 @@
 | `ui/OnlineSheetPanes.kt` | chevron 旋转改 `motionMs` |
 | `ui/OverlayGroupRows.kt` | 箭头旋转改 `motionMs` |
 | `ui/SettingsColors.kt` | `contrastTint` 改 `AppVisual.ContrastInkOnLight/OnDark` |
-| `ui/SheetsPlayback.kt` | `LyricOffsetControl` 两排细调布局；`internal` 可测 |
-| `ui/Common.kt` | `SongRow` 当前曲三柱动效标识 `NowPlayingBars`（暂停冻结、无障碍语义、尊重动画缩放） |
-| `ui/MainScreen.kt` | 向 `SongsList`/`GroupListView` 传 `onClearQuery` / `onClearFormatFilter` |
-| `ui/LibraryHeader.kt` | `searchMode`/`searchDraft` `rememberSaveable`；打开搜索自动聚焦；语音兜底提示走 `postNotice` |
+| `ui/SheetsPlayback.kt` | `LyricOffsetControl` 两排细调布局；抽出 `internal QueueSheetBody`（空队列 `QueueEmptyHint`、当前曲 `NowPlayingBars`、`isPlaying` 参数、快照区以 slot 注入） |
+| `ui/Common.kt` | `SongRow` 当前曲三柱动效标识 `NowPlayingBars`（改 `internal` 供队列复用；暂停冻结、无障碍语义、尊重动画缩放）；`EmptyHint` 新增 `carMode`（升档字号 + 76dp×240dp 按钮） |
+| `ui/MainScreen.kt` | 向 `SongsList`/`GroupListView` 传 `onClearQuery` / `onClearFormatFilter`；`QueueSheet` 传 `isPlaying`；`ScanSetupView` 传 `carMode` |
+| `ui/LibraryHeader.kt` | `searchMode`/`searchDraft` `rememberSaveable`；打开搜索自动聚焦；语音兜底提示走 `postNotice`；`ScanSetupView` 新增 `carMode` 车机档 |
 | `ui/CarLibraryScreen.kt` | 车机搜索历史 chips、清空历史、IME 提交、`rememberSaveable`；播放条封面/标题 `onClickLabel` |
 | `ui/AdaptiveShells.kt` | `AdaptiveHeader` 透传 `onClearSearchHistory` |
 | `ui/DownloadManagerPage.kt` | 清空搜索按钮补 `contentDescription` |
 | `ui/OnlineTrackDetail.kt` | 清空搜索按钮补 `contentDescription` |
-| `res/values/strings.xml` | 新增 `cd_clear_search`、`cd_now_playing_indicator`、`pl_dedupe_confirm_body`、`pl_dedupe_confirm_action`、`lib_lists_action_clear_search`、`lib_lists_action_clear_format` |
+| `ui/LibraryEmptyCta.kt` | `LibraryEmptyHint` 新增 `carMode` 并透传 `EmptyHint` |
+| `res/values/strings.xml` | 新增 `cd_clear_search`、`cd_now_playing_indicator`、`pl_dedupe_confirm_body`、`pl_dedupe_confirm_action`、`lib_lists_action_clear_search`、`lib_lists_action_clear_format`、`queue_empty_body` |
 | `README.md` | schema v5/9 表 → v9/11 表；测试规模 1700+ → 1950+ |
 | `app/src/test/.../ui/PlaylistVisibleSongsTest.kt` | **新增** 7 项：空查询保序 / 全拼 / 首字母 / 文本 / 添加时间倒序 / 歌手排序 / 过滤叠加排序 |
 | `app/src/test/.../ui/CarSearchHistoryUiTest.kt` | **新增** 2 项：车机历史展示+清空+点击回填；输入即触发过滤回调 |
 | `app/src/test/.../ui/LyricOffsetControlTest.kt` | **新增** 2 项：粗/细调按钮各自回调 -500/-100/+100/+500 ms；重置禁用/显示当前值/点击归零 |
 | `app/src/test/.../ui/UiPolishTest.kt` | **新增** 6 项：正在播放/已暂停/非当前曲标识；分组视图搜索空态「清除搜索」回调；格式筛选空态「清除格式筛选」回调；无歌词面板手机/车机档「搜索歌词」入口 |
 | `app/src/test/.../ui/UiPolishScreenshotTest.kt` | **新增** 1 项：白天/黑夜 Composable 快照 `app/build/screenshots/ui-polish/ui-polish-{light,dark}.png` |
+| `app/src/test/.../ui/QueueSheetBodyTest.kt` | **新增** 4 项：空队列引导 + 操作禁用；当前曲播放/暂停标识 + 序号 + 点击跳转下标；清空二次确认；上移/移除回调下标 |
+| `app/src/test/.../ui/CarEmptyStateTest.kt` | **新增** 4 项（1024×600 mdpi）：车机无结果主按钮、车机空库主/次按钮、车机首次扫描引导按钮均 ≥76dp×240dp；手机空态保持原样 |
+| `app/src/test/.../ui/QueueAndCarScreenshotTest.kt` | **新增** 4 项快照：队列空态/当前曲（白天+黑夜）、车机扫描引导、车机空库引导 → `app/build/screenshots/ui-round5/` |
 | `app/src/androidTest/.../LxRepoScriptDeviceTest.kt` | **新增** 2 项真机测试：拉取仓库脚本→加载注册；逐个脚本取链并 Range 探测可播；测试后还原设备脚本清单 |
 | `app/src/androidTest/.../MainActivityLaunchTest.kt` | 测试 Intent 加 `SHOW_WHEN_LOCKED`（`0x00080000`）+ 60s 上限 + 锁屏 `Assume` 跳过提示，避免 MIUI 息屏挂死 |
 | `docs/ai-upgrade/*.md` | 审计总览、功能矩阵、UI 差距与完整度矩阵、架构地图、风险登记、执行日志、本报告 |
@@ -62,7 +69,7 @@
 
 | 页面 / 模块 | 状态 | 说明 |
 | --- | --- | --- |
-| 手机首页 / 音乐库 | 已完成 | 搜索态跨配置保留 + 自动聚焦；列表当前曲三柱动效；空态一键清除（搜索/格式筛选） |
+| 手机首页 / 音乐库 | 已完成 | 搜索态跨配置保留 + 自动聚焦；列表当前曲三柱动效；空态一键清除（搜索/格式筛选）；车机档空态/扫描引导 76dp 大按钮 |
 | 手机搜索 | 已完成 | 状态保全、自动聚焦；交互模型保留 v1.3.76 已测行为 |
 | 手机专辑/艺人/文件夹 | 已完成 | 复用 `GroupListView`：搜索空态不再误报「暂无分组」，具「清除搜索 / 清除格式筛选」 |
 | 手机歌单列表 | 已完成 | 入口位于「我的」分区；模板/导入入口复核正常 |
@@ -70,7 +77,7 @@
 | 手机迷你播放器 | 已完成 | 46dp 封面 + 手势；既有测试覆盖 |
 | 手机播放页 | 已完成 | 硬编码色收敛 token；动效接入系统缩放；布局/手势逻辑未动 |
 | 手机歌词 | 已完成 | 高亮色主题化；偏移控制两排细调（±100ms / ±500ms） |
-| 手机队列 / 操作弹层 | 已完成 | `QueueSheet`、`SongActionsSheet`、`LyricOffsetControl` |
+| 手机队列 / 操作弹层 | 已完成（v3） | `QueueSheetBody`：空队列引导 + 当前曲三柱标识 + 清空二次确认；`SongActionsSheet`、`LyricOffsetControl` |
 | 手机设置 | 已完成 | 危险操作均有二次确认；对比前景色 token 化 |
 | 车机首页 / 音乐库 | 已完成 | 搜索历史 chips / 清空 / 键盘提交 / 状态保全；布局契约未变 |
 | 车机播放页 | 已完成 | 歌词主题化；无歌词态升档 + 76dp「搜索歌词」主按钮 |
@@ -101,6 +108,9 @@
 | 15 | 第四轮 `:app:lintDebug` | BUILD SUCCESSFUL（1m 55s）：**0 Error / 29 Warning**（GradleDependency 20、StaticFieldLeak 3、AGP Version 2、VectorPath 2、OldTargetApi 1、ObsoleteSdkInt 1；改动文件无新增告警） |
 | 16 | 第四轮截图测试 `UiPolishScreenshotTest` | 生成 `ui-polish-light.png` / `ui-polish-dark.png`，已人工检查可读性 |
 | 17 | 设备状态还原 | 显示 `screen_off_timeout` 回 `30000`、`svc power stayon false`、force-stop 测试包；设备脚本清单还原为原有 3 份 |
+| 18 | 第五轮 `compileDebugKotlin + compileDebugUnitTestKotlin + testDebugUnitTest + assembleDebug + assembleDebugAndroidTest` | **BUILD SUCCESSFUL**（2m 11s）：**251 类 / 1976 项，0 失败 0 错误 0 跳过**（较第四轮 +12 项） |
+| 19 | 第五轮 `:app:lintDebug` | **BUILD SUCCESSFUL**（2m 6s）：**0 Error / 29 Warning**（同第四轮既有告警清单，改动文件无新增） |
+| 20 | 第五轮渲染快照 `QueueAndCarScreenshotTest` | 生成 6 张 PNG 于 `app/build/screenshots/ui-round5/`，已人工核对（空态引导可读、当前曲红色三柱、车机 420dp 宽按钮不溢出） |
 
 **未执行 / 未验证（如实标注）**：
 - 未在独立 Android 车机设备上实测；车机侧结论来自 `Car*` 单测、Robolectric Compose 测试与源码审查。
@@ -111,13 +121,13 @@
 ## J-5 APK 路径与大小
 
 - 路径：`E:/workspace/Android/WindTone/app/build/outputs/apk/debug/WindTone-v1.3.77-debug.apk`
-- 大小：**23,623,560 字节（约 22.53 MB）**
-- 构建时间：2026-12-19 23:45（第四轮最终源码状态 `assembleDebug` 成功）
+- 大小：**23,623,748 字节（约 22.53 MB）**
+- 构建时间：2026-12-20 00:09（第五轮最终源码状态 `assembleDebug` 成功）
 - 性质：debug 签名调试包，仅用于本地安装验证；未发布、未上传任何商店/Release。
 
 ## J-6 Git 状态与遗留问题
 
-**Git 状态**：分支 `main`，基线 `3c8c9bfa`；已跟踪文件修改 19 个 + 新增测试文件 5 个（`PlaylistVisibleSongsTest`、`CarSearchHistoryUiTest`、`LyricOffsetControlTest`、`UiPolishTest`、`UiPolishScreenshotTest`）+ 未跟踪仪器测试 1 个（`LxRepoScriptDeviceTest.kt`）+ 未跟踪文档 `docs/ai-upgrade/`（7 个 md，其中 00–05 已 `git add`、`FINAL_REPORT.md` 未跟踪）。**未 commit、未 push、未打 tag、未建 PR/Release。** 未发现密钥、签名文件或无关生成产物进入工作区。
+**Git 状态**：分支 `main`，基线 `3c8c9bfa`。按用户「提交仓库」的指示，前四轮改动已在本地提交为 `bcbb2727`（`feat(ui): WindTone 2.0 UI 全面打磨与真机验证`，含 19 个修改文件、5 个新测试文件、仪器测试 `LxRepoScriptDeviceTest` 与 `docs/ai-upgrade/` 全套 7 份文档）；第五轮（队列弹层空态 / 当前曲标识 / 车机大触控空态与扫描引导 + 3 个新测试文件 + 文档同步）随后在本地提交（`git log --oneline -2` 可见）。**未 push、未打 tag、未建 PR/Release**；未发现密钥、签名文件或无关生成产物进入工作区。
 
 **遗留问题 / 后续可选**：
 1. 手机「草稿提交式」搜索与车机「实时过滤」仍不同步；若需统一，应同步改 `LibraryHeaderV1376UiTest` 与结果 chip 显隐逻辑。
@@ -126,6 +136,7 @@
 4. 巨型文件拆分未做；后续如拆需同步复核 `LayoutContractTest` / `CarMetricsTest` 的源码断言。
 5. `changqing` / `hyw` 脚本依赖的第三方上游当前不可用，需上游恢复后复测；测试脚本已具备复跑能力（`am instrument -e class com.luckylearning.windtone.LxRepoScriptDeviceTest`）。
 6. 全部视觉与触控效果建议在实物车机上按 `docs/ui/verify.html` 清单人工复核。
+7. 按 `docs/ui/README.md`「UI 改动先改效果图」的约定，第五轮队列空态与车机空态/扫描引导尚未回写 `docs/ui/03-sheets.html` / `01-main.html` 新增屏（刻意避免大段手写 HTML 失真，后续补细稿时一并对齐）。
 
 ## J-7 架构与数据模型决策
 
@@ -149,4 +160,4 @@
 | 架构地图 | `docs/ai-upgrade/03_ARCHITECTURE_MAP.md` |
 | 风险登记 | `docs/ai-upgrade/04_RISK_REGISTER.md` |
 | 执行日志 | `docs/ai-upgrade/05_EXECUTION_LOG.md` |
-| 截图产物 | `app/build/screenshots/ui-polish/ui-polish-{light,dark}.png` |
+| 截图产物 | `app/build/screenshots/ui-polish/ui-polish-{light,dark}.png`；第五轮 `app/build/screenshots/ui-round5/`（6 张：队列空态/当前曲 × 白天黑夜、车机扫描引导、车机空库引导） |
