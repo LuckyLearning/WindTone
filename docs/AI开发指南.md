@@ -10,8 +10,8 @@ parent: 开发文档
 
 > **读者**：在本仓库新开上下文接手的 AI 助手（也适用于新人开发者）
 > **目的**：读完这一份就能直接改代码，不用再翻遍全仓
-> **对应版本**：v1.3.78（versionCode 250）
-> **最后更新**：2026-12-20（同步 v1.3.78 发布状态、文档归档与真机回归脚本；事实表 / CI / 视觉真源计数）
+> **对应版本**：v1.3.79（versionCode 251）
+> **最后更新**：2026-12-20（同步 v1.3.79 发布状态；事实表当前版本 / 单测计数）
 
 ---
 
@@ -61,7 +61,7 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 | 包名 / namespace / applicationId | `com.luckylearning.windtone`（debug 版加 `.debug` 后缀，可与 release 共存） |
 | 版本号定义位置 | **`app/build.gradle.kts` 顶部** `appVersionName` / `appVersionCode`（单一来源） |
 | 依赖/插件版本定义位置 | **`gradle/libs.versions.toml`**（Version Catalog）；脚本里只写 `libs.*` 访问器 |
-| 当前版本 | `1.3.78` / code `250`（2026-12-20 已发版） |
+| 当前版本 | `1.3.79` / code `251`（2026-12-20 已发版） |
 | minSdk / targetSdk / compileSdk | 24 / 35 / 35 |
 | Java / Kotlin | Java 17（source/target/jvmTarget）、Kotlin 2.0.21 |
 | Gradle / AGP | 8.9（Wrapper）/ 8.7.2 |
