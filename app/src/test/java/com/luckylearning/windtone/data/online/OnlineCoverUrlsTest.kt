@@ -81,6 +81,31 @@ class OnlineCoverUrlsTest {
     }
 
     @Test
+    fun wyOriginalImagesGetASizeParamSoTheyStayUnderTheByteCap() {
+        // 网易云不带 param 时给原图：热门歌手头像 / 新碟封面实测 4.2~10MB，超过单张 4MB 上限
+        // 会被判失败 → 歌手页 / 榜单曲目停在占位图。统一补 param=720y720。
+        assertEquals(
+            "https://p1.music.126.net/78q0jUUJ0h08GxAs2G-tCA==/109951168529051968.jpg?param=720y720",
+            OnlineCoverUrls.normalizeImage("http://p1.music.126.net/78q0jUUJ0h08GxAs2G-tCA==/109951168529051968.jpg"),
+        )
+        // 已经带 param 的原样保留，不重复追加
+        assertEquals(
+            "https://p2.music.126.net/abc/1.jpg?param=177y177",
+            OnlineCoverUrls.normalizeImage("https://p2.music.126.net/abc/1.jpg?param=177y177"),
+        )
+        // 带其它查询参数时用 & 续接
+        assertEquals(
+            "https://p2.music.126.net/abc/2.jpg?x=1&param=720y720",
+            OnlineCoverUrls.normalizeImage("https://p2.music.126.net/abc/2.jpg?x=1"),
+        )
+        // 不是网易云的主机不动
+        assertEquals(
+            "https://y.gtimg.cn/music/photo_new/T002R500x500M000abc.jpg",
+            OnlineCoverUrls.normalizeImage("https://y.gtimg.cn/music/photo_new/T002R500x500M000abc.jpg"),
+        )
+    }
+
+    @Test
     fun refererFollowsTheImageHost() {
         assertEquals("https://y.qq.com/", OnlineCoverUrls.refererFor("https://y.gtimg.cn/a.jpg"))
         assertEquals("https://www.kugou.com/", OnlineCoverUrls.refererFor("https://imge.kugou.com/a.jpg"))

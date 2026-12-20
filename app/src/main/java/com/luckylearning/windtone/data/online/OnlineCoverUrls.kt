@@ -21,6 +21,8 @@ import org.json.JSONObject
  *    kwcdn 那一批就停在占位图。这里按主机把协议改对，已经存成错误协议的地址也会在下载前改回来。
  * 4. **缺 Referer。** QQ 歌词接口已经带 `Referer: https://y.qq.com/`，
  *    同站的 `y.gtimg.cn` 封面不带就会间歇 403。酷狗、咪咕同样。
+ * 5. **网易云原图过大。** `*.music.126.net` 不带 `param=宽y高` 时给的是原图（4~10MB），
+ *    超过单张封面 4MB 上限会被判失败 → 歌手 / 榜单停在占位图，统一补 `param=720y720`。
  */
 internal object OnlineCoverUrls {
 
@@ -56,7 +58,7 @@ internal object OnlineCoverUrls {
         if (isKuwoResolver(u)) return null
         if (u.contains("{size}")) u = u.replace("{size}", "480")
         if (!u.startsWith("http://") && !u.startsWith("https://")) return null
-        return upgradeKnownCdn(u)
+        return withWySizeParam(upgradeKnownCdn(u))
     }
 
     /** 封面字段优先，没有再用 raw 里的 `img`。两边都是解析端点时返回 null。 */
@@ -160,11 +162,24 @@ internal object OnlineCoverUrls {
     }
 
     /**
+     * 网易云图床：不带 `param=宽y高` 时返回的是**原图**（热门歌手头像 / 新碟封面实测
+     * 4.2~10MB），超过 [OnlineCover] 单张封面 4MB 的上限会被判失败 —— 网易云的歌手列表、
+     * 榜单曲目因此停在首字占位图。统一补 `param=720y720`（实测 10MB 原图降到 ~0.6MB）；
+     * 地址里已有 `param=` 的原样保留。
+     */
+    private fun withWySizeParam(url: String): String {
+        if (!hostOf(url).endsWith("music.126.net")) return url
+        if (url.contains("param=", ignoreCase = true)) return url
+        val sep = if ('?' in url) '&' else '?'
+        return "$url${sep}param=720y720"
+    }
+
+    /**
      * 按图床主机改协议。
      *
      * - `*.kwcdn.kuwo.cn`：证书不含这个主机名，https 握手失败，强制 http。
      * - `img*.kuwo.cn`（不含 kwcdn）：http 经常超时，https 能下到 JPEG，强制 https。
-     * - 酷狗 / QQ / 咪咕：明文 http 经常 403，升到 https。
+     * - 酷狗 / QQ / 咪咕 / 网易云：明文 http 经常 403 或超时，升到 https。
      * 其它主机保持原样。已经是目标协议的地址不会被改坏。
      */
     private fun upgradeKnownCdn(url: String): String {
@@ -173,7 +188,8 @@ internal object OnlineCoverUrls {
             host.endsWith("kwcdn.kuwo.cn") -> "http"
             host.startsWith("img") && host.endsWith("kuwo.cn") -> "https"
             host.endsWith("kugou.com") || host.endsWith("qq.com") ||
-                host.endsWith("gtimg.cn") || host.endsWith("migu.cn") -> "https"
+                host.endsWith("gtimg.cn") || host.endsWith("migu.cn") ||
+                host.endsWith("music.126.net") -> "https"
             else -> return url
         }
         val rest = url.substringAfter("://", missingDelimiterValue = "")

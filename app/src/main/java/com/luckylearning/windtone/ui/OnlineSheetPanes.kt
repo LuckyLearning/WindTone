@@ -1432,7 +1432,7 @@ internal fun SheetDetailPane(
         onBatchDownload = onBatchDownload,
         onBatchRemoveOffline = onBatchRemoveOffline,
         onReplace = onReplace,
-        header = { playVisible ->
+        header = {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(Radius.l),
@@ -1509,7 +1509,8 @@ internal fun SheetDetailPane(
                         saved = saved,
                         saving = saving,
                         savingCollected = savingCollected,
-                        onPlay = playVisible,
+                        onPlay = { playVisible() },
+                        onShuffle = { playShuffled() },
                         onSave = onSaveToList,
                         onUnsave = onUnsave,
                         subscribed = subscribed,
@@ -1623,6 +1624,14 @@ internal fun SheetDetailPane(
                             }
                         }
                     }
+                    // 列表工具（搜索 / 多选 / 排序 / 分组 / 定位当前）收进卡片底部、紧贴下面的曲目列表：
+                    // 卡片就是这份列表的控制台，不再在卡片外另起两行把首屏切碎。
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    tools()
                 }
             }
         },
@@ -2041,6 +2050,7 @@ private fun SheetHeaderActions(
     saving: Boolean,
     savingCollected: Int = 0,
     onPlay: () -> Unit,
+    onShuffle: () -> Unit,
     onSave: () -> Unit,
     onUnsave: () -> Unit,
     subscribed: Boolean = false,
@@ -2052,6 +2062,8 @@ private fun SheetHeaderActions(
 ) {
     val pad = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
     Column(Modifier.fillMaxWidth()) {
+    // 第一行：播放类。随机播放从旧的「工具行」挪到播放全部旁边 —— 两者都是「开始听这份列表」，
+    // 顺手排在一起；排序 / 分组 / 定位留在列表工具区（卡片底部，紧贴曲目）。
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -2062,6 +2074,28 @@ private fun SheetHeaderActions(
             enabled = canPlay,
             contentPadding = pad,
         ) { ActionLabel(stringResource(R.string.play_all)) }
+        TextButton(
+            onClick = onShuffle,
+            enabled = canPlay,
+            contentPadding = pad,
+        ) { ActionLabel(stringResource(R.string.online_detail_shuffle)) }
+        if (offlineCount > 0) {
+            Spacer(Modifier.weight(1f))
+            Text(
+                stringResource(R.string.dl_offline_count, offlineCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                modifier = Modifier.padding(end = 4.dp),
+            )
+        }
+    }
+    // 第二行：收进我的列表 / 订阅 / 下载
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         if (saved) {
             TextButton(onClick = onSave, enabled = !saving, contentPadding = pad) {
                 ActionLabel(stringResource(R.string.online_sheet_update))
@@ -2094,12 +2128,6 @@ private fun SheetHeaderActions(
                 )
             }
         }
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
         TextButton(
             onClick = onToggleSubscribe,
             enabled = !savingSub && (subscribed || canPlay),
@@ -2120,15 +2148,6 @@ private fun SheetHeaderActions(
                 enabled = canPlay,
                 contentPadding = pad,
             ) { ActionLabel(stringResource(R.string.dl_open)) }
-        }
-        if (offlineCount > 0) {
-            Text(
-                stringResource(R.string.dl_offline_count, offlineCount),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 4.dp),
-            )
         }
     }
     }

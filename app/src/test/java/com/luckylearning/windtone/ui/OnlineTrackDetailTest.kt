@@ -64,7 +64,9 @@ class OnlineTrackDetailTest {
                     onAddToPlaylist = {},
                     onBatchFavorite = { chosen -> favored += chosen.map { it.songId } },
                     onBatchAdd = { chosen -> added += chosen.map { it.songId } },
-                    header = {},
+                    header = {
+                        androidx.compose.foundation.layout.Column { tools() }
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -249,6 +251,56 @@ class OnlineTrackDetailTest {
         val searchTop = compose.onNodeWithText("在列表中搜索").fetchSemanticsNode().boundsInRoot.top
         val selectTop = compose.onNodeWithText("多选").fetchSemanticsNode().boundsInRoot.top
         assertTrue(kotlin.math.abs(searchTop - selectTop) < 40f)
+    }
+
+    @Test
+    fun listToolsLiveInsideTheHeaderCardAndShufflePlaysVisibleList() {
+        var played: List<OnlineTrack> = emptyList()
+        var playedIndex = -1
+        compose.setContent {
+            MusicPlayerTheme {
+                Box(Modifier.width(360.dp).height(820.dp)) {
+                    SheetDetailPane(
+                        sheet = OnlineSonglists.Sheet("kw", "1", "热歌合集", author = "测试", total = 40),
+                        tracks = (1..40).map { track(it) },
+                        loading = false,
+                        error = null,
+                        saving = false,
+                        onPlay = { list, index ->
+                            played = list
+                            playedIndex = index
+                        },
+                        onFavorite = {},
+                        onSaveToList = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        // 搜索 / 多选 / 排序 / 分组 / 定位全部收进卡片：位于卡片操作之下、曲目列表之上
+        val saveBottom = compose.onNodeWithText("收进我的列表").fetchSemanticsNode().boundsInRoot.bottom
+        val searchTop = compose.onNodeWithText("在列表中搜索").fetchSemanticsNode().boundsInRoot.top
+        val selectTop = compose.onNodeWithText("多选").fetchSemanticsNode().boundsInRoot.top
+        val sortTop = compose.onNodeWithText("平台顺序").fetchSemanticsNode().boundsInRoot.top
+        val locateTop = compose.onNodeWithText("定位当前").fetchSemanticsNode().boundsInRoot.top
+        val firstTrackTop = compose.onNodeWithText("歌 1").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("搜索应在卡片操作之下 save=$saveBottom search=$searchTop", searchTop > saveBottom)
+        assertTrue("搜索与多选同一行 search=$searchTop select=$selectTop", kotlin.math.abs(searchTop - selectTop) < 40f)
+        assertTrue("排序在搜索行之下 sort=$sortTop search=$searchTop", sortTop > searchTop)
+        assertTrue("定位当前与排序同一行 sort=$sortTop locate=$locateTop", kotlin.math.abs(sortTop - locateTop) < 40f)
+        assertTrue("工具应在曲目列表之上 tools=$sortTop track=$firstTrackTop", firstTrackTop > sortTop)
+
+        // 随机播放挪进卡片操作行：点击后播放的是当前可见的 40 首（打乱顺序）
+        compose.onNodeWithText("随机播放").performClick()
+        assertEquals(40, played.size)
+        assertEquals(0, playedIndex)
+        assertEquals((1..40).map { it.toString() }.toSet(), played.map { it.songId }.toSet())
+
+        // 排序下拉默认停在平台顺序，切到按歌手后胶囊文案跟着变
+        compose.onNodeWithText("平台顺序").performClick()
+        compose.onNodeWithText("按歌手").performClick()
+        compose.onNodeWithText("按歌手").assertIsDisplayed()
+        compose.onNodeWithText("平台顺序").assertDoesNotExist()
     }
 
     private fun track(id: Int) = OnlineTrack(

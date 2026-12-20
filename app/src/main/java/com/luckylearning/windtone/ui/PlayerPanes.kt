@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,10 +23,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,12 +79,31 @@ import java.util.Locale
 // ================================================================ 第 1 页：歌曲信息
 
 /**
- * 歌曲信息页：标签 / 文件参数 / 所在歌单 / 播放统计。
+ * 歌曲信息页「所在列表」里每一枚可点的标签跳去哪。
+ *
+ * 三类目标覆盖本地与在线：我的收藏（虚拟列表，本地与在线收藏共用）、
+ * 用户歌单（本地列表）、在线订阅歌单（在线）。
+ */
+sealed interface SongListTarget {
+    data object Favorites : SongListTarget
+    data class LocalPlaylist(val id: Long, val name: String) : SongListTarget
+    data class OnlineSubscription(
+        val source: String,
+        val sheetId: String,
+        val name: String,
+        /** 订阅里存的歌单封面：详情加载前先顶着，避免头部与「最近浏览」落成占位 */
+        val cover: String = "",
+    ) : SongListTarget
+}
+
+/**
+ * 歌曲信息页：封面 / 歌名 / 歌手 / 专辑、在线来源、文件参数（仅本地曲）、所在列表、播放统计。
  *
  * 数据分两路来：[song] 是曲库快照（扫描产出）；[facts] 是进页时拉一次的派生数据
  * （歌单归属 / 播放统计 / 音频参数）。派生数据没回来之前先显示已有的，
  * 不摆骨架条 —— 这里的绝大部分行本来就有值，占位反而更乱。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SongInfoPane(
     song: Song?,
@@ -88,6 +111,8 @@ internal fun SongInfoPane(
     isFavorite: Boolean,
     carMode: Boolean,
     modifier: Modifier = Modifier,
+    /** 「所在列表」胶囊被点：交给上层收起播放页并跳到对应列表。 */
+    onOpenList: (SongListTarget) -> Unit = {},
 ) {
     if (song == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -114,8 +139,8 @@ internal fun SongInfoPane(
             .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // 头部：小封面 + 歌名 / 歌手。歌名行在页面底部还有一份常驻，这里保留是为了
-        // 让「信息页」自己也是一张完整的专辑卡，翻过来不至于先看到一张裸表格。
+        // 头部：小封面 + 歌名 / 歌手 / 专辑。标签信息区已撤（年、流派、音轨等大多取不到，
+        // 单占一屏只是空行），这三项是「这是哪首歌」的最小完整信息，直接挂在封面右侧。
         Row(verticalAlignment = Alignment.CenterVertically) {
             CoverArt(song = song, size = artSize, cornerRadius = 12.dp)
             Spacer(Modifier.width(12.dp))
@@ -136,35 +161,23 @@ internal fun SongInfoPane(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = song.albumOrUnknown,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = if (carMode) 15.sp else 12.5.sp,
+                    color = scheme.onSurfaceVariant.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
 
-        InfoGroup(stringResource(R.string.info_group_tags), groupSp) {
-            FactRow(stringResource(R.string.info_field_album), song.albumOrUnknown, labelSp, valueSp)
-            val albumArtist = facts?.albumArtist ?: song.albumArtist
-            FactRow(stringResource(R.string.info_field_album_artist), albumArtist, labelSp, valueSp)
-            val year = facts?.year ?: song.year
-            FactRow(stringResource(R.string.info_field_year), year?.toString(), labelSp, valueSp)
-            val genre = facts?.genre ?: song.genre
-            FactRow(stringResource(R.string.info_field_genre), genre, labelSp, valueSp)
-            val disc = facts?.discNumber ?: song.discNumber
-            // hasDisc 已保证非空；把判空写进 when 分支条件里，编译器直接认，省掉两个 !!。
-            val trackText = when {
-                disc != null && disc > 0 && song.trackNo > 0 ->
-                    stringResource(R.string.info_field_disc_value, disc) + " · " +
-                        stringResource(R.string.info_field_track_value, song.trackNo)
-                disc != null && disc > 0 -> stringResource(R.string.info_field_disc_value, disc)
-                song.trackNo > 0 -> stringResource(R.string.info_field_track_value, song.trackNo)
-                else -> null
-            }
-            FactRow(stringResource(R.string.info_field_track), trackText, labelSp, valueSp)
-        }
-
-        // 在线音源曲：「文件参数」区大半不成立（没有文件、没有实测码率、没有目录），
-        // 所以先给一块「来源」把用户真正关心的三件事说清楚 —— 哪个源、实际什么音质、是不是在线。
+        // 在线音源曲：「文件参数」区不成立（没有文件、没有实测码率、没有目录），
+        // 给一块「来源」把用户真正关心的三件事说清楚 —— 哪个源、实际什么音质、是不是在线。
         // 实际音质读的是 OnlineUrlMemo（取址成功那一刻记下的**实际**档位），
         // 不是用户设置的偏好档位：设置 flac 而源只给 320k 时，这里必须显示 320k。
-        val onlineKey = com.luckylearning.windtone.data.online.OnlineKeys.parse(song.stableKey)
+        val onlineKey = if (song.isOnline) com.luckylearning.windtone.data.online.OnlineKeys.parse(song.stableKey) else null
         if (onlineKey != null) {
             val resolved = com.luckylearning.windtone.data.online.OnlineUrlMemo.peek(song.stableKey)
             // 来源写**实际出力的脚本**（「酷我音乐 · fish 源」）：同一平台装了好几份音源时，
@@ -196,60 +209,88 @@ internal fun SongInfoPane(
             }
         }
 
-        InfoGroup(stringResource(R.string.info_group_file), groupSp) {            FactRow(
-                stringResource(R.string.ss_info_container),
-                audio?.container ?: song.displayName.substringAfterLast('.', "").uppercase()
-                    .ifBlank { null },
-                labelSp, valueSp,
-            )
-            FactRow(stringResource(R.string.ss_info_codec), audio?.codec, labelSp, valueSp)
-            FactRow(stringResource(R.string.ss_info_sample_rate), audio?.sampleRateText, labelSp, valueSp)
-            FactRow(stringResource(R.string.ss_info_channels), audio?.channelsText, labelSp, valueSp)
-            FactRow(stringResource(R.string.ss_info_bits), audio?.bitsText, labelSp, valueSp)
-            FactRow(stringResource(R.string.ss_info_bitrate), audio?.bitrateText, labelSp, valueSp)
-            FactRow(
-                stringResource(R.string.ss_info_duration),
-                formatDuration(if (song.durationMs > 0) song.durationMs else audio?.durationMs ?: 0L),
-                labelSp, valueSp,
-            )
-            FactRow(
-                stringResource(R.string.ss_info_size),
-                audio?.sizeText ?: song.sizeBytes.takeIf { it > 0L }?.let { formatBytes(it) },
-                labelSp, valueSp,
-            )
-            // 在线歌没有本地路径，URI 只是身份（`lx:kw:123`）—— 直接显示这串内部键
-            // 对用户没有任何意义，交给「—」，与「文件参数不成立」的语义一致
-            FactRow(
-                stringResource(R.string.ss_info_path),
-                if (onlineKey != null) null else songDisplayPath(song),
-                labelSp, valueSp, maxLines = 4,
-            )
+        // 文件信息只对本地文件成立：在线曲没有文件、解析不到任何参数，
+        // 整块空行（一列「—」）只会把下面的所在列表与统计顶下去，直接不显示。
+        if (song.isLocalFile) {
+            InfoGroup(stringResource(R.string.info_group_file), groupSp) {
+                FactRow(
+                    stringResource(R.string.ss_info_container),
+                    audio?.container ?: song.displayName.substringAfterLast('.', "").uppercase()
+                        .ifBlank { null },
+                    labelSp, valueSp,
+                )
+                FactRow(stringResource(R.string.ss_info_codec), audio?.codec, labelSp, valueSp)
+                FactRow(stringResource(R.string.ss_info_sample_rate), audio?.sampleRateText, labelSp, valueSp)
+                FactRow(stringResource(R.string.ss_info_channels), audio?.channelsText, labelSp, valueSp)
+                FactRow(stringResource(R.string.ss_info_bits), audio?.bitsText, labelSp, valueSp)
+                FactRow(stringResource(R.string.ss_info_bitrate), audio?.bitrateText, labelSp, valueSp)
+                FactRow(
+                    stringResource(R.string.ss_info_duration),
+                    formatDuration(if (song.durationMs > 0) song.durationMs else audio?.durationMs ?: 0L),
+                    labelSp, valueSp,
+                )
+                FactRow(
+                    stringResource(R.string.ss_info_size),
+                    audio?.sizeText ?: song.sizeBytes.takeIf { it > 0L }?.let { formatBytes(it) },
+                    labelSp, valueSp,
+                )
+                FactRow(
+                    stringResource(R.string.ss_info_path),
+                    songDisplayPath(song),
+                    labelSp, valueSp, maxLines = 4,
+                )
+            }
         }
 
+        // 所在列表：每一枚标签都可点击跳转 —— 我的收藏（虚拟列表，本地 / 在线收藏都在这）、
+        // 本地用户歌单、在线订阅歌单。
         InfoGroup(stringResource(R.string.info_group_playlists), groupSp) {
-            val names = buildList {
-                if (isFavorite) add(stringResource(R.string.info_playlist_favorites))
-                facts?.playlistNames?.let { addAll(it) }
+            val entries = buildList {
+                if (isFavorite) {
+                    add(SongListTarget.Favorites to stringResource(R.string.info_playlist_favorites))
+                }
+                facts?.playlists?.forEach { add(SongListTarget.LocalPlaylist(it.id, it.name) to it.name) }
+                facts?.subscriptions?.forEach {
+                    add(SongListTarget.OnlineSubscription(it.source, it.sheetId, it.name, it.cover) to it.name)
+                }
             }
-            if (names.isEmpty()) {
+            if (entries.isEmpty()) {
                 Text(
                     text = stringResource(R.string.info_playlists_empty),
                     fontSize = valueSp,
                     color = scheme.onSurfaceVariant,
                 )
             } else {
-                names.forEach { name ->
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = scheme.primary.copy(alpha = 0.10f),
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    ) {
-                        Text(
-                            text = name,
-                            fontSize = valueSp,
-                            color = scheme.primary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    entries.forEach { (target, name) ->
+                        Surface(
+                            onClick = { onOpenList(target) },
+                            shape = RoundedCornerShape(50),
+                            color = scheme.primary.copy(alpha = 0.10f),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                            ) {
+                                Text(
+                                    text = name,
+                                    fontSize = valueSp,
+                                    color = scheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = if (carMode) 260.dp else 180.dp),
+                                )
+                                Icon(
+                                    imageVector = AppIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = scheme.primary.copy(alpha = 0.75f),
+                                    modifier = Modifier.size(if (carMode) 18.dp else 15.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }

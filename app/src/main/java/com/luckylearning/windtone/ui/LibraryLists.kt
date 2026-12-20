@@ -1217,9 +1217,7 @@ internal fun PlaylistDetail(
                     playerVm.setQueueOrigin(playlistOrigin)
                     playerVm.playQueue(visible, index)
                 },
-                onRemove = { song -> lib.removeFromPlaylist(info.id, song) },
                 onCommit = { ordered -> lib.reorderPlaylist(info.id, ordered) },
-                allowRemove = !carMode,
             )
             else -> LazyColumn(
                 state = rememberSmoothLazyListState(),
@@ -1421,9 +1419,7 @@ private fun ReorderablePlaylist(
     currentKey: String?,
     isPlaying: Boolean,
     onPlay: (Int) -> Unit,
-    onRemove: (Song) -> Unit,
     onCommit: (List<Long>) -> Unit,
-    allowRemove: Boolean = true,
 ) {
     val listState = rememberSmoothLazyListState()
     val density = LocalDensity.current
@@ -1495,8 +1491,9 @@ private fun ReorderablePlaylist(
     ) {
         itemsIndexed(order, key = { _, s -> s.stableKey }, contentType = { _, _ -> "song" }) { index, song ->
             val dragging = song.stableKey == draggingKey
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            // 行尾只留拖动柄：移除统一走「多选 → 移除」或歌单菜单，列表页不再放 ✕，
+            // 免得滚动/长按排序时误触把歌删掉；长按整行即可拖动排序。
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
@@ -1507,22 +1504,24 @@ private fun ReorderablePlaylist(
                         }
                     },
             ) {
-                Box(Modifier.weight(1f)) {
-                    SongRow(
-                        song = song,
-                        isCurrent = currentKey == song.stableKey,
-                        isPlaying = isPlaying,
-                        onClick = { if (draggingIndex < 0) onPlay(index) },
-                        onRemove = if (allowRemove) ({ onRemove(song) }) else null,
-                    )
-                }
-                Icon(
-                    imageVector = AppIcons.DragHandle,
-                    contentDescription = stringResource(R.string.cd_drag_reorder),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(end = 6.dp)
-                        .size(22.dp),
+                SongRow(
+                    song = song,
+                    isCurrent = currentKey == song.stableKey,
+                    isPlaying = isPlaying,
+                    onClick = { if (draggingIndex < 0) onPlay(index) },
+                    trailingIcon = {
+                        Box(
+                            modifier = Modifier.size(34.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.DragHandle,
+                                contentDescription = stringResource(R.string.cd_drag_reorder),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    },
                 )
             }
         }

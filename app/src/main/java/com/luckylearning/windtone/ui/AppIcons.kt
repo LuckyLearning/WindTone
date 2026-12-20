@@ -212,8 +212,17 @@ object AppIcons {
     }
 
     /** 拖动排序手柄（两条横杠） */
+    /**
+     * 排序列表行尾的「拖动柄」：两列三点（Material drag_indicator），比原来两条横杠「＝」
+     * 更像可以抓的把手。圆点用绝对坐标 + 大弧标志画整圆（避开车机对相对 moveto 子路径的坑）。
+     */
     val DragHandle: ImageVector by lazy {
-        build("DragHandle", "M20 9H4v2h16V9zM4 15h16v-2H4v2z")
+        build(
+            "DragHandle",
+            "M7 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0Z M7 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0Z " +
+                "M7 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0Z M13 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0Z " +
+                "M13 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0Z M13 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0Z",
+        )
     }
 
     /** 「移出曲库」用的眼睛关闭图标（移出 = 曲库里不再显示它） */

@@ -240,6 +240,11 @@ fun SongRow(
     large: Boolean = false,
     /** 非 null 时进入多选视觉：左侧出现勾选框，选中行整体高亮 */
     selected: Boolean? = null,
+    /**
+     * 行尾附加控件（画在卡片**里面**、移除/更多按钮之后）。
+     * 目前只给「长按拖动排序」的歌单用：行尾放拖动柄；该列表不放 ✕，移除走多选/菜单。
+     */
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val scheme = MaterialTheme.colorScheme
@@ -365,6 +370,7 @@ fun SongRow(
                     )
                 }
             }
+            trailingIcon?.invoke()
         }
     }
 }

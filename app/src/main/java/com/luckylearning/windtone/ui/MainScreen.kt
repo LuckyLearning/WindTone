@@ -1002,6 +1002,31 @@ fun MainScreen(
                     onShowAudioInfo = { player.current?.let { infoSong = it; playerVm.inspectAudio(it) } },
                     // 播放页「加入列表…」：与曲库长按菜单同一个弹层
                     onAddToPlaylist = { addToPlaylistSong = it },
+                    // 信息页「所在列表」标签：收起播放页后跳到那份列表（收藏 / 本地歌单 / 在线订阅）
+                    onOpenSongList = { target ->
+                        playerVm.closePlayer()
+                        when (target) {
+                            SongListTarget.Favorites -> {
+                                showAliyun = false
+                                openVirtualFromOutside(VirtualPlaylist.FAVORITES)
+                            }
+                            is SongListTarget.LocalPlaylist -> {
+                                val info = library.playlists.firstOrNull { it.id == target.id }
+                                    ?: PlaylistInfo(id = target.id, name = target.name, songCount = 0)
+                                lib.openPlaylist(info)
+                            }
+                            is SongListTarget.OnlineSubscription -> {
+                                showAliyun = false
+                                pendingSheet = OnlineSonglists.Sheet(
+                                    source = target.source,
+                                    id = target.sheetId,
+                                    name = target.name,
+                                    cover = target.cover,
+                                )
+                                navigate(LxBackStack.open(lxStack, LxSection.SHEETS, LxDetail.SHEET))
+                            }
+                        }
+                    },
                     onResolveOnlineTrack = playerVm::onlineTrackOf,
                     onExportLyrics = { uri -> playerVm.exportLyrics(uri) },
                     // 悬浮窗样式速选面板的「更多设置…」：直接掀开设置覆盖层

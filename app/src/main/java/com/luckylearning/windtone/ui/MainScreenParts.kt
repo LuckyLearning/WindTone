@@ -73,6 +73,8 @@ internal fun PlayerPane(
     modifier: Modifier = Modifier,
     /** 播放页「加入列表…」：交给主界面弹 AddToPlaylistSheet */
     onAddToPlaylist: (com.luckylearning.windtone.data.model.Song) -> Unit = {},
+    /** 信息页「所在列表」标签点击：收起播放页并跳到对应列表 */
+    onOpenSongList: (SongListTarget) -> Unit = {},
     /** 评论区：从曲库 Song 取回在线曲原始信息（本地曲返回 null） */
     onResolveOnlineTrack: suspend (com.luckylearning.windtone.data.model.Song) -> OnlineTrack? = { null },
     /** 悬浮窗样式速选面板「更多设置…」：打开设置页（v1.1.78） */
@@ -115,6 +117,7 @@ internal fun PlayerPane(
             onClearSearchedLyrics = playerVm::clearSearchedLyrics,
             onShowAudioInfo = onShowAudioInfo,
             onAddToPlaylist = onAddToPlaylist,
+            onOpenSongList = onOpenSongList,
             onDownloadSong = playerVm::downloadCurrentSong,
             onOnlineQuality = playerVm::setOnlineQuality,
             onSwitchSource = playerVm::switchOnlineSource,

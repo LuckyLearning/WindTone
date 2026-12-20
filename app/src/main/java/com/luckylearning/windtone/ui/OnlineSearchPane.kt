@@ -1,8 +1,10 @@
 package com.luckylearning.windtone.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -25,13 +27,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -246,6 +245,15 @@ internal fun SearchBody(
             }
         }
     }
+    // 平台筛选即时生效：不重新请求，直接按所选平台过滤已拿到的结果。
+    // 「全部」= 本地 + 各在线平台混排；「本地」= 只有本地曲库；单平台 = 只看这一家。
+    val showLocal = selectedSource == "all" || selectedSource == "local"
+    val visibleGroups = when (selectedSource) {
+        "all" -> results
+        "local" -> emptyList()
+        else -> results.filter { it.source == selectedSource }
+    }
+    val visibleLocal = if (showLocal) localHits else emptyList()
     Column(Modifier.fillMaxSize()) {
         // 搜索区做成一张卡：输入框与按钮同属一个容器，避免两个控件各自为政
         Surface(
@@ -301,9 +309,9 @@ internal fun SearchBody(
                 // 搜索是「等一屏结果」，用骨架保持列表的形状，结果回来时不会整页跳一下
                 searching -> LxListSkeleton(rows = 6)
                 !searched -> LxEmptyPane(title = stringResource(R.string.online_idle_hint))
-                results.all { it.tracks.isEmpty() } && localHits.isEmpty() -> {
-                    val errors = results.mapNotNull { it.error }
-                    if (errors.isNotEmpty() && errors.size == results.size) {
+                visibleGroups.all { it.tracks.isEmpty() } && visibleLocal.isEmpty() -> {
+                    val errors = visibleGroups.mapNotNull { it.error }
+                    if (errors.isNotEmpty() && errors.size == visibleGroups.size) {
                         LxEmptyPane(
                             title = stringResource(R.string.online_all_sources_failed),
                             hint = errors.joinToString("\n"),
@@ -319,15 +327,15 @@ internal fun SearchBody(
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     // 本地曲与在线曲同屏：同名同歌手在各自分区里都能看到，用来源角标区分。
-                    if (localHits.isNotEmpty()) {
+                    if (visibleLocal.isNotEmpty()) {
                         item(key = "head_local") {
                             LxSectionTitle(
                                 text = stringResource(R.string.source_local),
-                                count = localHits.size,
+                                count = visibleLocal.size,
                             )
                         }
                         itemsIndexed(
-                            localHits,
+                            visibleLocal,
                             key = { _, song -> "local:${song.stableKey}" },
                             contentType = { _, _ -> "local" },
                         ) { index, song ->
@@ -335,13 +343,13 @@ internal fun SearchBody(
                                 song = song,
                                 favorite = song.stableKey in favoriteKeys,
                                 showFavorite = true,
-                                onPlay = { onPlayLocal(localHits, index) },
+                                onPlay = { onPlayLocal(visibleLocal, index) },
                                 onFavorite = { onFavoriteLocal(song) },
                                 sourceLabel = stringResource(R.string.source_local),
                             )
                         }
                     }
-                    results.forEach { group ->
+                    visibleGroups.forEach { group ->
                         // UI 层最后一道防线：即使数据层漏了重复，也不把重复 key 交给 LazyColumn。
                         // 播放列表与 itemsIndexed 必须用同一份去重后的 tracks，否则索引会错位。
                         val tracks = group.tracks.distinctBy { it.stableKey }
@@ -399,7 +407,7 @@ internal fun SearchBody(
  * 每一项是「文字 + 独立 ×」：整块点 = 用这个词重搜，× 只删这一条。
  * 不能整块长按删除 —— 搜索页的主要动作是「再搜一次」，长按会把这件事藏起来。
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun SearchHistoryRow(
     history: List<String>,
@@ -415,6 +423,12 @@ internal fun SearchHistoryRow(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(R.string.online_history_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            )
             Spacer(Modifier.weight(1f))
             TextButton(
                 onClick = onClear,
@@ -429,12 +443,17 @@ internal fun SearchHistoryRow(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             history.forEach { query ->
+                // 整块只有「点按 = 重搜」一个动作；删除改成更费力的长按（删了还能撤销），
+                // 不在词尾挂 ×：小标签里 × 的点击区紧贴文字，点词十有八九变成误删。
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(Radius.s))
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .clickable { onPick(query) }
-                        .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                        .combinedClickable(
+                            onClick = { onPick(query) },
+                            onLongClick = { onDelete(query) },
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -444,21 +463,13 @@ internal fun SearchHistoryRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 200.dp),
                     )
-                    IconButton(onClick = { onDelete(query) }, modifier = Modifier.size(24.dp)) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.cd_remove_history),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
                 }
             }
         }
     }
 }
 
-/** 源筛选：全部 + 四家。切换只影响**下一次搜索**，不重跑当前结果（避免误触打乱列表） */
+/** 源筛选：全部 / 本地 + 各在线平台。切换即时生效：直接过滤当前结果，未搜过的平台由调用方补搜 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SourceFilterRow(

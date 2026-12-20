@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,15 +21,18 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +55,7 @@ import androidx.activity.compose.BackHandler
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.OnlineArtists
 import com.luckylearning.windtone.data.online.source.OnlineTrack
+import com.luckylearning.windtone.ui.theme.Radius
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -721,20 +726,44 @@ private fun ArtistDetailPane(
                     onAddToPlaylist = onAddToPlaylist,
                     onBatchFavorite = onBatchFavorite,
                     onBatchAdd = onBatchAdd,
-                    header = { playVisible ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                    header = {
+                        Surface(
+                            shape = RoundedCornerShape(Radius.l),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                album.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            TextButton(onClick = playVisible) {
-                                Text(stringResource(R.string.shortcut_play_all_short))
+                            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                Text(
+                                    album.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    TextButton(
+                                        onClick = { playVisible() },
+                                        enabled = canPlay,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    ) {
+                                        Text(stringResource(R.string.play_all), maxLines = 1, softWrap = false)
+                                    }
+                                    TextButton(
+                                        onClick = { playShuffled() },
+                                        enabled = canPlay,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    ) {
+                                        Text(stringResource(R.string.online_detail_shuffle), maxLines = 1, softWrap = false)
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                Spacer(Modifier.height(8.dp))
+                                tools()
                             }
                         }
                     },
@@ -796,9 +825,43 @@ private fun ArtistDetailPane(
                 onAddToPlaylist = onAddToPlaylist,
                 onBatchFavorite = onBatchFavorite,
                 onBatchAdd = onBatchAdd,
-                header = { playVisible ->
-                    TextButton(onClick = playVisible) {
-                        Text(stringResource(R.string.shortcut_play_all_short))
+                header = {
+                    Surface(
+                        shape = RoundedCornerShape(Radius.l),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Text(
+                                stringResource(R.string.online_artist_songs),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                TextButton(
+                                    onClick = { playVisible() },
+                                    enabled = canPlay,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    Text(stringResource(R.string.play_all), maxLines = 1, softWrap = false)
+                                }
+                                TextButton(
+                                    onClick = { playShuffled() },
+                                    enabled = canPlay,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    Text(stringResource(R.string.online_detail_shuffle), maxLines = 1, softWrap = false)
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            Spacer(Modifier.height(8.dp))
+                            tools()
+                        }
                     }
                 },
                 modifier = Modifier.weight(1f).testTag("artist-songs"),

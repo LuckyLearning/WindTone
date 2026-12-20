@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.luckylearning.windtone.MusicApp
 import com.luckylearning.windtone.data.AudioInfoCache
 import com.luckylearning.windtone.data.AudioInspector
+import com.luckylearning.windtone.data.FactPlaylist
+import com.luckylearning.windtone.data.FactSubscription
 import com.luckylearning.windtone.data.SongFacts
 import com.luckylearning.windtone.data.ThemeMode
 import com.luckylearning.windtone.data.model.Song
@@ -83,7 +85,15 @@ class PlayerViewModel(private val app: Application) :
     suspend fun loadSongFacts(song: Song): SongFacts = withContext(Dispatchers.IO) {
         val songId = song.dbId
         val playlists = if (songId > 0L) {
-            container.db.playlistDao().playlistsContaining(songId).map { it.name }
+            container.db.playlistDao().playlistsContaining(songId)
+                .map { FactPlaylist(it.id, it.name) }
+        } else {
+            emptyList()
+        }
+        // 在线曲才可能在订阅歌单里：本地曲的 stableKey 不在 subscription_tracks 中出现
+        val subscriptions = if (song.isOnline) {
+            container.db.subscriptionDao().subscriptionsContaining(song.stableKey)
+                .map { FactSubscription(it.source, it.sheetId, it.name, it.cover) }
         } else {
             emptyList()
         }
@@ -91,7 +101,8 @@ class PlayerViewModel(private val app: Application) :
         // 流派 / 年代 / 合辑艺人 / 碟号自 v8 起是 songs 表的列：从数据库构造的 Song 自带，
         // 不需要再从 Prefs 缓存盖回来
         SongFacts(
-            playlistNames = playlists,
+            playlists = playlists,
+            subscriptions = subscriptions,
             playCount = state?.playCount ?: 0,
             lastPlayedAt = state?.lastPlayedAt ?: 0L,
             playedMs = state?.playedMs ?: 0L,

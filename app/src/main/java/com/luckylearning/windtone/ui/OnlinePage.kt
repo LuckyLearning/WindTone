@@ -486,6 +486,22 @@ internal fun OnlinePage(
         }
     }
 
+    // 搜索结果跟着平台切换走：已拿到的平台由界面直接过滤（不再请求）；
+    // 切到这次没搜过的平台（比如先搜了 QQ 再点酷狗、或单平台切回「全部」）时
+    // 自动按新平台补搜一次 —— 不用用户再点一遍「搜索」。
+    LaunchedEffect(selectedSource, searching, searched, results, place.section, place.detail) {
+        if (!searched || searching || keyword.isBlank()) return@LaunchedEffect
+        if (place.section != LxSection.SEARCH || place.detail != LxDetail.RESULTS) return@LaunchedEffect
+        val ids = catalog?.searchIds()?.takeIf { it.isNotEmpty() } ?: BuiltInSearch.SOURCES
+        val loaded = results.map { it.source }.toSet()
+        val ready = when (selectedSource) {
+            "local" -> true
+            "all" -> ids.all { it in loaded }
+            else -> selectedSource in loaded
+        }
+        if (!ready) doSearch()
+    }
+
     // 本地搜索转在线：带入关键词直接搜（不重复输入），落在搜索结果页
     LaunchedEffect(requestedQuery) {
         val q = requestedQuery?.trim().orEmpty()
@@ -968,7 +984,13 @@ internal fun OnlinePage(
         }
     }
 
+    /**
+     * 我的列表 → 点开订阅歌单：订阅卡片挂在「我的」分区下，而歌单详情只在歌单分区里渲染。
+     * 只调 [loadSheet] 会把栈顶改成「我的 + 歌单详情」，界面仍停在列表上（看起来点不动）；
+     * 所以先像「所在列表」跳转那样 [onDeepLink] 到歌单分区的详情帧（返回一次即回我的列表），再加载。
+     */
     fun openSubscription(sub: SubscriptionEntity) {
+        onDeepLink(LxSection.SHEETS, LxDetail.SHEET)
         loadSheet(sub.toSheet())
     }
 

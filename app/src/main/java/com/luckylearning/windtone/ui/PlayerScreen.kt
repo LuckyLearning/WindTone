@@ -227,6 +227,8 @@ fun PlayerScreen(
     onShowAudioInfo: () -> Unit = {},
     /** 加入指定列表：把当前曲交给主界面的 AddToPlaylistSheet */
     onAddToPlaylist: (Song) -> Unit = {},
+    /** 信息页「所在列表」点了某一枚标签：收起播放页并跳到那份列表（本地歌单 / 在线订阅 / 我的收藏） */
+    onOpenSongList: (SongListTarget) -> Unit = {},
     /** 下载当前在线曲到下载目录（v1.3.76） */
     onDownloadSong: () -> Unit = {},
     /** 播放设置里切换在线起始音质 */
@@ -736,6 +738,7 @@ fun PlayerScreen(
                                     facts = songFacts,
                                     isFavorite = isFavorite,
                                     carMode = layoutSpec.isCar,
+                                    onOpenList = onOpenSongList,
                                     modifier = Modifier.fillMaxSize(),
                                 )
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -223,7 +224,7 @@ internal fun BoardDetail(
         onAddToPlaylist = onAddToPlaylist,
         onBatchFavorite = onBatchFavorite,
         onBatchAdd = onBatchAdd,
-        header = { playVisible ->
+        header = {
             Surface(
                 shape = RoundedCornerShape(Radius.l),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -237,18 +238,36 @@ internal fun BoardDetail(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         AppStrings.s(R.string.online_sheet_song_count, count),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TextButton(
-                        onClick = playVisible,
-                        enabled = tracks.isNotEmpty(),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(stringResource(R.string.play_all), maxLines = 1, softWrap = false)
+                        TextButton(
+                            onClick = { playVisible() },
+                            enabled = canPlay,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text(stringResource(R.string.play_all), maxLines = 1, softWrap = false)
+                        }
+                        TextButton(
+                            onClick = { playShuffled() },
+                            enabled = canPlay,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text(stringResource(R.string.online_detail_shuffle), maxLines = 1, softWrap = false)
+                        }
                     }
+                    Spacer(Modifier.height(4.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(Modifier.height(8.dp))
+                    tools()
                 }
             }
         },

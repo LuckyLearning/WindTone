@@ -140,11 +140,18 @@ class AppleStyleScreenshotTest {
                 .forEach { compose.onNodeWithText(it, substring = true).assertExists() }
             page = 2
             compose.waitForIdle()
+            // 歌单详情头部两行：第一行「播放全部 + 随机播放」，第二行「更新 / 取消收进 / 订阅 / 下载」。
             val play = compose.onNodeWithText("播放全部").fetchSemanticsNode()
+            val shuffle = compose.onNodeWithText("随机播放").fetchSemanticsNode()
             val unsave = compose.onNodeWithText("取消收进").fetchSemanticsNode()
             assertTrue(
-                "播放全部与取消收进不在同一行 ${play.positionInRoot.y} ${unsave.positionInRoot.y}",
-                kotlin.math.abs(play.positionInRoot.y - unsave.positionInRoot.y) < 24f,
+                "播放全部与随机播放不在同一行 ${play.positionInRoot.y} ${shuffle.positionInRoot.y}",
+                kotlin.math.abs(play.positionInRoot.y - shuffle.positionInRoot.y) < 24f &&
+                    shuffle.positionInRoot.x > play.positionInRoot.x,
+            )
+            assertTrue(
+                "收进我的列表应排在播放行下方 ${play.positionInRoot.y} ${unsave.positionInRoot.y}",
+                unsave.positionInRoot.y > play.positionInRoot.y + 24f,
             )
             page = 5
             compose.waitForIdle()

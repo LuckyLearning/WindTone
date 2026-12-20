@@ -1,5 +1,16 @@
 package com.luckylearning.windtone.data
 
+/** 歌曲所在的本地歌单（带主键：信息页点一下直接跳进该歌单详情）。 */
+data class FactPlaylist(val id: Long, val name: String)
+
+/** 歌曲所在的在线订阅歌单（带来源、歌单 id 与封面：信息页点一下跳到在线歌单详情）。 */
+data class FactSubscription(
+    val source: String,
+    val sheetId: String,
+    val name: String,
+    val cover: String = "",
+)
+
 /**
  * 播放页「歌曲信息」页需要、但不在 [com.luckylearning.windtone.data.model.Song] 里的派生数据（v1.2.55）。
  *
@@ -11,8 +22,10 @@ package com.luckylearning.windtone.data
  * 每次进入信息页拉一次即可，页内不订阅变化。
  */
 data class SongFacts(
-    /** 收录了这首歌的**用户歌单**名（虚拟歌单由界面按收藏状态另行显示） */
-    val playlistNames: List<String> = emptyList(),
+    /** 收录了这首歌的**用户歌单**（带 id，可点击跳转；虚拟歌单由界面按收藏状态另行显示） */
+    val playlists: List<FactPlaylist> = emptyList(),
+    /** 收录了这首歌的**在线订阅歌单**（在线曲才有；本地曲为空） */
+    val subscriptions: List<FactSubscription> = emptyList(),
     val playCount: Int = 0,
     val lastPlayedAt: Long = 0L,
     /** 累计收听时长（毫秒） */

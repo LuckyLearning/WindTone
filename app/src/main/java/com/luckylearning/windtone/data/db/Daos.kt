@@ -561,11 +561,32 @@ interface PlaylistDao {
 
 // ---------------------------------------------------------------- 平台订阅
 
+/** 「这首歌在哪些订阅歌单里」的投影：只取跳转与展示需要的几列（key 是 SQL 关键字，改名 subscriptionKey）。 */
+data class SubscriptionTrackRef(
+    val subscriptionKey: String,
+    val name: String,
+    val source: String,
+    val sheetId: String,
+    /** 订阅时存下的歌单封面：跳去详情页时先拿它顶着，详情接口没给封面也不至于变占位 */
+    val cover: String = "",
+)
+
 @Dao
 interface SubscriptionDao {
 
     @Query("SELECT * FROM subscriptions ORDER BY pinnedAt DESC, addedAt DESC")
     suspend fun all(): List<SubscriptionEntity>
+
+    /**
+     * 歌曲信息页「所在列表」里在线那一支：当前在线曲落在了哪些订阅歌单的快照里。
+     * 按订阅列表同一顺序（置顶在前、新订阅在前）返回，点击可跳去该歌单详情。
+     */
+    @Query(
+        "SELECT s.key AS subscriptionKey, s.name AS name, s.source AS source, s.sheetId AS sheetId, s.cover AS cover " +
+            "FROM subscriptions s INNER JOIN subscription_tracks t ON t.subscriptionKey = s.key " +
+            "WHERE t.stableKey = :stableKey ORDER BY s.pinnedAt DESC, s.addedAt DESC"
+    )
+    suspend fun subscriptionsContaining(stableKey: String): List<SubscriptionTrackRef>
 
     @Query("SELECT * FROM subscriptions WHERE key = :key")
     suspend fun byKey(key: String): SubscriptionEntity?

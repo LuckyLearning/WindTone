@@ -300,18 +300,29 @@ object OnlineCover {
     /**
      * 原始地址 → 可下载的图片地址。
      * 顺序：直接归一 → 已解析缓存 → 酷我 `pic.web` 二次请求。
+     *
+     * 酷我搜索结果的 `coverUrl` 是空的（搜索接口不给图，只能拿 `songId` 去问
+     * `artistpicserver`）。以前这里 `raw.isEmpty()` 就直接返回 null，于是**整个酷我搜索
+     * 结果列表**都是占位图；现在地址为空但有 `knownSongId` 时照样走酷我解析。
+     * 缓存键：有原始地址用原始地址，没有则用 `kw:song:<songId>`。
      */
-    private suspend fun resolveImageUrl(url: String?, knownSongId: String?): String? {
+    internal suspend fun resolveImageUrl(
+        url: String?,
+        knownSongId: String?,
+        fetch: suspend (String) -> String? = { resolveKuwo(it) },
+    ): String? {
         val raw = url?.trim().orEmpty()
-        if (raw.isEmpty()) return null
-        OnlineCoverUrls.normalizeImage(raw)?.let { return it }
-        if (!OnlineCoverUrls.isKuwoResolver(raw)) return null
-        synchronized(resolvedUrlCache) { resolvedUrlCache.get(raw) }?.let { return it }
+        if (raw.isNotEmpty()) {
+            OnlineCoverUrls.normalizeImage(raw)?.let { return it }
+            if (!OnlineCoverUrls.isKuwoResolver(raw)) return null
+        }
         val rid = OnlineCoverUrls.kuwoRid(raw) ?: knownSongId?.takeIf { it.isNotBlank() } ?: return null
+        val cacheKey = if (raw.isNotEmpty()) raw else "$KUWO_SONG_CACHE_PREFIX$rid"
+        synchronized(resolvedUrlCache) { resolvedUrlCache.get(cacheKey) }?.let { return it }
         val real = withTimeoutOrNull(TIMEOUT_MS) {
-            runCatchingCancellable { resolveKuwo(rid) }.getOrNull()
+            runCatchingCancellable { fetch(rid) }.getOrNull()
         } ?: return null
-        synchronized(resolvedUrlCache) { resolvedUrlCache.put(raw, real) }
+        synchronized(resolvedUrlCache) { resolvedUrlCache.put(cacheKey, real) }
         return real
     }
 
@@ -634,6 +645,9 @@ object OnlineCover {
 
     /** 压缩后的封面字节。320px JPEG 大约几十 KB，8MB 够滑出再滑回一整屏歌单。 */
     private const val BYTE_CACHE_BYTES = 8 * 1024 * 1024
+
+    /** 酷我「只有 songId、没有封面地址」时解析结果在 [resolvedUrlCache] 里的键前缀 */
+    private const val KUWO_SONG_CACHE_PREFIX = "kw:song:"
 
     /** 歌单封面磁盘缓存。一屏几十张、每张几十 KB，24MB 够冷启动命中最近看过的几页。 */
     internal const val SHEET_DISK_DIR = "sheet-covers"
