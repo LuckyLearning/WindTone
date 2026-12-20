@@ -31,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -131,26 +132,37 @@ internal fun OnlineTrackDetail(
     onBatchNext: ((List<OnlineTrack>) -> Unit)? = null,
     onBatchDownload: ((List<OnlineTrack>) -> Unit)? = null,
     onBatchRemoveOffline: ((List<OnlineTrack>) -> Unit)? = null,
+    /** 整单下载入口：由顶栏「更多」菜单调用；歌单详情走自己的 header 按钮也可同时传 */
+    onDownloadAll: (() -> Unit)? = null,
     onReplace: ((OnlineTrack) -> Unit)? = null,
+    /**
+     * 工具状态由 [OnlinePage] 持有，供顶栏「更多」菜单与列表共享。
+     * 单独渲染（如单测）时不传，内部自建一份并按列表身份自动重置。
+     */
+    toolState: OnlineListToolState? = null,
 ) {
-    var query by remember(tracks.firstOrNull()?.stableKey, tracks.size) { mutableStateOf("") }
-    var selecting by remember(tracks.firstOrNull()?.stableKey) { mutableStateOf(false) }
-    val selected = remember(tracks.firstOrNull()?.stableKey) { mutableStateListOf<String>() }
+    val ownToolState = remember { OnlineListToolState() }
+    val tools = toolState ?: ownToolState
+    // 换列表（首曲变了）时清空搜索 / 多选 / 排序，避免上一份列表的状态串到这一份
+    LaunchedEffect(tracks.firstOrNull()?.stableKey) { tools.reset() }
     val searchable = tracks.size > TRACK_SEARCH_THRESHOLD
-    var sort by remember(tracks.firstOrNull()?.stableKey, tracks.size) { mutableStateOf(OnlineDetailSort.ORIGINAL) }
-    var group by remember(tracks.firstOrNull()?.stableKey, tracks.size) { mutableStateOf(OnlineDetailGroup.NONE) }
-    val ordered = remember(tracks, query, sort, group) {
-        arrangeOnlineTracks(tracks, query, sort, group)
+    val ordered = remember(tracks, tools.query, tools.sort, tools.group) {
+        arrangeOnlineTracks(tracks, tools.query, tools.sort, tools.group)
     }
-    val entries = remember(ordered, group) { groupOnlineEntries(ordered, group) }
+    val entries = remember(ordered, tools.group) { groupOnlineEntries(ordered, tools.group) }
     val currentVisible = currentKey != null && ordered.any { it.stableKey == currentKey }
+    // 能力回写顶栏菜单：搜索是否够长、能否定位当前
+    LaunchedEffect(searchable, currentVisible) {
+        tools.searchable = searchable
+        tools.canLocate = currentVisible
+    }
     val listScope = rememberCoroutineScope()
 
     fun runBatch(action: (List<OnlineTrack>) -> Unit) {
-        val chosen = ordered.filter { it.stableKey in selected }
+        val chosen = ordered.filter { it.stableKey in tools.selected }
         if (chosen.isNotEmpty()) action(chosen)
-        selecting = false
-        selected.clear()
+        tools.selecting = false
+        tools.selected.clear()
     }
 
     when {
@@ -171,13 +183,13 @@ internal fun OnlineTrackDetail(
                 onScrolled(scrollGen)
             }
             var pausedAt by remember { mutableIntStateOf(Int.MIN_VALUE) }
-            LaunchedEffect(listState, hasMore, morePaused, query, selecting) {
+            LaunchedEffect(listState, hasMore, morePaused, tools.query, tools.selecting) {
                 snapshotFlow {
                     val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
                     val total = listState.layoutInfo.totalItemsCount
                     last to total
                 }.collect { (last, total) ->
-                    if (query.isNotBlank() || selecting) return@collect
+                    if (tools.query.isNotBlank() || tools.selecting) return@collect
                     if (morePaused) {
                         if (pausedAt == Int.MIN_VALUE) pausedAt = last
                         else if (last != pausedAt && last >= 0) {
@@ -193,8 +205,8 @@ internal fun OnlineTrackDetail(
             }
 
             fun toggleSelecting() {
-                selecting = !selecting
-                if (!selecting) selected.clear()
+                tools.selecting = !tools.selecting
+                if (!tools.selecting) tools.selected.clear()
             }
 
             fun locateCurrent() {
@@ -204,45 +216,36 @@ internal fun OnlineTrackDetail(
                 if (idx >= 0) listScope.launch { listState.animateScrollToItem(idx + 1) }
             }
 
+            // 把动作句柄回写顶栏菜单：多选开关 / 定位当前 / 下载全部
+            tools.onToggleSelecting = { toggleSelecting() }
+            tools.onLocate = { locateCurrent() }
+            tools.onDownloadAll = onDownloadAll
+
             val canPlay = ordered.isNotEmpty()
             val headerScope = OnlineListHeaderScope(
                 playVisible = { if (canPlay) onPlay(ordered, 0) },
                 playShuffled = { if (canPlay) onPlay(shuffledOnlineTracks(ordered), 0) },
                 canPlay = canPlay,
-                tools = {
-                    OnlineListToolsPanel(
-                        searchable = searchable,
-                        query = query,
-                        onQuery = { query = it },
-                        selecting = selecting,
-                        onToggleSelecting = { toggleSelecting() },
-                        showArrange = tracks.size > 1,
-                        sort = sort,
-                        onSort = { sort = it },
-                        group = group,
-                        onGroup = { group = it },
-                        canLocate = currentVisible,
-                        onLocate = { locateCurrent() },
-                    )
-                },
+                // 工具已收进顶栏「更多」菜单，卡片内不再渲染工具行。
+                tools = {},
             )
 
             Column(modifier.fillMaxSize()) {
                 // 多选操作条只在多选态出现，固定在列表上方：卡片随列表滚走以后，
                 // 全选 / 批量操作仍然顺手可点，不必先把列表滚回顶部。
-                if (selecting) {
+                if (tools.selecting) {
                     OnlineSelectionPanel(
-                        selectedCount = selected.size,
-                        canRemoveOffline = selected.any { it in offlineKeys },
+                        selectedCount = tools.selected.size,
+                        canRemoveOffline = tools.selected.any { it in offlineKeys },
                         onSelectAll = {
-                            selected.clear()
-                            selected.addAll(ordered.map { it.stableKey })
+                            tools.selected.clear()
+                            tools.selected.addAll(ordered.map { it.stableKey })
                         },
                         onInvert = {
                             val currentKeys = ordered.map { it.stableKey }
-                            val next = currentKeys.filter { it !in selected }
-                            selected.clear()
-                            selected.addAll(next)
+                            val next = currentKeys.filter { it !in tools.selected }
+                            tools.selected.clear()
+                            tools.selected.addAll(next)
                         },
                         onExit = { toggleSelecting() },
                         onBatchFavorite = { runBatch(onBatchFavorite) },
@@ -288,27 +291,27 @@ internal fun OnlineTrackDetail(
                                     is OnlineDetailEntry.Track -> {
                                         val track = entry.track
                                         val index = entry.index
-                                        val checked = track.stableKey in selected
+                                        val checked = track.stableKey in tools.selected
                                         TrackRow(
                                             track = track,
                                             favorite = track.stableKey in favoriteKeys,
-                                            selected = if (selecting) checked else null,
+                                            selected = if (tools.selecting) checked else null,
                                             offline = track.stableKey in offlineKeys,
                                             onPlay = {
-                                                if (selecting) {
-                                                    if (checked) selected.remove(track.stableKey) else selected.add(track.stableKey)
+                                                if (tools.selecting) {
+                                                    if (checked) tools.selected.remove(track.stableKey) else tools.selected.add(track.stableKey)
                                                 } else {
                                                     onPlay(ordered, index)
                                                 }
                                             },
                                             onFavorite = { onFavorite(track) },
-                                            onPlayNext = if (selecting) null else ({ onPlayNext(track) }),
-                                            onAddToPlaylist = if (selecting) null else ({ onAddToPlaylist(track) }),
-                                            onReplace = if (selecting) null else onReplace?.let { { it(track) } },
+                                            onPlayNext = if (tools.selecting) null else ({ onPlayNext(track) }),
+                                            onAddToPlaylist = if (tools.selecting) null else ({ onAddToPlaylist(track) }),
+                                            onReplace = if (tools.selecting) null else onReplace?.let { { it(track) } },
                                             // 单曲下载复用批量下载的同一条管线：传一个只有 1 首的列表，
                                             // 进度、取消、重试、音质与 Wi-Fi 偏好全部沿用，不另起下载实现。
-                                            onDownload = if (selecting) null else onBatchDownload?.let { cb -> { cb(listOf(track)) } },
-                                            onRemoveOffline = if (selecting) null else onBatchRemoveOffline?.let { cb -> { cb(listOf(track)) } },
+                                            onDownload = if (tools.selecting) null else onBatchDownload?.let { cb -> { cb(listOf(track)) } },
+                                            onRemoveOffline = if (tools.selecting) null else onBatchRemoveOffline?.let { cb -> { cb(listOf(track)) } },
                                             staggerMs = (index % 6) * 30L,
                                         )
                                     }
@@ -326,7 +329,7 @@ internal fun OnlineTrackDetail(
                                         )
                                     }
                                 }
-                            } else if (morePaused && query.isBlank()) {
+                            } else if (morePaused && tools.query.isBlank()) {
                                 item(key = "more-failed") {
                                     Text(
                                         stringResource(R.string.online_more_failed),
@@ -366,6 +369,7 @@ private fun OnlineListToolsPanel(
     onGroup: (OnlineDetailGroup) -> Unit,
     canLocate: Boolean,
     onLocate: () -> Unit,
+    onDownloadAll: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -408,6 +412,14 @@ private fun OnlineListToolsPanel(
                             active = false,
                             enabled = canLocate,
                             onClick = onLocate,
+                        )
+                    }
+                    if (onDownloadAll != null) {
+                        ListToolChip(
+                            label = stringResource(R.string.vp_download_all),
+                            icon = AppIcons.Download,
+                            active = false,
+                            onClick = onDownloadAll,
                         )
                     }
                 }
@@ -627,13 +639,85 @@ private fun InlineListSearchField(
     )
 }
 
-private fun OnlineDetailSort.labelRes(): Int = when (this) {
+/**
+ * 顶栏「更多」菜单里的列表工具内容：搜索 / 多选 / 排序 / 分组 / 定位当前 / 下载全部。
+ *
+ * 与 [OnlineTrackDetail] 通过 [OnlineListToolState] 共享同一份状态；菜单只改状态，
+ * 列表在重组时读取同一份，读写闭环。调用方（OnlinePage）用 AppMenu 包一层即可。
+ */
+@Composable
+internal fun OnlineListToolsMenuContent(
+    state: OnlineListToolState,
+    showArrange: Boolean,
+    onClose: () -> Unit,
+) {
+    if (state.searchable) {
+        InlineListSearchField(
+            query = state.query,
+            onQuery = { state.query = it },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        )
+    }
+    DropdownMenuItem(
+        text = {
+            Text(stringResource(if (state.selecting) R.string.pl_select_exit else R.string.online_sheet_select))
+        },
+        onClick = { state.onToggleSelecting(); onClose() },
+    )
+    if (showArrange) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.online_detail_sort_title)) },
+            enabled = false,
+            onClick = {},
+        )
+        OnlineDetailSort.entries.forEach { mode ->
+            DropdownMenuItem(
+                text = { Text(stringResource(mode.labelRes())) },
+                trailingIcon = if (mode == state.sort) {
+                    { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                } else null,
+                onClick = { state.sort = mode; onClose() },
+            )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.online_detail_group_title)) },
+            enabled = false,
+            onClick = {},
+        )
+        OnlineDetailGroup.entries.forEach { mode ->
+            DropdownMenuItem(
+                text = { Text(stringResource(mode.labelRes())) },
+                trailingIcon = if (mode == state.group) {
+                    { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                } else null,
+                onClick = { state.group = mode; onClose() },
+            )
+        }
+    }
+    if (state.canLocate) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.online_detail_locate)) },
+            onClick = { state.onLocate(); onClose() },
+        )
+    }
+    if (state.onDownloadAll != null) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.vp_download_all)) },
+            onClick = { state.onDownloadAll?.invoke(); onClose() },
+        )
+    }
+}
+
+internal fun OnlineDetailSort.labelRes(): Int = when (this) {
     OnlineDetailSort.ORIGINAL -> R.string.online_detail_sort_original
     OnlineDetailSort.ARTIST -> R.string.online_detail_sort_artist
     OnlineDetailSort.ALBUM -> R.string.online_detail_sort_album
 }
 
-private fun OnlineDetailGroup.labelRes(): Int = when (this) {
+internal fun OnlineDetailGroup.labelRes(): Int = when (this) {
     OnlineDetailGroup.NONE -> R.string.online_detail_group_none
     OnlineDetailGroup.ARTIST -> R.string.online_detail_group_artist
     OnlineDetailGroup.ALBUM -> R.string.online_detail_group_album

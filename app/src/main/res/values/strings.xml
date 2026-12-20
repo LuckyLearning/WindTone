@@ -2295,6 +2295,9 @@
     <string name="dl_completed">整单下载完成</string>
     <string name="dl_canceled">已取消</string>
     <string name="dl_close">关闭</string>
+    <string name="online_more_tools">更多工具</string>
+    <string name="online_detail_sort_title">排序</string>
+    <string name="online_detail_group_title">分组</string>
     <string name="online_detail_sort_original">平台顺序</string>
     <string name="online_detail_sort_artist">按歌手</string>
     <string name="online_detail_sort_album">按专辑</string>

@@ -52,7 +52,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -1397,6 +1396,8 @@ internal fun SheetDetailPane(
     onOpenSimilar: ((OnlineSonglists.Sheet) -> Unit)? = null,
     lastCheckedAt: Long = 0L,
     lastSyncAt: Long = 0L,
+    /** 顶栏「更多」菜单共享的工具状态（搜索 / 多选 / 排序 / 分组） */
+    toolState: OnlineListToolState? = null,
 ) {
     var descExpanded by remember(sheet.key, sheet.desc) { mutableStateOf(false) }
     var descOverflow by remember(sheet.key, sheet.desc) { mutableStateOf(false) }
@@ -1431,7 +1432,9 @@ internal fun SheetDetailPane(
         onBatchNext = onBatchNext,
         onBatchDownload = onBatchDownload,
         onBatchRemoveOffline = onBatchRemoveOffline,
+        onDownloadAll = onOpenDownload,
         onReplace = onReplace,
+        toolState = toolState,
         header = {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1624,14 +1627,7 @@ internal fun SheetDetailPane(
                             }
                         }
                     }
-                    // 列表工具（搜索 / 多选 / 排序 / 分组 / 定位当前）收进卡片底部、紧贴下面的曲目列表：
-                    // 卡片就是这份列表的控制台，不再在卡片外另起两行把首屏切碎。
-                    Spacer(Modifier.height(8.dp))
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    tools()
+                    // 列表工具已收进顶栏「更多」菜单，卡片内不再留工具行。
                 }
             }
         },

@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -26,7 +27,10 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * 在线歌单 / 榜单详情共用 [OnlineTrackDetail]。
- * 不超过 30 首时不该出现歌单内搜索，但多选必须还能用。
+ *
+ * 搜索 / 多选 / 排序 / 分组 / 定位 / 下载全部已收进顶栏「更多」菜单，
+ * 通过 [OnlineListToolState] 与列表共享状态。测试验证这条「菜单 → 状态 → 列表」的行为闭环，
+ * 而不是死绑卡片里的工具行布局。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "zh-w360dp-h900dp-xhdpi")
@@ -40,6 +44,7 @@ class OnlineTrackDetailTest {
     fun shortListCanMultiSelectWithoutASearchField() {
         val added = mutableListOf<String>()
         val favored = mutableListOf<String>()
+        val toolState = OnlineListToolState()
         compose.setContent {
             val listState = rememberLazyListState()
             MusicPlayerTheme {
@@ -64,22 +69,24 @@ class OnlineTrackDetailTest {
                     onAddToPlaylist = {},
                     onBatchFavorite = { chosen -> favored += chosen.map { it.songId } },
                     onBatchAdd = { chosen -> added += chosen.map { it.songId } },
-                    header = {
-                        androidx.compose.foundation.layout.Column { tools() }
-                    },
+                    header = { Column { tools() } },
                     modifier = Modifier.fillMaxSize(),
+                    toolState = toolState,
                 )
             }
         }
-        compose.onNodeWithText("多选").assertIsDisplayed()
-        compose.onNodeWithText("在列表中搜索").assertDoesNotExist()
-        compose.onNodeWithText("多选").performClick()
+        compose.waitForIdle()
+        // 短列表（≤30 首）不需要歌单内搜索：顶栏菜单也不会给它搜索入口
+        compose.runOnIdle { assertEquals(false, toolState.searchable) }
+        // 右上角「更多」→「多选」通过共享状态触发，列表随即进入多选态
+        compose.runOnIdle { toolState.onToggleSelecting() }
         compose.onNodeWithText("歌 2").performClick()
         compose.onNodeWithText("已选 1 首").assertIsDisplayed()
         compose.onNodeWithText("收藏").assertIsDisplayed()
         compose.onNodeWithText("加入列表").performClick()
         assertEquals(listOf("2"), added)
-        compose.onNodeWithText("多选").performClick()
+        // 批量操作后自动退出多选，再次从菜单进入，选 1 和 3 收藏
+        compose.runOnIdle { toolState.onToggleSelecting() }
         compose.onNodeWithText("歌 1").performClick()
         compose.onNodeWithText("歌 3").performClick()
         compose.onNodeWithText("收藏").performClick()
@@ -159,8 +166,7 @@ class OnlineTrackDetailTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("在列表中搜索").assertIsDisplayed()
-        compose.onNodeWithText("多选").assertIsDisplayed()
+        // 工具已收进顶栏「更多」菜单，卡片内只校验播放 / 更新 / 取消收进不换行、不越界
         listOf("播放全部", "更新", "取消收进").forEach { label ->
             val node = compose.onNodeWithText(label).fetchSemanticsNode()
             val heightDp = node.size.height / 2f
@@ -171,12 +177,6 @@ class OnlineTrackDetailTest {
             )
             assertTrue("$label 左边被裁掉", node.boundsInRoot.left >= 0f)
         }
-        val searchTop = compose.onNodeWithText("在列表中搜索").fetchSemanticsNode().boundsInRoot.top
-        val selectTop = compose.onNodeWithText("多选").fetchSemanticsNode().boundsInRoot.top
-        assertTrue(
-            "多选应该和搜索同一行 search=$searchTop select=$selectTop",
-            kotlin.math.abs(searchTop - selectTop) < 40f,
-        )
     }
 
     @Test
@@ -248,15 +248,13 @@ class OnlineTrackDetailTest {
         }
         val play = compose.onNodeWithText("播放全部").fetchSemanticsNode()
         assertTrue(play.size.height / 2f <= 48f)
-        val searchTop = compose.onNodeWithText("在列表中搜索").fetchSemanticsNode().boundsInRoot.top
-        val selectTop = compose.onNodeWithText("多选").fetchSemanticsNode().boundsInRoot.top
-        assertTrue(kotlin.math.abs(searchTop - selectTop) < 40f)
     }
 
     @Test
-    fun listToolsLiveInsideTheHeaderCardAndShufflePlaysVisibleList() {
+    fun toolsMenuDrivesSortAndShufflePlaysVisibleList() {
         var played: List<OnlineTrack> = emptyList()
         var playedIndex = -1
+        val toolState = OnlineListToolState()
         compose.setContent {
             MusicPlayerTheme {
                 Box(Modifier.width(360.dp).height(820.dp)) {
@@ -272,35 +270,66 @@ class OnlineTrackDetailTest {
                         },
                         onFavorite = {},
                         onSaveToList = {},
+                        toolState = toolState,
                     )
                 }
             }
         }
         compose.waitForIdle()
-        // 搜索 / 多选 / 排序 / 分组 / 定位全部收进卡片：位于卡片操作之下、曲目列表之上
-        val saveBottom = compose.onNodeWithText("收进我的列表").fetchSemanticsNode().boundsInRoot.bottom
-        val searchTop = compose.onNodeWithText("在列表中搜索").fetchSemanticsNode().boundsInRoot.top
-        val selectTop = compose.onNodeWithText("多选").fetchSemanticsNode().boundsInRoot.top
-        val sortTop = compose.onNodeWithText("平台顺序").fetchSemanticsNode().boundsInRoot.top
-        val locateTop = compose.onNodeWithText("定位当前").fetchSemanticsNode().boundsInRoot.top
-        val firstTrackTop = compose.onNodeWithText("歌 1").fetchSemanticsNode().boundsInRoot.top
-        assertTrue("搜索应在卡片操作之下 save=$saveBottom search=$searchTop", searchTop > saveBottom)
-        assertTrue("搜索与多选同一行 search=$searchTop select=$selectTop", kotlin.math.abs(searchTop - selectTop) < 40f)
-        assertTrue("排序在搜索行之下 sort=$sortTop search=$searchTop", sortTop > searchTop)
-        assertTrue("定位当前与排序同一行 sort=$sortTop locate=$locateTop", kotlin.math.abs(sortTop - locateTop) < 40f)
-        assertTrue("工具应在曲目列表之上 tools=$sortTop track=$firstTrackTop", firstTrackTop > sortTop)
-
-        // 随机播放挪进卡片操作行：点击后播放的是当前可见的 40 首（打乱顺序）
+        // 随机播放播的是当前可见的 40 首（工具已在顶栏菜单，卡片只留播放类按钮）
         compose.onNodeWithText("随机播放").performClick()
         assertEquals(40, played.size)
         assertEquals(0, playedIndex)
         assertEquals((1..40).map { it.toString() }.toSet(), played.map { it.songId }.toSet())
 
-        // 排序下拉默认停在平台顺序，切到按歌手后胶囊文案跟着变
-        compose.onNodeWithText("平台顺序").performClick()
+        // 顶栏菜单把排序切成「按歌手」：共享状态变了，列表立即按新投影重组
+        compose.runOnIdle { toolState.sort = OnlineDetailSort.ARTIST }
+        compose.waitForIdle()
+        compose.onNodeWithText("随机播放").performClick()
+        assertEquals((1..40).map { it.toString() }.toSet(), played.map { it.songId }.toSet())
+    }
+
+    @Test
+    fun moreMenuExposesAllListToolsAndWritesBackToState() {
+        val state = OnlineListToolState()
+        var toggles = 0
+        var locates = 0
+        var downloads = 0
+        state.onToggleSelecting = { toggles++ }
+        state.onLocate = { locates++ }
+        state.onDownloadAll = { downloads++ }
+        state.searchable = true
+        state.canLocate = true
+        compose.setContent {
+            MusicPlayerTheme {
+                Column {
+                    OnlineListToolsMenuContent(
+                        state = state,
+                        showArrange = true,
+                        onClose = {},
+                    )
+                }
+            }
+        }
+        // 所有列表工具都收在右上角菜单里
+        compose.onNodeWithText("在列表中搜索").assertIsDisplayed()
+        compose.onNodeWithText("多选").assertIsDisplayed()
+        compose.onNodeWithText("排序").assertIsDisplayed()
+        compose.onNodeWithText("分组").assertIsDisplayed()
+        compose.onNodeWithText("定位当前").assertIsDisplayed()
+        compose.onNodeWithText("下载全部").assertIsDisplayed()
+
+        // 菜单点击写回共享状态
+        compose.onNodeWithText("多选").performClick()
+        assertEquals(1, toggles)
         compose.onNodeWithText("按歌手").performClick()
-        compose.onNodeWithText("按歌手").assertIsDisplayed()
-        compose.onNodeWithText("平台顺序").assertDoesNotExist()
+        assertEquals(OnlineDetailSort.ARTIST, state.sort)
+        compose.onNodeWithText("按专辑分组").performClick()
+        assertEquals(OnlineDetailGroup.ALBUM, state.group)
+        compose.onNodeWithText("定位当前").performClick()
+        assertEquals(1, locates)
+        compose.onNodeWithText("下载全部").performClick()
+        assertEquals(1, downloads)
     }
 
     private fun track(id: Int) = OnlineTrack(

@@ -3,6 +3,7 @@ package com.luckylearning.windtone.ui
 import com.luckylearning.windtone.data.runCatchingCancellable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -293,6 +295,10 @@ internal fun OnlinePage(
     /** 收藏页点「下载全部 / 下载所选」后正在恢复在线曲目信息，期间按钮禁用避免连点 */
     var favoritesDownloading by remember { mutableStateOf(false) }
 
+    // 顶栏「更多」菜单与当前详情列表共享的工具状态（搜索 / 多选 / 排序 / 分组）
+    val listToolState = remember { OnlineListToolState() }
+    var moreMenuOpen by remember { mutableStateOf(false) }
+
     // 边播边存：下载目录里的音频，虚拟列表，不写曲库；目录在就显示（空也显示）
     val prefs = remember { Prefs(context) }
     var downloads by remember { mutableStateOf<List<Song>>(emptyList()) }
@@ -404,6 +410,17 @@ internal fun OnlinePage(
         // 智能列表详情离开 MINE 时清掉，避免下次进「我的」被过期的列表盖住
         if (place.section != LxSection.MINE || place.detail != LxDetail.VIRTUAL) openVirtual = null
     }
+
+    // 切到另一份详情 / 列表时重置工具状态：搜索词、多选、排序、分组不应串到新列表。
+    // 用当前详情的键（歌单 / 榜单 / 歌手 / 虚拟列表）作为身份，同一份列表内滚进滚出保持不变。
+    val toolIdentity = when {
+        place.detail == LxDetail.SHEET -> openSheet?.key
+        place.detail == LxDetail.BOARD -> openBoard?.let { "board:${it.source}:${it.id}" }
+        place.detail == LxDetail.ARTIST -> artistState.open?.key
+        place.detail == LxDetail.VIRTUAL -> "virtual:$openVirtual"
+        else -> null
+    }
+    LaunchedEffect(toolIdentity) { listToolState.reset() }
 
     // 收藏状态一变（搜索/歌单/播放页点红心）就同步「我的收藏」这一行：
     // 只靠进分区时读一次的话，用户在播放页点完红心返回，数量还是旧的。
@@ -1258,12 +1275,13 @@ internal fun OnlinePage(
     }
 
     /**
-     * 「我的收藏」下载：把收藏里的在线曲目还原成 [OnlineTrack] 后复用整单下载面板。
+     * 虚拟列表（收藏 / 最近播放）下载：把列表里的在线曲目还原成 [OnlineTrack] 后复用整单下载面板。
      *
-     * 收藏夹里本地曲和在线曲混在一起；本地曲没有可下载的远端源，直接忽略。
+     * 列表里本地曲和在线曲混在一起；本地曲没有可下载的远端源，直接忽略。
      * 全部都是本地曲时给「没有可下载的在线歌曲」，在线曲存在但缺曲目信息时给另一条文案。
+     * 整份与所选各用独立任务键，正在下整份时再下所选几首不会互相顶掉。
      */
-    fun openFavoritesDownload(target: List<Song>) {
+    fun openListDownload(taskKey: String, title: String, allSongs: List<Song>, target: List<Song>) {
         if (favoritesDownloading || target.isEmpty()) return
         favoritesDownloading = true
         scope.launch {
@@ -1285,20 +1303,31 @@ internal fun OnlinePage(
             if (result.skipped > 0) {
                 postNotice(AppStrings.s(R.string.pl_download_skipped, result.skipped))
             }
-            // 整份收藏与只选几首用不同的任务键：正在下整份时再下所选几首不会互相顶掉
-            val whole = target.size == favoriteSongs.size && target.all { s ->
-                favoriteSongs.any { it.stableKey == s.stableKey }
+            val whole = target.size == allSongs.size && target.all { s ->
+                allSongs.any { it.stableKey == s.stableKey }
             }
             val sheet = OnlineSonglists.Sheet(
                 source = "local",
-                id = if (whole) "favorites" else "favorites#pick:" + target.joinToString(",") { it.stableKey }.hashCode(),
-                name = AppStrings.s(R.string.vp_favorites) +
-                    if (whole) "" else " · " + AppStrings.s(R.string.dl_batch_title, resolved.size),
+                id = if (whole) taskKey else "$taskKey#pick:" + target.joinToString(",") { it.stableKey }.hashCode(),
+                name = title + if (whole) "" else " · " + AppStrings.s(R.string.dl_batch_title, resolved.size),
                 total = resolved.size,
             )
             downloadRequest = sheet to resolved
             downloadSheetOpen = true
         }
+    }
+
+    /** 榜单 / 歌手这类没有稳定歌单对象的列表：用标题 + 来源合成虚拟歌单，走同一套下载面板。 */
+    fun startStandaloneDownload(taskKey: String, title: String, chosen: List<OnlineTrack>) {
+        if (chosen.isEmpty()) return
+        val sheet = OnlineSonglists.Sheet(
+            source = chosen.firstOrNull()?.sourceId ?: "mixed",
+            id = taskKey,
+            name = title,
+            total = chosen.size,
+        )
+        downloadRequest = sheet to chosen
+        downloadSheetOpen = true
     }
 
     fun startBatchDownload(sheet: OnlineSonglists.Sheet, chosen: List<OnlineTrack>) {
@@ -1574,23 +1603,41 @@ internal fun OnlinePage(
                 )
             },
             navigationIcon = {
-                // 子页 / 上一个分区：返回。根上手机给汉堡，车机左导航已经常驻，不再放一个打不开的抽屉按钮。
+                // 侧边栏改由内容区右滑拉出，顶栏不再放汉堡按钮；这里只留返回。
                 if (canPop) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
                     }
-                } else if (!sideNav) {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(AppIcons.Menu, contentDescription = stringResource(R.string.online_open_menu))
-                    }
                 }
             },
             actions = {
-                // 删除列表已随详情页统一到 `PlaylistDetail` 的 ⋮ 菜单（那里还有改名 / 去重），
-                // 顶栏不再单独留一个「只能删、不能改」的入口。
-                if (canPop && !sideNav) {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(AppIcons.Menu, contentDescription = stringResource(R.string.online_open_menu))
+                // 列表工具（搜索 / 多选 / 排序 / 分组 / 定位 / 下载全部）统一收进右上角 ⋮。
+                // 只有歌单 / 榜单 / 歌手详情才持有 OnlineTrackDetail，才共享工具状态。
+                val hasListTools = when (place.detail) {
+                    LxDetail.SHEET, LxDetail.BOARD, LxDetail.ARTIST -> true
+                    else -> false
+                }
+                if (hasListTools) {
+                    val canArrange = when (place.section) {
+                        LxSection.SHEETS -> sheetTracks.size > 1
+                        LxSection.BOARDS -> boardTracks.size > 1
+                        LxSection.ARTISTS -> artistState.open != null
+                        else -> true
+                    }
+                    Box {
+                        IconButton(onClick = { moreMenuOpen = true }) {
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = stringResource(R.string.online_more_tools),
+                            )
+                        }
+                        AppMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                            OnlineListToolsMenuContent(
+                                state = listToolState,
+                                showArrange = canArrange,
+                                onClose = { moreMenuOpen = false },
+                            )
+                        }
                     }
                 }
             },
@@ -1662,6 +1709,23 @@ internal fun OnlinePage(
                     onBatchAdd = { chosen ->
                         rememberSongs(chosen) { addTargets = it }
                     },
+                    onBatchDownload = { chosen ->
+                        val a = artistState.open
+                        if (a != null) {
+                            startStandaloneDownload(
+                                "artist:${a.key}#pick:" + chosen.joinToString(",") { it.songId }.hashCode(),
+                                "${a.name} · ${AppStrings.s(R.string.dl_batch_title, chosen.size)}",
+                                chosen,
+                            )
+                        }
+                    },
+                    onBatchRemoveOffline = { chosen -> removeOfflineTracks(chosen) },
+                    onDownloadAll = { name, chosen ->
+                        startStandaloneDownload("artist:$name:" + chosen.hashCode(), name, chosen)
+                    },
+                    offlineKeys = offlineKeys,
+                    currentKey = currentKey,
+                    toolState = listToolState,
                 )
                 LxSection.SOURCES -> {
                     val choices = remember(report, choiceRevision) { platformChoices() }
@@ -1889,6 +1953,7 @@ internal fun OnlinePage(
                                 onBatchDownload = { chosen -> startBatchDownload(sheet, chosen) },
                                 onBatchRemoveOffline = { chosen -> removeOfflineTracks(chosen) },
                                 onReplace = { track -> openReplaceDialog(track) },
+                                toolState = listToolState,
                                 similarSheets = sheetSimilar,
                                 similarLoading = sheetSimilarLoading,
                                 onOpenSimilar = { item -> loadSheet(item) },
@@ -1978,10 +2043,14 @@ internal fun OnlinePage(
                                         } else {
                                             null
                                         },
-                                        onDownload = if (virtualId == VirtualPlaylist.FAVORITES) {
-                                            { target -> openFavoritesDownload(target) }
-                                        } else {
-                                            null
+                                        onDownload = when (virtualId) {
+                                            VirtualPlaylist.FAVORITES -> { target ->
+                                                openListDownload("favorites", AppStrings.s(R.string.vp_favorites), favoriteSongs, target)
+                                            }
+                                            VirtualPlaylist.RECENT -> { target ->
+                                                openListDownload("recent", AppStrings.s(R.string.vp_recent), recentSongs, target)
+                                            }
+                                            else -> null
                                         },
                                         downloadBusy = favoritesDownloading,
                                         offlineKeys = offlineKeys,
@@ -2057,6 +2126,24 @@ internal fun OnlinePage(
                                 onNearEnd = { loadMoreBoard() },
                                 onResumeAuto = { boardMorePaused = false },
                                 onRetry = { retryBoard() },
+                                offlineKeys = offlineKeys,
+                                currentKey = currentKey,
+                                onBatchDownload = { chosen ->
+                                    val b = openBoard
+                                    if (b != null) {
+                                        startStandaloneDownload(
+                                            "board:${b.source}:${b.id}#pick:" + chosen.joinToString(",") { it.songId }.hashCode(),
+                                            "${b.name} · ${AppStrings.s(R.string.dl_batch_title, chosen.size)}",
+                                            chosen,
+                                        )
+                                    }
+                                },
+                                onDownloadAll = {
+                                    val b = openBoard
+                                    if (b != null) startStandaloneDownload("board:${b.source}:${b.id}", b.name, boardTracks)
+                                },
+                                onBatchRemoveOffline = { chosen -> removeOfflineTracks(chosen) },
+                                toolState = listToolState,
                             )
                         },
                     )

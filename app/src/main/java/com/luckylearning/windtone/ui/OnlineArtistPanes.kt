@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +55,7 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.OnlineArtists
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.ui.theme.Radius
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -122,6 +122,14 @@ internal fun ArtistSection(
     onBatchFavorite: (List<OnlineTrack>) -> Unit,
     onBatchAdd: (List<OnlineTrack>) -> Unit,
     modifier: Modifier = Modifier,
+    /** 下载：与歌单详情同一套管线，由 OnlinePage 提供，null 则不显示下载入口 */
+    onBatchDownload: ((List<OnlineTrack>) -> Unit)? = null,
+    onBatchRemoveOffline: ((List<OnlineTrack>) -> Unit)? = null,
+    onDownloadAll: ((String, List<OnlineTrack>) -> Unit)? = null,
+    offlineKeys: Set<String> = emptySet(),
+    currentKey: String? = null,
+    /** 顶栏「更多」菜单共享的工具状态 */
+    toolState: OnlineListToolState? = null,
     gateway: ArtistGateway = ArtistGateway(),
 ) {
     LaunchedEffect(state.source, state.region, state.gender, state.submittedQuery, state.reloadTick) {
@@ -192,6 +200,12 @@ internal fun ArtistSection(
                     onAddToPlaylist = onAddToPlaylist,
                     onBatchFavorite = onBatchFavorite,
                     onBatchAdd = onBatchAdd,
+                    onBatchDownload = onBatchDownload,
+                    onBatchRemoveOffline = onBatchRemoveOffline,
+                    onDownloadAll = onDownloadAll,
+                    offlineKeys = offlineKeys,
+                    currentKey = currentKey,
+                    toolState = toolState,
                     gateway = gateway,
                 )
             }
@@ -529,6 +543,13 @@ private fun ArtistDetailPane(
     onAddToPlaylist: (OnlineTrack) -> Unit,
     onBatchFavorite: (List<OnlineTrack>) -> Unit,
     onBatchAdd: (List<OnlineTrack>) -> Unit,
+    onBatchDownload: ((List<OnlineTrack>) -> Unit)? = null,
+    onBatchRemoveOffline: ((List<OnlineTrack>) -> Unit)? = null,
+    /** 整单下载：把当前列表标题与曲目交给 OnlinePage；null 则不显示 */
+    onDownloadAll: ((String, List<OnlineTrack>) -> Unit)? = null,
+    offlineKeys: Set<String> = emptySet(),
+    currentKey: String? = null,
+    toolState: OnlineListToolState? = null,
     gateway: ArtistGateway,
 ) {
     val showAlbums = OnlineArtists.supportsAlbums(artist.source)
@@ -565,7 +586,15 @@ private fun ArtistDetailPane(
     LaunchedEffect(artist.key, trackGen) {
         trackLoading = true
         trackError = null
-        val page = withTimeoutOrNull(12_000L) { gateway.songs(artist.source, artist.id, 1) }
+        // 首次进入详情页时网络常在切换窗口（Wi-Fi 重连 / DNS 重解析），单次请求
+        // 偶发超时或连接失败；重试几乎必成。失败后自动再试一次，用户无感；
+        // 两次都失败才落到错误态，保留手动「重试」。每次尝试都重新判定 artist，
+        // 期间用户切走歌手时 artist.key 变化会取消本协程，不会把旧结果写进新列表。
+        var page = withTimeoutOrNull(12_000L) { gateway.songs(artist.source, artist.id, 1) }
+        if (page == null || page.error != null) {
+            delay(300L)
+            page = withTimeoutOrNull(12_000L) { gateway.songs(artist.source, artist.id, 1) }
+        }
         trackLoading = false
         if (page == null || page.error != null) {
             tracks = emptyList()
@@ -622,7 +651,12 @@ private fun ArtistDetailPane(
         albumTrackLoading = true
         albumTrackError = null
         albumTracks = emptyList()
-        val page = withTimeoutOrNull(12_000L) { gateway.albumSongs(album.source, album.id, 1) }
+        // 与歌手歌曲同一口径：首次取数偶发失败自动重试一次，两次都失败才落错误态。
+        var page = withTimeoutOrNull(12_000L) { gateway.albumSongs(album.source, album.id, 1) }
+        if (page == null || page.error != null) {
+            delay(300L)
+            page = withTimeoutOrNull(12_000L) { gateway.albumSongs(album.source, album.id, 1) }
+        }
         albumTrackLoading = false
         if (page == null || page.error != null) {
             albumTracks = emptyList()
@@ -726,6 +760,12 @@ private fun ArtistDetailPane(
                     onAddToPlaylist = onAddToPlaylist,
                     onBatchFavorite = onBatchFavorite,
                     onBatchAdd = onBatchAdd,
+                    offlineKeys = offlineKeys,
+                    currentKey = currentKey,
+                    onBatchDownload = onBatchDownload,
+                    onBatchRemoveOffline = onBatchRemoveOffline,
+                    onDownloadAll = onDownloadAll?.let { cb -> { cb(album.name, albumTracks) } },
+                    toolState = toolState,
                     header = {
                         Surface(
                             shape = RoundedCornerShape(Radius.l),
@@ -760,10 +800,7 @@ private fun ArtistDetailPane(
                                         Text(stringResource(R.string.online_detail_shuffle), maxLines = 1, softWrap = false)
                                     }
                                 }
-                                Spacer(Modifier.height(4.dp))
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Spacer(Modifier.height(8.dp))
-                                tools()
+                                // 列表工具已收进顶栏「更多」菜单，卡片内不再留工具行。
                             }
                         }
                     },
@@ -825,6 +862,12 @@ private fun ArtistDetailPane(
                 onAddToPlaylist = onAddToPlaylist,
                 onBatchFavorite = onBatchFavorite,
                 onBatchAdd = onBatchAdd,
+                offlineKeys = offlineKeys,
+                currentKey = currentKey,
+                onBatchDownload = onBatchDownload,
+                onBatchRemoveOffline = onBatchRemoveOffline,
+                onDownloadAll = onDownloadAll?.let { cb -> { cb(artist.name, tracks) } },
+                toolState = toolState,
                 header = {
                     Surface(
                         shape = RoundedCornerShape(Radius.l),
@@ -857,10 +900,7 @@ private fun ArtistDetailPane(
                                     Text(stringResource(R.string.online_detail_shuffle), maxLines = 1, softWrap = false)
                                 }
                             }
-                            Spacer(Modifier.height(4.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            Spacer(Modifier.height(8.dp))
-                            tools()
+                            // 列表工具已收进顶栏「更多」菜单，卡片内不再留工具行。
                         }
                     }
                 },

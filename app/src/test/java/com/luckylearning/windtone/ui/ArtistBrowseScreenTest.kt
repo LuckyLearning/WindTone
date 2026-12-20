@@ -243,6 +243,62 @@ class ArtistBrowseScreenTest {
         compose.onNodeWithText("华语").assertIsDisplayed()
     }
 
+    /**
+     * 首次进入歌手详情时网络常在切换窗口，单次请求偶发失败；自动重试一次后应直接出曲目，
+     * 而不是把「加载失败」甩给用户手动点重试。第一次返回 error、第二次成功即可验证。
+     */
+    @Test
+    fun firstSongLoadFailureRetriesAutomatically() {
+        val state = ArtistUiState().apply {
+            source = "wy"
+            open = OnlineArtists.Artist("wy", "3684", "林俊杰")
+        }
+        var songCalls = 0
+        val gateway = ArtistGateway(
+            artists = { _, _, _, _ -> OnlineArtists.ArtistPage(emptyList(), 1, false) },
+            songs = { _, _, _ ->
+                songCalls++
+                if (songCalls == 1) {
+                    OnlineArtists.TrackPage(emptyList(), 1, false, error = "failed")
+                } else {
+                    OnlineArtists.TrackPage(
+                        listOf(OnlineTrack("wy", "1", "江南", artist = "林俊杰")),
+                        1,
+                        false,
+                    )
+                }
+            },
+        )
+        compose.setContent {
+            MusicPlayerTheme {
+                ArtistSection(
+                    showDetail = true,
+                    state = state,
+                    listState = rememberLazyListState(),
+                    sources = listOf("wy"),
+                    sourceNames = mapOf("wy" to "网易云音乐"),
+                    onOpen = {},
+                    favoriteKeys = emptySet(),
+                    onPlay = { _, _, _ -> },
+                    onFavorite = {},
+                    onPlayNext = {},
+                    onAddToPlaylist = {},
+                    onBatchFavorite = {},
+                    onBatchAdd = {},
+                    gateway = gateway,
+                    modifier = Modifier.width(360.dp).height(640.dp),
+                )
+            }
+        }
+        // 自动重试后曲目出现，失败态没有留在屏幕上
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText("江南")).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue("失败后应自动重试（至少 2 次取数）", songCalls >= 2)
+        compose.onNodeWithText("江南").assertIsDisplayed()
+        compose.onNodeWithText("重试").assertDoesNotExist()
+    }
+
     @Test
     fun kuwoShowsJapanKoreaAsOneChip() {
         val state = ArtistUiState()

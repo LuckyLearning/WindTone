@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -201,6 +200,14 @@ internal fun BoardDetail(
     onResumeAuto: () -> Unit = {},
     /** 榜单取数失败时的重试（与歌单详情同一口径） */
     onRetry: () -> Unit = {},
+    /** 已离线曲目键（给每行打「已下载」标记） */
+    offlineKeys: Set<String> = emptySet(),
+    currentKey: String? = null,
+    onBatchDownload: ((List<OnlineTrack>) -> Unit)? = null,
+    onBatchRemoveOffline: ((List<OnlineTrack>) -> Unit)? = null,
+    onDownloadAll: (() -> Unit)? = null,
+    /** 顶栏「更多」菜单共享的工具状态 */
+    toolState: OnlineListToolState? = null,
 ) {
     val count = maxOf(songTotal, tracks.size)
     OnlineTrackDetail(
@@ -224,6 +231,12 @@ internal fun BoardDetail(
         onAddToPlaylist = onAddToPlaylist,
         onBatchFavorite = onBatchFavorite,
         onBatchAdd = onBatchAdd,
+        currentKey = currentKey,
+        offlineKeys = offlineKeys,
+        onBatchDownload = onBatchDownload,
+        onBatchRemoveOffline = onBatchRemoveOffline,
+        onDownloadAll = onDownloadAll,
+        toolState = toolState,
         header = {
             Surface(
                 shape = RoundedCornerShape(Radius.l),
@@ -264,10 +277,7 @@ internal fun BoardDetail(
                             Text(stringResource(R.string.online_detail_shuffle), maxLines = 1, softWrap = false)
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Spacer(Modifier.height(8.dp))
-                    tools()
+                    // 列表工具已收进顶栏「更多」菜单，卡片内不再留工具行。
                 }
             }
         },

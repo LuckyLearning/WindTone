@@ -1,11 +1,48 @@
 package com.luckylearning.windtone.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.random.Random
+
+/**
+ * 在线列表详情的工具状态（搜索 / 多选 / 排序 / 分组）。
+ *
+ * 这些状态原本藏在 [OnlineTrackDetail] 内部，工具芯片嵌在头部卡片里。
+ * 现在工具统一收进顶栏「更多」菜单，状态必须由 [OnlinePage] 持有，
+ * 才能让顶栏菜单与列表读写同一份。同一时刻只显示一份详情，切换详情时 [reset]。
+ */
+internal class OnlineListToolState {
+    var query by mutableStateOf("")
+    var selecting by mutableStateOf(false)
+    val selected = mutableStateListOf<String>()
+    var sort by mutableStateOf(OnlineDetailSort.ORIGINAL)
+    var group by mutableStateOf(OnlineDetailGroup.NONE)
+
+    /** 列表是否够长到需要搜索（由 OnlineTrackDetail 写入，供顶栏菜单判断） */
+    var searchable by mutableStateOf(false)
+    /** 当前曲目是否在可见列表里（定位当前是否可用） */
+    var canLocate by mutableStateOf(false)
+
+    // 动作句柄：由当前详情在组合时写入，顶栏「更多」菜单调用；reset 不清这些接线
+    var onToggleSelecting: () -> Unit = {}
+    var onLocate: () -> Unit = {}
+    var onDownloadAll: (() -> Unit)? = null
+
+    fun reset() {
+        query = ""
+        selecting = false
+        selected.clear()
+        sort = OnlineDetailSort.ORIGINAL
+        group = OnlineDetailGroup.NONE
+    }
+}
 
 /** 在线歌单详情的只读排序方式；默认保持平台顺序。 */
 internal enum class OnlineDetailSort { ORIGINAL, ARTIST, ALBUM }

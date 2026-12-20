@@ -10,8 +10,8 @@ parent: 开发文档
 
 > **读者**：在本仓库新开上下文接手的 AI 助手（也适用于新人开发者）
 > **目的**：读完这一份就能直接改代码，不用再翻遍全仓
-> **对应版本**：v1.3.82（versionCode 254）
-> **最后更新**：2026-12-20（同步 v1.3.82 发布状态；事实表当前版本 / 单测计数）
+> **对应版本**：v1.3.83（versionCode 255）
+> **最后更新**：2026-12-20（同步 v1.3.83 发布状态；事实表当前版本 / 单测计数）
 
 ---
 
@@ -61,7 +61,7 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 | 包名 / namespace / applicationId | `com.luckylearning.windtone`（debug 版加 `.debug` 后缀，可与 release 共存） |
 | 版本号定义位置 | **`app/build.gradle.kts` 顶部** `appVersionName` / `appVersionCode`（单一来源） |
 | 依赖/插件版本定义位置 | **`gradle/libs.versions.toml`**（Version Catalog）；脚本里只写 `libs.*` 访问器 |
-| 当前版本 | `1.3.82` / code `254`（2026-12-20 已发版） |
+| 当前版本 | `1.3.83` / code `255`（2026-12-20 已发版） |
 | minSdk / targetSdk / compileSdk | 24 / 35 / 35 |
 | Java / Kotlin | Java 17（source/target/jvmTarget）、Kotlin 2.0.21 |
 | Gradle / AGP | 8.9（Wrapper）/ 8.7.2 |
@@ -69,7 +69,7 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 | APK 产物名 | 本地 debug：`WindTone-v<版本>-debug.apk`；正式 Release 按 ABI 分包 4 个（arm64-v8a / armeabi-v7a / x86 / x86_64） |
 | 应用显示名 | 只有中文 `听风`（`values/strings.xml`，`translatable="false"`） |
 | 数据库 | `music_player.db`，Room **v9**，11 张表（schema 快照在 `app/schemas/`） |
-| 单元测试 | **259 类 / 2020 项**：`lyrics/` / `UpdateChecker` / `PlayMode` 为纯 JVM；`db/` 与 `playback/` 走 Robolectric（真实 SQLite）；`ui/` 是 Compose 界面冒烟（见 §11.13）；另有 6 个真机仪器测试类，用 `bash scripts/device-test.sh` 跑 |
+| 单元测试 | **259 类 / 2022 项**：`lyrics/` / `UpdateChecker` / `PlayMode` 为纯 JVM；`db/` 与 `playback/` 走 Robolectric（真实 SQLite）；`ui/` 是 Compose 界面冒烟（见 §11.13）；另有 6 个真机仪器测试类，用 `bash scripts/device-test.sh` 跑 |
 
 ### ⚠️ 兼容口径（2026-10-14 起，务必先读）
 
@@ -999,7 +999,7 @@ export JAVA_HOME="${WINDTONE_JDK:-$JAVA_HOME}"  # 需指向非 GraalVM 的 JDK 2
 # 看某条配置实际解析出的版本（改完 catalog 后核对依赖有没有按预期落位）
 ./gradlew :app:dependencies --configuration debugRuntimeClasspath --offline
 
-# 单元测试（259 类 / 2020 项；lyrics / UpdateChecker / PlayMode 纯 JVM 秒级，db/ 与 playback/ 及 ui/ 走 Robolectric，首跑要下 android-all）
+# 单元测试（259 类 / 2022 项；lyrics / UpdateChecker / PlayMode 纯 JVM 秒级，db/ 与 playback/ 及 ui/ 走 Robolectric，首跑要下 android-all）
 ./gradlew testDebugUnitTest --offline --console=plain
 
 # Debug 包（快）
