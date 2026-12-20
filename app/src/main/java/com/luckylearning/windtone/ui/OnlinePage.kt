@@ -290,6 +290,8 @@ internal fun OnlinePage(
     // 洛雪模式下同样要能进得去 —— 否则用户在这里点了红心却找不到入口。
     var favoriteSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var favoritesLoading by remember { mutableStateOf(false) }
+    /** 收藏页点「下载全部 / 下载所选」后正在恢复在线曲目信息，期间按钮禁用避免连点 */
+    var favoritesDownloading by remember { mutableStateOf(false) }
 
     // 边播边存：下载目录里的音频，虚拟列表，不写曲库；目录在就显示（空也显示）
     val prefs = remember { Prefs(context) }
@@ -1255,6 +1257,50 @@ internal fun OnlinePage(
         }
     }
 
+    /**
+     * 「我的收藏」下载：把收藏里的在线曲目还原成 [OnlineTrack] 后复用整单下载面板。
+     *
+     * 收藏夹里本地曲和在线曲混在一起；本地曲没有可下载的远端源，直接忽略。
+     * 全部都是本地曲时给「没有可下载的在线歌曲」，在线曲存在但缺曲目信息时给另一条文案。
+     */
+    fun openFavoritesDownload(target: List<Song>) {
+        if (favoritesDownloading || target.isEmpty()) return
+        favoritesDownloading = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatchingCancellable { resolveDownloadTracks(context, target) }
+                    .getOrElse { DownloadResolve(emptyList(), 0) }
+            }
+            favoritesDownloading = false
+            val resolved = result.tracks
+            if (resolved.isEmpty()) {
+                postNotice(
+                    AppStrings.s(
+                        if (result.onlineCount == 0) R.string.pl_download_local_only
+                        else R.string.pl_download_unavailable,
+                    ),
+                )
+                return@launch
+            }
+            if (result.skipped > 0) {
+                postNotice(AppStrings.s(R.string.pl_download_skipped, result.skipped))
+            }
+            // 整份收藏与只选几首用不同的任务键：正在下整份时再下所选几首不会互相顶掉
+            val whole = target.size == favoriteSongs.size && target.all { s ->
+                favoriteSongs.any { it.stableKey == s.stableKey }
+            }
+            val sheet = OnlineSonglists.Sheet(
+                source = "local",
+                id = if (whole) "favorites" else "favorites#pick:" + target.joinToString(",") { it.stableKey }.hashCode(),
+                name = AppStrings.s(R.string.vp_favorites) +
+                    if (whole) "" else " · " + AppStrings.s(R.string.dl_batch_title, resolved.size),
+                total = resolved.size,
+            )
+            downloadRequest = sheet to resolved
+            downloadSheetOpen = true
+        }
+    }
+
     fun startBatchDownload(sheet: OnlineSonglists.Sheet, chosen: List<OnlineTrack>) {
         if (chosen.isEmpty()) return
         val base = openSheet ?: sheet
@@ -1932,6 +1978,13 @@ internal fun OnlinePage(
                                         } else {
                                             null
                                         },
+                                        onDownload = if (virtualId == VirtualPlaylist.FAVORITES) {
+                                            { target -> openFavoritesDownload(target) }
+                                        } else {
+                                            null
+                                        },
+                                        downloadBusy = favoritesDownloading,
+                                        offlineKeys = offlineKeys,
                                         currentKey = currentKey,
                                         isPlaying = isPlaying,
                                     )

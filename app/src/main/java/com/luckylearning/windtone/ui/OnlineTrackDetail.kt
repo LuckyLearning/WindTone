@@ -505,7 +505,7 @@ private fun GroupToolChip(group: OnlineDetailGroup, onGroup: (OnlineDetailGroup)
 
 /** 工具栏小胶囊：36dp 高，和搜索框同高；非默认档用主色淡底标出「当前不是平台顺序 / 没分组」。 */
 @Composable
-private fun ListToolChip(
+internal fun ListToolChip(
     label: String,
     icon: ImageVector?,
     active: Boolean,

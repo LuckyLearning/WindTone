@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -601,7 +603,12 @@ private fun MyListRow(
     }
 }
 
-/** 我的列表详情：点一首从该首连续播放整份列表 */
+/**
+ * 我的列表详情：点一首从该首连续播放整份列表。
+ *
+ * 我的收藏额外支持下载：列表上方给「多选 / 下载全部」，多选态出现全选 / 反选 /
+ * 下载所选。下载仍复用整单下载面板（仅在线曲目有效），本地曲目会被自动忽略。
+ */
 @Composable
 internal fun MyListDetailPane(
     songs: List<Song>,
@@ -617,7 +624,20 @@ internal fun MyListDetailPane(
     /** 当前播放曲目的 stableKey：与曲库 SongRow 同一套「三柱 + 主色加粗」标识 */
     currentKey: String? = null,
     isPlaying: Boolean = false,
+    /** 我的收藏：把所选歌曲（含在线曲）交给下载面板；null 则不显示下载入口 */
+    onDownload: ((List<Song>) -> Unit)? = null,
+    /** 正在解析可下载曲目：期间禁用下载按钮，避免连点重复打开面板 */
+    downloadBusy: Boolean = false,
+    /** 已离线保存的在线曲目 stableKey：行内标「已下载」 */
+    offlineKeys: Set<String> = emptySet(),
 ) {
+    var selecting by remember { mutableStateOf(false) }
+    val selectedKeys = remember { mutableStateListOf<String>() }
+    // 收藏页取消红心后条目会离队：顺手摘掉已不存在的勾选，保持「已选 N 首」准确
+    LaunchedEffect(songs) {
+        val alive = songs.mapTo(HashSet()) { it.stableKey }
+        selectedKeys.retainAll(alive)
+    }
     when {
         loading && songs.isEmpty() -> LxListSkeleton(rows = 8)
         songs.isEmpty() -> LxEmptyPane(
@@ -663,6 +683,56 @@ internal fun MyListDetailPane(
                     }
                 }
             }
+            if (onDownload != null) {
+                item(key = "download-tools") {
+                    if (selecting) {
+                        FavoritesSelectionBar(
+                            selectedCount = selectedKeys.size,
+                            downloadBusy = downloadBusy,
+                            onSelectAll = {
+                                selectedKeys.clear()
+                                selectedKeys.addAll(songs.map { it.stableKey })
+                            },
+                            onInvert = {
+                                val current = songs.map { it.stableKey }
+                                val next = current.filter { it !in selectedKeys }
+                                selectedKeys.clear()
+                                selectedKeys.addAll(next)
+                            },
+                            onExit = {
+                                selecting = false
+                                selectedKeys.clear()
+                            },
+                            onDownload = {
+                                onDownload(songs.filter { it.stableKey in selectedKeys })
+                                selecting = false
+                                selectedKeys.clear()
+                            },
+                        )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                        ) {
+                            Spacer(Modifier.weight(1f))
+                            ListToolChip(
+                                label = stringResource(R.string.online_sheet_select),
+                                icon = null,
+                                active = false,
+                                onClick = { selecting = true },
+                            )
+                            ListToolChip(
+                                label = stringResource(R.string.vp_download_all),
+                                icon = AppIcons.Download,
+                                active = false,
+                                enabled = !downloadBusy,
+                                onClick = { onDownload(songs) },
+                            )
+                        }
+                    }
+                }
+            }
             // 用 itemsIndexed 直接拿下标：旧写法每行 indexOfFirst 全表线性查找，
             // 组合期 O(N²)，Recent 100 首 / 详情数百首时滚动掉帧。
             itemsIndexed(
@@ -670,15 +740,66 @@ internal fun MyListDetailPane(
                 key = { _, song -> song.stableKey },
                 contentType = { _, _ -> "song" },
             ) { index, song ->
+                val checked = selecting && song.stableKey in selectedKeys
                 MySongRow(
                     song = song,
                     favorite = song.stableKey in favoriteKeys,
                     showFavorite = showFavorite,
-                    onPlay = { onPlay(index) },
+                    onPlay = {
+                        if (selecting) {
+                            if (checked) selectedKeys.remove(song.stableKey) else selectedKeys.add(song.stableKey)
+                        } else {
+                            onPlay(index)
+                        }
+                    },
                     onFavorite = { onFavorite(song) },
                     isCurrent = currentKey != null && currentKey == song.stableKey,
                     isPlaying = isPlaying,
+                    selected = if (selecting) checked else null,
+                    offline = song.stableKey in offlineKeys,
                 )
+            }
+        }
+    }
+}
+
+/** 我的收藏多选态工具条：与在线列表详情的多选操作条同一套排布 */
+@Composable
+private fun FavoritesSelectionBar(
+    selectedCount: Int,
+    downloadBusy: Boolean,
+    onSelectAll: () -> Unit,
+    onInvert: () -> Unit,
+    onExit: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    val pad = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.pl_selected_count, selectedCount),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onSelectAll, contentPadding = pad) {
+                Text(stringResource(R.string.ms_select_all), maxLines = 1, softWrap = false)
+            }
+            TextButton(onClick = onInvert, contentPadding = pad) {
+                Text(stringResource(R.string.online_detail_invert), maxLines = 1, softWrap = false)
+            }
+            TextButton(onClick = onExit, contentPadding = pad) {
+                Text(stringResource(R.string.done), maxLines = 1, softWrap = false)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = onDownload,
+                enabled = selectedCount > 0 && !downloadBusy,
+                contentPadding = pad,
+            ) {
+                Text(stringResource(R.string.pl_download_selected), maxLines = 1, softWrap = false)
             }
         }
     }
@@ -696,14 +817,30 @@ internal fun MySongRow(
     /** 当前播放曲：与曲库 SongRow 同一套三柱 + 主色加粗，不靠用户自己对照迷你条 */
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
+    /** 非 null 表示正在多选：左侧出现勾选框、选中行高亮，点按改勾选 */
+    selected: Boolean? = null,
+    /** 已离线保存到下载目录（仅在线曲） */
+    offline: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     LxCard(
         onClick = onPlay,
-        color = if (isCurrent) scheme.primaryContainer.copy(alpha = 0.55f) else scheme.surfaceContainerLow,
+        color = when {
+            selected == true -> scheme.primaryContainer.copy(alpha = 0.75f)
+            isCurrent -> scheme.primaryContainer.copy(alpha = 0.55f)
+            else -> scheme.surfaceContainerLow
+        },
         contentPadding = PaddingValues(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (selected != null) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = null,
+                    modifier = Modifier.size(34.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+            }
             CoverArt(song = song, size = 48.dp, cornerRadius = 12.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -732,6 +869,14 @@ internal fun MySongRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (offline) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        stringResource(R.string.vp_downloaded),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 if (sourceLabel != null) {
                     Spacer(Modifier.height(2.dp))
                     Text(

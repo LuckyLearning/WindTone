@@ -81,7 +81,6 @@ import com.luckylearning.windtone.data.ScanScope
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.online.OnlineKeys
 import com.luckylearning.windtone.data.online.OnlineSonglists
-import com.luckylearning.windtone.data.online.OnlineTrackStore
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.discForGrouping
 import com.luckylearning.windtone.data.shouldShowDiscHeaders
@@ -912,32 +911,17 @@ internal fun PlaylistDetail(
         }
         downloadPreparing = true
         detailScope.launch {
-            val resolved = withContext(Dispatchers.IO) {
-                val store = OnlineTrackStore(context.applicationContext)
-                onlineSongs.mapNotNull { song ->
-                    val parsed = OnlineKeys.parse(song.stableKey) ?: return@mapNotNull null
-                    val cached = runCatching { store.get(song.stableKey) }.getOrNull()
-                    if (cached != null && cached.raw.isNotBlank()) {
-                        cached
-                    } else {
-                        // 旧数据可能只留下展示字段：仍按基础信息尝试取址，避免整单直接消失
-                        OnlineTrack(
-                            sourceId = parsed.sourceId,
-                            songId = parsed.songId,
-                            title = song.title,
-                            artist = song.artist.orEmpty(),
-                            album = song.album,
-                            durationMs = song.durationMs,
-                        )
-                    }
-                }
+            val result = withContext(Dispatchers.IO) {
+                runCatching { resolveDownloadTracks(context, onlineSongs) }
+                    .getOrElse { DownloadResolve(emptyList(), 0) }
             }
             downloadPreparing = false
+            val resolved = result.tracks
             if (resolved.isEmpty()) {
                 postNotice(context.getString(R.string.pl_download_unavailable))
                 return@launch
             }
-            val skipped = onlineSongs.size - resolved.size
+            val skipped = result.skipped
             if (skipped > 0) {
                 postNotice(context.getString(R.string.pl_download_skipped, skipped))
             }
