@@ -69,6 +69,8 @@ class OverlaySettings(
         settings.setOverlayEnabled(enabled)
         overlay.update { it.copy(lyricOverlay = enabled) }
         LyricOverlayBridge.sync(app, enabled)
+        // 磁贴状态跟随真实开关（设置页切换后下拉面板不用等下一次 onStartListening）
+        com.luckylearning.windtone.tile.LyricOverlayTileService.notifyState(app)
         if (enabled) {
             if (host.hasController) {
                 host.publishOverlay(host.currentPositionMs, host.isPlaying)

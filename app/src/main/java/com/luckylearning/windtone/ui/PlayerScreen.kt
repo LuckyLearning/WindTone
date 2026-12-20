@@ -229,6 +229,10 @@ fun PlayerScreen(
     onAddToPlaylist: (Song) -> Unit = {},
     /** 下载当前在线曲到下载目录（v1.3.76） */
     onDownloadSong: () -> Unit = {},
+    /** 播放设置里切换在线起始音质 */
+    onOnlineQuality: (String) -> Unit = {},
+    /** 播放设置里换个源重播当前在线曲 */
+    onSwitchSource: () -> Unit = {},
     /**
      * 悬浮歌词的快捷入口（播放设置弹层 → 歌词分组）。
      *
@@ -1153,6 +1157,12 @@ fun PlayerScreen(
             onDownloadSong = {
                 showOptions = false
                 onDownloadSong()
+            },
+            currentSong = song,
+            onOnlineQuality = onOnlineQuality,
+            onSwitchSource = {
+                showOptions = false
+                onSwitchSource()
             },
             showDownload = song?.isOnline == true,
             onOpenComments = {

@@ -51,6 +51,8 @@ fun SongActionsSheet(
     song: Song,
     isFavorite: Boolean,
     canDelete: Boolean = false,
+    /** 行车防误触：车机形态下「删除文件」折进「更多操作」折叠区 */
+    carMode: Boolean = false,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
     onPlayNext: () -> Unit,
@@ -86,7 +88,19 @@ fun SongActionsSheet(
             SheetAction(stringResource(R.string.ss_view_artist)) { onViewArtist(); onDismiss() }
             SheetAction(stringResource(R.string.ss_edit_info)) { onEdit(); onDismiss() }
             SheetAction(stringResource(R.string.po_audio_info)) { onAudioInfo(); onDismiss() }
-            if (canDelete) {
+            if (canDelete && carMode) {
+                var dangerOpen by remember { mutableStateOf(false) }
+                SheetAction(
+                    if (dangerOpen) stringResource(R.string.car_more_actions) + " ▴"
+                    else stringResource(R.string.car_more_actions) + " ▾",
+                ) { dangerOpen = !dangerOpen }
+                if (dangerOpen) {
+                    SheetAction(
+                        stringResource(R.string.ss_delete_file),
+                        color = MaterialTheme.colorScheme.error,
+                    ) { onDelete() }
+                }
+            } else if (canDelete) {
                 SheetAction(
                     stringResource(R.string.ss_delete_file),
                     color = MaterialTheme.colorScheme.error,

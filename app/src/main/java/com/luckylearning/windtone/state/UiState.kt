@@ -496,6 +496,11 @@ data class PlayerUiState(
     val sleepRemainingMs: Long = 0L,
     val queue: List<QueueEntry> = emptyList(),
     /**
+     * 本次会话里「刚听过」的曲目（最近在前，上限 20，去重）。队列抽屉据此给回到前一首的入口。
+     * 会话级，不落盘：重启后从当前队列断点续播，历史自然从新会话开始。
+     */
+    val recentPlayed: List<Song> = emptyList(),
+    /**
      * 当前队列从哪来（歌单名 / 榜单名 / 我的列表名 / 搜索结果 …）。
      *
      * 只用于队列弹层的「来自」一行：串场是整组入队，来源跟着这一组走，

@@ -191,6 +191,12 @@ internal fun OnlinePage(
     localSongs: List<Song> = emptyList(),
     onPlayLocal: (List<Song>, Int) -> Unit = { _, _ -> },
     onFavoriteLocal: (Song) -> Unit = {},
+    /**
+     * 外部请求直接检索某个词（本地搜索无结果时的「去在线搜索」，v1.3.80）。
+     * 非空时切到「全部」来源发起一次搜索，消费后回调 [onConsumeQuery] 清空。
+     */
+    requestedQuery: String? = null,
+    onConsumeQuery: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -477,6 +483,17 @@ internal fun OnlinePage(
             r.forEach { pages[it.source] = 1 }
             searching = false
             onOpenDetail(LxDetail.RESULTS)
+        }
+    }
+
+    // 本地搜索转在线：带入关键词直接搜（不重复输入），落在搜索结果页
+    LaunchedEffect(requestedQuery) {
+        val q = requestedQuery?.trim().orEmpty()
+        if (q.isNotEmpty()) {
+            keyword = q
+            selectedSource = "all"
+            doSearch()
+            onConsumeQuery()
         }
     }
 

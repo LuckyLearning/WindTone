@@ -1,12 +1,15 @@
 package com.luckylearning.windtone.ui
 
+import android.net.Uri
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.state.QueueEntry
 import com.luckylearning.windtone.ui.theme.MusicPlayerTheme
 import org.junit.Assert.assertEquals
@@ -123,5 +126,63 @@ class QueueSheetBodyTest {
         compose.onAllNodes(hasContentDescription("移除"))[1].performClick()
         compose.waitForIdle()
         assertEquals(1, removed)
+    }
+
+    @Test
+    fun 车机模式清空队列折进更多操作且仍需二次确认() {
+        var cleared = 0
+        compose.setContent {
+            MusicPlayerTheme {
+                QueueSheetBody(
+                    queue = listOf(entry(0, "晴天"), entry(1, "夜曲")),
+                    onClear = { cleared++ },
+                    carMode = true,
+                )
+            }
+        }
+        compose.waitForIdle()
+        // 车机形态下默认看不到「清空队列」
+        compose.onNodeWithText("清空队列").assertDoesNotExist()
+        compose.onNodeWithText("更多操作").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("清空队列").performClick()
+        compose.waitForIdle()
+        assertEquals(0, cleared)
+        compose.onNodeWithText("确认清空").performClick()
+        compose.waitForIdle()
+        assertEquals(1, cleared)
+    }
+
+    @Test
+    fun 刚听过默认收起_展开后可重播与插到下一首() {
+        val recent = listOf(
+            Song(id = 1, uri = Uri.parse("content://test/1"), title = "稻香", artist = "周杰伦", album = "魔杰座"),
+            Song(id = 2, uri = Uri.parse("content://test/2"), title = "青花瓷", artist = "周杰伦", album = "我很忙"),
+        )
+        var replayed: Song? = null
+        var next: Song? = null
+        compose.setContent {
+            MusicPlayerTheme {
+                QueueSheetBody(
+                    queue = listOf(entry(0, "晴天")),
+                    recentPlayed = recent,
+                    onReplayRecent = { replayed = it },
+                    onPlayNextRecent = { next = it },
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("刚听过 · 2 首").assertExists()
+        // 默认收起：曲名不可见
+        compose.onNodeWithText("稻香").assertDoesNotExist()
+        compose.onNodeWithText("刚听过 · 2 首").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("稻香").performClick()
+        compose.waitForIdle()
+        assertEquals("稻香", replayed?.title)
+
+        compose.onAllNodesWithContentDescription("下一首播放")[1].performClick()
+        compose.waitForIdle()
+        assertEquals("青花瓷", next?.title)
     }
 }

@@ -251,6 +251,8 @@ fun MainScreen(
     var pendingVirtual by remember { mutableStateOf<Long?>(null) }
     /** 外部分享链接 / 口令识别出的歌单：在线页消费后直接打开详情 */
     var pendingSheet by remember { mutableStateOf<OnlineSonglists.Sheet?>(null) }
+    /** 本地搜索无结果 → 「去在线搜索」带过去的关键词：在线页消费后清空 */
+    var pendingOnlineQuery by remember { mutableStateOf<String?>(null) }
     // 导航方向：改栈时按「压栈 / 退栈」算好，传给在线页驱动左右滑动。
     // 必须在写 lxStack 的同一次调用里更新，动画的 targetState 变化和方向才同帧。
     var navForward by remember { mutableStateOf(true) }
@@ -649,6 +651,10 @@ fun MainScreen(
                             carMode = carMode,
                             onClearQuery = { lib.setQuery("") },
                             onClearFormatFilter = { lib.setFormatFilter(LibraryFormatFilter.NONE) },
+                            onSearchOnline = { q ->
+                                pendingOnlineQuery = q
+                                navigate(LxBackStack.open(lxStack, LxSection.SEARCH, LxDetail.RESULTS))
+                            },
                         )
 
                         else -> GroupListView(
@@ -663,6 +669,10 @@ fun MainScreen(
                             onOpenScanScope = { showScanScope = true },
                             onClearQuery = { lib.setQuery("") },
                             onClearFormatFilter = { lib.setFormatFilter(LibraryFormatFilter.NONE) },
+                            onSearchOnline = { q ->
+                                pendingOnlineQuery = q
+                                navigate(LxBackStack.open(lxStack, LxSection.SEARCH, LxDetail.RESULTS))
+                            },
                         )
                     }
                 }
@@ -803,6 +813,8 @@ fun MainScreen(
                         onConsumeVirtual = { pendingVirtual = null },
                         requestedSheet = pendingSheet,
                         onConsumeRequestedSheet = { pendingSheet = null },
+                        requestedQuery = pendingOnlineQuery,
+                        onConsumeQuery = { pendingOnlineQuery = null },
                         onOpenSettings = { showSettings = true },
                         onOpenDownloadManager = { showDownloadManager = true },
                         localSongs = library.songs,
@@ -858,6 +870,24 @@ fun MainScreen(
                     onSelectView = { lib.setView(it) },
                 )
 
+                // 车机首页四枚常用大卡（v1.3.83）：收藏 / 最近 / 下载 / 上次队列一键直达，
+                // 免去行车中进抽屉或翻长列表。多选态时收起，避免占掉多选操作条的位置。
+                if (carMode && !library.selecting) {
+                    CarQuickCards(
+                        favoriteCount = library.favoriteUris.size,
+                        recentCount = library.extraRecent.size,
+                        downloadCount = library.extraDownloads.size,
+                        queueCount = player.queue.size,
+                        onFavorites = { openVirtualFromOutside(VirtualPlaylist.FAVORITES) },
+                        onRecent = { openVirtualFromOutside(VirtualPlaylist.RECENT) },
+                        onDownloads = { showDownloadManager = true },
+                        onQueue = {
+                            playerVm.refreshQueue()
+                            showQueue = true
+                        },
+                    )
+                }
+
                 // 停画而不摘除：组合保留 → 收起时不重挂整页；隐藏期间 drawContent 直接
                 // 跳过 → 被播放页盖住时不产生任何绘制（车机常驻播放页的收益不丢）。
                 // 底部迷你播放条仍在下面按 `underlyingVisible` 摘除，它才是每 500ms
@@ -886,6 +916,7 @@ fun MainScreen(
                             onEnqueue = lib::bulkAddToQueue,
                             onRemoveFromLibrary = { lib.bulkRemoveFromLibrary() },
                             onDeleteFiles = { bulkDeleteConfirm = true },
+                            carMode = carMode,
                         )
                     } else {
                         listArea()
@@ -949,6 +980,7 @@ fun MainScreen(
                         library = library,
                         player = player,
                         onBack = lib::closePlaylist,
+                        carMode = carMode,
                     )
                 }
             }
@@ -1240,6 +1272,7 @@ fun MainScreen(
                 SongActionsSheet(
                     song = song,
                     isFavorite = song.stableKey in library.favoriteUris,
+                    carMode = carMode,
                     // 删除文件入口只在文件夹视图开放（歌曲视图的操作以播放管理为主，避免误删）
                     canDelete = library.view == LibraryView.FOLDER,
                     onDismiss = { actionSong = null },
@@ -1456,6 +1489,10 @@ fun MainScreen(
                     },
                     onClear = { playerVm.clearQueue() },
                     onShuffleOrder = { playerVm.shuffleQueueOrder() },
+                    recentPlayed = player.recentPlayed,
+                    onReplayRecent = playerVm::replayRecent,
+                    onPlayNextRecent = { showQueue = false; playerVm.playNext(it) },
+                    carMode = carMode,
                 )
             }
         }

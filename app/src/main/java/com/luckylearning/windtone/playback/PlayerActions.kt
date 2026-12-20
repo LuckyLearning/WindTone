@@ -134,4 +134,19 @@ interface PlayerActions : OverlayActions {
     fun setThemeMode(mode: ThemeMode)
     fun inspectAudio(song: Song)
     fun clearAudioInfo()
+
+    /**
+     * 当前在线曲换个音源重播（v1.3.80）：同一首歌去其它平台找可播地址。
+     * 本地曲 / 离线曲不走这里，界面只在在线曲显示入口。
+     */
+    fun switchOnlineSource()
+
+    /**
+     * 设置在线音质偏好（`""` = 最高可用），并立刻按新档位重载当前在线曲。
+     * 取不到新档位时继续播原链接，并提示失败，不中断播放。
+     */
+    fun setOnlineQuality(qualityId: String)
+
+    /** 「刚听过」区点歌：马上播放这一首（尽量复用队列里的位置，否则插到当前曲之后切过去） */
+    fun replayRecent(song: Song)
 }

@@ -298,6 +298,13 @@ class Prefs private constructor(context: Context) {
                 .apply()
         }
 
+    /** 专辑视图是否用封面网格（v1.3.80；默认列表，仅手机生效） */
+    var libraryAlbumGrid: Boolean
+        get() = sp.getBoolean(KEY_LIB_ALBUM_GRID, false)
+        set(value) {
+            sp.edit().putBoolean(KEY_LIB_ALBUM_GRID, value).apply()
+        }
+
     var scanScope: ScanScope
         get() = runCatching {
             ScanScope.valueOf(sp.getString(KEY_SCAN_SCOPE, ScanScope.UNSET.name) ?: ScanScope.UNSET.name)

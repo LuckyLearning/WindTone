@@ -22,6 +22,7 @@ import com.luckylearning.windtone.data.MessageBus
 import com.luckylearning.windtone.data.OverlayPreset
 import com.luckylearning.windtone.data.PlayerPane
 import com.luckylearning.windtone.data.Prefs
+import com.luckylearning.windtone.data.QUALITY_IDS
 import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.SettingsRepository
 import com.luckylearning.windtone.data.SongIndex
@@ -33,6 +34,7 @@ import com.luckylearning.windtone.data.LyricsOverrideStore
 import com.luckylearning.windtone.data.online.LyricsSearch
 import com.luckylearning.windtone.data.online.OnlineKeys
 import com.luckylearning.windtone.data.online.OnlineUrlMemo
+import com.luckylearning.windtone.data.online.source.Quality
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.model.TrackFragment
 import com.luckylearning.windtone.lyrics.Lyrics
@@ -381,6 +383,15 @@ class PlaybackEngine(
      */
     internal val onlineFillFailures = HashMap<String, Int>()
 
+    /** 在线播放失败自动换源：本首已尝试过的媒体项（切歌时清空，避免对同一首反复换源） */
+    internal val onlineFailoverTried = HashSet<String>()
+
+    /** 换源进行中：防止同一次失败被并发触发多轮搜索 */
+    internal var onlineFailoverRunning = false
+
+    /** 「刚听过」保留条数 */
+    internal val MAX_RECENT_PLAYED = 20
+
     /** 上一次「取不到播放地址」提示的时间，用于节流，避免补链重试时刷屏 */
     internal var lastOnlineHintAt = 0L
 
@@ -622,6 +633,17 @@ class PlaybackEngine(
             val sameItem = explicitSameItem || structuralSameItem
             lastTransitionMediaId = mediaItem?.mediaId
             if (!sameItem) {
+                onlineFailoverTried.clear()
+                // 「刚听过」：把离开的这一首记进会话历史（同曲替换不算切歌，不记）
+                _player.value.current?.let { leaving ->
+                    pushRecentPlayed(leaving)
+                    // 长音频逐曲断点：离开时记住听到哪（短歌由 store 内阈值跳过）
+                    rememberLeavingTrackPosition(
+                        leaving,
+                        _progress.value.positionMs,
+                        maxOf(_player.value.durationMs, leaving.durationMs),
+                    )
+                }
                 LockScreenLyricPublisher.reset()
                 clearAbLoopInternal()
                 // 边播边存：这首不再出声后才允许补齐剩余分片（补齐走独立低限速通道，
@@ -665,6 +687,12 @@ class PlaybackEngine(
             if (!sameItem) {
                 mediaItem?.mediaId?.takeIf { stats.shouldCountPlay(it) }?.let { stats.recordPlay(it) }
                 aliyunUrlRetried = false
+                // 长音频续播：新曲若记过进度且当前位置在起点附近，跳到上次位置
+                val fresh = mediaItem?.mediaId?.let { id ->
+                    currentQueue.firstOrNull { it.stableKey == id }
+                        ?: librarySongs.firstOrNull { it.stableKey == id }
+                }
+                if (fresh != null) applySavedTrackResume(fresh, c.currentMediaItemIndex)
                 schedulePendingWindow()
             }
         }
@@ -719,6 +747,28 @@ class PlaybackEngine(
                 schedulePendingWindow()
                 return
             }
+            // 在线曲真实链接播不了（CDN 404 / 源侧风控 / 无版权）：先换源再播一次，
+            // 成功就原地继续当前这首，失败才走下面的计错 / 跳下一首。
+            val failKey = currentMediaId?.takeIf { OnlineKeys.isOnlineKey(it) }
+            if (failKey != null && !onlineFailoverRunning && onlineFailoverTried.add(failKey)) {
+                onlineFailoverRunning = true
+                scope.launch {
+                    val ok = runCatching { failoverOnlineTrack(failKey) }.getOrDefault(false)
+                    onlineFailoverRunning = false
+                    if (!ok) handlePlaybackFailure(error, expectedMediaId = failKey)
+                }
+                return
+            }
+            handlePlaybackFailure(error)
+        }
+
+        /** 播放失败的后续处理（计连续错误、跳下一首 / 暂停并提示） */
+        private fun handlePlaybackFailure(
+            error: androidx.media3.common.PlaybackException,
+            expectedMediaId: String? = null,
+        ) {
+            // 换源搜索期间用户可能已经切走 / 换成功：旧失败不能再把新曲跳掉
+            if (expectedMediaId != null && controller?.currentMediaItem?.mediaId != expectedMediaId) return
             Log.w(TAG, "播放错误: ${error.errorCodeName}", error)
             logPlaybackError(error)
             val name = _player.value.current?.displayName ?: ""
@@ -1794,6 +1844,53 @@ class PlaybackEngine(
     override fun materialYouEnabled(): Boolean = _materialYou.value
 
     // ---------------------------------------------------------------- 音频技术信息
+
+    override fun replayRecent(song: Song) {
+        rememberForStats(listOf(song))
+        queueManager.playSongNow(song)
+    }
+
+    /** 把一首歌记进「刚听过」（最近在前，去重，上限 20） */
+    internal fun pushRecentPlayed(song: Song) {
+        _player.update { st ->
+            val next = (listOf(song) + st.recentPlayed.filter { it.stableKey != song.stableKey })
+                .take(MAX_RECENT_PLAYED)
+            if (next == st.recentPlayed) st else st.copy(recentPlayed = next)
+        }
+    }
+
+    override fun switchOnlineSource() {
+        val mediaId = controller?.currentMediaItem?.mediaId ?: _player.value.current?.stableKey ?: return
+        if (!OnlineKeys.isOnlineKey(mediaId)) {
+            messages.post(AppStrings.s(R.string.online_no_alternate))
+            return
+        }
+        if (onlineFailoverRunning) return
+        onlineFailoverRunning = true
+        // 手动换源不受「自动换源只试一次」限制：每次点都可能想换一家
+        onlineFailoverTried.remove(mediaId)
+        scope.launch {
+            val ok = runCatching { failoverOnlineTrack(mediaId, announceStart = true) }.getOrDefault(false)
+            onlineFailoverRunning = false
+            if (!ok) messages.post(AppStrings.s(R.string.online_no_alternate))
+        }
+    }
+
+    override fun setOnlineQuality(qualityId: String) {
+        val normalized = qualityId.takeIf { it in QUALITY_IDS } ?: ""
+        prefs.onlineQuality = normalized
+        val mediaId = controller?.currentMediaItem?.mediaId ?: _player.value.current?.stableKey
+        if (mediaId == null || !OnlineKeys.isOnlineKey(mediaId)) {
+            val label = if (normalized.isBlank()) AppStrings.s(R.string.online_quality_auto)
+            else Quality.of(normalized)?.label ?: normalized
+            messages.post(AppStrings.s(R.string.online_quality_set, label))
+            return
+        }
+        scope.launch {
+            val ok = runCatching { reloadCurrentOnlineAtQuality(mediaId, normalized) }.getOrDefault(false)
+            if (!ok) messages.post(AppStrings.s(R.string.online_quality_switch_failed))
+        }
+    }
 
     override fun inspectAudio(song: Song) {
         _player.update { it.copy(audioInfo = null, audioInfoLoading = true) }

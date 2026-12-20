@@ -205,6 +205,32 @@ class QueueManager(
         host.persistQueue()
     }
 
+    /**
+     * 立刻播放某一首（「刚听过」区点歌用）：队列里有就跳过去；不在就插到当前曲之后并切过去。
+     * 空队列时直接以这一首开播。
+     */
+    fun playSongNow(song: Song) = act { c ->
+        if (c.mediaItemCount == 0) {
+            startQueue(c, listOf(song), 0, false)
+            return@act
+        }
+        val exists = (0 until c.mediaItemCount).firstOrNull { c.getMediaItemAt(it).mediaId == song.stableKey }
+        val target = if (exists != null) {
+            exists
+        } else {
+            val insertAt = QueuePolicies.playNextInsertIndex(c.currentMediaItemIndex, c.mediaItemCount)
+            c.addMediaItem(insertAt, toMediaItem(song))
+            syncKnownQueue(c, listOf(song))
+            host.notifyQueueSize(c.mediaItemCount)
+            insertAt
+        }
+        c.seekToDefaultPosition(target)
+        c.prepare()
+        c.play()
+        host.persistQueue()
+        refreshQueue()
+    }
+
     fun removeQueueItem(index: Int) = act { c ->
         if (index in 0 until c.mediaItemCount) c.removeMediaItem(index)
         syncKnownQueue(c)

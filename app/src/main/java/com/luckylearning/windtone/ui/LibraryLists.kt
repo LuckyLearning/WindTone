@@ -16,7 +16,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import com.luckylearning.windtone.data.Prefs
+import com.luckylearning.windtone.state.LibraryView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.snapshotFlow
@@ -134,6 +142,8 @@ internal fun SongsList(
     onClearQuery: () -> Unit = {},
     /** 空结果态的一键清除：清掉格式筛选（仅无损 / 扩展名） */
     onClearFormatFilter: () -> Unit = {},
+    /** 搜索时「去在线搜索」：带当前关键词跳到在线聚合搜索（v1.3.80） */
+    onSearchOnline: (String) -> Unit = {},
 ) {
     // 队列来源：整表播放时记「本地音乐」，队列弹层据此显示「来自 · 本地音乐」
     val localOrigin = stringResource(R.string.lib_title_local_music)
@@ -172,14 +182,26 @@ internal fun SongsList(
             )
         } else {
             val hasQuery = library.query.isNotBlank()
-            EmptyHint(
-                title = stringResource(R.string.lib_lists_empty_search_title),
-                subtitle = stringResource(R.string.lib_lists_empty_search_body),
-                actionLabel = if (hasQuery) stringResource(R.string.lib_lists_action_clear_search) else null,
-                onAction = if (hasQuery) onClearQuery else null,
-                modifier = Modifier.fillMaxSize(),
-                carMode = carMode,
-            )
+            if (hasQuery) {
+                // 本地搜不到：主按钮直接去在线搜同一个词，次按钮清除搜索
+                EmptyHint(
+                    title = stringResource(R.string.lib_lists_empty_search_title),
+                    subtitle = stringResource(R.string.lib_lists_empty_search_body),
+                    actionLabel = stringResource(R.string.lib_lists_action_search_online),
+                    onAction = { onSearchOnline(library.query) },
+                    secondaryActionLabel = stringResource(R.string.lib_lists_action_clear_search),
+                    onSecondaryAction = onClearQuery,
+                    modifier = Modifier.fillMaxSize(),
+                    carMode = carMode,
+                )
+            } else {
+                EmptyHint(
+                    title = stringResource(R.string.lib_lists_empty_search_title),
+                    subtitle = stringResource(R.string.lib_lists_empty_search_body),
+                    modifier = Modifier.fillMaxSize(),
+                    carMode = carMode,
+                )
+            }
         }
         return
     }
@@ -259,6 +281,39 @@ internal fun SongsList(
                             stringResource(R.string.lib_lists_loading_more),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            // 搜索词非空时，结果末尾给「去在线搜同一个词」的第二条路
+            if (library.query.isNotBlank()) {
+                item(key = "__online_search_footer__", contentType = "online-search-footer") {
+                    val q = library.query
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSearchOnline(q) }
+                            .padding(vertical = if (carMode) 18.dp else 12.dp),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(if (carMode) 22.dp else 18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.lib_lists_search_online_footer, q),
+                            style = if (carMode) MaterialTheme.typography.titleMedium
+                            else MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -367,6 +422,8 @@ internal fun GroupListView(
     /** 空结果态的一键清除（搜索词 / 格式筛选），与歌曲列表同一套口径 */
     onClearQuery: () -> Unit = {},
     onClearFormatFilter: () -> Unit = {},
+    /** 搜索无结果时的「去在线搜索」 */
+    onSearchOnline: (String) -> Unit = {},
 ) {
     if (library.groups.isEmpty()) {
         if (library.songs.isEmpty()) {
@@ -394,8 +451,10 @@ internal fun GroupListView(
             EmptyHint(
                 stringResource(R.string.lib_lists_empty_search_title),
                 stringResource(R.string.lib_lists_empty_search_body),
-                actionLabel = stringResource(R.string.lib_lists_action_clear_search),
-                onAction = onClearQuery,
+                actionLabel = stringResource(R.string.lib_lists_action_search_online),
+                onAction = { onSearchOnline(library.query) },
+                secondaryActionLabel = stringResource(R.string.lib_lists_action_clear_search),
+                onSecondaryAction = onClearQuery,
                 modifier = Modifier.fillMaxSize(),
                 carMode = carMode,
             )
@@ -409,10 +468,48 @@ internal fun GroupListView(
         }
         return
     }
+    val albumView = library.view == LibraryView.ALBUM && !carMode
+    if (albumView) {
+        val context = LocalContext.current
+        val prefs = remember { Prefs(context) }
+        var albumGrid by remember { mutableStateOf(prefs.libraryAlbumGrid) }
+        GroupAlbumArea(
+            library = library,
+            canRemove = canRemove,
+            onOpen = onOpen,
+            onRemove = onRemove,
+            grid = albumGrid,
+            onToggleGrid = {
+                albumGrid = !albumGrid
+                prefs.libraryAlbumGrid = albumGrid
+            },
+        )
+        return
+    }
+    GroupRowsColumn(
+        library = library,
+        canRemove = canRemove,
+        onOpen = onOpen,
+        onRemove = onRemove,
+        carMode = carMode,
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+/** 分组行列表（专辑 / 歌手 / 文件夹等共用；两种专辑版式都复用这一份行） */
+@Composable
+private fun GroupRowsColumn(
+    library: LibraryUiState,
+    canRemove: Boolean,
+    onOpen: (GroupInfo) -> Unit,
+    onRemove: (GroupInfo) -> Unit,
+    carMode: Boolean,
+    modifier: Modifier = Modifier,
+) {
     LazyColumn(
         state = rememberSmoothLazyListState(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier,
     ) {
         items(library.groups, key = { it.key }, contentType = { "group" }) { group ->
             var showMenu by remember { mutableStateOf(false) }
@@ -482,6 +579,93 @@ internal fun GroupListView(
                 }
             }
         }
+    }
+}
+
+/**
+ * 专辑视图的列表 / 封面网格双版式（v1.3.80）。网格用两列封面墙，适合大曲库一眼扫封面；
+ * 默认仍是列表，切换后写进偏好。
+ */
+@Composable
+private fun GroupAlbumArea(
+    library: LibraryUiState,
+    canRemove: Boolean,
+    onOpen: (GroupInfo) -> Unit,
+    onRemove: (GroupInfo) -> Unit,
+    grid: Boolean,
+    onToggleGrid: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 2.dp),
+        ) {
+            Text(
+                pluralStringResource(R.plurals.lib_stat_total, library.groups.size, library.groups.size),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onToggleGrid) {
+                Text(stringResource(if (grid) R.string.lib_album_list_toggle else R.string.lib_album_grid_toggle))
+            }
+        }
+        if (grid) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                gridItems(library.groups, key = { it.key }) { group ->
+                    AlbumGridCard(group = group, onClick = { onOpen(group) })
+                }
+            }
+        } else {
+            GroupRowsColumn(
+                library = library,
+                canRemove = canRemove,
+                onOpen = onOpen,
+                onRemove = onRemove,
+                carMode = false,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+/** 专辑封面网格卡片：1:1 封面 + 标题 + 曲数 */
+@Composable
+private fun AlbumGridCard(group: GroupInfo, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .pressScale()
+            .padding(2.dp),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
+            CoverArt(song = group.sample, size = maxWidth, cornerRadius = 14.dp)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            group.title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            group.subtitle.ifBlank { pluralStringResource(R.plurals.lib_song_count, group.count, group.count) },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -644,6 +828,8 @@ internal fun PlaylistDetail(
     library: LibraryUiState,
     player: PlayerUiState,
     onBack: () -> Unit,
+    /** 行车防误触（v1.3.83）：车机形态下隐藏行尾移除，批量移除折进「更多操作」 */
+    carMode: Boolean = false,
 ) {
     val info = library.selectedPlaylist ?: return
     // 队列来源 = 歌单名（含「我的收藏 / 边播边存」这类虚拟列表）
@@ -658,6 +844,7 @@ internal fun PlaylistDetail(
     var sort by remember(info.id) { mutableStateOf(PlaylistSort.MANUAL) }
     var sortMenu by remember { mutableStateOf(false) }
     var selecting by remember(info.id) { mutableStateOf(false) }
+    var removeMoreOpen by remember(info.id) { mutableStateOf(false) }
     val selectedKeys = remember(info.id) { mutableStateListOf<String>() }
     var moveDialog by remember { mutableStateOf(false) }
     // 删除列表仍要过一次确认：菜单里点错一下就把整份列表（含几百首关联）删掉，
@@ -979,13 +1166,20 @@ internal fun PlaylistDetail(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.weight(1f))
-                TextButton(
-                    onClick = {
-                        lib.removeSongsFromPlaylist(info.id, chosen())
-                        stopSelecting()
-                    },
-                    enabled = selectedKeys.isNotEmpty(),
-                ) { Text(stringResource(R.string.pl_remove_selected)) }
+                if (carMode) {
+                    TextButton(onClick = { removeMoreOpen = !removeMoreOpen }) {
+                        Text(stringResource(R.string.car_more_actions))
+                    }
+                }
+                if (!carMode || removeMoreOpen) {
+                    TextButton(
+                        onClick = {
+                            lib.removeSongsFromPlaylist(info.id, chosen())
+                            stopSelecting()
+                        },
+                        enabled = selectedKeys.isNotEmpty(),
+                    ) { Text(stringResource(R.string.pl_remove_selected)) }
+                }
                 TextButton(
                     onClick = { moveDialog = true },
                     enabled = selectedKeys.isNotEmpty(),
@@ -1025,6 +1219,7 @@ internal fun PlaylistDetail(
                 },
                 onRemove = { song -> lib.removeFromPlaylist(info.id, song) },
                 onCommit = { ordered -> lib.reorderPlaylist(info.id, ordered) },
+                allowRemove = !carMode,
             )
             else -> LazyColumn(
                 state = rememberSmoothLazyListState(),
@@ -1053,7 +1248,9 @@ internal fun PlaylistDetail(
                         selected = if (selecting) checked else null,
                         // 多选态不给行尾移除（会绕开批量条）；虚拟列表也不能移除
                         // —— 它不是 playlist_songs 的行，删除只会静默无效。
-                        onRemove = if (selecting || !canEdit) null else ({ lib.removeFromPlaylist(info.id, song) }),
+                        // 车机形态同样隐藏行尾移除（防误触）：改走「选择 → 更多操作」或歌单菜单。
+                        onRemove = if (selecting || !canEdit || carMode) null
+                        else ({ lib.removeFromPlaylist(info.id, song) }),
                     )
                 }
             }
@@ -1226,6 +1423,7 @@ private fun ReorderablePlaylist(
     onPlay: (Int) -> Unit,
     onRemove: (Song) -> Unit,
     onCommit: (List<Long>) -> Unit,
+    allowRemove: Boolean = true,
 ) {
     val listState = rememberSmoothLazyListState()
     val density = LocalDensity.current
@@ -1315,7 +1513,7 @@ private fun ReorderablePlaylist(
                         isCurrent = currentKey == song.stableKey,
                         isPlaying = isPlaying,
                         onClick = { if (draggingIndex < 0) onPlay(index) },
-                        onRemove = { onRemove(song) },
+                        onRemove = if (allowRemove) ({ onRemove(song) }) else null,
                     )
                 }
                 Icon(

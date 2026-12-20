@@ -32,6 +32,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -114,6 +116,8 @@ internal fun PlayerPane(
             onShowAudioInfo = onShowAudioInfo,
             onAddToPlaylist = onAddToPlaylist,
             onDownloadSong = playerVm::downloadCurrentSong,
+            onOnlineQuality = playerVm::setOnlineQuality,
+            onSwitchSource = playerVm::switchOnlineSource,
             onResolveOnlineTrack = onResolveOnlineTrack,
             // 车载沉浸态常驻歌名行的红心：收藏状态存在 LibraryUiState 里，
             // 用 stableKey 做集合查找，和长按菜单保持一致。
@@ -150,9 +154,12 @@ internal fun SelectionBar(
     onEnqueue: () -> Unit,
     onRemoveFromLibrary: () -> Unit,
     onDeleteFiles: () -> Unit,
+    /** 行车防误触（v1.3.83）：车机形态下把「移出曲库 / 删除文件」折叠进「更多操作」 */
+    carMode: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val hasSelection = count > 0
+    var dangerOpen by rememberSaveable { mutableStateOf(false) }
     Surface(color = scheme.surfaceContainerHigh, tonalElevation = 3.dp) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(
@@ -202,20 +209,30 @@ internal fun SelectionBar(
                     hasSelection,
                     onEnqueue,
                 )
-                SelectionAction(
-                    AppIcons.VisibilityOff,
-                    stringResource(R.string.ms_remove_from_library),
-                    hasSelection,
-                    onRemoveFromLibrary,
-                    danger = true,
-                )
-                SelectionAction(
-                    Icons.Filled.Close,
-                    stringResource(R.string.ms_delete_files),
-                    hasSelection,
-                    onDeleteFiles,
-                    danger = true,
-                )
+                if (carMode) {
+                    SelectionAction(
+                        Icons.Filled.MoreVert,
+                        stringResource(R.string.car_more_actions),
+                        true,
+                        { dangerOpen = !dangerOpen },
+                    )
+                }
+                if (!carMode || dangerOpen) {
+                    SelectionAction(
+                        AppIcons.VisibilityOff,
+                        stringResource(R.string.ms_remove_from_library),
+                        hasSelection,
+                        onRemoveFromLibrary,
+                        danger = true,
+                    )
+                    SelectionAction(
+                        Icons.Filled.Close,
+                        stringResource(R.string.ms_delete_files),
+                        hasSelection,
+                        onDeleteFiles,
+                        danger = true,
+                    )
+                }
             }
         }
     }

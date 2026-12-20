@@ -6,6 +6,13 @@
 package com.luckylearning.windtone.ui
 
 import com.luckylearning.windtone.R
+import com.luckylearning.windtone.data.Prefs
+import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.data.online.BuiltInSearch
+import com.luckylearning.windtone.data.online.OnlineKeys
+import com.luckylearning.windtone.data.online.OnlineUrlMemo
+import com.luckylearning.windtone.data.online.source.Quality
+import androidx.compose.ui.platform.LocalContext
 import com.luckylearning.windtone.data.OverlayPreset
 import com.luckylearning.windtone.data.OverlayPresetParams
 import com.luckylearning.windtone.data.OverlayPresetTracker
@@ -56,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
@@ -94,6 +102,12 @@ fun QueueSheet(
     onSaveAsPlaylist: () -> Unit = {},
     onClear: () -> Unit = {},
     onShuffleOrder: () -> Unit = {},
+    /** 本次会话刚听过的曲目（最近在前）；给「刚听过」区恢复误切走的歌 */
+    recentPlayed: List<Song> = emptyList(),
+    onReplayRecent: (Song) -> Unit = {},
+    onPlayNextRecent: (Song) -> Unit = {},
+    /** 行车防误触：车机形态下把「清空队列」收进「更多操作」折叠区 */
+    carMode: Boolean = false,
 ) {
     AppSheet(onDismissRequest = onClose, containerColor = glassContainerColor()) {
         QueueSheetBody(
@@ -107,6 +121,10 @@ fun QueueSheet(
             onSaveAsPlaylist = onSaveAsPlaylist,
             onClear = onClear,
             onShuffleOrder = onShuffleOrder,
+            recentPlayed = recentPlayed,
+            onReplayRecent = onReplayRecent,
+            onPlayNextRecent = onPlayNextRecent,
+            carMode = carMode,
         )
     }
 }
@@ -130,9 +148,17 @@ internal fun QueueSheetBody(
     onSaveAsPlaylist: () -> Unit = {},
     onClear: () -> Unit = {},
     onShuffleOrder: () -> Unit = {},
+    recentPlayed: List<Song> = emptyList(),
+    onReplayRecent: (Song) -> Unit = {},
+    onPlayNextRecent: (Song) -> Unit = {},
+    carMode: Boolean = false,
 ) {
     // A3 清空要二次确认，避免车机误触一把清空
     var confirmClear by remember { mutableStateOf(false) }
+    // 车机再折一道：清空队列藏在「更多操作」里，误触概率从两次点击降到三次
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
+    // 「刚听过」默认收起：不抢队列的位置，要用时展开
+    var recentOpen by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -174,32 +200,111 @@ internal fun QueueSheetBody(
                 },
                 enabled = queue.size > 1,
             ) { Text(stringResource(R.string.queue_shuffle_order)) }
-            if (confirmClear) {
-                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) }
-                TextButton(
-                    onClick = {
-                        confirmClear = false
-                        onClear()
-                    },
-                    enabled = queue.isNotEmpty(),
-                ) {
-                    Text(stringResource(R.string.queue_confirm_clear), color = MaterialTheme.colorScheme.error)
-                }
-            } else {
-                TextButton(
-                    onClick = { confirmClear = true },
-                    enabled = queue.isNotEmpty(),
-                ) { Text(stringResource(R.string.queue_clear)) }
-            }
             TextButton(
                 onClick = onSaveAsPlaylist,
                 enabled = queue.isNotEmpty(),
             ) { Text(stringResource(R.string.queue_save_as_playlist)) }
+            if (carMode) {
+                TextButton(onClick = { moreOpen = !moreOpen }) {
+                    Text(stringResource(R.string.car_more_actions))
+                }
+            }
+            if (!carMode || moreOpen) {
+                if (confirmClear) {
+                    TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) }
+                    TextButton(
+                        onClick = {
+                            confirmClear = false
+                            onClear()
+                        },
+                        enabled = queue.isNotEmpty(),
+                    ) {
+                        Text(stringResource(R.string.queue_confirm_clear), color = MaterialTheme.colorScheme.error)
+                    }
+                } else {
+                    TextButton(
+                        onClick = { confirmClear = true },
+                        enabled = queue.isNotEmpty(),
+                    ) { Text(stringResource(R.string.queue_clear)) }
+                }
+            }
         }
         Spacer(Modifier.height(8.dp))
         // 多播放队列快照（竞品借鉴：Musicolet / Symfonium）：保存 / 恢复 / 删除
         snapshots()
         Spacer(Modifier.height(4.dp))
+        // 「刚听过」（v1.3.80）：本次会话离开的曲目，点一下重新播放、行尾插到下一首。
+        // 当前正在播的那首不进这个列表（它已经在队列里高亮显示了）。
+        val currentKey = queue.firstOrNull { it.isCurrent }?.mediaId
+        val recent = recentPlayed.filter { it.stableKey != currentKey }.take(20)
+        if (recent.isNotEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { recentOpen = !recentOpen }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Icon(
+                    imageVector = AppIcons.History,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(R.string.queue_recent_title, recent.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = if (recentOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (recentOpen) {
+                Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                    recent.forEach { song ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onReplayRecent(song) }
+                                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    song.title,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    song.artistOrUnknown,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(onClick = { onPlayNextRecent(song) }) {
+                                Icon(
+                                    imageVector = AppIcons.PlaylistAdd,
+                                    contentDescription = stringResource(R.string.queue_recent_play_next),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+        }
         if (queue.isEmpty()) {
             // 空队列不是「坏了」：队列清空 / 尚未开播时给引导，而不是留一块空白；
             // 快照区仍留在上面，用户可以直接恢复之前存下的队列。
@@ -546,6 +651,12 @@ fun PlayerOptionsSheet(
     overlayPresetLabel: String = "",
     /** 打开「悬浮窗样式」速选面板（FR-02） */
     onOpenOverlayStyle: () -> Unit = {},
+    /** 当前播放曲（在线曲时用于显示实际音质 / 来源 / 换源入口） */
+    currentSong: Song? = null,
+    /** 切换在线起始音质（`""` = 最高可用），立即生效并重载当前在线曲 */
+    onOnlineQuality: (String) -> Unit = {},
+    /** 换个源重播当前在线曲 */
+    onSwitchSource: () -> Unit = {},
     /** C2 A-B 循环：当前 A/B（毫秒，null=未设） */
     abLoopAMs: Long? = null,
     abLoopBMs: Long? = null,
@@ -568,6 +679,69 @@ fun PlayerOptionsSheet(
             Text(stringResource(R.string.cd_player_options), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
 
             SectionLabel(stringResource(R.string.po_section_current_song))
+            // 在线曲：实际音质 / 来源一目了然，并可在此直接切起始音质、换源重播（v1.3.80）。
+            // 读 revision 订阅备忘录变化：取址完成 / 换源后标签自动变成「实际」档位。
+            val current = currentSong
+            if (current != null && OnlineKeys.isOnlineKey(current.stableKey)) {
+                val context = LocalContext.current
+                val prefs = remember { Prefs(context) }
+                var qualityPref by remember { mutableStateOf(prefs.onlineQuality) }
+                var qualityExpanded by remember { mutableStateOf(false) }
+                val revision = OnlineUrlMemo.revision.intValue
+                val resolved = remember(current.stableKey, revision) {
+                    OnlineUrlMemo.peek(current.stableKey)
+                }
+                val onlineKey = OnlineKeys.parse(current.stableKey)
+                val sourceName = resolved?.sourceName?.takeIf { it.isNotBlank() }
+                    ?: BuiltInSearch.SOURCE_NAMES[onlineKey?.sourceId] ?: onlineKey?.sourceId.orEmpty()
+                val prefLabel = if (qualityPref.isBlank()) stringResource(R.string.online_quality_auto)
+                else Quality.of(qualityPref)?.label ?: qualityPref
+                val qualitySubtitle = if (resolved != null) {
+                    val requested = resolved.requested
+                    val q = if (requested != null && resolved.quality.ordinal < requested.ordinal) {
+                        stringResource(R.string.online_quality_downgraded, resolved.quality.label)
+                    } else resolved.quality.label
+                    stringResource(R.string.po_online_quality_sub, q, sourceName, prefLabel)
+                } else {
+                    stringResource(R.string.po_online_quality_pending, prefLabel)
+                }
+                OptionRow(
+                    icon = AppIcons.MusicNote,
+                    title = stringResource(R.string.po_online_quality),
+                    subtitle = qualitySubtitle,
+                    onClick = { qualityExpanded = !qualityExpanded },
+                )
+                if (qualityExpanded) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(start = 12.dp, bottom = 6.dp),
+                    ) {
+                        (listOf("") + Quality.BY_QUALITY.map { it.id }).forEach { id ->
+                            LxFilterChip(
+                                selected = qualityPref == id,
+                                onClick = {
+                                    qualityPref = id
+                                    onOnlineQuality(id)
+                                },
+                                label = {
+                                    Text(
+                                        if (id.isBlank()) stringResource(R.string.online_quality_auto)
+                                        else Quality.of(id)?.label ?: id,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+                OptionRow(
+                    icon = AppIcons.Reset,
+                    title = stringResource(R.string.po_switch_source),
+                    subtitle = stringResource(R.string.po_switch_source_sub),
+                    onClick = onSwitchSource,
+                )
+            }
             OptionRow(
                 icon = AppIcons.Info,
                 title = stringResource(R.string.po_audio_info),

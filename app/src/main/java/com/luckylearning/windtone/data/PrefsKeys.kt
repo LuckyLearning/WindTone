@@ -3,6 +3,7 @@ package com.luckylearning.windtone.data
 // ---- 1. 音乐库与扫描 ----
 internal const val KEY_LIB_LOSSLESS_ONLY = "library_lossless_only"
 internal const val KEY_LIB_FORMAT_EXTS = "library_format_exts"
+internal const val KEY_LIB_ALBUM_GRID = "library_album_grid"
 internal const val KEY_SCAN_SCOPE = "scan_scope"
 internal const val KEY_SCAN_SCOPE_CHOSEN = "scan_scope_chosen"
 internal const val KEY_LAST_SCAN_FP = "last_scan_fingerprint"

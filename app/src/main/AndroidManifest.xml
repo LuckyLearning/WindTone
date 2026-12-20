@@ -363,6 +363,21 @@
         </service>
 
         <!--
+          桌面悬浮歌词开关磁贴（阶段四 ⑧）。点击即切换，不连 MediaController：
+          开关是本地偏好 + 悬浮窗服务起停，不需要播放会话。未授权时跳系统授权页。
+        -->
+        <service
+            android:name=".tile.LyricOverlayTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_widget_lyric"
+            android:label="@string/tile_lyric_overlay"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!--
           应用内更新下载的 APK 放在 cacheDir/updates/，通过 FileProvider 交给系统安装器。
           以 ${applicationId} 作为 authority，保证 debug（.debug 后缀）与 release 互不冲突。
         -->

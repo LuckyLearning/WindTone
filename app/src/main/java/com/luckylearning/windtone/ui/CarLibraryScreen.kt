@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +59,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -620,6 +622,135 @@ private fun CarNavItem(
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) scheme.onBackground else scheme.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * 车机首页四枚常用大卡（v1.3.83）：我的收藏 / 最近播放 / 离线下载 / 上次队列。
+ *
+ * 76dp 高、横向四等分，放在曲库头部与列表之间：行车中不必进抽屉或翻长列表，
+ * 目视一下就能点到。计数为 0 时副标题改为说明文字（「收藏夹」等），不显示「0 首」。
+ */
+@Composable
+internal fun CarQuickCards(
+    favoriteCount: Int,
+    recentCount: Int,
+    downloadCount: Int,
+    queueCount: Int,
+    onFavorites: () -> Unit,
+    onRecent: () -> Unit,
+    onDownloads: () -> Unit,
+    onQueue: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = rememberCarMetrics().headerPadH, vertical = 4.dp),
+    ) {
+        // 常规字号下正好 76dp；系统大字体时允许向下撑高，不裁切两行文字
+        val cardModifier = Modifier.weight(1f)
+        CarQuickCard(
+            icon = AppIcons.Favorite,
+            title = stringResource(R.string.car_quick_favorites),
+            count = favoriteCount,
+            hint = stringResource(R.string.car_quick_favorites_hint),
+            onClick = onFavorites,
+            modifier = cardModifier,
+        )
+        CarQuickCard(
+            icon = AppIcons.History,
+            title = stringResource(R.string.car_quick_recent),
+            count = recentCount,
+            hint = stringResource(R.string.car_quick_recent_hint),
+            onClick = onRecent,
+            modifier = cardModifier,
+        )
+        CarQuickCard(
+            icon = AppIcons.Download,
+            title = stringResource(R.string.car_quick_downloads),
+            count = downloadCount,
+            hint = stringResource(R.string.car_quick_downloads_hint),
+            onClick = onDownloads,
+            modifier = cardModifier,
+        )
+        CarQuickCard(
+            icon = AppIcons.QueueMusic,
+            title = stringResource(R.string.car_quick_queue),
+            count = queueCount,
+            hint = stringResource(R.string.car_quick_queue_hint),
+            onClick = onQueue,
+            modifier = cardModifier,
+        )
+    }
+}
+
+@Composable
+private fun CarQuickCard(
+    icon: ImageVector,
+    title: String,
+    count: Int,
+    hint: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = remember { RoundedCornerShape(16.dp) }
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = scheme.surfaceContainerHigh,
+        modifier = modifier
+            .heightIn(min = 76.dp)
+            .clip(shape)
+            .then(if (focused) Modifier.border(2.dp, scheme.primary, shape) else Modifier)
+            .onFocusChanged { focused = it.isFocused },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primary.copy(alpha = 0.14f)),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (count > 0) {
+                        pluralStringResource(R.plurals.lib_song_count, count, count)
+                    } else {
+                        hint
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
