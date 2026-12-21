@@ -138,7 +138,7 @@
       </div>
     </div>
   </div>
-  <p class="note"><b>歌词排版（v1.3.84 P1）：</b>手机 / 车机统一读当前 colorScheme：当前行 <code>28×scale sp</code> Bold、<code>onBackground</code>、<code>primary 10%</code> 圆角 16dp 底板（padding 横 14 / 纵 9）+ 句下 28×4dp primary 短标；非当前行 <code>15.5×scale sp</code> Normal、透明度 0.55、<code>lyricSecondaryColor</code>（深色 onSurfaceVariant；浅色向 onBackground 混 20%，对背景与遮罩 ≥3:1）；翻译当前 0.8 / 非当前同次级色、<code>13×scale sp</code>、行高 18；行高按 <code>(36×scale / 25×scale)sp</code> 滚动；仅「逐行高亮」一种精度。长按某句 = 按该句时间戳反算并设置偏移绝对值；点击歌词跳转默认关（设置 → 歌词可开）。</p>
+  <p class="note"><b>歌词排版（v1.3.84 P1）：</b>手机 / 车机统一读当前 colorScheme：常态行 <code>15.5×scale sp</code> Medium、行高 <code>30×scale sp</code>；当前行按「不改变折行数」放大（上限 <code>28×scale sp</code>，用 <code>TextMeasurer</code> 试排、超宽二分收小到仍与常态同折行数的最大字号），故行高恒定、换句不重排；当前行 <code>onBackground</code> 满亮 + <code>primary 10%</code> 圆角 16dp 底板（padding 横 14 / 纵 8）+ 底部内边距内绘制 28×4dp primary 短标（不占布局高度）；非当前行透明度 0.55、<code>lyricSecondaryColor</code>（深色 onSurfaceVariant；浅色向 onBackground 混 20%，对背景与遮罩 ≥3:1）；翻译当前 0.8 / 非当前同次级色、<code>13×scale sp</code>、行高 18；自动居中按实测行高（含折行 / 翻译）计算；仅「逐行高亮」一种精度。长按某句 = 按该句时间戳反算并设置偏移绝对值；点击歌词跳转默认关（设置 → 歌词可开）。</p>
 </figure>
 
 <!-- ③ 信息页 -->

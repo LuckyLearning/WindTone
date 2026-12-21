@@ -8,8 +8,10 @@ import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.motionTweenFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,16 +44,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.R
@@ -288,12 +299,32 @@ private fun SyncedLyrics(
             .collect { (viewportH, index) ->
                 if (index < 0) return@collect
                 if (System.currentTimeMillis() < userPausedUntil) return@collect
-                // 行高近似值：文字行高 25dp + 上下 padding 18dp，不必逐行精确测量
-                val linePx = with(density) { (34 * scale).dp.toPx() }
-                val target = -(viewportH / 2f - linePx)
                 programmatic = true
                 try {
+                    // 换行后当前句的偏移要按它**实际测量高度**算中心：歌词长短不同会
+                    // 折成 1 / 2 行，再加翻译行，继续用固定估算值会把当前句放偏。
+                    // 先等一帧拿到新布局，可见时直接量，不在视口内才退回单行估算。
+                    withFrameNanos { }
+                    val measured = listState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.index == index }
+                        ?.size
+                        ?.takeIf { it > 0 }
+                    val itemHeight = measured
+                        ?: with(density) { (30f * scale + 16f).dp.toPx() }.toInt()
+                    val target = -(viewportH / 2f - itemHeight / 2f)
                     listState.animateScrollToItem(index, target.toInt())
+                    if (measured == null) {
+                        // 大跨度跳转（点歌词 / 拖动进度）：滚到之后按实测高度补一次居中，
+                        // 避免多行当前句落点偏一截。
+                        withFrameNanos { }
+                        val info = listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.index == index } ?: return@collect
+                        val desiredTop = (viewportH - info.size) / 2f
+                        val delta = info.offset - desiredTop
+                        if (kotlin.math.abs(delta) > 1f) {
+                            listState.animateScrollBy(delta)
+                        }
+                    }
                 } catch (_: Throwable) {
                 } finally {
                     programmatic = false
@@ -310,31 +341,40 @@ private fun SyncedLyrics(
     }
     val lineLongPress: ((Int, Long) -> Unit)? = remember(onLineLongPress) { onLineLongPress }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = 140.dp, horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // key 用下标而不是 timeMs：同一首里有多行 timeMs == -1（纯文本行），
-        // 用作 key 会重复而导致崩溃。歌词列表在切歌前是静态的，下标即稳定身份。
-        itemsIndexed(
-            items = lyrics.lines,
-            key = { index, _ -> index },
-            contentType = { _, _ -> "lyricLine" },
-        ) { index, line ->
-            LyricLineItem(
-                line = line,
-                index = index,
-                active = index == currentIndex,
-                scale = scale,
-                // 关闭时传 null：整行不再可点，滑动不会被当成点击
-                onClick = if (line.timeMs >= 0) lineClick else null,
-                // 没有时间轴的行（`timeMs < 0`）不参与校准：拿它算偏移只会算出一个
-                // 无意义的巨大数字，等于把偏移一次搞坏。
-                onLongClick = if (line.timeMs >= 0) lineLongPress else null,
-            )
+    val textMeasurer = rememberTextMeasurer()
+    // 当前行放大要保证不改变折行数（否则行高仍会变），提前拿到「歌词文本可用宽度」：
+    // LazyColumn 内容左右 12dp + 行内左右 14dp = 52dp。
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val lineWidthPx = (constraints.maxWidth - with(density) { 52.dp.roundToPx() })
+            .coerceAtLeast(0)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = 140.dp, horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // key 用下标而不是 timeMs：同一首里有多行 timeMs == -1（纯文本行），
+            // 用作 key 会重复而导致崩溃。歌词列表在切歌前是静态的，下标即稳定身份。
+            itemsIndexed(
+                items = lyrics.lines,
+                key = { index, _ -> index },
+                contentType = { _, _ -> "lyricLine" },
+            ) { index, line ->
+                LyricLineItem(
+                    line = line,
+                    index = index,
+                    active = index == currentIndex,
+                    scale = scale,
+                    maxLineWidthPx = lineWidthPx,
+                    textMeasurer = textMeasurer,
+                    // 关闭时传 null：整行不再可点，滑动不会被当成点击
+                    onClick = if (line.timeMs >= 0) lineClick else null,
+                    // 没有时间轴的行（`timeMs < 0`）不参与校准：拿它算偏移只会算出一个
+                    // 无意义的巨大数字，等于把偏移一次搞坏。
+                    onLongClick = if (line.timeMs >= 0) lineLongPress else null,
+                )
+            }
         }
     }
 }
@@ -346,6 +386,9 @@ private fun LyricLineItem(
     index: Int,
     active: Boolean,
     scale: Float,
+    /** 歌词文本可用宽度（px），当前行放大前用它试排，保证折行数与常态一致 */
+    maxLineWidthPx: Int,
+    textMeasurer: TextMeasurer,
     /**
      * 点击这一行跳转。签名带时间而不是无参，是为了让调用方能把**同一个** lambda
      * 实例传下来（无参版本必须在 item 里新建一份来捕获 `line.timeMs`，
@@ -392,6 +435,42 @@ private fun LyricLineItem(
         secondary
     }
 
+    val text = line.text.ifEmpty { "♪" }
+    val baseFont = 15.5f * scale
+    val maxActiveFont = 28f * scale
+    val baseStyle = LocalTextStyle.current.copy(
+        fontSize = baseFont.sp,
+        lineHeight = (30f * scale).sp,
+        fontWeight = FontWeight.Medium,
+        textAlign = TextAlign.Center,
+    )
+    // 当前行字号：尽量放到 28sp；若在当前宽度下会比常态多折一行（行高就会变、
+    // 列表就会重排抖动），二分收小到仍与常态同折行数的最大字号。
+    val activeFont = remember(text, maxLineWidthPx, scale, active, baseStyle) {
+        if (!active || maxLineWidthPx <= 0) {
+            baseFont
+        } else {
+            val constraints = Constraints(maxWidth = maxLineWidthPx)
+            val allowed = textMeasurer.measure(text, baseStyle, constraints = constraints).lineCount
+            fun fits(size: Float): Boolean = textMeasurer.measure(
+                text,
+                baseStyle.copy(fontSize = size.sp),
+                constraints = constraints,
+            ).lineCount <= allowed
+            if (fits(maxActiveFont)) {
+                maxActiveFont
+            } else {
+                var lo = baseFont
+                var hi = maxActiveFont
+                repeat(6) {
+                    val mid = (lo + hi) / 2f
+                    if (fits(mid)) lo = mid else hi = mid
+                }
+                (kotlin.math.floor(lo * 2f) / 2f).coerceAtLeast(baseFont)
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -402,37 +481,41 @@ private fun LyricLineItem(
                     else -> activeBackdrop
                 },
             )
+            // 当前句短标（28×4dp 品牌色）画在底部 padding 里，不参与布局：
+            // 之前短标 + 字号 28/15.5 的切换会让行高在换句瞬间跳变，
+            // LazyColumn 重排 + 自动居中二次修正就是「上下抖一下」的来源。
+            .drawBehind {
+                if (!active) return@drawBehind
+                val barW = 28.dp.toPx()
+                val barH = 4.dp.toPx()
+                drawRoundRect(
+                    color = scheme.primary,
+                    topLeft = Offset((size.width - barW) / 2f, size.height - 7.dp.toPx()),
+                    size = Size(barW, barH),
+                    cornerRadius = CornerRadius(2.dp.toPx()),
+                )
+            }
             .then(gestureModifier)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            // 当前行的强调**只靠颜色 / 字号 / 字重 / 底色**（v1.1.8 起）。
-            // 这里原本还有一条逐字卡拉OK分支，它需要每帧读播放位置 ——
-            // 移除后这一行不再随进度重组，只有换行时才重画。
+            // 所有行共用同一套字号 / 行高 / 字重：换句只改颜色、透明度、底板和短标，
+            // 行高恒定，列表不会因当前行变高变矮而重排。当前行的强调靠
+            // onBackground 满亮 + primary 10% 底板 + 底部短标（v1.1.8 起没有逐字染色）。
             Text(
-                text = line.text.ifEmpty { "♪" },
+                text = text,
                 // ⚠️ `Modifier.alpha(float)` 不是快路径：alpha 一变就重建 modifier
                 // 实例、更新 LayoutNode，于是这一行每帧重组并**重跑文本布局**
                 // （320ms 动画 × 60fps ≈ 19 帧，换行时两行同时动）。
                 // `graphicsLayer` 只改图层参数，不重组也不重排。
                 modifier = Modifier.graphicsLayer { this.alpha = alpha },
                 color = lineColor,
-                fontSize = (if (active) 28f * scale else 15.5f * scale).sp,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                lineHeight = (if (active) 36f * scale else 25f * scale).sp,
+                fontSize = (if (active) activeFont else baseFont).sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = (30f * scale).sp,
                 textAlign = TextAlign.Center,
             )
-            if (active) {
-                Spacer(Modifier.height(6.dp))
-                // 当前句短标：28×4dp 品牌色，只做“正在唱这一句”的视觉锚点。
-                Box(
-                    Modifier
-                        .size(width = 28.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(scheme.primary),
-                )
-            }
             line.translation?.let { tr ->
                 Spacer(Modifier.height(3.dp))
                 Text(

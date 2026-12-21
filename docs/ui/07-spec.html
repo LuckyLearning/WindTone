@@ -118,8 +118,8 @@
       <tr><td>遮罩 alpha（上→下）</td><td>0.38 / 0.55 / 0.78</td><td>0.58 / 0.74 / 0.88</td><td><code>playerScrimAlphas</code>；深色黑、浅色用 background 色</td></tr>
       <tr><td>背景渐变混比（background→primary）</td><td>0.32 / 0.10</td><td>0.10 / 0.04</td><td><code>playerBgMix</code>；末段固定纯 background</td></tr>
       <tr><td>歌词次级文字</td><td><code>onSurfaceVariant</code></td><td>lerp(onSurfaceVariant, onBackground, 0.20)</td><td><code>lyricSecondaryColor</code>，对背景 / 遮罩 ≥3:1</td></tr>
-      <tr><td>当前句</td><td colspan="2"><code>onBackground</code> + <code>primary 10%</code> 底板 + 28×4dp primary 短标</td><td>字号 28×scale sp Bold / 行高 36×scale</td></tr>
-      <tr><td>非当前句透明度</td><td colspan="2">0.55</td><td>15.5×scale sp Normal / 行高 25×scale</td></tr>
+      <tr><td>当前句</td><td colspan="2"><code>onBackground</code> + <code>primary 10%</code> 底板 + 28×4dp primary 短标（绘制在底部 padding，不占高度）</td><td>字号上限 28×scale sp（按同折行数自动收小）/ 行高 30×scale</td></tr>
+      <tr><td>非当前句透明度</td><td colspan="2">0.55</td><td>15.5×scale sp Medium / 行高 30×scale（与当前句同行高，折行数不因高亮变化）</td></tr>
       <tr><td>播放页主键</td><td colspan="2"><code>primary</code> 实底 + <code>onPrimary</code> 图标（车机沿用 VinylHighlight）</td><td><code>AppVisual.Player.VinylHighlight</code></td></tr>
     </table>
     <b>封面取色派生（deriveScheme）</b>：深色 <code>primary = lighten(seed, 0.55)</code>、<code>onPrimary = darken(seed, 0.65)</code>、<code>primaryContainer = darken(seed, 0.25)</code>、<code>onPrimaryContainer = lighten(seed, 0.9)</code>，背景 / 容器按 5%–10% 混入 seed；浅色 <code>primary = darken(seed, 0.1)</code>、<code>primaryContainer = lighten(seed, 0.82)</code>、<code>onPrimaryContainer = darken(seed, 0.72)</code>，背景 / 容器按 3.5%–7.5% 混入 seed。<br>
@@ -274,7 +274,7 @@
 <section class="sec" id="spec-lyrics">
   <div class="sec-hd"><h2>⑧ 歌词排版</h2><span>LyricsPane.kt · SettingsLyricsPage.kt · SettingsOverlayPage.kt</span></div>
   <div class="legend">
-    <b>播放页歌词（<code>LyricLineItem</code>，v1.3.84 P1 统一主题）：</b>当前行 <code>28 × scale sp</code> Bold、行高 <code>36 × scale</code>，<code>onBackground</code> + <code>primary 10%</code> 圆角 16dp 底板（手机 / 车机同套，<code>padding(h 14, v 9)</code>）并在句下加 28×4dp primary 短标；非当前 <code>15.5 × scale sp</code> Normal、行高 <code>25 × scale</code>、透明度 0.55、色取 <code>lyricSecondaryColor</code>；翻译 <code>13 × scale sp</code>、行高 18，当前 0.8 / 非当前同次级色；车机 <code>effectiveScale = scale × CAR_LYRIC_BOOST(1.5)</code>。<br>
+    <b>播放页歌词（<code>LyricLineItem</code>，v1.3.84 P1 统一主题）：</b>常态行 <code>15.5 × scale sp</code> Medium、行高 <code>30 × scale</code>；当前行在保持与常态相同折行数的前提下放大（上限 <code>28 × scale sp</code>，<code>TextMeasurer</code> 试排超宽时二分收小），行高恒定、换句不重排；当前行 <code>onBackground</code> 满亮 + <code>primary 10%</code> 圆角 16dp 底板（手机 / 车机同套，<code>padding(h 14, v 8)</code>）+ 底部 padding 内绘制 28×4dp primary 短标（不占布局高度），自动居中按实测行高计算；非当前透明度 0.55、色取 <code>lyricSecondaryColor</code>；翻译 <code>13 × scale sp</code>、行高 18，当前 0.8 / 非当前同次级色；车机 <code>effectiveScale = scale × CAR_LYRIC_BOOST(1.5)</code>。<br>
     <b>可调项只有两个：</b>歌词字号（0.7x–1.6x，默认 1.0x）与「点击歌词跳转」（默认关）。双语固定为「原文 + 译文都显示」；<b>逐字染色 / 已唱颜色 / 双语切换均已删除</b>——不存在逐字染色，只有当前行整行高亮。<br>
     <b>纯文本与空态：</b>无时间轴歌词显示「纯文本歌词（无时间轴）」；无歌词显示 <code>NoLyricsHint</code>（「暂无歌词」+ 获取顺序提示 + 主按钮「搜索歌词」）。长按歌词行可按该行时间戳设置偏移绝对值。<br>
     <b>悬浮歌词：</b>8 个预设（手机 P1–P5，车机 C1–C3），默认 <code>P2 毛玻璃双行</code>；详细参数与界面见第八章。
