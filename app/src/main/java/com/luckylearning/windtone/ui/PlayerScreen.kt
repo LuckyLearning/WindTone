@@ -1062,19 +1062,6 @@ fun PlayerScreen(
 
                 Spacer(Modifier.height(6.dp))
 
-                // v1.3.84：底部三胶囊（仅手机）——播放模式切换 / 歌词设置独立弹层 / 队列。
-                // 车机保持 CarSideActions 竖排，不重复加一行。
-                if (!layoutSpec.isCar) {
-                    PlayerBottomChips(
-                        playModeLabel = stringResource(R.string.po_chip_play_mode, playMode.displayName()),
-                        queueCount = state.queueSize,
-                        onMode = { onCyclePlayMode(); keepAwake() },
-                        onLyrics = { keepAwake(); showLyricSetup = true },
-                        onQueue = { keepAwake(); onShowQueue() },
-                    )
-                    Spacer(Modifier.height(6.dp))
-                }
-
                 // 状态信息（内置歌词 / 偏移 / 队列数）只在手机显示：
                 // 车机这一行要占 30dp 高度，而它能提供的信息在播放页并不是驾驶时要看的
                 // （v1.1.23，用户要求「不要播放按钮的占高度」，这一行同理让位给歌词）。
@@ -1494,81 +1481,6 @@ private fun PlayerCoverBackdrop(song: Song?) {
                     Brush.verticalGradient(scrimAlphas.map { scrimColor.copy(alpha = it) }),
                 ),
         )
-    }
-}
-
-// ================================================================ 底部三胶囊（v1.3.84，仅手机）
-
-/**
- * 控制行下方的三枚入口胶囊：播放模式（点按轮换）/ 歌词设置（独立弹层）/ 队列。
- * 点击热区高 48dp、视觉胶囊 36dp；窄屏 / 大字体可横向滚动，不裁切文字。
- */
-@Composable
-internal fun PlayerBottomChips(
-    playModeLabel: String,
-    queueCount: Int,
-    onMode: () -> Unit,
-    onLyrics: () -> Unit,
-    onQueue: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-    ) {
-        PlayerChip(
-            label = playModeLabel,
-            testTag = "player_chip_mode",
-            onClick = onMode,
-        )
-        PlayerChip(
-            label = stringResource(R.string.po_chip_lyrics),
-            testTag = "player_chip_lyrics",
-            onClick = onLyrics,
-        )
-        PlayerChip(
-            label = stringResource(R.string.po_chip_queue, queueCount),
-            testTag = "player_chip_queue",
-            onClick = onQueue,
-        )
-    }
-}
-
-@Composable
-private fun PlayerChip(
-    label: String,
-    testTag: String,
-    onClick: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .testTag(testTag)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = scheme.surfaceContainerHigh,
-            contentColor = scheme.primary,
-            modifier = Modifier.height(36.dp),
-        ) {
-            Box(
-                Modifier.padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
-            }
-        }
     }
 }
 

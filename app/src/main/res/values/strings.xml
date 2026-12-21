@@ -2435,9 +2435,6 @@
     <string name="po_lyric_setup">歌词设置</string>
     <string name="po_lyric_setup_sub">字号 %1$d%% · 偏移 %2$s · 悬浮歌词%3$s</string>
     <string name="po_more_lyric_settings">更多歌词设置</string>
-    <string name="po_chip_play_mode">播放模式：%1$s</string>
-    <string name="po_chip_lyrics">歌词设置</string>
-    <string name="po_chip_queue">队列 · %1$d</string>
     <!-- v1.3.84 P2 设置首页三层分组 + 排序页组标签与提示 -->
     <string name="set_group_frequent">常用</string>
     <string name="set_group_online_device">在线与设备</string>
