@@ -145,7 +145,7 @@ Windows 下首次可先跑 `scripts\sdk-setup.bat` 把 SDK 装到 `.toolchain\an
 
 ## 贡献与公开协作
 
-- 协议：[Apache License 2.0](LICENSE)。
+- 协议：[MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)。
 - 约定与踩坑：[docs/AI开发指南.md](docs/AI开发指南.md)（含 git / 发版 / 测试铁律）。
 - 转 public 前检查项（已归档）：[docs/archive/转public检查清单.md](docs/archive/转public检查清单.md)。
 - 推送本仓库请用 scripts/push.sh + 本地 .github-token（见 .github-token.example）；**不要**把 token 写进 remote URL 或提交。
@@ -153,4 +153,4 @@ Windows 下首次可先跑 `scripts\sdk-setup.bat` 把 SDK 装到 `.toolchain\an
 
 ## License
 
-[Apache License 2.0](LICENSE)
+[MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)

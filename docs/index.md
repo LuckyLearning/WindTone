@@ -26,8 +26,8 @@ Android 原生本地音乐播放器。**数据全部留在本机**，只在你�
 <a class="card" href="ui/"><b>界面效果图</b><span>唯一视觉真源 · 97 屏（手机 79 / 车机 18）；见 ui/README.md</span></a>
 <a class="card" href="权限与更新.html"><b>权限与更新</b><span>申请哪些权限、什么时候申请；应用内更新怎么工作</span></a>
 <a class="card" href="版本历史.html"><b>版本历史</b><span>从 1.0.0 到现在，每个版本改了什么</span></a>
-<a class="card" href="https://github.com/LuckyLearning/WindTone"><b>源码仓库</b><span>已公开 · Apache-2.0 · Issues / PR 欢迎</span></a>
-<a class="card" href="https://github.com/LuckyLearning/WindTone/blob/main/LICENSE"><b>LICENSE</b><span>Apache License 2.0</span></a>
+<a class="card" href="https://github.com/LuckyLearning/WindTone"><b>源码仓库</b><span>已公开 · MITNC-1.0 · Issues / PR 欢迎</span></a>
+<a class="card" href="https://github.com/LuckyLearning/WindTone/blob/main/LICENSE"><b>LICENSE</b><span>MIT + NO CLAUDE License（MITNC-1.0）</span></a>
 </div>
 
 ---
@@ -74,7 +74,7 @@ Android 原生本地音乐播放器。**数据全部留在本机**，只在你�
 | 最低版本 | Android 7.0（API 24），targetSdk 35 |
 | 架构 | 分域 ViewModel + 手写服务定位器（`AppContainer`），无 Hilt / Koin |
 | 网络 | 两类用途：① 访问公共分发仓库检查 / 下载更新；② 在线音乐时向所选音源 / 平台请求搜索、直链、歌词与封面（不中转、不采集）。网络层用 OkHttp |
-| 许可证 | [Apache-2.0](https://github.com/LuckyLearning/WindTone/blob/main/LICENSE) |
+| 许可证 | [MITNC-1.0](https://github.com/LuckyLearning/WindTone/blob/main/LICENSE) |
 
 工程结构、构建命令与签名说明见仓库根的 [README](https://github.com/LuckyLearning/WindTone#readme)。
 
@@ -88,7 +88,7 @@ Android 原生本地音乐播放器。**数据全部留在本机**，只在你�
 - [界面效果图](ui/) —— 设计基准（Design Source of Truth）
 - [权限与更新](权限与更新.html) —— 权限清单、`.lrc` 获取条件、应用内更新机制、已知限制
 - [版本历史](版本历史.html)
-- [源码 / 贡献](https://github.com/LuckyLearning/WindTone) · [LICENSE Apache-2.0](https://github.com/LuckyLearning/WindTone/blob/main/LICENSE)
+- [源码 / 贡献](https://github.com/LuckyLearning/WindTone) · [LICENSE MITNC-1.0](https://github.com/LuckyLearning/WindTone/blob/main/LICENSE)
 
 ### 面向开发者 / 维护者
 

@@ -310,7 +310,7 @@ WindTone/                        ← 仓库根 == Gradle 根（已扁平化，�
 ├─ gradle.properties             JVM 内存 3072m、parallel、caching
 ├─ .gitignore / .gitattributes
 ├─ README.md                     对外文档（功能/权限/发布流程）
-├─ LICENSE                       Apache 2.0
+├─ LICENSE                       MITNC-1.0
 ├─ keystore.properties           ⚠️ 本地签名口令，已 gitignore
 ├─ local.properties              ⚠️ sdk.dir，已 gitignore
 ├─ .github-token / .example      ⚠️ PAT，已 gitignore（.example 是模板，入库）
