@@ -46,6 +46,19 @@ internal object SettingsMenuOrder {
 
     fun pages(saved: List<String>): List<SettingsPage> =
         merge(saved).mapNotNull { name -> SettingsPage.entries.firstOrNull { it.name == name } }
+
+    /**
+     * 把 `pages` 按 [SettingsGroup] 固定分组（v1.3.84 P2）。
+     *
+     * - 组顺序 = [SettingsGroup.entries]；空组不出现；
+     * - 组内相对顺序 = `pages` 里的相对顺序（用户在调整顺序页改的就是它）；
+     * - 不改存档格式、不做跨组重排：旧 `settings_menu` 原样可读。
+     */
+    fun grouped(pages: List<SettingsPage>): List<Pair<SettingsGroup, List<SettingsPage>>> =
+        SettingsGroup.entries.mapNotNull { group ->
+            val inGroup = pages.filter { it.groupOrNull() == group }
+            if (inGroup.isEmpty()) null else group to inGroup
+        }
 }
 
 internal class SettingsMenuStore(context: Context) {

@@ -9,6 +9,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +32,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -59,11 +62,18 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -94,7 +104,7 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * 布局约束（不要再踩）：
  *  · 车机底部 Dock 是车机自己画的浮层，`WindowInsets` 不报，必须由 `MainScreen` 留出 56dp；
- *  · **v3（2026-10-20）改为左常驻导航 + 右内容区**：左导航（宽度见 `CarMetrics.navWidth`）贯穿全高，
+ *  · **v3（2026-10-20）改为左常驻导航 + 右内容区**：左导航（宽度见 `CarMetrics.railWidth`）贯穿全高，
  *    播放条只铺右侧内容区（不再横贯全宽）。与 v1.1.14 被否决的「两栏」不同：导航收窄成卡式、
  *    播放条不压导航、Dock 安全区照留，三处都处理过；
  *  · 内容区限宽 [CAR_CONTENT_MAX_WIDTH]（约束的是列表，不含车机左导航）。
@@ -147,17 +157,20 @@ internal fun CarLibraryHeader(
     // 搜索态与输入词跨配置变更保留：车机旋转 / 分屏重排后不该把输入到一半的关键词清掉
     var searchMode by rememberSaveable { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
-    var viewMenu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     var input by rememberSaveable { mutableStateOf(library.query) }
     val focus = remember { FocusRequester() }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    val m = rememberCarMetrics()
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = rememberCarMetrics().headerPadH, vertical = rememberCarMetrics().headerPadV),
+            .padding(horizontal = m.headerPadH, vertical = m.headerPadV),
     ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
         if (searchMode) {
             // v2：车机搜索保持「边输边过滤」（大屏 + 大键盘，等待提交反而慢），
             // 补齐与手机端相同的两项能力：键盘搜索键提交（记入历史）、历史词速选（大触控目标）。
@@ -258,56 +271,14 @@ internal fun CarLibraryHeader(
             }
             LaunchedEffect(Unit) { focus.requestFocus() }
         } else {
-            // 车机没有抽屉里的视图项，标题本身就是切换入口（与手机同一套动作）。
-            // 56dp 大目标：行车中也能点准。
-            Box {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(MaterialTheme.shapes.large)
-                        .clickable { viewMenu = true }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.lib_title_local_music),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.onBackground,
-                    )
-                    if (library.view != LibraryView.SONGS) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = carViewLabel(library.view),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = scheme.primary,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.cd_switch_view),
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                AppMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
-                    LibraryViews.forEach { view ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    carViewLabel(view),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = if (view == library.view) FontWeight.Bold
-                                    else FontWeight.Normal,
-                                )
-                            },
-                            onClick = {
-                                viewMenu = false
-                                if (view != library.view) onSelectView(view)
-                            },
-                        )
-                    }
-                }
-            }
+            // v1.3.84 P3：去掉标题旁视图下拉（点标题 → 弹菜单），改为标题下方常驻 7 视图 Tab，
+            // 一眼可见、一步切换；标题本身不再承担切换职责。
+            Text(
+                text = stringResource(R.string.lib_title_local_music),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onBackground,
+            )
             if (library.songs.isNotEmpty()) {
                 Spacer(Modifier.width(14.dp))
                 Surface(
@@ -429,12 +400,88 @@ internal fun CarLibraryHeader(
                 }
             }
         }
+      }
+        if (!searchMode) {
+            Spacer(Modifier.height(6.dp))
+            CarViewTabs(selected = library.view, onSelect = onSelectView)
+        }
+    }
+}
+
+/**
+ * 车机头部下方 7 视图 Tab（v1.3.84 P3）：全部歌曲 / 专辑 / 艺术家 / 流派 / 年份 / 文件夹 / 歌单。
+ * 44dp 高、横向 LazyRow 可滑；选中项粗体 + 2dp primary 下划线。
+ */
+@Composable
+internal fun CarViewTabs(
+    selected: LibraryView,
+    onSelect: (LibraryView) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
+    LaunchedEffect(selected) {
+        val idx = LibraryViews.indexOf(selected)
+        if (idx >= 0) listState.animateScrollToItem(idx)
+    }
+    val tabsCd = stringResource(R.string.car_view_tabs_cd)
+    LazyRow(
+        state = listState,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("car_view_tabs")
+            .semantics { contentDescription = tabsCd },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(LibraryViews, key = { it.name }) { view ->
+            val on = view == selected
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .height(44.dp)
+                    .testTag("car_view_tab_${view.name}")
+                    .semantics {
+                        role = Role.Tab
+                        this.selected = on
+                    }
+                    .clickable { if (!on) onSelect(view) }
+                    .padding(horizontal = 12.dp),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = carViewLabel(view),
+                        fontSize = 14.sp,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                        color = if (on) scheme.onBackground else scheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Box(
+                        Modifier
+                            .width(if (on) 28.dp else 0.dp)
+                            .height(2.dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(if (on) scheme.primary else Color.Transparent),
+                    )
+                }
+            }
+        }
     }
 }
 
 /** 车机 v3 左导航宽度：设计稿 188px × (1707dp/1000px) ≈ 320dp，占屏宽约 19% */
 
-/** 车机左常驻导航（v3）：品牌 + 五个浏览视图 + 底部设置。选中项用 primary 淡底。 */
+/**
+ * 车机左常驻图标栏（v1.3.84 P3）：品牌圆标 + 7 个一级入口（在线 4 + 云盘 / 扫描 / 设置）。
+ *
+ * 由 208dp 文字行收窄为 96dp 图标栏（常规档 112dp）：内容区多出 112dp，且短屏 656dp
+ * 下 7 项一屏可见；组标题不渲染文字，用 1dp 分隔线表达分组。选中项 primary 淡底 +
+ * 左侧 3dp 指示条，焦点环为 2dp primary 边框。
+ */
 @Composable
 internal fun CarNavRail(
     current: LibraryView,
@@ -456,48 +503,46 @@ internal fun CarNavRail(
     val m = rememberCarMetrics()
     Row(
         modifier = Modifier
-            .width(m.navWidth)
+            .width(m.railWidth)
             .fillMaxHeight()
-            .background(scheme.surface),
+            .background(scheme.surface)
+            .testTag("car_nav_rail"),
     ) {
         Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .padding(horizontal = if (m.compact) 10.dp else 16.dp, vertical = if (m.compact) 12.dp else 18.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = if (m.compact) 8.dp else 12.dp, vertical = 8.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 8.dp, bottom = if (m.compact) 12.dp else 20.dp),
+            Box(
+                modifier = Modifier
+                    .padding(bottom = 8.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(AppVisual.WindGradient),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(AppVisual.WindGradient),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        AppIcons.MusicNote,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(stringResource(R.string.app_name), fontSize = m.navTitleSp, fontWeight = FontWeight.Bold, color = scheme.onBackground)
+                Icon(
+                    AppIcons.MusicNote,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
             }
-            // 与手机抽屉同一份 [SourceMenus]：融合后同一份菜单承载全部分区。
+            // 与手机抽屉同一份 [SourceMenus]：7 项按两组排列，组间用细分隔线代替组标题
             val groups = SourceMenus.groups()
             groups.forEachIndexed { index, group ->
-                if (index == groups.lastIndex) Spacer(Modifier.weight(1f))
-                Text(
-                    stringResource(group.labelRes),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.primary,
-                    modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 2.dp),
-                )
+                if (index > 0) {
+                    Box(
+                        Modifier
+                            .padding(vertical = 6.dp)
+                            .width(32.dp)
+                            .height(1.dp)
+                            .background(scheme.outlineVariant),
+                    )
+                }
                 group.items.forEach { item ->
                     val libraryView = (item as? SourceMenuItem.Library)?.view
                     CarNavItem(
@@ -581,11 +626,11 @@ private fun carViewAccent(view: LibraryView): Color = when (view) {
     LibraryView.PLAYLIST -> AppVisual.Accent.Playlist
 }
 
-/** 导航项：圆角卡、图标语义色、选中项 primary 淡底 + 加粗 + 可见焦点环 */
+/** 图标栏单项：纵向图标 + 单行标签、选中淡底 + 左侧 3dp 指示条、焦点 2dp 边框。 */
 @Composable
 private fun CarNavItem(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     accent: Color,
     selected: Boolean,
     onClick: () -> Unit,
@@ -593,54 +638,68 @@ private fun CarNavItem(
     val scheme = MaterialTheme.colorScheme
     val m = rememberCarMetrics()
     var focused by remember { mutableStateOf(false) }
-    // Shape 不 remember 的话每次重组都是新实例，clip / background / border 无法跳过
-    val navShape = remember(m.navCorner) { RoundedCornerShape(m.navCorner) }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    val navShape = remember { RoundedCornerShape(16.dp) }
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = m.navItemGap)
+            .heightIn(min = m.railButton)
             .clip(navShape)
-            .then(if (selected) Modifier.background(scheme.primary.copy(alpha = 0.10f)) else Modifier)
+            .then(if (selected) Modifier.background(scheme.primary.copy(alpha = 0.12f)) else Modifier)
             .then(if (focused) Modifier.border(2.dp, scheme.primary, navShape) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .focusable()
             .pressScale()
-            .clickable(onClick = onClick)
-            .padding(horizontal = m.navPadH, vertical = m.navPadV),
+            .semantics { this.selected = selected }
+            .clickable(onClick = onClick),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (selected) scheme.primary else accent,
-            modifier = Modifier.size(m.navIcon),
-        )
-        Spacer(Modifier.width(if (m.compact) 10.dp else 14.dp))
-        Text(
-            text = label,
-            fontSize = m.navTextSp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) scheme.onBackground else scheme.onSurfaceVariant,
-        )
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(3.dp)
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp))
+                    .background(scheme.primary),
+            )
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) scheme.primary else accent,
+                modifier = Modifier.size(m.railIcon),
+            )
+            Text(
+                text = label,
+                fontSize = m.railLabelSp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) scheme.onBackground else scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
 /**
- * 车机首页四枚常用大卡（v1.3.83）：我的收藏 / 最近播放 / 离线下载 / 上次队列。
+ * 车机首页两枚常用大卡（v1.3.84 P3）：我的收藏 / 最近播放。
  *
- * 76dp 高、横向四等分，放在曲库头部与列表之间：行车中不必进抽屉或翻长列表，
- * 目视一下就能点到。计数为 0 时副标题改为说明文字（「收藏夹」等），不显示「0 首」。
+ * v1.3.83 曾扩到四枚（+ 离线下载 / 上次队列），但 96dp 图标栏收窄后内容区更需要让位给列表；
+ * 离线和队列的回收路径：离线下 → 在线 → 我的 → 离线下载 / 下载管理；队列 → 车机播放页左侧功能列「队列」。
+ * 76dp 高、横向两等分，计数为 0 时副标题改为说明文字，不显示「0 首」。
  */
 @Composable
 internal fun CarQuickCards(
     favoriteCount: Int,
     recentCount: Int,
-    downloadCount: Int,
-    queueCount: Int,
     onFavorites: () -> Unit,
     onRecent: () -> Unit,
-    onDownloads: () -> Unit,
-    onQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -665,22 +724,6 @@ internal fun CarQuickCards(
             count = recentCount,
             hint = stringResource(R.string.car_quick_recent_hint),
             onClick = onRecent,
-            modifier = cardModifier,
-        )
-        CarQuickCard(
-            icon = AppIcons.Download,
-            title = stringResource(R.string.car_quick_downloads),
-            count = downloadCount,
-            hint = stringResource(R.string.car_quick_downloads_hint),
-            onClick = onDownloads,
-            modifier = cardModifier,
-        )
-        CarQuickCard(
-            icon = AppIcons.QueueMusic,
-            title = stringResource(R.string.car_quick_queue),
-            count = queueCount,
-            hint = stringResource(R.string.car_quick_queue_hint),
-            onClick = onQueue,
             modifier = cardModifier,
         )
     }

@@ -62,4 +62,33 @@ class SettingsMenuOrderTest {
         // 前有 5 张卡（含在线播放）时，关于排在第 6 位
         assertEquals(5, order.indexOf("ABOUT"))
     }
+
+    // ================================================================ v1.3.84 P2 三层分组兼容
+
+    @Test
+    fun `grouped在自定义顺序下保持组内相对顺序`() {
+        val saved = listOf("LIBRARY", "PLAYBACK", "ONLINE_HUB", "APPEARANCE", "LYRICS", "LAB", "ABOUT")
+        val grouped = SettingsMenuOrder.grouped(SettingsMenuOrder.pages(saved))
+
+        assertEquals(
+            listOf(
+                SettingsGroup.FREQUENT to listOf(SettingsPage.LIBRARY, SettingsPage.PLAYBACK, SettingsPage.LYRICS),
+                SettingsGroup.ONLINE_DEVICE to listOf(SettingsPage.ONLINE_HUB, SettingsPage.APPEARANCE),
+                SettingsGroup.ABOUT_MAINTENANCE to listOf(SettingsPage.LAB, SettingsPage.ABOUT),
+            ),
+            grouped,
+        )
+    }
+
+    @Test
+    fun `旧存档含DIAGNOSTICS迁移后归入关于与维护`() {
+        // 旧存档没有 ABOUT，只有 DIAGNOSTICS：merge 迁移为 ABOUT，分组时应落入第三组
+        val saved = listOf("APPEARANCE", "PLAYBACK", "LYRICS", "LIBRARY", "ONLINE_HUB", "DIAGNOSTICS", "LAB")
+        val pages = SettingsMenuOrder.pages(saved)
+        val grouped = SettingsMenuOrder.grouped(pages)
+
+        val aboutGroup = grouped.first { it.first == SettingsGroup.ABOUT_MAINTENANCE }.second
+        assertEquals(listOf(SettingsPage.ABOUT, SettingsPage.LAB), aboutGroup)
+        assertTrue("DIAGNOSTICS 不应残留为页面", pages.none { it.name == "DIAGNOSTICS" })
+    }
 }

@@ -2431,4 +2431,21 @@
     <string name="dm_item_done">已完成</string>
     <string name="dm_item_failed">下载失败</string>
     <string name="dm_item_canceled">已取消</string>
+    <!-- v1.3.84 播放页统一主题：歌词设置独立弹层 + 底部三胶囊 -->
+    <string name="po_lyric_setup">歌词设置</string>
+    <string name="po_lyric_setup_sub">字号 %1$d%% · 偏移 %2$s · 悬浮歌词%3$s</string>
+    <string name="po_more_lyric_settings">更多歌词设置</string>
+    <string name="po_chip_play_mode">播放模式：%1$s</string>
+    <string name="po_chip_lyrics">歌词设置</string>
+    <string name="po_chip_queue">队列 · %1$d</string>
+    <!-- v1.3.84 P2 设置首页三层分组 + 排序页组标签与提示 -->
+    <string name="set_group_frequent">常用</string>
+    <string name="set_group_online_device">在线与设备</string>
+    <string name="set_group_about_maintenance">关于与维护</string>
+    <string name="set_menu_order_group_hint">分组固定；此处只调整各分组内的先后顺序</string>
+    <string name="ss_kw_group_common">常用 高频 common frequent</string>
+    <string name="ss_kw_group_device">在线 设备 外观 online device</string>
+    <string name="ss_kw_group_maintain">维护 排障 关于 maintain</string>
+    <!-- v1.3.84 P3 车机 96dp 图标栏 + 视图 Tab + 快捷卡收敛 -->
+    <string name="car_view_tabs_cd">浏览视图</string>
 </resources>

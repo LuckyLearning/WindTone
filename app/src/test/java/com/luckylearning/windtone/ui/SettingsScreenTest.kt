@@ -3,12 +3,14 @@ package com.luckylearning.windtone.ui
 import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -26,6 +28,7 @@ import com.luckylearning.windtone.state.UpdateUiState
 import com.luckylearning.windtone.ui.theme.MusicPlayerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -277,6 +280,10 @@ class SettingsScreenTest {
         listOf("悬浮歌词", "更新", "调整菜单顺序").forEach {
             compose.onNodeWithText(it).assertDoesNotExist()
         }
+        // v1.3.84 P2：首页按三组扫读
+        listOf("常用", "在线与设备", "关于与维护").forEach {
+            compose.onNodeWithText(it).performScrollTo().assertIsDisplayed()
+        }
     }
 
     /** 点「外观」→ 进外观子页（主题 / 车载两段），主页的卡整批让位 */
@@ -303,6 +310,51 @@ class SettingsScreenTest {
         compose.waitForIdle()
         compose.onNodeWithText("关于与更新").assertIsDisplayed()
         compose.onNodeWithText("播放页歌词").assertDoesNotExist()
+    }
+
+    /** v1.3.84 P2：三组下 7 张卡全部可点进入对应子页，返回均回首页。 */
+    @Test
+    fun allSevenGroupedCardsNavigateAndReturnToRoot() {
+        render()
+        val cases = listOf(
+            "外观" to "主题跟随封面取色",
+            "播放" to "打开应用继续上次播放",
+            "歌词" to "播放页歌词",
+            "曲库与存储" to "曲库统计",
+            "在线播放" to "缓存上限",
+            "关于与更新" to "后台运行",
+            "实验室功能" to "调整菜单顺序",
+        )
+        cases.forEach { (card, marker) ->
+            compose.onNodeWithText(card).performScrollTo().performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText(marker).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithContentDescription("返回").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("常用").performScrollTo().assertIsDisplayed()
+        }
+    }
+
+    /** v1.3.84 P2：搜索命中副标题带组名，点击仍直达原页面。 */
+    @Test
+    fun searchHitSubtitleIncludesGroupName() {
+        render()
+        compose.onNode(hasSetTextAction()).performTextInput("歌词")
+        compose.waitForIdle()
+        compose.onNodeWithText("常用 · 歌词").assertExists()
+    }
+
+    /** v1.3.84 P2：搜组名关键词「维护」命中关于与维护组内条目。 */
+    @Test
+    fun searchByMaintenanceGroupKeywordShowsGroupSubtitle() {
+        render()
+        compose.onNode(hasSetTextAction()).performTextInput("维护")
+        compose.waitForIdle()
+        compose.onNodeWithText("关于与维护 · 关于与更新").assertExists()
+        assertTrue(
+            "应有多条关于与维护组命中项带组名前缀",
+            compose.onAllNodesWithText("关于与维护 ·", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
     }
 
     // ================================================================ v1.1.4 需求 1：恢复默认

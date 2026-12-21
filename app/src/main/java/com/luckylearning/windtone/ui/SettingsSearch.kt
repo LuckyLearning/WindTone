@@ -106,7 +106,11 @@ object SettingsSearch {
             val title = resolve(entry.titleRes)
             val section = entry.sectionRes?.let(resolve).orEmpty()
             val keywords = if (entry.keywordsRes != 0) resolve(entry.keywordsRes) else ""
-            val haystack = "$title $section $keywords".lowercase()
+            // v1.3.84 P2：组名与组别名同样可搜（含子页按 parent 归组）
+            val group = entry.page.searchGroup()?.let {
+                "${resolve(it.labelRes)} ${resolve(it.keywordsRes)}"
+            }.orEmpty()
+            val haystack = "$title $section $keywords $group".lowercase()
             haystack.contains(q)
         }
     }

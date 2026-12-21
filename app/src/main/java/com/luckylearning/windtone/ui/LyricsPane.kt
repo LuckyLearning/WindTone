@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.Radius
-import com.luckylearning.windtone.ui.theme.adaptiveFormFactor
 import com.luckylearning.windtone.ui.theme.motionTweenFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -356,9 +356,10 @@ private fun LyricLineItem(
     onLongClick: ((Int, Long) -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val carPlayer = adaptiveFormFactor().isCar
     val alpha by animateFloatAsState(
-        targetValue = if (active) 1f else 0.42f,
+        // v1.3.84：非当前句的淡出从 0.42 提到 0.55 —— 浅色主题下 0.42 的墨字对浅底只有约 2.6:1，
+        // 提到 0.55 后约 3.7:1（≥ 3:1 验收口径），深色下也仍与当前句区分明显。
+        targetValue = if (active) 1f else 0.55f,
         animationSpec = motionTweenFloat(AppVisual.Motion.LyricMs),
         label = "lyricAlpha",
     )
@@ -377,21 +378,18 @@ private fun LyricLineItem(
         Modifier
     }
     val corner = remember { RoundedCornerShape(Radius.m) }
-    // v2：高亮色与高亮底一律从主题色板派生，不再写死白字 / 0x2C2C2E：
-    //  - 手机播放页被 PlayerThemeGate 固定为深色 PhonePlayerColors，onSurface / surfaceContainerHigh
-    //    恰好就是原先的白字与 #2C2C2E；
-    //  - 车机播放页跟随当前主题（浅/深/动态取色），用 primary 及其 10% 淡底。
-    val activeColor = if (carPlayer) scheme.primary else scheme.onSurface
-    val activeBackdrop = if (carPlayer) {
-        scheme.primary.copy(alpha = 0.10f)
-    } else {
-        scheme.surfaceContainerHigh.copy(alpha = 0.90f)
-    }
-    val lineColor = if (active) activeColor else scheme.onSurface
+    // v1.3.84 统一主题：手机 / 车机都读当前 colorScheme（不再有 PhonePlayerColors 深色假设）。
+    // 当前句用 onBackground + primary 淡底，下方再加一段 28×4dp primary 短标；
+    // 上下句 / 翻译用 lyricSecondaryColor（深色 onSurfaceVariant；浅色向 onBackground 混 20%，
+    // 对背景渐变与封面遮罩均 ≥ 3:1，见 PlayerContrastTest）。
+    val secondary = lyricSecondaryColor(scheme.background, scheme.onBackground, scheme.onSurfaceVariant)
+    val activeColor = scheme.onBackground
+    val activeBackdrop = scheme.primary.copy(alpha = 0.10f)
+    val lineColor = if (active) activeColor else secondary
     val translationColor = if (active) {
         activeColor.copy(alpha = 0.8f)
     } else {
-        scheme.onSurfaceVariant
+        secondary
     }
 
     Box(
@@ -420,11 +418,21 @@ private fun LyricLineItem(
                 // `graphicsLayer` 只改图层参数，不重组也不重排。
                 modifier = Modifier.graphicsLayer { this.alpha = alpha },
                 color = lineColor,
-                fontSize = (if (active) 17.5f * scale else 15.5f * scale).sp,
+                fontSize = (if (active) 28f * scale else 15.5f * scale).sp,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                lineHeight = (25 * scale).sp,
+                lineHeight = (if (active) 36f * scale else 25f * scale).sp,
                 textAlign = TextAlign.Center,
             )
+            if (active) {
+                Spacer(Modifier.height(6.dp))
+                // 当前句短标：28×4dp 品牌色，只做“正在唱这一句”的视觉锚点。
+                Box(
+                    Modifier
+                        .size(width = 28.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(scheme.primary),
+                )
+            }
             line.translation?.let { tr ->
                 Spacer(Modifier.height(3.dp))
                 Text(

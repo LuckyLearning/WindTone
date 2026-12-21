@@ -169,11 +169,18 @@ internal fun SettingsRootPage(
             )
         } else {
             hits.forEach { entry ->
+                // 副标题 = 组名 + 「 · 」+（分区名 或 页面标题），命中即可看出归属
+                val group = entry.page.searchGroup()
                 val sectionLabel = entry.sectionRes?.let { stringResource(it) }
                     ?: entry.page.title
+                val subtitle = if (group != null) {
+                    "${stringResource(group.labelRes)} · $sectionLabel"
+                } else {
+                    sectionLabel
+                }
                 ActionRow(
                     title = SettingsSearch.resolveTitle(context, entry.titleRes),
-                    subtitle = sectionLabel,
+                    subtitle = subtitle,
                     onClick = { onNavigate(entry.page) },
                     chevron = true,
                 )
@@ -182,61 +189,82 @@ internal fun SettingsRootPage(
         return
     }
 
-    pages.forEach { page ->
-        when (page) {
-            SettingsPage.APPEARANCE -> CategoryRow(
-                title = stringResource(R.string.appearance),
-                subtitle = stringResource(R.string.theme_colors_car_mode),
-                icon = AppIcons.Palette,
-                onClick = { onNavigate(SettingsPage.APPEARANCE) },
+    // v1.3.84 P2：首页按「常用 / 在线与设备 / 关于与维护」三组扫读；
+    // pages 来自用户自定义排序，分组固定、组内顺序沿用 pages 相对顺序。
+    SettingsMenuOrder.grouped(pages).forEach { (group, list) ->
+        SectionTitle(stringResource(group.labelRes))
+        list.forEach { page ->
+            SettingsCategoryRow(
+                page = page,
+                player = player,
+                minSongDurationSec = minSongDurationSec,
+                onNavigate = onNavigate,
             )
-            SettingsPage.PLAYBACK -> CategoryRow(
-                title = stringResource(R.string.playback),
-                subtitle = stringResource(R.string.playback_category_summary),
-                icon = Icons.Filled.PlayArrow,
-                onClick = { onNavigate(SettingsPage.PLAYBACK) },
-            )
-            SettingsPage.LYRICS -> CategoryRow(
-                title = stringResource(R.string.lyrics),
-                subtitle = stringResource(R.string.text_size_x_bilingual_lyrics, "%.1f".format(player.lyricScale)),
-                icon = AppIcons.LyricsBubble,
-                onClick = { onNavigate(SettingsPage.LYRICS) },
-            )
-            // 2026-10-30：音乐库 → 曲库与存储（维护动作从关于页搬回），摘要跟着换
-            SettingsPage.LIBRARY -> CategoryRow(
-                title = stringResource(R.string.library_and_storage),
-                subtitle = if (minSongDurationSec > 0) {
-                    stringResource(R.string.stats_cleanup_filters_under, minSongDurationSec)
-                } else {
-                    stringResource(R.string.stats_cleanup_short_audio)
-                },
-                icon = AppIcons.LibraryMusic,
-                onClick = { onNavigate(SettingsPage.LIBRARY) },
-            )
-            // v1.1.80：更新从独立分类卡降为「关于与诊断」里的入口行
-            // 2026-10-30：关于与诊断 → 关于与更新（统计与维护已搬去曲库，诊断降为子页）
-            SettingsPage.ABOUT -> CategoryRow(
-                title = stringResource(R.string.about_updates),
-                subtitle = stringResource(R.string.version_check_for_updates_privacy),
-                icon = AppIcons.Info,
-                onClick = { onNavigate(SettingsPage.ABOUT) },
-            )
-            // 融合后这里不再显示「当前音源模式」（模式已取消），改为说明卡片里有什么。
-            SettingsPage.ONLINE_HUB -> CategoryRow(
-                title = stringResource(R.string.set_lab_online_title),
-                subtitle = stringResource(R.string.settings_online_subtitle),
-                icon = AppIcons.MusicNote,
-                onClick = { onNavigate(SettingsPage.ONLINE_HUB) },
-            )
-            // 实验室功能 —— 实验性入口先放这里，确认稳定后再移出去
-            SettingsPage.LAB -> CategoryRow(
-                title = stringResource(R.string.set_lab_title),
-                subtitle = stringResource(R.string.online_playback_reorder_menu_experimental),
-                icon = AppIcons.Science,
-                onClick = { onNavigate(SettingsPage.LAB) },
-            )
-            else -> Unit
         }
+    }
+}
+
+/** 首页单张分类卡（7 个 when 分支；分组由调用方负责）。 */
+@Composable
+private fun SettingsCategoryRow(
+    page: SettingsPage,
+    player: PlayerUiState,
+    minSongDurationSec: Int,
+    onNavigate: (SettingsPage) -> Unit,
+) {
+    when (page) {
+        SettingsPage.APPEARANCE -> CategoryRow(
+            title = stringResource(R.string.appearance),
+            subtitle = stringResource(R.string.theme_colors_car_mode),
+            icon = AppIcons.Palette,
+            onClick = { onNavigate(SettingsPage.APPEARANCE) },
+        )
+        SettingsPage.PLAYBACK -> CategoryRow(
+            title = stringResource(R.string.playback),
+            subtitle = stringResource(R.string.playback_category_summary),
+            icon = Icons.Filled.PlayArrow,
+            onClick = { onNavigate(SettingsPage.PLAYBACK) },
+        )
+        SettingsPage.LYRICS -> CategoryRow(
+            title = stringResource(R.string.lyrics),
+            subtitle = stringResource(R.string.text_size_x_bilingual_lyrics, "%.1f".format(player.lyricScale)),
+            icon = AppIcons.LyricsBubble,
+            onClick = { onNavigate(SettingsPage.LYRICS) },
+        )
+        // 2026-10-30：音乐库 → 曲库与存储（维护动作从关于页搬回），摘要跟着换
+        SettingsPage.LIBRARY -> CategoryRow(
+            title = stringResource(R.string.library_and_storage),
+            subtitle = if (minSongDurationSec > 0) {
+                stringResource(R.string.stats_cleanup_filters_under, minSongDurationSec)
+            } else {
+                stringResource(R.string.stats_cleanup_short_audio)
+            },
+            icon = AppIcons.LibraryMusic,
+            onClick = { onNavigate(SettingsPage.LIBRARY) },
+        )
+        // v1.1.80：更新从独立分类卡降为「关于与诊断」里的入口行
+        // 2026-10-30：关于与诊断 → 关于与更新（统计与维护已搬去曲库，诊断降为子页）
+        SettingsPage.ABOUT -> CategoryRow(
+            title = stringResource(R.string.about_updates),
+            subtitle = stringResource(R.string.version_check_for_updates_privacy),
+            icon = AppIcons.Info,
+            onClick = { onNavigate(SettingsPage.ABOUT) },
+        )
+        // 融合后这里不再显示「当前音源模式」（模式已取消），改为说明卡片里有什么。
+        SettingsPage.ONLINE_HUB -> CategoryRow(
+            title = stringResource(R.string.set_lab_online_title),
+            subtitle = stringResource(R.string.settings_online_subtitle),
+            icon = AppIcons.MusicNote,
+            onClick = { onNavigate(SettingsPage.ONLINE_HUB) },
+        )
+        // 实验室功能 —— 实验性入口先放这里，确认稳定后再移出去
+        SettingsPage.LAB -> CategoryRow(
+            title = stringResource(R.string.set_lab_title),
+            subtitle = stringResource(R.string.online_playback_reorder_menu_experimental),
+            icon = AppIcons.Science,
+            onClick = { onNavigate(SettingsPage.LAB) },
+        )
+        else -> Unit
     }
 }
 

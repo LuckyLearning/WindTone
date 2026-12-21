@@ -64,15 +64,17 @@ object AppVisual {
         val Ease: Easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
     }
 
-    // ============================================================ 播放页固定深色底
+    // ============================================================ 播放页固定深色部件
     /**
-     * 手机播放页由 `PlayerThemeGate` 固定为深色（[PhonePlayerColors]）：封面缺失时的渐变底、
-     * 车机/手机封面页的黑胶盘面与轴孔。原先散落在 `PlayerScreen.kt` 里写死，收进 token 统一维护。
+     * 封面缺失时的兜底渐变与黑胶盘面 / 轴孔 / 盘面高光。
+     * v1.3.84 起手机播放页跟随主题明暗（背景 / 遮罩由 `PlayerThemeColors.kt` 按主题派生），
+     * 黑胶盘面本身仍是固定深色，高光用白色低透明度叠层。
      */
     object Player {
         val BackdropStops = listOf(Color(0xFF2C2C2E), Color(0xFF000000))
         val VinylDisc = Color(0xFF121214)
         val VinylSpindle = Color(0xFF08080A)
+        val VinylHighlight = Color.White
     }
 
     /** 在线源加载成功的状态点（原 `OnlineComponents.kt` 内联绿）。 */

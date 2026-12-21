@@ -5,17 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>二、播放页 · 听风 WindTone UI 效果图</title>
 <script>
-/* 主题必须在样式之前定位，避免首帧闪错色：
-   1) 用户手动切过 → 用记住的选择（localStorage）
-   2) 没切过 → 跟随系统 prefers-color-scheme（App 也是跟随系统主题） */
 (function(){
   try{
     var saved=localStorage.getItem('wt-ui-theme');
     var theme=saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     document.documentElement.setAttribute('data-theme',theme);
-  }catch(e){
-    document.documentElement.setAttribute('data-theme','dark');
-  }
+  }catch(e){ document.documentElement.setAttribute('data-theme','dark'); }
 })();
 </script>
 <link rel="stylesheet" href="ui.css">
@@ -26,452 +21,314 @@
 <header class="board-head">
   <div class="bh-row">
     <a class="backdocs" href="index.html">← 效果图总览</a>
-    <div class="bh-title">二、播放页<small>UI 效果图 · 设计基准（第 2 / 7 章）</small></div>
+    <div class="bh-title">二、播放页<small>UI 效果图 · 设计基准（第 2 / 9 章）</small></div>
     <span class="bh-badge"><span id="pageCount">7</span> 屏</span>
-    <span class="bh-badge">对齐 v1.3.78</span>
+    <span class="bh-badge">对齐 v1.3.84 · 2026-12-21</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
-  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html" class="on">播放页</a><a href="03-sheets.html">抽屉与弹窗</a><a href="04-settings.html">设置页</a><a href="05-extras.html">小组件·通知</a><a href="06-car.html">车机版</a><a href="09-online.html">在线与云盘</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
+  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html" class="on">播放页</a><a href="03-sheets.html">弹层与状态</a><a href="04-settings.html">设置页</a><a href="05-extras.html">系统集成</a><a href="06-car.html">车机版</a><a href="09-online.html">云盘·工具</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
 </header>
 
 <div class="wrap">
 <section class="sec" id="sec-player">
-  <div class="sec-hd"><h2>二、播放页</h2><span>PlayerScreen.kt · PlayerPanes.kt · PlayerScreenParts.kt · LyricsPane.kt —— 三页（歌曲信息 / 图片 + 当前一句 / 歌词）/ 音量浮层 / 暂无歌词 / 纯文本 / 沉浸态（手机 + 车机）</span></div>
-  <div class="legend">
-    <b>三页横滑（v1.2.55）</b>：播放页中部是三张横排的页 —— <b>第 1 页 歌曲信息 → 第 2 页 图片 + 当前一句 → 第 3 页 歌词</b>。
-    <b>左右滑翻页</b>；在<b>第 3 页继续左滑 = 下一首</b>，在<b>第 1 页继续右滑 = 上一首</b>，切歌后<b>回到第 2 页</b>。
-    翻页阈值取 <b>min(屏宽 18%, 96dp)</b>（比切歌时代的 12% 更钝：误翻会打断正在读的那一句；宽屏按比例要划 300dp，故加上限），
-    或者甩得够快（900px/s 且至少划动 24px）也算；
-    位移与速度冲突时<b>以位移为准</b>（甩出去又拉回来，本意就是不动）。首尾页越界时跟手乘 0.32 阻力、夹在屏宽 30% 内 ——
-    拖不动多少，但手指能感到「这里到头了」。<br>
-    <b>纵向不再切歌</b>：歌词页的 <code>LazyColumn</code> 本身就是纵向滚动，旧实现靠「滚到边界才认上下滑」绕开冲突，
-    实际用起来分不清「在滚歌词还是在切歌」；现在整根纵轴留给滚动，手势与内容一一对应。<br>
-    <b>翻页不闪屏（v1.2.56 后续修复）</b>：三页相位的「视觉锚点」用播放页本地的 snapshot 状态，翻页提交时与横向位移归零
-    <b>同一帧</b>写入；拿 StateFlow 的页号当锚点会晚一帧重组，中间画出一帧「旧页居中」的回闪。
-    所有改页入口统一走 <code>selectPane</code>（先写锚点、再落盘），由 <code>PlayerPaneAnchorContractTest</code> 守接线。
-    <br>
-    手势<b>只挂中部</b>，不挂整页：底部进度条本身就是横向拖动，挂整页必然抢手势。三页都用 <code>Modifier.offset</code>
-    （影响布局位置）平移出屏 —— 用 <code>graphicsLayer</code> 只改绘制，屏幕外的页仍占着原来的命中区域，会把手势抢走。
-    判据与参数集中在 <code>PlayerSwipe.kt</code>（纯函数，有单测）。
-  </div>
+  <div class="sec-hd"><h2>二、播放页（手机）</h2><span>PlayerScreen.kt · PlayerPanes.kt · LyricsPane.kt · PlayerLayoutSpec.kt —— 三页横排：信息(0) / 图片(1) / 歌词(2)，默认图片页；v1.3.84 统一主题（跟随当前 colorScheme，手机 / 车机同一套）</span></div>
   <div class="board">
-<figure class="fig" id="scr-player-lyrics">
-  <div class="cap"><b>⑫ 播放页 · 歌词态（默认）</b><em>PlayerScreen.kt · LyricsPane（showLyrics = true）</em></div>
+
+<!-- ① 图片页 -->
+<figure class="fig" id="scr-player-art">
+  <div class="cap"><b>① 播放页 · 图片页（默认页 PlayerPane.ART）</b><em>PlayerScreen.kt · PlayerPanes.CoverLyricPane</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="player">
-        <div class="p-top">
+    <div class="statusbar pl" style="background:#000"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app pl">
+      <div class="topbar">
+        <div class="tb-row">
           <button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button>
-          <div class="t-main"><div class="sp"></div></div>
+          <span class="sp"></span>
           <button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button>
         </div>
+      </div>
+      <div class="p-body">
+        <div class="p-mid">
+          <div class="p-cover"><svg><use href="#i-note"/></svg></div>
+          <div class="p-curline">徘徊着的 在路上的</div>
+          <div class="p-trans">I was wandering, on the road</div>
+        </div>
+        <div class="p-dots"><i></i><i class="on"></i><i></i></div>
+        <div class="p-nowrow">
+          <div class="p-now-main">
+            <div class="p-now-title">平凡之路</div>
+            <div class="p-now-artist">朴树 · 猎户星座</div>
+          </div>
+          <button class="ibtn"><svg class="ic ic-22" style="fill:#FA2D48"><use href="#i-heart"/></svg></button>
+        </div>
+        <div class="p-progress"><i style="width:38%"></i><b style="left:38%"></b></div>
+        <div class="p-times"><span>2:04</span><span>5:03</span></div>
+        <div class="p-ctl">
+          <div class="slot"><button class="ibtn" style="color:#fff"><svg class="ic ic-22"><use href="#i-repeat"/></svg></button></div>
+          <div class="mid">
+            <button class="ibtn"><svg class="ic ic-34"><use href="#i-prev"/></svg></button>
+            <div class="p-play"><svg class="ic"><use href="#i-pause"/></svg></div>
+            <button class="ibtn"><svg class="ic ic-34"><use href="#i-next"/></svg></button>
+          </div>
+          <div class="slot"><button class="ibtn"><svg class="ic ic-22"><use href="#i-queue"/></svg></button></div>
+        </div>
+        <div class="p-status">
+          <span class="p-chip"><svg class="ic ic-13"><use href="#i-lyrics"/></svg> 歌词源 · 自动</span>
+          <span class="p-chip">偏移 0 ms</span>
+          <span class="sp"></span>
+          <span>QQ音乐 · 无损</span>
+          <span>·</span><span>队列 23 首</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>三页横排：</b><code>PlayerPane { INFO(0), ART(1), LYRICS(2) }</code>，默认 <code>SettingsDefaults.PLAYER_PANE = 1</code>（图片页），页码由引擎落盘记忆。左右滑翻页，首尾页再向外滑切歌。<b>图片页：</b>封面边长 <code>minOf(maxWidth, maxHeight - 预留) coerceAtLeast(96dp)</code>，上限 320dp（车机 420dp），圆角 24dp，呼吸缩放 1→1.025 + 径向光晕；下方显示当前句（18sp SemiBold）+ 翻译（13sp）。<b>控制行三段式：</b>左槽播放模式（非顺序时用 primary，顺序为 <code>onSurfaceVariant</code>）→ 上一首 / 主键 66dp 白底黑图标（<code>windShadow</code> level 3，按压缩放 0.94）/ 下一首 → 右槽队列。<b>底部三胶囊（仅手机，v1.3.84 P1）：</b>控制行下为「播放模式：xxx / 歌词设置 / 队列 · N」三枚 36dp 高、48dp 触控高的胶囊，点击分别切模式、打开 <code>LyricSetupSheet</code>、打开队列。状态行保留；<b>统一主题：</b>手机与车机播放页都读当前 <code>MaterialTheme.colorScheme</code>（不再锁 <code>PhonePlayerColors</code> 深色）：背景渐变 <code>playerBgStops</code>（深色混比 0.32/0.10、浅色 0.10/0.04），封面遮罩 <code>playerScrimAlphas</code>（深色 0.38/0.55/0.78 黑；浅色 0.58/0.74/0.88 背景色），系统栏明暗由 <code>PlayerSystemBars</code> 同步（退出还原外层）。</p>
+</figure>
+
+<!-- ② 歌词页 -->
+<figure class="fig" id="scr-player-lyrics">
+  <div class="cap"><b>② 播放页 · 歌词页（PlayerPane.LYRICS）</b><em>PlayerScreen.kt · LyricsPane.kt · LyricLineItem</em></div>
+  <div class="phone">
+    <div class="statusbar pl" style="background:#000"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app pl">
+      <div class="topbar">
+        <div class="tb-row">
+          <button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button>
+          <span class="sp"></span>
+          <button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button>
+        </div>
+      </div>
+      <div class="p-body">
         <div class="p-mid">
           <div class="lyr">
-            <div class="lyr-line">一群嗜血的蚂蚁 被腐肉所吸引</div>
-            <div class="lyr-line">我面无表情 看孤独的风景</div>
-            <div class="lyr-line cur">失去你 爱恨 开始分明<span class="tr">Without you, love and hate start to blur</span></div>
-            <div class="lyr-line">失去你 还有什么事好关心</div>
-            <div class="lyr-line">当鸽子不再象征和平</div>
-            <div class="lyr-line">我终于被提醒 广场上喂食的是秃鹰</div>
-            <div class="lyr-line">我用漂亮的押韵 形容被掠夺一空的爱情</div>
-            <div class="mode-hint" data-modehint style="display:none">单曲循环</div>
+            <div class="lyr-line">我曾经跨过山和大海<br>也穿过人山人海</div>
+            <div class="lyr-line">我曾经拥有着的一切<br>转眼都飘散如烟</div>
+            <div class="lyr-line cur">我曾经失落失望失掉所有方向<span class="tr">I once lost hope and lost all direction</span></div>
+            <div class="lyr-line">直到看见平凡才是唯一的答案<span class="tr">Until I saw that ordinary is the only answer</span></div>
+            <div class="lyr-line">当你仍然 还在幻想<span class="tr">When you're still dreaming</span></div>
+            <div class="lyr-line">你的明天</div>
           </div>
         </div>
+        <div class="p-dots"><i></i><i></i><i class="on"></i></div>
         <div class="p-nowrow">
-          <div class="p-now-main"><div class="p-now-title">夜曲</div><div class="p-now-artist">周杰伦</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic"><use href="#i-heart"/></svg></button>
+          <div class="p-now-main">
+            <div class="p-now-title">平凡之路</div>
+            <div class="p-now-artist">朴树 · 猎户星座</div>
+          </div>
+          <button class="ibtn"><svg class="ic ic-22" style="fill:#FA2D48"><use href="#i-heart"/></svg></button>
         </div>
-        <div class="p-progress">
-          <div class="track"><span class="buf" style="width:88%"></span><span class="played" style="width:37%"></span>
-            <span class="thumb" style="left:37%"><i></i></span></div>
-        </div>
-        <div class="p-times"><span>1:24</span><span>3:46</span></div>
+        <div class="p-progress"><i style="width:38%"></i><b style="left:38%"></b></div>
+        <div class="p-times"><span>2:04</span><span>5:03</span></div>
         <div class="p-ctl">
-          <div class="slot"><button class="ibtn mode-on" data-playmode title="播放模式：单曲循环"><svg class="ic"><use href="#i-repeat-one"/></svg></button></div>
+          <div class="slot"><button class="ibtn"><svg class="ic ic-22"><use href="#i-repeat"/></svg></button></div>
           <div class="mid">
             <button class="ibtn"><svg class="ic ic-34"><use href="#i-prev"/></svg></button>
-            <button class="play-main"><svg class="ic ic-34"><use href="#i-pause"/></svg></button>
+            <div class="p-play"><svg class="ic"><use href="#i-pause"/></svg></div>
             <button class="ibtn"><svg class="ic ic-34"><use href="#i-next"/></svg></button>
           </div>
-          <div class="slot end"><button class="ibtn" title="播放队列"><svg class="ic"><use href="#i-queue"/></svg></button></div>
+          <div class="slot"><button class="ibtn"><svg class="ic ic-22"><use href="#i-queue"/></svg></button></div>
         </div>
         <div class="p-status">
-          <span class="chip-lsrc">内嵌同步歌词</span>
-          <span class="right"><span>导入文件夹</span><span>队列 500 首</span></span>
+          <span class="p-chip"><svg class="ic ic-13"><use href="#i-lyrics"/></svg> 歌词源 · 自动</span>
+          <span class="p-chip">偏移 0 ms</span>
+          <span class="sp"></span>
+          <span>QQ音乐 · 无损</span>
+          <span>·</span><span>队列 23 首</span>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>背景为不透明垂直渐变（lerp(background, primary, .32) → .10 → background）；<br>
-  顶栏 = 收起箭头 + 歌词↔封面切换 / 播放设置（歌名/歌手已下移到进度条上方）；<br>
-  歌词：当前行 17.5sp primary 加粗 + primary 10% 底（无竖线指示条），非当前行 15.5sp alpha .42；<br>
-  <b>当前行的强调只靠「颜色 / 字号 / 字重 / 底色」四件事</b>（v1.1.8 起）—— 原先还有一条逐字卡拉OK分支，
-  它要按播放位置逐字染色，已经整体移除；现在这一行不再随进度重组，只在换行时重画；<br>
-  <b>KRC / YRC / 增强 LRC 仍然照读</b>：行内的字级标签（`&lt;mm:ss.xx&gt;` / `&lt;start,dur,0&gt;`）会被剥离干净，
-  只取行首时间戳，按行滚动高亮 —— 直接把这几种文件丢进同目录即可，不必事先转成 `.lrc`；<br>
-  双语副行 13sp（当前行 primary 80%）；空文本行显示「♪」；点击某行可跳转，手动滚动后停止跟随 4 秒；<br>
-  底部状态行：歌词来源 chip（无歌词 / 本地歌词文件 / 本地文本歌词 / 内嵌同步歌词 / 内嵌歌词）+「偏移 Xms」+「睡眠 M:SS」，右侧歌曲来源「导入文件夹」与「队列 N 首」。</p>
+  <p class="note"><b>歌词排版（v1.3.84 P1）：</b>手机 / 车机统一读当前 colorScheme：当前行 <code>28×scale sp</code> Bold、<code>onBackground</code>、<code>primary 10%</code> 圆角 16dp 底板（padding 横 14 / 纵 9）+ 句下 28×4dp primary 短标；非当前行 <code>15.5×scale sp</code> Normal、透明度 0.55、<code>lyricSecondaryColor</code>（深色 onSurfaceVariant；浅色向 onBackground 混 20%，对背景与遮罩 ≥3:1）；翻译当前 0.8 / 非当前同次级色、<code>13×scale sp</code>、行高 18；行高按 <code>(36×scale / 25×scale)sp</code> 滚动；仅「逐行高亮」一种精度。长按某句 = 按该句时间戳反算并设置偏移绝对值；点击歌词跳转默认关（设置 → 歌词可开）。</p>
 </figure>
 
-<figure class="fig" id="scr-player-car">
-  <div class="cap"><b>⑫D 播放页 · 沉浸态（歌词态 · 5 秒无操作）</b><em>PlayerScreen.kt · immersive —— 歌词态 5 秒无操作触发（手机 / 车机通用）；车机横屏见第六节 ㊲（v3 布局：左导航 + 内容区 + 底部播放条）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="player car">
-        <div class="p-mid">
-          <div class="lyr carlyr">
-            <div class="lyr-line">一群嗜血的蚂蚁 被腐肉所吸引</div>
-            <div class="lyr-line">我面无表情 看孤独的风景</div>
-            <div class="lyr-line cur">失去你 爱恨 开始分明<span class="tr">Without you, love and hate start to blur</span></div>
-            <div class="lyr-line">失去你 还有什么事好关心</div>
-            <div class="lyr-line">当鸽子不再象征和平</div>
-            <div class="lyr-line">我终于被提醒 广场上喂食的是秃鹰</div>
-          </div>
-        </div>
-        <div class="p-nowrow">
-          <div class="p-now-main" style="flex:0 1 auto">
-            <div class="p-now-title">夜曲</div><div class="p-now-artist">周杰伦</div>
-          </div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic"><use href="#i-heart"/></svg></button>
-        </div>
-        <div class="p-progress">
-          <div class="track"><span class="buf" style="width:88%"></span><span class="played" style="width:37%"></span>
-            <span class="thumb" style="left:37%"><i></i></span></div>
-        </div>
-        <div class="p-times"><span>1:24</span><span>3:46</span></div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点（沉浸态 · 手机 / 车机通用）：</b>歌词态下生效（<code>immersive = showLyrics</code>，封面态不收起）。
-  播放页歌词态 <b>5 秒无触摸</b>后进入沉浸态：<b>顶栏、控制键行、底部状态行收起</b>，
-  <b>歌名行（歌名 + 歌手 + 红心）保留</b>，贴在进度条上方——即保留<b>歌词区（占满剩余空间）+ 歌名行 + 进度条 + 时间</b>；
-  车机版式下红心<b>紧跟在歌名/歌手后面</b>（不贴屏幕最右缘——驾驶时视线不用扫到边上），手机版仍为「标题占满 + 红心贴右」；
-  任意触摸（点按钮、拖进度条、滑歌词、按返回键——返回键此时先恢复界面而不是退出播放页）立即退出沉浸态并重新计时 5 秒。<br>
-  进入沉浸态时内容区最大宽度限制（760dp）解除，歌词铺满整屏宽度。<br>
-  车载模式歌词整体放大 <b>1.5 倍</b>（在用户「歌词大小」缩放基础上再乘：正文 15.5sp→约 23sp、当前行 17.5sp→约 26sp），
-  行距与「颜色 / 字号 / 字重 / 底色」的强调规则与普通模式一致（普通模式另见 ⑫）——车机屏离驾驶位 60~70cm，手机字号瞄一眼读不清。<br>
-  触发前提：无 —— 打开播放页并停在歌词态即可（手机 / 车机一致）。车载模式在此之上额外提供「启动直进播放页 + 锁横屏 + 歌词放大 1.5 倍」；车机横屏见第六节 ㊲（同一个 <code>PlayerScreen</code>，外壳换成左导航 + 内容区）。</p>
-</figure>
-
-<figure class="fig" id="scr-player-cover">
-  <div class="cap"><b>⑬ 播放页 · 第 2 页：图片 + 当前一句</b><em>PlayerScreen.kt · PlayerPanes.kt(CoverLyricPane) + PlayerPaneDots</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="player">
-        <div class="p-top">
-          <button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button>
-          <div class="t-main"><div class="sp"></div></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button>
-        </div>
-        <div class="p-mid">
-          <div class="p-cover">
-            <div class="cov cov-292 c2"><svg><use href="#i-note"/></svg></div>
-            <div class="cover-lyric">为你弹奏萧邦的夜曲</div>
-            <div class="cover-lyric tr">Playing Chopin's Nocturne for you</div>
-          </div>
-          <div class="p-dots"><span class="p-dot"><i></i></span><span class="p-dot on"><i></i></span><span class="p-dot"><i></i></span></div>
-          <div class="mode-hint" data-modehint style="display:block">随机播放</div>
-        </div>
-        <div class="p-nowrow">
-          <div class="p-now-main"><div class="p-now-title">夜曲</div><div class="p-now-artist">周杰伦</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic"><use href="#i-heart"/></svg></button>
-        </div>
-        <div class="p-progress">
-          <div class="track"><span class="buf" style="width:88%"></span><span class="played" style="width:37%"></span>
-            <span class="thumb" style="left:37%"><i></i></span></div>
-        </div>
-        <div class="p-times"><span>1:24</span><span>3:46</span></div>
-        <div class="p-ctl">
-          <div class="slot"><button class="ibtn mode-on" data-playmode title="播放模式：随机播放"><svg class="ic"><use href="#i-shuffle"/></svg></button></div>
-          <div class="mid">
-            <button class="ibtn"><svg class="ic ic-34"><use href="#i-prev"/></svg></button>
-            <button class="play-main"><svg class="ic ic-34"><use href="#i-pause"/></svg></button>
-            <button class="ibtn"><svg class="ic ic-34"><use href="#i-next"/></svg></button>
-          </div>
-          <div class="slot end"><button class="ibtn" title="播放队列"><svg class="ic"><use href="#i-queue"/></svg></button></div>
-        </div>
-        <div class="p-status">
-          <span class="chip-lsrc">内嵌同步歌词</span>
-          <span class="right"><span>导入文件夹</span><span>队列 500 首</span></span>
-        </div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点（v1.2.55 三页）：</b>中部改成三张横排的页，<b>左右滑翻页</b>：
-  <b>第 1 页 歌曲信息 → 第 2 页 图片 + 当前一句 → 第 3 页 歌词</b>；
-  在<b>第 3 页继续左滑 = 下一首</b>，在<b>第 1 页继续右滑 = 上一首</b>，切歌后<b>回到第 2 页</b>（新封面 + 新的一句）。
-  <b>上下滑不再切歌</b> —— 纵向整根轴留给歌词滚动。<br>
-  图片页 = 封面 292dp（车机上限 420dp，播放时呼吸缩放 1.0↔1.025）+ <b>当前这一句</b> 18sp/600（次级副行 13sp，有译文才出现）；
-  双击封面仍是播放 / 暂停。原来封面下方那行「专辑 / 文件名 / 手势提示」随三页改版一起取消 —— 专辑与文件信息都在第 1 页，不必重复。<br>
-  <b>页码点</b>贴中部区域底部居中（8dp/6dp 圆点，可点跳页），不占顶栏也不占控制区：顶栏在车机被歌名占满、手机只剩返回与播放设置两枚，只有跟着内容走才能在两端摆出同一套版式。<br>
-  <b>手机顶栏那枚「歌词 ↔ 图片」二态键已于 v1.2.57 删除</b>：三页横滑与页码点已覆盖同一件事，
-  多一个入口只让顶栏更挤（2026-11-15 用户确认）。手机顶栏现为「返回 · 留空 · 播放设置」。
-  <b>场景芯片（驾车 / 通勤 / 助眠 / 关闭）同时改为仅车机显示</b>：手机上这 4 枚占掉控制行上方整整一行。</p>
-</figure>
-
+<!-- ③ 信息页 -->
 <figure class="fig" id="scr-player-info">
-  <div class="cap"><b>⑬b 播放页 · 第 1 页：歌曲信息</b><em>PlayerPanes.kt(SongInfoPane) · 数据 = Song 快照 + loadSongFacts（轻量，先出）+ loadSongAudioInfo（音频参数，落位后后台补）</em></div>
+  <div class="cap"><b>③ 播放页 · 信息页（PlayerPane.INFO）</b><em>PlayerPanes.kt · SongInfoPane（信息来自 loadSongFacts / loadSongAudioInfo）</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="player">
-        <div class="p-top">
+    <div class="statusbar pl" style="background:#000"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app pl">
+      <div class="topbar">
+        <div class="tb-row">
           <button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button>
-          <div class="t-main"><div class="sp"></div></div>
+          <span class="sp"></span>
           <button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button>
         </div>
-        <div class="p-mid">
-          <div class="p-info">
-            <div class="p-info-head">
-              <div class="cov cov-56 c2"><svg><use href="#i-note"/></svg></div>
-              <div style="min-width:0">
-                <div class="p-info-title">夜曲</div>
-                <div class="p-info-sub">周杰伦</div>
-              </div>
-            </div>
-            <div class="p-info-group">
-              <h4>标签信息</h4>
-              <div class="p-info-card">
-                <div class="p-info-row"><b>专辑</b><span>十一月的萧邦</span></div>
-                <div class="p-info-row"><b>专辑艺人</b><span>周杰伦</span></div>
-                <div class="p-info-row"><b>年份</b><span>2005</span></div>
-                <div class="p-info-row"><b>流派</b><span>华语流行</span></div>
-                <div class="p-info-row"><b>音轨</b><span>第 1 碟 · 第 1 首</span></div>
-              </div>
-            </div>
-            <div class="p-info-group">
-              <h4>文件信息</h4>
-              <div class="p-info-card">
-                <div class="p-info-row"><b>容器</b><span>FLAC</span></div>
-                <div class="p-info-row"><b>编码</b><span>FLAC</span></div>
-                <div class="p-info-row"><b>采样率</b><span>96 kHz</span></div>
-                <div class="p-info-row"><b>位深</b><span>24 bit</span></div>
-                <div class="p-info-row"><b>码率</b><span>2304 kbps</span></div>
-                <div class="p-info-row"><b>路径</b><span>/storage/emulated/0/Music/十一月的萧邦/01 夜曲.flac</span></div>
-              </div>
-            </div>
-            <div class="p-info-group">
-              <h4>所在歌单</h4>
-              <div class="p-info-card">
-                <div class="p-info-chips"><span class="p-info-chip">我的收藏</span><span class="p-info-chip">开车常听</span><span class="p-info-chip">周杰伦全集</span></div>
-              </div>
-            </div>
-            <div class="p-info-group">
-              <h4>播放统计</h4>
-              <div class="p-info-card">
-                <div class="p-info-row"><b>播放次数</b><span>42</span></div>
-                <div class="p-info-row"><b>上次播放</b><span>2026-11-13 08:12</span></div>
-                <div class="p-info-row"><b>累计收听</b><span>1:58:06</span></div>
-                <div class="p-info-row"><b>加入曲库</b><span>2026-09-30 21:04</span></div>
-              </div>
+      </div>
+      <div class="p-body">
+        <div class="scroll">
+          <div class="p-info-head">
+            <div class="cov c1" style="--cov-a:#5A6CF0;--cov-b:#8C3DE0"><svg><use href="#i-note"/></svg></div>
+            <div style="flex:1;min-width:0">
+              <div class="p-now-title">平凡之路</div>
+              <div class="p-now-artist">朴树 · 猎户星座</div>
+              <div class="p-now-artist">已收藏</div>
             </div>
           </div>
-          <div class="p-dots"><span class="p-dot on"><i></i></span><span class="p-dot"><i></i></span><span class="p-dot"><i></i></span></div>
-        </div>
-        <div class="p-nowrow">
-          <div class="p-now-main"><div class="p-now-title">夜曲</div><div class="p-now-artist">周杰伦</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic"><use href="#i-heart"/></svg></button>
-        </div>
-        <div class="p-progress">
-          <div class="track"><span class="buf" style="width:88%"></span><span class="played" style="width:37%"></span>
-            <span class="thumb" style="left:37%"><i></i></span></div>
-        </div>
-        <div class="p-times"><span>1:24</span><span>3:46</span></div>
-        <div class="p-ctl">
-          <div class="slot"><button class="ibtn mode-on" data-playmode title="播放模式：随机播放"><svg class="ic"><use href="#i-shuffle"/></svg></button></div>
-          <div class="mid">
-            <button class="ibtn"><svg class="ic ic-34"><use href="#i-prev"/></svg></button>
-            <button class="play-main"><svg class="ic ic-34"><use href="#i-pause"/></svg></button>
-            <button class="ibtn"><svg class="ic ic-34"><use href="#i-next"/></svg></button>
+          <div class="info-group">
+            <h4>在线来源</h4>
+            <div class="fact"><span>来源</span><span>QQ音乐</span></div>
+            <div class="fact"><span>音质</span><span>无损（已降级）</span></div>
+            <div class="fact"><span>状态</span><span>在线播放</span></div>
           </div>
-          <div class="slot end"><button class="ibtn" title="播放队列"><svg class="ic"><use href="#i-queue"/></svg></button></div>
-        </div>
-        <div class="p-status">
-          <span class="chip-lsrc">内嵌同步歌词</span>
-          <span class="right"><span>导入文件夹</span><span>队列 500 首</span></span>
+          <div class="info-group">
+            <h4>文件参数</h4>
+            <div class="fact"><span>容器 / 编码</span><span>FLAC · flac</span></div>
+            <div class="fact"><span>采样率 / 位深</span><span>44.1 kHz · 16 bit</span></div>
+            <div class="fact"><span>码率</span><span>1411 kbps</span></div>
+            <div class="fact"><span>时长 / 大小</span><span>5:03 · 42.6 MB</span></div>
+          </div>
+          <div class="info-group">
+            <h4>所在列表</h4>
+            <div class="chips tight" style="padding:0"><span class="chip pri">我的收藏</span><span class="chip">通勤循环</span><span class="chip">华语流行精选</span></div>
+          </div>
+          <div class="info-group">
+            <h4>播放统计</h4>
+            <div class="fact"><span>播放次数</span><span>28 次</span></div>
+            <div class="fact"><span>累计收听</span><span>2 小时 21 分</span></div>
+            <div class="fact"><span>上次播放</span><span>2026-12-20 22:14</span></div>
+          </div>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>四组信息 —— <b>标签</b>（专辑 / 专辑艺人 / 年份 / 流派 / 音轨 + 碟号）、
-  <b>文件</b>（容器 / 编码 / 采样率 / 声道 / 位深 / 码率 / 时长 / 大小 / 路径）、
-  <b>所在歌单</b>（用户歌单；收藏中时额外多一枚「我的收藏」）、
-  <b>播放统计</b>（播放次数 / 上次播放 / 累计收听 / 加入曲库）。<br>
-  缺值的行显示 <code>—</code> 并压暗而不是整行消失 —— 不显示会让人以为应用漏了字段，而「这个文件本来没这个标签」本身也是信息。<br>
-  数据分两路：<b>Song 快照</b>（进页即有）+ <b>进页拉一次的派生数据</b>（歌单归属 / 播放统计 / 音频参数）。
-  派生数据没回来之前先显示已有值，不摆骨架条 —— 这里的绝大部分行本来就有值。<br>
-  该页内容可纵向滚动（<code>verticalScroll</code>）；车机同款版式只放大字号（标题 20sp / 值 17sp / 标签 15sp）。</p>
+  <p class="note"><b>内容分两路：</b>轻量数据（所在列表 / 播放统计 / 标签）与重量数据（MediaExtractor 音频参数，无损还要解码 3 秒 PCM 判假无损）只在信息页可见时加载。头部只保留「小封面 + 歌名 / 歌手 / 专辑」，旧的标签信息区已撤。「所在列表」胶囊可点：收起播放页跳到对应列表（本地列表 / 在线订阅 / 我的收藏）。在线曲额外显示「在线来源」组（来源 / 实际音质或降级 / 状态）；本地曲只有文件参数。</p>
 </figure>
 
+<!-- ④ 沉浸态 -->
+<figure class="fig" id="scr-player-immersive">
+  <div class="cap"><b>④ 播放页 · 沉浸态（歌词页 5 秒无操作）</b><em>PlayerScreen.kt · immersive = showLyrics &amp;&amp; immersiveOn</em></div>
+  <div class="phone">
+    <div class="statusbar pl" style="background:#000"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app pl">
+      <div class="p-body" style="padding-top:18px">
+        <div class="p-mid">
+          <div class="lyr">
+            <div class="lyr-line">当你仍然 还在幻想<span class="tr">When you're still dreaming</span></div>
+            <div class="lyr-line">你的明天</div>
+            <div class="lyr-line cur">我曾经毁了我的一切<span class="tr">I once destroyed everything I had</span></div>
+            <div class="lyr-line">只想永远地离开<span class="tr">Just wanted to leave forever</span></div>
+            <div class="lyr-line">我曾经堕入无边黑暗</div>
+            <div class="lyr-line">想挣扎无法自拔</div>
+          </div>
+        </div>
+        <div class="p-nowrow">
+          <div class="p-now-main"><div class="p-now-title">平凡之路</div><div class="p-now-artist">朴树 · 猎户星座</div></div>
+          <button class="ibtn"><svg class="ic ic-22" style="fill:#FA2D48"><use href="#i-heart"/></svg></button>
+        </div>
+        <div class="p-progress"><i style="width:52%"></i><b style="left:52%"></b></div>
+        <div class="p-times"><span>2:37</span><span>5:03</span></div>
+        <div style="height:6px"></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>触发：</b>仅歌词页（<code>showLyrics</code>）且 5 秒无操作时置 <code>immersiveOn</code>，任意触摸立即恢复并重新计时。<b>保留：</b>歌词、歌名行（含红心）、进度条与时间；<b>隐藏：</b>顶栏、页码点、控制行、状态行（手机）/ 场景 chips（车机）。图片页与信息页不进入沉浸态。车机沉浸态见第六章。</p>
+</figure>
+
+<!-- ⑤ 音量浮层 -->
 <figure class="fig" id="scr-player-vol">
-  <div class="cap"><b>⑭ 播放页 · 音量浮层（历史版式）</b><em>PlayerScreen.kt · 纵向滑动手势已于 2026-10-30 删除，此屏仅留作版式参考</em></div>
+  <div class="cap"><b>⑤ 播放页 · 音量浮层</b><em>PlayerScreen.kt · VolumeHud（约 1.2s 自动消失）</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="player">
-        <div class="p-top">
-          <button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button>
-          <div class="t-main"><div class="sp"></div></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-lyrics"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button>
-        </div>
+    <div class="statusbar pl" style="background:#000"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app pl">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button><span class="sp"></span><button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button></div></div>
+      <div class="p-body">
         <div class="p-mid">
-          <div class="p-cover">
-            <div class="cov cov-292 c3"><svg><use href="#i-note"/></svg></div>
-            <div class="cover-album">What's Going On…?</div>
-            <div class="cover-file">富士山下.mp3 · 320 kbps</div>
-            <div class="ghost-chip">双击暂停 · 左右滑翻页</div>
-          </div>
-          <div class="vol-hud"><svg class="ic"><use href="#i-vol"/></svg><b>62%</b></div>
+          <div class="p-cover"><svg><use href="#i-note"/></svg></div>
+          <div class="p-curline">我曾经跨过山和大海</div>
+          <div class="p-trans">I once crossed mountains and seas</div>
         </div>
-        <div class="p-nowrow">
-          <div class="p-now-main"><div class="p-now-title">富士山下</div><div class="p-now-artist">陈奕迅</div></div>
-          <button class="ibtn" title="收藏"><svg class="ic ic-outline"><use href="#i-heart"/></svg></button>
-        </div>
-        <div class="p-progress">
-          <div class="track"><span class="buf" style="width:96%"></span><span class="played" style="width:64%"></span>
-            <span class="thumb" style="left:64%"><i></i></span></div>
-        </div>
-        <div class="p-times"><span>2:47</span><span>4:19</span></div>
+        <div class="p-dots"><i></i><i class="on"></i><i></i></div>
+        <div class="p-nowrow"><div class="p-now-main"><div class="p-now-title">平凡之路</div><div class="p-now-artist">朴树 · 猎户星座</div></div><button class="ibtn"><svg class="ic ic-22" style="fill:#FA2D48"><use href="#i-heart"/></svg></button></div>
+        <div class="p-progress"><i style="width:38%"></i><b style="left:38%"></b></div>
+        <div class="p-times"><span>2:04</span><span>5:03</span></div>
         <div class="p-ctl">
-          <div class="slot"><button class="ibtn mode-on" data-playmode title="播放模式：列表循环"><svg class="ic"><use href="#i-repeat"/></svg></button></div>
-          <div class="mid">
-            <button class="ibtn"><svg class="ic ic-34"><use href="#i-prev"/></svg></button>
-            <button class="play-main"><svg class="ic ic-34"><use href="#i-pause"/></svg></button>
-            <button class="ibtn"><svg class="ic ic-34"><use href="#i-next"/></svg></button>
-          </div>
-          <div class="slot end"><button class="ibtn" title="播放队列"><svg class="ic"><use href="#i-queue"/></svg></button></div>
+          <div class="slot"><button class="ibtn"><svg class="ic ic-22"><use href="#i-repeat"/></svg></button></div>
+          <div class="mid"><button class="ibtn"><svg class="ic ic-34"><use href="#i-prev"/></svg></button><div class="p-play"><svg class="ic"><use href="#i-pause"/></svg></div><button class="ibtn"><svg class="ic ic-34"><use href="#i-next"/></svg></button></div>
+          <div class="slot"><button class="ibtn"><svg class="ic ic-22"><use href="#i-queue"/></svg></button></div>
         </div>
-        <div class="p-status">
-          <span class="chip-lsrc">本地歌词文件</span><span class="chip-lsrc">睡眠 28:14</span>
-          <span class="right"><span>媒体库</span><span>队列 500 首</span></span>
-        </div>
+        <div class="p-status"><span class="p-chip">歌词源 · 自动</span><span class="p-chip">偏移 0 ms</span><span class="sp"></span><span>QQ音乐 · 无损</span></div>
+      </div>
+      <div class="p-vol">
+        <svg class="ic ic-22"><use href="#i-vol"/></svg>
+        <b>65%</b>
+        <div class="bar"><i style="width:65%"></i></div>
+        <small>音量</small>
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点（手势已改）：</b>当前三页横滑模型下，封面区<b>双击暂停 / 左右滑翻页 / 纵向不设手势</b>；判据为「位移 ≥ min(屏宽 18%, 96dp)」或「甩速 ≥ 900px/s 且至少划动 24px」，位移优先，松手后滑到目标页或回弹；首尾页越界带 0.32 阻力。图中的音量浮层与「上下滑调音量（每 42px 一档）」是 <b>2026-10-30 之前</b>的旧版式，纵滑手势已整体删除，音量走系统音量键 / 车机旋钮；这一屏保留只为记录浮层配色与版式，不代表当前交互。</p>
+  <p class="note"><b>行为：</b>播放页纵向滑动或车机方向盘 / 旋钮调音量时出现居中浮层，显示音量图标、百分比与进度；约 1.2 秒无操作自动消失。浮层不改变布局，仅覆盖中部；播放页的左右滑用于三页切换 / 切歌，不再用于音量。</p>
 </figure>
 
+<!-- ⑥ 暂无歌词 -->
 <figure class="fig" id="scr-player-nolyric">
-  <div class="cap"><b>⑮ 播放页 · 暂无歌词</b><em>LyricsPane.kt · NoLyricsHint</em></div>
+  <div class="cap"><b>⑥ 播放页 · 暂无歌词</b><em>LyricsPane.kt · NoLyricsHint(onSearchLyrics)</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="player">
-        <div class="p-top">
-          <button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button>
-          <div class="t-main"><div class="sp"></div></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button>
-        </div>
+    <div class="statusbar pl" style="background:#000"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app pl">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button><span class="sp"></span><button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button></div></div>
+      <div class="p-body">
         <div class="p-mid">
           <div class="no-lyric">
+            <svg class="ic"><use href="#i-lyrics"/></svg>
             <div class="t">暂无歌词</div>
-            <div class="d">歌词获取顺序：
-1. 音频同目录的同名 .lrc / .krc / .yrc 文件
-2. 音频文件内嵌歌词（MP3 的 USLT/SYLT、FLAC/Ogg 的 LYRICS、M4A 的 ©lyr）
-
-把歌词文件放到歌曲同一目录，或在电脑上用音乐标签工具写入内嵌歌词即可。</div>
+            <div class="s">歌词获取顺序：<br>1. 云盘同目录侧车（.lrc / .krc / .yrc / .txt）<br>2. 音频同目录同名歌词文件<br>3. 音频内嵌歌词<br>4. 本机曲库同名曲歌词</div>
+            <button class="btn sm" style="margin-top:6px">搜索歌词</button>
           </div>
         </div>
-        <div class="p-nowrow">
-          <div class="p-now-main"><div class="p-now-title">海阔天空</div><div class="p-now-artist">Beyond</div></div>
-          <button class="ibtn" title="收藏"><svg class="ic ic-outline"><use href="#i-heart"/></svg></button>
-        </div>
-        <div class="p-progress">
-          <div class="track"><span class="buf" style="width:100%"></span><span class="played" style="width:12%"></span>
-            <span class="thumb" style="left:12%"><i></i></span></div>
-        </div>
-        <div class="p-times"><span>0:38</span><span>5:22</span></div>
+        <div class="p-dots"><i></i><i></i><i class="on"></i></div>
+        <div class="p-nowrow"><div class="p-now-main"><div class="p-now-title">夜曲</div><div class="p-now-artist">周杰伦 · 十一月的萧邦</div></div><button class="ibtn"><svg class="ic ic-22"><use href="#i-heart"/></svg></button></div>
+        <div class="p-progress"><i style="width:20%"></i><b style="left:20%"></b></div>
+        <div class="p-times"><span>0:46</span><span>3:46</span></div>
         <div class="p-ctl">
-          <div class="slot"><button class="ibtn mode-off" data-playmode title="播放模式：顺序播放"><svg class="ic"><use href="#i-seq"/></svg></button></div>
-          <div class="mid">
-            <button class="ibtn"><svg class="ic ic-34"><use href="#i-prev"/></svg></button>
-            <button class="play-main"><svg class="ic ic-34"><use href="#i-play"/></svg></button>
-            <button class="ibtn"><svg class="ic ic-34"><use href="#i-next"/></svg></button>
-          </div>
-          <div class="slot end"><button class="ibtn" title="播放队列"><svg class="ic"><use href="#i-queue"/></svg></button></div>
+          <div class="slot"><button class="ibtn"><svg class="ic ic-22"><use href="#i-repeat"/></svg></button></div>
+          <div class="mid"><button class="ibtn"><svg class="ic ic-34"><use href="#i-prev"/></svg></button><div class="p-play"><svg class="ic"><use href="#i-pause"/></svg></div><button class="ibtn"><svg class="ic ic-34"><use href="#i-next"/></svg></button></div>
+          <div class="slot"><button class="ibtn"><svg class="ic ic-22"><use href="#i-queue"/></svg></button></div>
         </div>
-        <div class="p-status">
-          <span class="chip-lsrc">无歌词</span>
-          <span class="right"><span>本地文件</span><span>队列 500 首</span></span>
-        </div>
+        <div class="p-status"><span class="p-chip">歌词源 · 无</span><span class="sp"></span><span>本地 · 内嵌</span></div>
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>无歌词时不隐藏歌词区，而是给出获取路径说明（信任感 + 可自助解决），手机档保留「搜索歌词」文字按钮（用户主动触发，不自动联网）；
-  顺序播放档位下播放模式图标用 onSurfaceVariant，其余三档用 primary，便于一眼分辨「非循环」状态。<br>
-  <b>v1.3.78：</b>车机档无歌词态改为 ≥76dp×240dp 实心主按钮「搜索歌词」（见 06-car ㊲B）；歌词高亮统一由主题 <code>colorScheme</code> 派生；播放页「播放设置」歌词分组的偏移控件提供两排细调（±0.1s / ±0.5s）。</p>
+  <p class="note"><b>占位态：</b>本地无 .lrc / 内嵌歌词，或云盘曲未找到侧车歌词时如实显示，不自动联网搜词。列出歌词获取顺序与解决建议；主按钮「搜索歌词」由用户主动触发 <code>LyricsSearchSheet</code>（见第三章）。</p>
 </figure>
 
+<!-- ⑦ 纯文本歌词 / 加载中 -->
 <figure class="fig" id="scr-player-plain">
-  <div class="cap"><b>⑯ 播放页 · 纯文本歌词 / 加载中</b><em>LyricsPane.kt · PlainLyrics · LyricsLoading</em></div>
+  <div class="cap"><b>⑦ 播放页 · 纯文本歌词 / 加载中</b><em>LyricsPane.kt · PlainLyrics · LyricsLoading</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="player">
-        <div class="p-top">
-          <button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button>
-          <div class="t-main"><div class="sp"></div></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button>
-        </div>
+    <div class="statusbar pl" style="background:#000"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app pl">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button><span class="sp"></span><button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button></div></div>
+      <div class="p-body">
         <div class="p-mid">
-          <div class="plain-note">纯文本歌词（无时间轴）</div>
-          <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;text-align:center">
-            <div style="font-size:15px;line-height:1.75;color:var(--on-bg)">这一路上走走停停 顺着少年漂流的痕迹</div>
-            <div style="font-size:15px;line-height:1.75;color:var(--on-bg)">迈出车站的前一刻 竟有些犹豫</div>
-            <div style="font-size:15px;line-height:1.75;color:var(--on-bg)">不禁笑这近乡情怯 仍无可避免</div>
-            <div style="font-size:15px;line-height:1.75;color:var(--on-bg)">而长野的天 依旧那么暖</div>
-            <div style="font-size:15px;line-height:1.75;color:var(--on-bg)">风吹起了从前</div>
+          <div class="lyr">
+            <div class="lyr-line" style="color:rgba(255,255,255,.78)">夜曲<br>一群嗜血的蚂蚁<br>被腐肉所吸引<br>我面无表情<br>看孤独的风景<br>失去你 爱恨开始分明<br>失去你 还有什么事好关心</div>
+            <div class="p-trans" style="margin-top:6px">纯文本歌词（无时间轴）</div>
           </div>
-          <div style="display:flex;flex-direction:column;gap:16px;margin-top:18px">
-            <div style="height:14px;width:46%;border-radius:7px;background:var(--c-highest);margin:0 auto"></div>
-            <div style="height:14px;width:62%;border-radius:7px;background:var(--c-highest);margin:0 auto"></div>
-            <div style="height:14px;width:46%;border-radius:7px;background:var(--c-highest);margin:0 auto"></div>
-          </div>
-          <div style="font-size:11px;color:var(--on-surface-variant);text-align:center;margin-top:10px">↑ 上方为纯文本歌词态，下方三条灰条是「歌词加载中」骨架</div>
         </div>
-        <div class="p-nowrow">
-          <div class="p-now-main"><div class="p-now-title">起风了</div><div class="p-now-artist">买辣椒也用券</div></div>
-          <button class="ibtn" title="收藏"><svg class="ic ic-outline"><use href="#i-heart"/></svg></button>
-        </div>
-        <div class="p-progress">
-          <div class="track"><span class="buf" style="width:70%"></span><span class="played" style="width:22%"></span>
-            <span class="thumb" style="left:22%"><i></i></span></div>
-        </div>
-        <div class="p-times"><span>1:08</span><span>5:11</span></div>
+        <div class="p-dots"><i></i><i></i><i class="on"></i></div>
+        <div class="p-nowrow"><div class="p-now-main"><div class="p-now-title">夜曲</div><div class="p-now-artist">周杰伦 · 十一月的萧邦</div></div><button class="ibtn"><svg class="ic ic-22" style="fill:#FA2D48"><use href="#i-heart"/></svg></button></div>
+        <div class="p-progress"><i style="width:20%"></i><b style="left:20%"></b></div>
+        <div class="p-times"><span>0:46</span><span>3:46</span></div>
         <div class="p-ctl">
-          <div class="slot"><button class="ibtn mode-on" data-playmode title="播放模式：列表循环"><svg class="ic"><use href="#i-repeat"/></svg></button></div>
-          <div class="mid">
-            <button class="ibtn"><svg class="ic ic-34"><use href="#i-prev"/></svg></button>
-            <button class="play-main"><svg class="ic ic-34"><use href="#i-pause"/></svg></button>
-            <button class="ibtn"><svg class="ic ic-34"><use href="#i-next"/></svg></button>
-          </div>
-          <div class="slot end"><button class="ibtn" title="播放队列"><svg class="ic"><use href="#i-queue"/></svg></button></div>
+          <div class="slot"><button class="ibtn"><svg class="ic ic-22"><use href="#i-repeat"/></svg></button></div>
+          <div class="mid"><button class="ibtn"><svg class="ic ic-34"><use href="#i-prev"/></svg></button><div class="p-play"><svg class="ic"><use href="#i-pause"/></svg></div><button class="ibtn"><svg class="ic ic-34"><use href="#i-next"/></svg></button></div>
+          <div class="slot"><button class="ibtn"><svg class="ic ic-22"><use href="#i-queue"/></svg></button></div>
         </div>
-        <div class="p-status">
-          <span class="chip-lsrc">本地文本歌词</span><span class="chip-lsrc">偏移 -300ms</span>
-          <span class="right"><span>导入文件夹</span><span>队列 500 首</span></span>
-        </div>
+        <div class="p-status"><span class="p-chip">歌词源 · 内嵌</span><span class="sp"></span><span>本地 · 纯文本</span></div>
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>纯文本歌词（无时间轴）顶部标注「纯文本歌词（无时间轴）」，正文 15×scale sp / 行高 26×scale sp，可垂直滚动；
-  歌词加载中是 3 行灰条（中行 62%、其余 46%，高 14dp 圆角 7dp）。歌词字号与偏移在「播放设置」抽屉里调，逐曲生效。</p>
+  <p class="note"><b>纯文本：</b>无时间轴时整段居中静态展示，标注「纯文本歌词（无时间轴）」，不参与当前行高亮。<b>加载中：</b>歌词仍在解析时在歌词区显示加载占位，顶栏与控制行保持可操作；加载失败降级到「暂无歌词」占位。</p>
 </figure>
 
   </div>
-</section>
-
   <div class="pagenav">
     <a href="01-main.html">← 主界面</a>
-    <a href="index.html">↑ 全部屏</a>
-    <a href="03-sheets.html">抽屉与弹窗 →</a>
+    <span class="pn-mid">共 7 屏 · 对应 Compose：PlayerScreen.kt / PlayerPanes.kt / LyricsPane.kt / PlayerLayoutSpec.kt</span>
+    <a href="03-sheets.html">下一章：弹层与状态 →</a>
   </div>
+</section>
 </div>
-
 <script src="ui.js"></script>
 </body>
 </html>

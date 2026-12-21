@@ -76,7 +76,7 @@ object SourceMenus {
         is SourceMenuItem.Library ->
             !aliyunActive && item.view == currentView
         is SourceMenuItem.Lx ->
-            item.section == lxSection
+            !aliyunActive && item.section == lxSection
         SourceMenuItem.Aliyun ->
             aliyunActive
         SourceMenuItem.ScanScope, SourceMenuItem.Settings -> false

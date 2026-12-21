@@ -27,14 +27,12 @@ import androidx.compose.ui.unit.sp
  */
 internal data class CarMetrics(
     val compact: Boolean,
-    val navWidth: Dp,
-    val navIcon: Dp,
-    val navPadH: Dp,
-    val navPadV: Dp,
-    val navItemGap: Dp,
-    val navTextSp: TextUnit,
-    val navTitleSp: TextUnit,
-    val navCorner: Dp,
+    /** v1.3.84 P3：车机左导航改为 96dp 图标栏（原 208dp 文字行）。 */
+    val railWidth: Dp,
+    /** 图标栏单项最小高度（≥ CAR_TOUCH_TARGET 76dp，不压缩触控目标） */
+    val railButton: Dp,
+    val railIcon: Dp,
+    val railLabelSp: TextUnit,
     val headerPadH: Dp,
     val headerPadV: Dp,
     val barHeight: Dp,
@@ -68,14 +66,10 @@ internal fun carMetricsFor(widthDp: Float, heightDp: Float): CarMetrics {
     return if (compact) {
         CarMetrics(
             compact = true,
-            navWidth = 208.dp,
-            navIcon = 20.dp,
-            navPadH = 12.dp,
-            navPadV = 9.dp,
-            navItemGap = 1.dp,
-            navTextSp = 15.sp,
-            navTitleSp = 18.sp,
-            navCorner = 12.dp,
+            railWidth = 96.dp,
+            railButton = 76.dp,
+            railIcon = 26.dp,
+            railLabelSp = 10.sp,
             headerPadH = 18.dp,
             headerPadV = 6.dp,
             barHeight = 84.dp,
@@ -94,14 +88,10 @@ internal fun carMetricsFor(widthDp: Float, heightDp: Float): CarMetrics {
     } else {
         CarMetrics(
             compact = false,
-            navWidth = 300.dp,
-            navIcon = 24.dp,
-            navPadH = 14.dp,
-            navPadV = 12.dp,
-            navItemGap = 3.dp,
-            navTextSp = 17.sp,
-            navTitleSp = 22.sp,
-            navCorner = 14.dp,
+            railWidth = 112.dp,
+            railButton = 84.dp,
+            railIcon = 30.dp,
+            railLabelSp = 11.sp,
             headerPadH = 24.dp,
             headerPadV = 10.dp,
             barHeight = 112.dp,

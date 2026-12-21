@@ -363,26 +363,43 @@ internal fun SettingsMenuOrderPage(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    // v1.3.84 P2：三组固定，这里只调整组内先后；提示文案先行说明，避免用户疑惑为何拖不出组
+    Text(
+        stringResource(R.string.set_menu_order_group_hint),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
     val pages = SettingsMenuOrder.pages(order)
     Column(Modifier.fillMaxWidth()) {
-        pages.forEachIndexed { index, page ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(page.title, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-                TextButton(enabled = index > 0, onClick = {
-                    val ids = pages.map { it.name }.toMutableList()
-                    val moved = ids.removeAt(index)
-                    ids.add(index - 1, moved)
-                    onChange(ids)
-                }) { Text(stringResource(R.string.move_up)) }
-                TextButton(enabled = index < pages.lastIndex, onClick = {
-                    val ids = pages.map { it.name }.toMutableList()
-                    val moved = ids.removeAt(index)
-                    ids.add(index + 1, moved)
-                    onChange(ids)
-                }) { Text(stringResource(R.string.move_down)) }
+        SettingsMenuOrder.grouped(pages).forEach { (group, list) ->
+            GroupLabel(stringResource(group.labelRes))
+            list.forEachIndexed { localIndex, page ->
+                val globalIndex = pages.indexOf(page)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(page.title, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+                    TextButton(enabled = localIndex > 0, onClick = {
+                        val other = pages.indexOf(list[localIndex - 1])
+                        onChange(swapOrder(pages, globalIndex, other))
+                    }) { Text(stringResource(R.string.move_up)) }
+                    TextButton(enabled = localIndex < list.lastIndex, onClick = {
+                        val other = pages.indexOf(list[localIndex + 1])
+                        onChange(swapOrder(pages, globalIndex, other))
+                    }) { Text(stringResource(R.string.move_down)) }
+                }
             }
         }
     }
+}
+
+/** 交换 `pages` 中两个位置的 id，保持其余位置不变（组内上移 / 下移只交换相邻组内项）。 */
+private fun swapOrder(pages: List<SettingsPage>, a: Int, b: Int): List<String> {
+    val ids = pages.map { it.name }.toMutableList()
+    if (a !in ids.indices || b !in ids.indices) return ids
+    val tmp = ids[a]
+    ids[a] = ids[b]
+    ids[b] = tmp
+    return ids
 }
 
 /** 缓存档位的短标签。容量统计用的「512.0 MB」放不进弹窗选项。 */

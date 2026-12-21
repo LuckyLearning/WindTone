@@ -11,15 +11,20 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +32,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
@@ -36,7 +40,6 @@ import androidx.compose.material3.Badge
 import com.luckylearning.windtone.data.LibraryFormatFilter
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalUiFormFactor
-import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.isDarkScheme
 import com.luckylearning.windtone.data.applyLibraryFormatFilter
 import androidx.compose.material3.Button
@@ -60,15 +63,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -177,7 +184,6 @@ internal fun LibraryHeader(
     // 一直占着输入框，结果页顶部能一眼看到「当前筛的是什么」并可点掉。
     var searchDraft by rememberSaveable { mutableStateOf("") }
     var filterSheet by remember { mutableStateOf(false) }
-    var viewMenu by remember { mutableStateOf(false) }
 
     fun commitSearch(text: String) {
         val q = text.trim()
@@ -377,48 +383,6 @@ internal fun LibraryHeader(
                 )
                 Spacer(Modifier.width(8.dp))
             }
-            Box {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.s))
-                        .clickable { viewMenu = true }
-                        .padding(horizontal = 2.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = stringResource(library.view.labelRes()),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                    )
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.cd_switch_view),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                AppMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
-                    LibraryViews.forEach { view ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(view.labelRes()),
-                                    fontWeight = if (view == library.view) FontWeight.Bold
-                                    else FontWeight.Normal,
-                                    color = if (view == library.view) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface,
-                                )
-                            },
-                            onClick = {
-                                viewMenu = false
-                                if (view != library.view) onSelectView(view)
-                            },
-                        )
-                    }
-                }
-            }
             Spacer(Modifier.weight(1f))
             if (!library.scanning) {
                 Text(
@@ -429,6 +393,9 @@ internal fun LibraryHeader(
                 )
             }
         }
+
+        // v1.3.84：7 个浏览视图从标题旁的下拉改为标题下常驻 chips（1 次点击直达；窄屏横向滚动）。
+        LibraryViewChips(selected = library.view, onSelect = onSelectView)
 
         if (searchMode) {
             OutlinedTextField(
@@ -658,6 +625,70 @@ internal fun LibraryHeader(
             onChange = onFormatFilter,
             onDismiss = { filterSheet = false },
         )
+    }
+}
+
+// ================================================================ 视图 chips（v1.3.84）
+
+/**
+ * 本地曲库 7 个浏览视图的常驻横排标签。
+ *
+ * 取代旧版「标题旁 18dp 下拉 + AppMenu」（切换 2 次点击、入口隐藏）。
+ * 每个 chip 的点击热区高 48dp（视觉胶囊 36dp），窄屏 / 大字体横向滚动；
+ * 选中项变化时自动滚入可视区。仅 `LibraryHeader`（本地曲库页）使用，在线页不经过这里。
+ */
+@Composable
+internal fun LibraryViewChips(
+    selected: LibraryView,
+    onSelect: (LibraryView) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(selected) {
+        val idx = LibraryViews.indexOf(selected)
+        if (idx >= 0) listState.animateScrollToItem(idx)
+    }
+    LazyRow(
+        state = listState,
+        modifier = modifier.fillMaxWidth().testTag("lib_view_chips"),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(LibraryViews, key = { it.name }) { view ->
+            val on = view == selected
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("lib_view_chip_${view.name}")
+                    .semantics {
+                        role = Role.Tab
+                        this.selected = on
+                    }
+                    .clickable { if (!on) onSelect(view) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (on) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = if (on) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.height(36.dp),
+                ) {
+                    Box(
+                        Modifier.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(view.labelRes()),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

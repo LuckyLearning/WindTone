@@ -10,8 +10,8 @@ parent: 开发文档
 
 > **读者**：在本仓库新开上下文接手的 AI 助手（也适用于新人开发者）
 > **目的**：读完这一份就能直接改代码，不用再翻遍全仓
-> **对应版本**：v1.3.83（versionCode 255）
-> **最后更新**：2026-12-20（同步 v1.3.83 发布状态；事实表当前版本 / 单测计数）
+> **对应版本**：v1.3.84（versionCode 256）
+> **最后更新**：2026-12-21（同步 v1.3.84：界面信息架构 P0–P3、单测计数、视觉真源屏数）
 
 ---
 
@@ -69,7 +69,7 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 | APK 产物名 | 本地 debug：`WindTone-v<版本>-debug.apk`；正式 Release 按 ABI 分包 4 个（arm64-v8a / armeabi-v7a / x86 / x86_64） |
 | 应用显示名 | 只有中文 `听风`（`values/strings.xml`，`translatable="false"`） |
 | 数据库 | `music_player.db`，Room **v9**，11 张表（schema 快照在 `app/schemas/`） |
-| 单元测试 | **259 类 / 2022 项**：`lyrics/` / `UpdateChecker` / `PlayMode` 为纯 JVM；`db/` 与 `playback/` 走 Robolectric（真实 SQLite）；`ui/` 是 Compose 界面冒烟（见 §11.13）；另有 6 个真机仪器测试类，用 `bash scripts/device-test.sh` 跑 |
+| 单元测试 | **264 类 / 2057 项**：`lyrics/` / `UpdateChecker` / `PlayMode` 为纯 JVM；`db/` 与 `playback/` 走 Robolectric（真实 SQLite）；`ui/` 是 Compose 界面冒烟（见 §11.13）；另有 6 个真机仪器测试类，用 `bash scripts/device-test.sh` 跑 |
 
 ### ⚠️ 兼容口径（2026-10-14 起，务必先读）
 
@@ -287,7 +287,7 @@ WindTone/                        ← 仓库根 == Gradle 根（已扁平化，�
 │   ├─ 数据库设计-MusicDb.md     表结构 / 红线
 │   ├─ 文档盘点.md / DOC_INVENTORY.md  现行 / 已归档清单（新增或归档文档后须同步）
 │   ├─ 版本号发版规则.md          版本号规则 + 发版流程（唯一真源，含一键发版与验证链）
-│   ├─ ui/                       ⭐ 唯一视觉真源（97 屏 / 9 个分章；07-spec 为统一规范）
+│   ├─ ui/                       ⭐ 唯一视觉真源（119 屏：手机 106 / 车机 13；01–06、08–09 八个屏幕分章 + 07-spec 规范；2026-12-21 按 v1.3.84 代码同步）
 │   ├─ 设计-一体化UI-v2.md       审查结论 / 设计系统 / 组件矩阵 / 阶段路线图
 │   └─ archive/                  已替代 / 已废弃文档（一次性规划、i18n 批次、spike 等）
 ├─ scripts/
@@ -999,7 +999,7 @@ export JAVA_HOME="${WINDTONE_JDK:-$JAVA_HOME}"  # 需指向非 GraalVM 的 JDK 2
 # 看某条配置实际解析出的版本（改完 catalog 后核对依赖有没有按预期落位）
 ./gradlew :app:dependencies --configuration debugRuntimeClasspath --offline
 
-# 单元测试（259 类 / 2022 项；lyrics / UpdateChecker / PlayMode 纯 JVM 秒级，db/ 与 playback/ 及 ui/ 走 Robolectric，首跑要下 android-all）
+# 单元测试（264 类 / 2057 项；lyrics / UpdateChecker / PlayMode 纯 JVM 秒级，db/ 与 playback/ 及 ui/ 走 Robolectric，首跑要下 android-all）
 ./gradlew testDebugUnitTest --offline --console=plain
 
 # Debug 包（快）
@@ -1305,7 +1305,7 @@ WindTone-v{版本}-x86_64.apk         # 64 位 x86 模拟器 / 设备
 9. **项目文档写 `docs/`**（已入库、公开仓库可见；**不要放密钥 / token / 本地私有路径**）。Pages 已关，docs 只作仓库内文档与版本依据。
 10. **敏感值绝不硬编码**：token、口令一律走「本地 gitignore 文件 + CI Secrets」。
 11. **版本号只在用户主动要求发版时才改**：日常功能开发不动 `appVersionName` / `appVersionCode`；只有当用户明确说「发个版本」/「release」时才用 `scripts/release.sh` 改版本号、打 tag、触发 CI。
-12. **改 UI 先改视觉真源（硬约定）**：**`docs/ui/` 是唯一视觉真源**（97 屏 / 9 个分章文件；统一规范在 `07-spec.html` §七·C）。「改哪屏只读哪一章」，先改对应 HTML 并预览确认，再改 Compose 代码、出包核对。早期 `ui-v2/index.html` 已于 2026-12-09 移入 `docs/archive/ui-v2/`，**不再是真源**。设计系统与组件矩阵见 `docs/设计-一体化UI-v2.md`。改代码时：**形态判定只认 `LocalUiFormFactor` / `LocalUiDensity`**（由 `MusicPlayerTheme` 根部注入），禁止再写 `screenWidthDp >= 840` 之类的局部判据；间距 / 圆角 / 图标 / 海拔 / 时长一律引用 `ui/theme/Tokens.kt`，字阶走 `AppTypography`，密度尺寸查 `ui/theme/Density.kt`；新增底部弹层一律用 `AppSheet`（统一玻璃底 + 70% 限高），弹窗限高用 `DialogMaxHeight`。
+12. **改 UI 先改视觉真源（硬约定）**：**`docs/ui/` 是唯一视觉真源**（119 屏 / 8 个屏幕分章文件 + 1 个规范页 `07-spec.html`；统一规范在其 §七·C）。「改哪屏只读哪一章」，先改对应 HTML 并预览确认，再改 Compose 代码、出包核对。早期 `ui-v2/index.html` 已于 2026-12-09 移入 `docs/archive/ui-v2/`，**不再是真源**。设计系统与组件矩阵见 `docs/设计-一体化UI-v2.md`。改代码时：**形态判定只认 `LocalUiFormFactor` / `LocalUiDensity`**（由 `MusicPlayerTheme` 根部注入），禁止再写 `screenWidthDp >= 840` 之类的局部判据；间距 / 圆角 / 图标 / 海拔 / 时长一律引用 `ui/theme/Tokens.kt`，字阶走 `AppTypography`，密度尺寸查 `ui/theme/Density.kt`；新增底部弹层一律用 `AppSheet`（统一玻璃底 + 70% 限高），弹窗限高用 `DialogMaxHeight`。
 13. **设置页是「一主六子」结构（v1.1.3 二次重构）**：主页面**只放六张二级分类入口卡**（`CategoryRow`，一屏放下）；外观 / 播放 / 歌词 / 音乐库 / 更新 / 关于与诊断各成一个子页。
     - v1.0.7 起曾是「主页面平铺外观 / 播放 / 歌词三组 + 三条子页入口」，**v1.1.3 把三组也下沉成子页** —— 起因是桌面悬浮歌词的五个外观选项加入后「歌词」一组独占两屏，主页又开始长回去。
     - 子页是 `SettingsScreen` 内部的 `SettingsPage` 枚举状态（**7 项**，`pagePositions` 数组长度必须同步），**不新建 Activity、不引导航库**；子页里返回键先回主页面。

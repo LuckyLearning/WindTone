@@ -870,21 +870,14 @@ fun MainScreen(
                     onSelectView = { lib.setView(it) },
                 )
 
-                // 车机首页四枚常用大卡（v1.3.83）：收藏 / 最近 / 下载 / 上次队列一键直达，
-                // 免去行车中进抽屉或翻长列表。多选态时收起，避免占掉多选操作条的位置。
+                // 车机首页两枚常用大卡（v1.3.84 P3）：收藏 / 最近一键直达（原四枚收敛为两枚，
+                // 离线下载走 在线 → 我的，队列走车机播放页左侧功能列）。多选态时收起，避免占掉多选操作条位置。
                 if (carMode && !library.selecting) {
                     CarQuickCards(
                         favoriteCount = library.favoriteUris.size,
                         recentCount = library.extraRecent.size,
-                        downloadCount = library.extraDownloads.size,
-                        queueCount = player.queue.size,
                         onFavorites = { openVirtualFromOutside(VirtualPlaylist.FAVORITES) },
                         onRecent = { openVirtualFromOutside(VirtualPlaylist.RECENT) },
-                        onDownloads = { showDownloadManager = true },
-                        onQueue = {
-                            playerVm.refreshQueue()
-                            showQueue = true
-                        },
                     )
                 }
 

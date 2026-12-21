@@ -5,17 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>四、设置页 · 听风 WindTone UI 效果图</title>
 <script>
-/* 主题必须在样式之前定位，避免首帧闪错色：
-   1) 用户手动切过 → 用记住的选择（localStorage）
-   2) 没切过 → 跟随系统 prefers-color-scheme（App 也是跟随系统主题） */
 (function(){
   try{
     var saved=localStorage.getItem('wt-ui-theme');
     var theme=saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     document.documentElement.setAttribute('data-theme',theme);
-  }catch(e){
-    document.documentElement.setAttribute('data-theme','dark');
-  }
+  }catch(e){ document.documentElement.setAttribute('data-theme','dark'); }
 })();
 </script>
 <link rel="stylesheet" href="ui.css">
@@ -26,832 +21,626 @@
 <header class="board-head">
   <div class="bh-row">
     <a class="backdocs" href="index.html">← 效果图总览</a>
-    <div class="bh-title">四、设置页<small>UI 效果图 · 设计基准（第 4 / 7 章）</small></div>
-    <span class="bh-badge"><span id="pageCount">15</span> 屏</span>
-    <span class="bh-badge">对齐 v1.1.29</span>
+    <div class="bh-title">四、设置页<small>UI 效果图 · 设计基准（第 4 / 9 章）</small></div>
+    <span class="bh-badge"><span id="pageCount">21</span> 屏</span>
+    <span class="bh-badge">对齐 v1.3.84 · 2026-12-21</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
-  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">抽屉与弹窗</a><a href="04-settings.html" class="on">设置页</a><a href="05-extras.html">小组件·通知</a><a href="06-car.html">车机版</a><a href="09-online.html">在线与云盘</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
+  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">弹层与状态</a><a href="04-settings.html" class="on">设置页</a><a href="05-extras.html">系统集成</a><a href="06-car.html">车机版</a><a href="09-online.html">云盘·工具</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
 </header>
 
 <div class="wrap">
-<section class="sec" id="sec-set">
-  <div class="sec-hd"><h2>四、设置页</h2><span>SettingsScreen.kt —— 主页面只放二级分类入口卡（六类）+ 各分类子页（顺序与代码一致）</span></div>
-  <div class="legend">
-    <b>下钻 / 返回动效（v1.2.9）</b>：主页 → 分类 → 子项 之间统一横向滑动 —— <b>下钻</b>时新页从<b>右侧</b>推入、旧页向左退出 1/4 屏宽；<b>返回</b>时反向（新页从左侧推入、旧页向右退出）。时长取全站令牌 <code>--dur-2 .26s</code>、缓动 <code>--ease</code>；标题只淡入淡出（<code>--dur-1 .18s</code>），不跟着横向滑 —— 否则会从返回键上方穿过去，且标题长度随页变化，整栏会被撑得忽宽忽窄。方向由层级深度决定（<code>SettingsMotion.depth()</code>），不是「前进 / 后退」标志位。动效定义集中在 <code>SettingsMotion.kt</code>，禁止在各页手写 <code>tween</code> 魔法数。<br>
-    <b>滚动位置各页独立（v1.2.9 连带修正）</b>：转场期间新旧两页同时在 composition 里，若共用一份 <code>ScrollState</code>，正在退出的那页会被新页的滚动位置当场拖走。现在每个页面各持一份，返回时仍停在上次读到的位置。
-  </div>
+
+<!-- ============================================================ 第一组：主页与常用子页 -->
+<section class="sec" id="sec-set-pages">
+  <div class="sec-hd"><h2>四、设置页 · 主页与子页（手机）</h2><span>SettingsScreen.kt · SettingsPages.kt · SettingsLyricsPage.kt · SettingsOverlayPage.kt · SettingsLibrarySections.kt · SettingsAboutSections.kt · SettingsSystemPages.kt · SettingsOnlinePage.kt · SettingsLabPage.kt · SettingsMenuOrder.kt</span></div>
   <div class="board">
-<figure class="fig" id="scr-settings-1">
-  <div class="cap"><b>㉙ 设置页 · 主页面（二级分类）</b><em>SettingsScreen.kt · 分类入口卡：外观 / 播放 / 歌词 / 曲库与存储 / 关于与更新 / 实验室（v1.1.80；2026-10-30 后两张改名并重划）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">设置</div></div>
-      </div>
-      <div class="list" style="padding:4px 18px 12px">
-        <div class="cat-row"><span class="cat-ic"><svg class="ic"><use href="#i-palette"/></svg></span>
-          <div class="cat-main"><div class="cat-t">外观</div><div class="cat-s">主题模式 · 主题取色 · 车载模式</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg></div>
-        <div class="cat-row"><span class="cat-ic"><svg class="ic"><use href="#i-play"/></svg></span>
-          <div class="cat-main"><div class="cat-t">播放</div><div class="cat-s">播放行为 · 音频焦点 · 均衡器与音效</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg></div>
-        <div class="cat-row"><span class="cat-ic"><svg class="ic"><use href="#i-lyrics"/></svg></span>
-          <div class="cat-main"><div class="cat-t">歌词</div><div class="cat-s">字号 1.1x · 悬浮歌词</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg></div>
-        <div class="cat-row"><span class="cat-ic"><svg class="ic"><use href="#i-library"/></svg></span>
-          <div class="cat-main"><div class="cat-t">曲库与存储</div><div class="cat-s">统计 · 清理 · 过滤 &lt; 60 秒</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg></div>
-        <div class="cat-row"><span class="cat-ic"><svg class="ic"><use href="#i-tune"/></svg></span>
-          <div class="cat-main"><div class="cat-t">实验室</div><div class="cat-s">在线播放 · 调整菜单顺序</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg></div>
-        <div class="cat-row"><span class="cat-ic"><svg class="ic"><use href="#i-cloud"/></svg></span>
-          <div class="cat-main"><div class="cat-t">更新</div><div class="cat-s">检查更新 · 自动检查 · 下载线路</div></div>
-          <span style="font-size:11px;color:var(--primary)">v1.0.6</span>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg></div>
-        <div class="cat-row"><span class="cat-ic"><svg class="ic"><use href="#i-info"/></svg></span>
-          <div class="cat-main"><div class="cat-t">关于与更新</div><div class="cat-s">版本信息 · 检查更新 · 隐私说明</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg></div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>分层原则（v1.1.3 二次重构）</b>：主页面<b>只放二级分类入口卡</b>，一张卡一个分类——左侧<b>语义图标</b>（40dp 圆角 12 容器、secondaryContainer 底）+ 分类名 + 一行摘要 + 右箭头，<b>摘要把子页里最重要的状态前置</b>（「播放行为 · 音频焦点 · 均衡器与音效」「过滤 &lt; 60 秒」），不进子页就能看到大概。<br>
-  &nbsp;&nbsp;v1.0.7 曾把主页压到「外观 / 播放 / 歌词三组平铺 + 三个子页入口」（约 1.3 屏）；但悬浮歌词五个外观选项加入后，「歌词」一组独占两屏，主页又开始长回去——本次把 <b>外观 / 播放 / 歌词</b> 三组也各自下沉成子页，主页回到<b>一屏六张卡</b>，任何设置最多两层直达。<br>
-  &nbsp;&nbsp;分类归属（2026-10-30 重划）：①<b>外观</b>——主题模式、跟随封面取色、车载模式；②<b>播放</b>——继续上次播放、开机起播、音频焦点丢失时（三档各带效果说明）、均衡器与音效；③<b>歌词</b>——歌词字号、点击跳转、桌面悬浮歌词（下钻独立页）；④<b>曲库与存储</b>——<b>统计两入口（播放统计 / 曲库统计）</b>、短音频过滤、清理失效 / 恢复移除 / 查重 / 清封面缓存、三个不可撤销的清空（见 <a href="#scr-settings-library">㉚</a>）；⑤<b>实验室</b>——在线播放（在线歌单 / 缓存上限 / 在线收听报告，见 <a href="#scr-settings-online">㉚G</a>）与调整菜单顺序，<b>2026-10-30 用户拍板保留在实验室</b>，不提到一级；⑥<b>关于与更新</b>——版本卡、检查更新、隐私说明，末行进「诊断与排障」子页（<b>排障工具默认隐藏</b>，见 <a href="#scr-diagnostics-foreground-log">㉚F</a>）。<br>
-  <b>设置页从底部滑入覆盖全屏</b>（不是新 Activity）；子页是同一个 <code>SettingsScreen</code> 内部的页面状态（<code>SettingsPage</code> 枚举），<b>不新建 Activity、不引入导航库</b>；子页里按系统返回键先回主页面，回主页后再按才关闭设置页。<br>
-  <b>分类入口卡 = 图标 + 摘要 + 右箭头</b>：v1.0.7 起「全 App 不存在 chevron」的规范放宽为「只有 ActionRow 能带 chevron」；v1.1.3 起再放宽一档——<b>设置主页的二级分类入口卡（<code>CategoryRow</code>）也带 chevron 和左侧图标</b>（参考通用播放器设置主页的二级菜单结构），其余位置不变：<code>OptionRow</code>（弹层行）依旧左侧图标 + 选中 ✓、无箭头；子页内的 <code>ActionRow</code> 依旧左侧无图标、箭头只给「点开会进入另一个界面」的行（子页入口、打开弹层 / 弹窗的行），就地执行动作（「检查更新」）或就地展开（「查看日志」）的行不加。<br>
-  <b>子页入口行与分类卡的区别</b>：子页里的 <code>ActionRow</code>（如「均衡器与音效」「过滤短音频」）是<b>某一类设置里的一条</b>，无图标；主页的 <code>CategoryRow</code> 是<b>一整类设置的门面</b>，带图标 + 摘要——两层信息密度不同，不会混淆。<br>
-  <b>v1.1.4：每项都能恢复默认</b>。凡是「能调的地方」，行尾都会在<b>当前值偏离出厂默认时</b>出现一枚 <code>.rst</code>（↺，18dp、<code>onSurfaceVariant</code> 色），点一下写回 <code>SettingsDefaults</code> 里那个常量。<br>
-  &nbsp;&nbsp;<b>只在偏离时出现</b>：一行都没动过却挂着按钮，用户会以为「还得点一下才算生效」，等于把默认状态本身渲染成了一个疑问。反过来，默认值<b>不能</b>只写在 getter 里——恢复默认写回的那份和首次安装拿到的那份对不上时，不报错、不崩溃，只是两类用户行为不一致（由 <code>SettingsDefaultsTest</code> 钉住）。<br>
-  &nbsp;&nbsp;<b>↺ 嵌在整行 clickable 里</b>：Compose 的点击手势由最内层消费，所以点 ↺ 只复位、不会顺带打开这一行该进的那个界面（<code>SettingsScreenTest</code> 有专门一条守着）。<br>
-  &nbsp;&nbsp;不复位的东西有两处：<b>「均衡器与音效」那一行本身</b>（它只是个弹层入口，真正的复位按钮在弹层标题行里，见 ⑲）与<b>悬浮歌词的位置</b>（属于「调整位置」那条路径，自检里有「重置位置并预览」）。</p>
-</figure>
 
-<figure class="fig" id="scr-settings-appearance">
-  <div class="cap"><b>㉙B 设置页 · 外观子页</b><em>SettingsScreen.kt · 主题模式（跟随系统 / 浅色 / 深色）· 主题跟随封面取色 · 车载模式</em></div>
+<!-- ① 设置主页 -->
+<figure class="fig" id="scr-set-root">
+  <div class="cap"><b>① 设置主页（三组 · 7 张分类卡）</b><em>SettingsScreen.kt · SettingsRootPage · SettingsMenuOrder.DEFAULT</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">外观</div></div>
-      </div>
-      <div class="list" style="padding:4px 18px 12px">
-        <div class="section-label" style="padding:0;margin:12px 0 4px">主题</div>
-        <div class="sw-row" style="display:block"><div style="font-size:15px">主题模式</div>
-          <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">跟随系统，固定用浅色，或固定用深色</div>
-          <div class="chips"><span class="fchip on">跟随系统</span><span class="fchip">浅色</span><span class="fchip">深色</span></div></div>
-        <div class="sw-row"><div class="sw-main"><div class="sw-t">主题跟随封面取色</div>
-          <div class="sw-s">从当前歌曲封面提取主色，驱动整个界面的配色</div></div><span class="switch"><i></i></span></div>
-        <div class="section-label" style="padding:0;margin:14px 0 4px">车载</div>
-        <div class="sw-row"><div class="sw-main"><div class="sw-t">车载模式<svg class="ic ic-13" style="display:inline-block;vertical-align:-2px;margin-left:5px;color:var(--on-surface-variant)"><use href="#i-info"/></svg></div>
-          <div class="sw-s">横屏大界面 · 歌词页自动收起 · 开机自启</div></div><span class="switch off"><i></i></span></div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点：</b>「主题模式」是三档互斥（跟随系统 / 浅色 / 深色，v1.2.5），用一排 chip 而不是开关——三态塞进开关只能拆成两个互斥开关，用户会点出「既浅色又深色」的矛盾态。
-  跟随系统 = 读系统 `uiMode`；浅色 / 深色 = **越过系统**的明确选择，连状态栏图标明暗一起切。选完当场换肤（`PlaybackEngine.themeMode` 是一条流，`MainActivity` 在最外层订阅），不需要重启。出厂默认「跟随系统」，升级用户观感不变。<br>
-  「车载模式」副标题仍是压缩后的一行三要点，标题右侧 13px 的 <code>i-info</code> 图标点开完整说明弹窗（见 <a href="#scr-dlg-carmode">㉚E</a>）；
-  点图标只开弹窗、不切换开关（<code>SwitchRow</code> 的可选参数 <code>onInfo</code>）。<br>
-  <b>为什么独立成子页</b>：这一组是「界面长什么样」的总开关，改动频率低；留在主页只会让六张分类卡之外又开始长第三层内容。</p>
-</figure>
-
-<figure class="fig" id="scr-settings-playback">
-  <div class="cap"><b>㉙C 设置页 · 播放子页</b><em>SettingsScreen.kt · 继续上次播放 / 开机后台播放 / 音频焦点 / 均衡器与音效</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">播放</div></div>
-      </div>
-      <div class="list" style="padding:4px 18px 12px">
-        <div class="section-label" style="padding:0;margin:14px 0 4px">播放行为</div>
-        <div class="sw-row"><div class="sw-main"><div class="sw-t">打开应用继续上次播放</div>
-          <div class="sw-s">从上次的进度接着播；关闭后只恢复队列与进度，停在暂停态</div></div><span class="switch"><i></i></span></div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-top:6px">
-          <div style="flex:1"><div style="font-size:15px">均衡器与音效</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">预设 / 频段曲线 / 低音增强 / 环绕声 / 响度增强 / 混响（需先开始播放）</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">设置</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div style="padding:6px 0 2px"><div class="field"><svg class="ic ic-20"><use href="#i-search"/></svg><span class="ph">搜索设置项</span></div></div>
+          <div class="section-title" style="padding-left:2px;padding-right:2px">常用</div>
+          <div class="cat-row"><div class="cat-ic"><svg class="ic ic-20"><use href="#i-play"/></svg></div><div class="cat-main"><div class="cat-t">播放</div><div class="cat-s">播放行为 · 音频焦点 · 均衡器与音效</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          <div class="cat-row"><div class="cat-ic"><svg class="ic"><use href="#i-lyrics"/></svg></div><div class="cat-main"><div class="cat-t">歌词</div><div class="cat-s">字号 1.0x · 桌面悬浮歌词</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          <div class="cat-row"><div class="cat-ic"><svg class="ic"><use href="#i-library"/></svg></div><div class="cat-main"><div class="cat-t">曲库与存储</div><div class="cat-s">统计 · 清理 · 过滤 &lt; 60 秒</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          <div class="section-title" style="padding-left:2px;padding-right:2px">在线与设备</div>
+          <div class="cat-row"><div class="cat-ic"><svg class="ic"><use href="#i-palette"/></svg></div><div class="cat-main"><div class="cat-t">外观</div><div class="cat-s">主题模式 · 主题取色 · 车载模式</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          <div class="cat-row"><div class="cat-ic"><svg class="ic"><use href="#i-note"/></svg></div><div class="cat-main"><div class="cat-t">在线播放</div><div class="cat-s">音源、音质与下载目录</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          <div class="section-title" style="padding-left:2px;padding-right:2px">关于与维护</div>
+          <div class="cat-row"><div class="cat-ic"><svg class="ic"><use href="#i-info"/></svg></div><div class="cat-main"><div class="cat-t">关于与更新</div><div class="cat-s">版本信息 · 检查更新 · 隐私说明</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          <div class="cat-row"><div class="cat-ic"><svg class="ic"><use href="#i-science"/></svg></div><div class="cat-main"><div class="cat-t">实验室功能</div><div class="cat-s">在线播放 · 调整菜单顺序（实验性功能，稳定后再移出）</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>「均衡器与音效」点开的是底部弹层 <code>EqSheet</code>（见 ⑲），属于「打开弹层」的行，带右箭头。
-  原「音效」单行分组在此并入「播放」（v1.0.7 决定延续）。<br>
-  <b>播放行为</b>：打开应用继续上次播放（默认<b>开</b> —— 恢复队列却停在暂停态在车机上等于没恢复；关掉只恢复不自动播）、
-  开机后台播放（默认关，开机后在后台续播且不打开主界面）。<br>
-  <b>音频焦点丢失时</b>（v1.2.51 竞品借鉴）：标准 / 降音量 / 继续播放三档芯片，每个选项下方逐条列出效果说明
-  （<code>ChoiceRow(descriptions = …)</code>），用户不试也知道每一档做什么；本页每项带 ↺（偏离出厂默认时才显示），
-  均衡器那行例外——它的值在弹层里，↺ 跟着弹层走（见 ⑲）。<br>
-  <b>2026-12-18：速度与变调、跳过静音、跳过片头/片尾已整体移除</b>（用户要求：对音乐软件没用 / 用不上），
-  页面与播放设置弹层里的对应滑块、开关与折叠标题一并删除。</p>
+  <p class="note"><b>规则（v1.3.84 P2 三层分组）：</b>主页只放分类入口卡（<code>CategoryRow</code>：40dp 圆角图标底 + 标题 + 一行摘要 + 右箭头）；只 <code>CategoryRow</code> 与 <code>ActionRow</code> 带箭头。7 张卡按 <code>SettingsGroup</code> 固定三组渲染（组标题复用 <code>SectionTitle</code>）：<b>常用</b> = 播放 / 歌词 / 曲库与存储；<b>在线与设备</b> = 外观 / 在线播放；<b>关于与维护</b> = 关于与更新 / 实验室功能。<code>SettingsMenuOrder.DEFAULT</code> 与旧存档格式不变，<code>grouped(pages)</code> 按组过滤、组内沿用用户在「实验室 → 调整菜单顺序」排出的相对顺序（空组不出现）。顶部搜索框命中时的副标题为「<b>组名 · 分区名/页名</b>」（如「常用 · 歌词」「关于与维护 · 关于」），组名与组别名（常用 / 在线 设备 / 维护 排障）也可搜；输入后不显示分类卡。</p>
 </figure>
 
-<figure class="fig" id="scr-settings-lyrics">
-  <div class="cap"><b>㉙D 设置页 · 歌词子页</b><em>SettingsScreen.kt · 歌词字号 / 桌面悬浮歌词及其外观选项</em></div>
+<!-- ② 设置搜索：命中 -->
+<figure class="fig" id="scr-set-search">
+  <div class="cap"><b>② 设置搜索 · 命中</b><em>SettingsRootPage · SettingsSearch.filter（有 query 时只渲染命中项）</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">歌词</div></div>
-      </div>
-      <div class="list" style="padding:4px 18px 12px">
-        <div class="section-label" style="padding:0;margin:12px 0 4px">播放页歌词</div>
-        <div class="sw-row" style="display:block"><div style="display:flex;align-items:center;gap:6px">
-            <div style="flex:1;font-size:15px">歌词字号 1.1x</div>
-            <svg class="ic ic-18 rst"><use href="#i-reset"/></svg></div>
-          <div class="slider" style="margin:12px 0 4px"><span class="fill" style="width:44%"></span><span class="knob" style="left:44%"></span></div></div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px">
-          <div style="flex:1"><div style="font-size:15px">双语歌词 · 都显示</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">带翻译的歌词显示哪些行；只影响显示，导出的 LRC 不受影响（v1.1.18）</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div class="section-label" style="padding:0;margin:14px 0 4px">桌面悬浮歌词</div>
-        <div class="sw-row"><div class="sw-main"><div class="sw-t">桌面悬浮歌词</div>
-          <div class="sw-s">退到车机桌面 / 导航页后，在屏幕最上层显示当前歌词行（App 内自动隐藏，开启瞬间有 6 秒预览）</div></div><span class="switch off"><i></i></span></div>
-        <div class="sw-row"><div class="sw-main"><div class="sw-t">显示歌名与歌手</div>
-          <div class="sw-s">悬浮窗最上面加两行小字：歌名 / 歌手，下面是歌词（v1.1.15 新增，默认关）</div></div><span class="switch"><i></i></span></div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-top:6px">
-          <div style="flex:1"><div style="font-size:15px">歌名歌手字号</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">比歌词小一号；车机上看着小就调大一档</div></div>
-          <span style="font-size:11px;color:var(--primary);text-align:right">小</span>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px">
-          <div style="flex:1"><div style="font-size:15px">悬浮歌词行数</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">1–5 行（上下各 2 行 · 当前行居中高亮）</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-top:6px">
-          <div style="flex:1"><div style="font-size:15px">悬浮歌词字号</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">大屏与车机上建议调大一档</div></div>
-          <span style="font-size:11px;color:var(--primary);text-align:right">中</span>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-top:6px">
-          <div style="flex:1"><div style="font-size:15px">悬浮歌词对齐</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">歌词在窗内居中 / 居左；窗口位置由拖动自由决定</div></div>
-          <span style="font-size:11px;color:var(--primary);text-align:right">居中</span>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-top:6px">
-          <div style="flex:1"><div style="font-size:15px">悬浮歌词底板</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">垫一层底色，任何壁纸上都读得清</div></div>
-          <span style="font-size:11px;color:var(--primary);text-align:right">半透明</span>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-top:6px">
-          <div style="flex:1"><div style="font-size:15px">暂停时的悬浮歌词</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">淡出到半透明，方便看清唱到哪一句</div></div>
-          <span style="font-size:11px;color:var(--primary);text-align:right">淡出</span>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <!-- v1.1.4 新增：宽度滑块 + 颜色。都紧跟在五个外观选项之后，仍属「外观」范畴。
-             ⚠️ 这一行的默认值是 80% 而不是 100%：窗口宽度与「横向能拖多远」是同一件事
-             （可移动量 = 屏宽 − 窗宽），100% 时正好为 0，悬浮窗会被钉死在最左边。
-             ⚠️ v1.1.8 起颜色只剩下面这一处：那两处「已唱色」随逐字染色一起删了。 -->
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;margin-top:6px">
-          <div style="display:flex;align-items:center;gap:8px">
-            <div style="flex:1;font-size:15px">悬浮歌词宽度 80%</div>
-            <svg class="ic ic-18 rst"><use href="#i-reset"/></svg>
-          </div>
-          <div class="slider" style="margin:12px 0 4px"><span class="fill" style="width:80%"></span><span class="knob" style="left:80%"></span></div>
-          <div style="font-size:11px;color:var(--on-surface-variant)">屏幕宽度的百分比（1–100%）。窗口越窄，能左右移动的范围越大；窗口越宽，长句折行越晚。<br>调到 100% 时该行改成：「已占满屏宽，悬浮窗无法左右移动；调小一点即可拖到屏幕任意位置」</div>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:8px;margin-top:6px">
-          <div style="flex:1"><div style="font-size:15px">悬浮歌词文字颜色</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">悬浮窗是固定色，不跟随主题；当前行与上下句靠明暗区分</div></div>
-          <span style="width:16px;height:16px;border-radius:50%;background:#fff;border:1px solid var(--outline);flex:none"></span>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <!-- v1.1.29 新增：按应用隐藏 + 前台记录。排在颜色之后、调整位置之前；
-             名单命中是硬隐藏（仅次灭屏/无内容），检测通道两选一、都不可用按「不隐藏」放行。 -->
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-top:6px">
-          <div style="flex:1"><div style="font-size:15px">不显示悬浮窗的应用</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">已设 1 个应用；点开可增删</div></div>
-          <svg class="ic ic-18 rst"><use href="#i-reset"/></svg>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-top:6px">
-          <div style="flex:1"><div style="font-size:15px">调整悬浮歌词位置</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">临时解锁，把歌词拖到想要的位置；位置会记住，锁定后不挡触摸</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点：</b>「播放页歌词」段 = <b>歌词字号</b> + <b>双语歌词</b>（v1.1.18：中英都显示 / 只显示中文 / 只显示英文）；「桌面悬浮歌词」段 = 开关（默认关）+ <b>显示歌名与歌手</b>（默认关，开着时多一行「歌名歌手字号」）+ 行数（1–5）/ 字号 / 对齐 / 底板 / 暂停表现 + 宽度 / 文字颜色 + 调整位置入口。<br>
-  悬浮歌词的外观选项（行数 / 标题字号 / 字号 / 对齐 / 底板 / 暂停表现）：<b>开关关着也允许预设</b>（不做可见性 gating），五项共用同一个选项弹层（<code>OverlayChoice</code>），点任意一项即生效并给一次 6 秒前台预览；三种实际状态与「对齐 / 位置」的完整规范见 ㊴ 屏。<br>
-  <b>降级不降可达性</b>：播放页「播放设置」弹层的「歌词」分组里仍有「桌面悬浮歌词」开关（见 ⑱）——听歌时顺手就能开，不必钻两层设置。<br>
-  <b>v1.1.4 提到设置里的歌词颜色共三项</b>（播放页已唱色 / 悬浮窗文字色 / 悬浮窗已唱色）。⚠️ <b>v1.1.8 起后两项已随逐字染色整体移除</b>，本屏只剩「悬浮歌词文字颜色」这一处 —— 它现在是整窗唯一的颜色，主角与上下句靠<b>明暗 / 字重 / 字号</b>区分，不再有「已唱色」；颜色弹层见 ㉙E。<br>
-  <b>宽度滑块改完立刻给一次 6 秒预览</b>。<br>
-  <b>v1.1.22 起全屏这一档在 App 内不画</b>：整屏浮层不再压在设置页上（含「调整位置」与改完配置的 6 秒预览），宽度 / 水平位置下方改为一块 16:9 缩略示意图 —— 面板宽度、左右位置、底部 Dock 让位都按当前值实时绘制，实际效果退到桌面看。<br>
-  <b>v1.1.21 起整块按开关显隐</b>：上面的「桌面悬浮歌词」关着时，形态 / 宽度 / 位置 / 行数 / 字号 / 对齐 / 底板 / 暂停 / 颜色 / 歌名歌手 / 调整位置<b>一项都不显示</b>，只留开关与一行小字说明「打开后能调什么」。开着的功能不摆无效控件 —— 早先那种「关着也允许预设」的写法，用户调完退到桌面看不到变化，只会当成 bug。<br>
-  <b>v1.1.29 尾部新增「不显示悬浮窗的应用」</b>（颜色之后、调整位置之前）：ActionRow 进名单弹窗（㉙F），副标题实时显示「已设 N 个应用；点开可增删」，带 ↺（清回空名单）。<b>v1.1.31 起「前台应用记录」开关搬去诊断页</b>（现路径：关于与更新 → 诊断与排障）（㉚F）——记录是排障手段，不该出现在歌词设置里；查包名 → 加名单的动线因此全在调试页完成。检测通道规范见 <code>docs/设计-悬浮窗按应用隐藏.md</code> 与 AI 开发指南 §11.15。<br>
-  <b>v1.1.20 起「全屏高度」是独立的一套</b>：形态开关拨开后，这一段换成「全屏宽度 30–100%」+「水平位置（0 靠左 / 50 居中 / 100 靠右）」两个滑块，外加<b>靠左 / 居中 / 靠右三个 44dp 等宽按钮</b>；单条字幕的行数 / 宽度 / 自由拖动全部收进「全屏关」那一档。两套值分开落盘，互不污染。全屏这一档的桌面拖动<b>只跟横向</b>，双击浮层即锁定（全屏铺满整块屏，吃触摸时必须有桌面侧也能收工的手势）。<br>
-  <b>宽度两端的两条口径</b>：①滑块范围就是 <b>1–100%</b>（用户要的语义），拖动时<b>逐帧</b>写回——宽度与屏宽是直接的比例关系，松手才变会让人以为「拖了半天没反应」，引擎每次都会重摆窗口，正好当实时预览用。②服务侧对像素宽度留了 <b>48dp 下限</b>（标准最小触控边长）：1% 在 1080p 屏上只有 10px，窗口会小到既看不见也拖不着。下限不能再往上抬——抬到 80dp 时，1080p / 3x 的机器上滑块 <b>1%~22% 全是同一个宽度</b>，低端那一整段等于失灵；48dp 把这段死区压到 13% 以内。</p>
-</figure>
-
-<figure class="fig" id="scr-settings-colorpicker">
-  <div class="cap"><b>㉙E 颜色选择弹层</b><em>SettingsScreen.kt · ColorPickerSheet（v1.1.8 起只剩「悬浮歌词文字颜色」一处调用）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">悬浮歌词文字颜色</div></div>
-      </div>
-      <div class="list" style="padding:4px 18px 12px">
-        <div class="section-label" style="padding:0;margin:14px 0 0">预设</div>
-        <div class="swatches">
-          <div class="swatch on" style="background:#fff"></div>
-          <div class="swatch" style="background:#FFCD56"></div>
-          <div class="swatch" style="background:#4FC3F7"></div>
-          <div class="swatch" style="background:#4DD0E1"></div>
-          <div class="swatch" style="background:#81C784"></div>
-          <div class="swatch" style="background:#F06292"></div>
-          <div class="swatch" style="background:#FF7043"></div>
-          <div class="swatch" style="background:#BA68C8"></div>
-        </div>
-        <div class="section-label" style="padding:0;margin:14px 0 0">自定义</div>
-        <div class="color-preview" style="background:#FFCD56"></div>
-        <div class="sw-row" style="display:block;padding:2px 0"><div style="font-size:13px">色相</div>
-          <div class="slider" style="margin:8px 0 4px"><span class="fill" style="width:31%"></span><span class="knob" style="left:31%"></span></div></div>
-        <div class="sw-row" style="display:block;padding:2px 0"><div style="font-size:13px">饱和度</div>
-          <div class="slider" style="margin:8px 0 4px"><span class="fill" style="width:66%"></span><span class="knob" style="left:66%"></span></div></div>
-        <div class="sw-row" style="display:block;padding:2px 0"><div style="font-size:13px">亮度</div>
-          <div class="slider" style="margin:8px 0 4px"><span class="fill" style="width:100%"></span><span class="knob" style="left:100%"></span></div></div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点：</b>两段式 —— <b>预设色板 / 自定义</b>。<br>
-  <b>v1.1.8 起这里没有「跟随主题」</b>：它原先是播放页<b>已唱色</b>专用的（默认跟着 <code>colorScheme.primary</code> 走）。逐字染色整体移除后已唱色没了，仅剩的「悬浮歌词文字颜色」是**固定色**，弹层也就去掉了这一段。<br>
-  选中的是<b>纯白</b> —— 它就是 <code>SettingsDefaults.OVERLAY_TEXT_COLOR</code>。⚠️ 默认值必须真的在色板里，否则用户点开弹层找不到默认色，「恢复默认」就成了界面上不可达的一步（<code>LyricsColorsTest</code> 钉着这条）。<br>
-  自定义区从<b>暖黄</b>起步（<code>LyricsColors.DEFAULT_SEED</code>，也是色板里的一颗），所以预览条与三个滑块的初始位置每次都一样，不随上一个弹层留下的色相漂移。<br>
-  <b>为什么不用色轮</b>：车机上手指粗、精度差，色轮边缘的色相极难选准；三个滑块 + 一块实时预览条的组合在大屏上反而更好操作。<br>
-  选完立刻落盘并给一次 6 秒悬浮窗预览，不必退到桌面验证。三个滑块<b>松手才写回</b>——逐帧写回会连着触发预览，把浮动窗口刷成流水。</p>
-</figure>
-
-<figure class="fig" id="scr-dlg-overlay-hidden-apps">
-  <div class="cap"><b>㉙F 不显示悬浮窗的应用 · 名单弹窗</b><em>SettingsLyricsOverlayAppsDialog.kt · OverlayHiddenAppsDialog（v1.1.29 新增）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">歌词</div></div>
-      </div>
-      <div class="list" style="padding:4px 18px 12px">
-        <div style="background:var(--surface-variant);border-radius:16px;padding:14px 16px;margin:10px 0;box-shadow:0 8px 24px rgba(0,0,0,.35)">
-          <div style="font-size:17px;font-weight:600">不显示悬浮窗的应用</div>
-          <div style="font-size:12px;color:var(--on-surface-variant);margin-top:6px">已设 2 个。勾上的应用在前台时，悬浮歌词会自动收起，退出后恢复。</div>
-          <!-- 搜索框画出「已输入完整包名」这一态：下面「加入包名」行只在输入像包名的串时才出现 -->
-          <div style="display:flex;align-items:center;gap:8px;background:var(--surface);border:1.5px solid var(--primary);border-radius:10px;padding:8px 12px;margin-top:10px">
-            <span class="mono" style="flex:1;font-size:12.5px">com.byd.aeri.car</span>
-            <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-close"/></svg>
-          </div>
-          <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
-            <div style="flex:1"><div style="font-size:14px">加入包名</div><div class="mono" style="font-size:10.5px;color:var(--primary)">com.byd.aeri.car</div></div>
-            <span class="switch off"><i></i></span>
-          </div>
-          <div style="font-size:10.5px;color:var(--on-surface-variant);margin-top:12px">已加入（这些应用没有桌面图标，从这里也能取消）</div>
-          <div style="display:flex;align-items:center;gap:10px;margin-top:8px">
-            <span style="width:32px;height:32px;border-radius:8px;background:#546e7a;display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff">影像</span>
-            <div style="flex:1"><div style="font-size:14px">360 全景</div><div style="font-size:10.5px;color:var(--on-surface-variant)">com.byd.avm360</div></div>
-            <span class="switch"><i></i></span>
-          </div>
-          <div style="display:flex;align-items:center;gap:10px;margin-top:10px">
-            <span style="width:32px;height:32px;border-radius:8px;background:#43a047;display:flex;align-items:center;justify-content:center;font-size:15px;color:#fff">仪表</span>
-            <div style="flex:1"><div style="font-size:14px">360 影像</div><div style="font-size:10.5px;color:var(--on-surface-variant)">com.byd.aeri.caranywhere</div></div>
-            <span class="switch"><i></i></span>
-          </div>
-          <div style="display:flex;justify-content:flex-end;gap:18px;margin-top:14px">
-            <button class="txtbtn">清空</button><button class="txtbtn" style="color:var(--primary)">完成</button>
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">设置</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div style="padding:6px 0 2px"><div class="field"><svg class="ic ic-20"><use href="#i-search"/></svg><span style="flex:1">封面</span><svg class="ic ic-20 muted"><use href="#i-close"/></svg></div></div>
+          <div class="set-card" style="margin-top:8px">
+            <div class="srow"><div class="srow-main"><div class="srow-t">主题跟随封面取色</div><div class="srow-s">主题</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">清空封面缓存</div><div class="srow-s">数据与存储</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">更换封面…</div><div class="srow-s">列表操作（搜索目录外条目随版本变化）</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
           </div>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>列表来自 <code>PackageManager.queryIntentActivities(MAIN/LAUNCHER)</code>（按包名去重、按应用名排序），行 = 图标 + 应用名 + 包名 + Switch；顶部搜索框按应用名或包名实时过滤；标题下方的计数随勾选实时变（「还没有设置…」→「已设 N 个…」）。<br>
-  <b>清空要二次确认</b>；「完成」落盘。图标的 <code>Drawable→ImageBitmap</code> 转换要先在 <code>remember</code> 外取好 <code>LocalContext</code>（Compose 网关坑，见实现注释）。<br>
-  <b>为什么列的是 launcher 应用</b>：能被用户打开的应用才可能「到前台挡住悬浮窗」；无界面组件与系统进程不在列表里，属预期。<br>  <b>v1.1.30 补的两条入口</b>（上图即这两条同时生效的样子：搜索框里粘贴了一个完整包名）：① 搜索框里粘贴完整包名（如从诊断页「前台应用记录」抄来的）→ 列表顶部出现「加入包名」一行，可直接勾上；② 已在名单、但没有桌面图标的应用单独列在顶部（「已加入（这些应用没有桌面图标，从这里也能取消）」），否则勾错了改不回来。输入过包名时下面的可启动列表会按串过滤（`com.byd.aeri.car` 仍能匹配到 `com.byd.aeri.caranywhere`）。<br>
-  <b>判定口径</b>：名单命中 → <code>OverlayVisibility.foregroundHidden = true</code> 硬隐藏（仅次灭屏 / 无内容，压过编辑态与预览）；检测通道不可用 → 按「不隐藏」放行，悬浮窗不会凭空消失。</p>
+  <p class="note"><b>命中项：</b>每行是 <code>ActionRow(title, subtitle = 所属分区名, chevron = true)</code>，点按跳到该设置项所在页（不做页内定位）。输入即过滤，无需提交；尾部 ✕ 一键清空并回到分类卡列表。</p>
 </figure>
 
-<figure class="fig" id="scr-settings-2">
-  <div class="cap"><b>㉚ 设置页 · 曲库与存储子页</b><em>SettingsLibrarySections.kt · 统计两入口 / 本地曲库 / 数据与存储 / 危险操作（2026-10-30 由「音乐库」改名扩容；页面只做组合）</em></div>
+<!-- ③ 设置搜索：无匹配 -->
+<figure class="fig" id="scr-set-search-empty">
+  <div class="cap"><b>③ 设置搜索 · 无匹配</b><em>SettingsRootPage · set_search_empty</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">曲库与存储</div></div>
-      </div>
-      <div class="list" style="padding:0 18px 12px">
-        <div class="section-label" style="padding:0;margin:12px 0 4px">统计</div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-bottom:8px">
-          <div style="flex:1"><div style="font-size:15px">播放统计</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">播放过的歌曲 382 首 · 2,461 次</div></div>
-          <div style="font-size:11px;color:var(--primary)">37 小时 12 分钟</div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px">
-          <div style="flex:1"><div style="font-size:15px">曲库统计</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">各格式的首数与占用、无损 / 有损占比（全部按本机文件大小统计）</div></div>
-          <div style="font-size:11px;color:var(--primary)">812 首 · 7.4 GB</div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div class="section-label" style="padding:0;margin:14px 0 4px">本地曲库</div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px">
-          <div style="flex:1"><div style="font-size:15px">过滤短音频（&lt; 60 秒）</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">时长已知且低于阈值的音频不会进入曲库（滤掉提示音、转场音效等）。修改后自动重新扫描；填 0 关闭过滤</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div class="section-label" style="padding:0;margin:14px 0 4px">数据与存储</div>
-        <div class="stat-card">
-          <div class="sr"><span>曲库歌曲</span>500 首</div>
-          <div class="sr"><span>暂不可见</span>6 首</div>
-          <div class="sr"><span>已移出曲库</span>2 首</div>
-          <div class="sr"><span>封面缓存</span>18.4 MB</div>
-          <div class="sr"><span>数据库占用</span>2.1 MB</div>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;margin-top:6px">
-          <div style="font-size:15px">清理失效歌曲</div>
-          <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">6 首歌曲的文件已不在本机，清理后其收藏与统计一并移除</div>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">
-          <button class="txtbtn" style="align-self:flex-start">清空播放统计（保留收藏）</button>
-          <button class="txtbtn" style="align-self:flex-start">清空全部用户数据（保留曲库）</button>
-          <button class="txtbtn" style="align-self:flex-start">清空曲库与导入目录</button>
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">设置</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div style="padding:6px 0 2px"><div class="field"><svg class="ic ic-20"><use href="#i-search"/></svg><span style="flex:1">蓝牙耳机</span><svg class="ic ic-20 muted"><use href="#i-close"/></svg></div></div>
+          <div class="muted" style="text-align:center;font-size:13px;padding:36px 0">没有匹配的设置项</div>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>2026-10-30 重新划分</b>（用户拍板）：这张卡原来叫「音乐库」，只有两行（格式与存储 / 短音频过滤）——撑不起一张分类卡；而<b>同属曲库的维护动作</b>（清理失效 / 恢复移除 / 查重 / 清封面缓存）却挂在「关于与诊断」里，曲库的「管」被劈成两半。现在维护动作搬回这里，页面按<b>「看 → 调 → 清」</b>排：<br>
-  &nbsp;&nbsp;· <b>统计</b>（两个入口<b>并排</b>，用户口径「按钮放一起，查看放 2 个页面」）——「播放统计」进收听报告页（含每日曲线 / 时段分布），「曲库统计」进格式与容量页（㉚H）。分开放会让人为了「库有多大 / 听了多久」来回翻两页；<br>
-  &nbsp;&nbsp;· <b>本地曲库</b>——只剩「过滤短音频」一条（原「格式与容量」行已升级为上面的「曲库统计」入口，名不符实的问题一并修掉）；<br>
-  &nbsp;&nbsp;· <b>数据与存储</b>——StatCard 报实时占用 + 四条 ActionRow（清理失效 / 恢复已移出 / 重复清理 / 清空封面缓存），进入本页时刷新一次自检；<br>
-  &nbsp;&nbsp;· <b>危险操作</b>——三个不可撤销的 TextButton 固定在<b>页尾</b>（清空播放统计 / 清空全部用户数据 / 清空曲库），各自二次确认，与上面可逆的项物理隔开。<br>
-  <b>为什么四段能塞进一页</b>：统计两行是<b>入口</b>不是数据本身（数据在两个全屏子页里），维护四行是低频动作，加起来不到一屏半；原来那种「统计卡片 + 七行占用 + 四条维护」全平铺的写法才真的长。<br>
-  <b>安全边界</b>：云端曲目在本应用内<b>不可删除</b>——长按菜单的删除入口在 ViewModel 前置拦截，<code>SongDeleter</code> 再兜底一层，双保险避免误删服务器文件。</p>
+  <p class="note"><b>规则：</b>无命中时只显示一行居中提示，不保留分类卡，避免「搜不到却还能点别的」造成误解。</p>
 </figure>
 
-<figure class="fig" id="scr-libstats">
-  <div class="cap"><b>㉚H 曲库格式与容量</b><em>LibraryStatsScreen.kt · 各格式首数 / 占用 / 占比 · 无损拆分</em></div>
+<!-- ④ 外观 -->
+<figure class="fig" id="scr-set-appearance">
+  <div class="cap"><b>④ 外观</b><em>SettingsPages.kt · SettingsAppearancePage</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">曲库格式与容量</div></div>
-      </div>
-      <div class="list" style="padding:0 18px 12px">
-        <div style="background:var(--surface-variant);border-radius:12px;padding:10px 14px;font-size:13px">
-          <div style="display:flex;padding:4px 0"><div style="width:112px;font-size:12px;color:var(--on-surface-variant)">歌曲总数</div><div>812 首</div></div>
-          <div style="display:flex;padding:4px 0"><div style="width:112px;font-size:12px;color:var(--on-surface-variant)">合计占用</div><div>7.42 GB</div></div>
-          <div style="display:flex;padding:4px 0"><div style="width:112px;font-size:12px;color:var(--on-surface-variant)">总时长</div><div>52 小时 18 分</div></div>
-          <div style="display:flex;padding:4px 0"><div style="width:112px;font-size:12px;color:var(--on-surface-variant)">平均每首</div><div>9.4 MB</div></div>
-          <div style="display:flex;padding:4px 0"><div style="width:112px;font-size:12px;color:var(--on-surface-variant)">格式种类</div><div>4 种</div></div>
-        </div>
-        <div class="section-label" style="padding:0;margin:14px 0 4px">按占用排序</div>
-        <div style="font-size:13px;padding:7px 0">
-          <div style="display:flex;align-items:flex-end"><div style="flex:1;font-weight:600">FLAC</div><div style="color:var(--on-surface-variant);font-size:12px">186 首</div><div style="color:var(--primary);font-size:12px;margin-left:10px">5.10 GB</div><div style="color:var(--on-surface-variant);font-size:12px;margin-left:8px;min-width:34px;text-align:right">69%</div></div>
-          <div style="height:6px;border-radius:3px;background:rgba(128,128,128,.18);margin-top:5px"><div style="width:69%;height:6px;border-radius:3px;background:var(--tertiary)"></div></div>
-          <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">平均 872 kbps · 平均每首 28.1 MB</div>
-        </div>
-        <div style="font-size:13px;padding:7px 0">
-          <div style="display:flex;align-items:flex-end"><div style="flex:1;font-weight:600">MP3</div><div style="color:var(--on-surface-variant);font-size:12px">578 首</div><div style="color:var(--primary);font-size:12px;margin-left:10px">2.06 GB</div><div style="color:var(--on-surface-variant);font-size:12px;margin-left:8px;min-width:34px;text-align:right">28%</div></div>
-          <div style="height:6px;border-radius:3px;background:rgba(128,128,128,.18);margin-top:5px"><div style="width:28%;height:6px;border-radius:3px;background:var(--primary)"></div></div>
-          <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">平均 196 kbps · 平均每首 3.7 MB</div>
-        </div>
-        <div style="font-size:13px;padding:7px 0">
-          <div style="display:flex;align-items:flex-end"><div style="flex:1;font-weight:600">M4A</div><div style="color:var(--on-surface-variant);font-size:12px">44 首</div><div style="color:var(--primary);font-size:12px;margin-left:10px">232 MB</div><div style="color:var(--on-surface-variant);font-size:12px;margin-left:8px;min-width:34px;text-align:right">3%</div></div>
-          <div style="height:6px;border-radius:3px;background:rgba(128,128,128,.18);margin-top:5px"><div style="width:3%;height:6px;border-radius:3px;background:var(--primary)"></div></div>
-          <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">平均 265 kbps · 平均每首 5.3 MB</div>
-        </div>
-        <div style="font-size:13px;padding:7px 0">
-          <div style="display:flex;align-items:flex-end"><div style="flex:1;font-weight:600">OGG</div><div style="color:var(--on-surface-variant);font-size:12px">4 首</div><div style="color:var(--primary);font-size:12px;margin-left:10px">18 MB</div><div style="color:var(--on-surface-variant);font-size:12px;margin-left:8px;min-width:34px;text-align:right">0%</div></div>
-          <div style="height:6px;border-radius:3px;background:rgba(128,128,128,.18);margin-top:5px"><div style="width:1%;height:6px;border-radius:3px;background:var(--primary)"></div></div>
-        </div>
-        <div class="section-label" style="padding:0;margin:14px 0 4px">无损 / 有损</div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:10px 14px;font-size:13px">
-          <div style="display:flex;padding:4px 0"><div style="width:112px;font-size:12px;color:var(--on-surface-variant)">无损</div><div>186 首 · 5.10 GB · 69%</div></div>
-          <div style="display:flex;padding:4px 0"><div style="width:112px;font-size:12px;color:var(--on-surface-variant)">有损</div><div>626 首 · 2.31 GB · 31%</div></div>
-        </div>
-        <div style="font-size:11px;color:var(--on-surface-variant);margin-top:14px;line-height:1.5">占用按文件大小累加，与系统「文件管理」里看到的一致；同一首歌的歌词、封面若单独存成文件，不计在这里。<br>m4a 可能是无损的 ALAC，也可能是有损的 AAC，按扩展名分不出来，统计里计入「有损」。</div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>为什么单独成页</b>：这是「看一眼就够」的报表，不是设置 —— 塞进设置页会把那两行真正要配的项挤到第二屏。<br>
-  <b>柱状条而不是饼图</b>：格式通常 3~6 种，条长差比扇形角度好读；比例条与右侧百分比用<b>同一个 share 值</b>算，不会出现「条 72% 文字写 71%」这种对不上的细节 —— 这类不一致正是「统计页看着不可信」的来源。<br>
-  <b>格式识别的顺序必须是「文件名 → 路径 → MIME」</b>：MediaStore 的 MIME 常年写 <code>audio/mpeg</code>（连 <code>.m4a</code> 都可能这么报），先信 MIME 会把一半 FLAC 统计成 MP3，而且这个错误看起来完全合理。<br>
-  <b>只读内存曲库</b>：不查库、不碰文件系统、不落表。曲库已是「当前有哪些歌」的唯一真相，再查一遍只会得到第二份可能对不上的数字。<br>
-  <b>脏数据的处理写进界面</b>：读不到文件大小的歌只计首数、不计占用，并在页脚单独报出条数 —— 否则用户会发现「加起来跟文件管理里对不上」，而界面上没有任何线索。</p>
-</figure>
-
-<figure class="fig" id="scr-settings-update">
-  <div class="cap"><b>㉚C 设置页 · 更新子页</b><em>SettingsScreen.kt · 检查更新 / 自动检查 / 下载线路</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">更新</div></div>
-      </div>
-      <div class="list" style="padding:0 18px 12px">
-        <div class="section-label" style="padding:0;margin:12px 0 4px">更新</div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px">
-          <div style="font-size:15px">发现新版本 v1.1.32</div>
-          <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">当前 v1.1.31 → 最新 v1.1.32 · 3.04 MB</div>
-        </div>
-        <div class="sw-row" style="margin-top:6px"><div class="sw-main"><div class="sw-t">启动时自动检查更新</div>
-          <div class="sw-s">关闭后应用不再发起任何网络请求（在线更新是唯一的联网功能）</div></div><span class="switch"><i></i></span></div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px">
-          <div style="flex:1"><div style="font-size:15px">下载线路</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">自动 · 直连优先，连不上自动换镜像</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div style="display:flex;gap:4px"><button class="txtbtn">打开发布页面</button><button class="txtbtn">忽略此版本</button></div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点：</b>更新行有三态：检查中「正在检查更新…」/ 有新版「发现新版本 vX.Y.Z」/ 常态「检查更新」
-  （常态副标题「当前版本 vX.Y.Z · 安装包由公共仓库分发」）；「忽略此版本」只在有新版本时出现。<br>
-  <b>检查失败态</b>：失败时该行副标题直接显示原因，主标题退回「检查更新」。v1.1.30 起检查只读公共分发仓库的
-  <code>latest.json</code>（不再走 GitHub API，没有限流问题）；v1.1.32 起<b>检查也带线路兜底</b>：先直连
-  <code>raw.githubusercontent.com</code>，连不上依次试 ghproxy.net → gh-proxy.com → jsDelivr，
-  单条 6s 连接 / 8s 读取、整体 18s 封顶。文案：超时 →「连接更新服务器超时，请稍后重试，或点「打开发布页面」手动下载」；
-  域名解析失败 →「解析不到更新服务器（多为 DNS 问题），请检查网络或换一个网络重试」。<br>
-  <b>镜像缓存的两条口径</b>：① 只有直连失败才会退到镜像；② 经镜像得出的「已是最新」会注明「刚发布的版本可能有延迟」（<code>viaMirror</code>），
-  不会把刚发的版本静默报成最新。<b>手动选定某条线路时只走那一条，不偷偷换线</b>。<br>
-  <b>下载线路（v1.0.6 起，v1.1.32 扩到检查+下载共用）</b>：副标题「当前线路 · 一句话说明」，点开是单选弹窗（见 <a href="#scr-dlg-downloadroute">㉚G</a>），带右箭头。<br>
-  <b>为什么独立成页</b>：这一组里「检查更新」是偶尔要点的动作、「自动检查」是开关、「下载线路」是排障工具，三类性质混排，
-  但都属于「更新」这一件事；主页面只留一条带状态摘要的入口行。</p>
-</figure>
-
-<figure class="fig" id="scr-settings-diagnostics">
-  <div class="cap"><b>㉚D 设置页 · 关于与更新子页</b><em>SettingsAboutSections.kt · 版本卡（连点 5 次解锁调试）/ 检查更新 / 隐私说明 / 排障入口（2026-10-30 拆分；页面只做组合）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">关于与更新</div></div>
-      </div>
-      <div class="list" style="padding:0 18px 12px">
-        <div class="section-label" style="padding:0;margin:12px 0 4px">关于</div>
-        <div class="stat-card">
-          <div class="sr"><span>应用</span>听风 WindTone</div>
-          <div class="sr"><span>版本</span>1.2.12</div>
-          <div class="sr"><span>包名</span>com.luckylearning.windtone</div>
-          <div class="sr"><span>最低系统</span>Android 7.0（API 24）</div>
-          <div class="sr"><span>CPU 架构</span>arm64-v8a</div>
-          <div class="sr"><span>更新来源</span>LuckyLearning/Release</div>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-top:6px">
-          <div style="flex:1"><div style="font-size:15px">检查更新</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">启动时自动检查更新</div></div>
-          <div style="font-size:11px;color:var(--primary)">有新版本</div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div style="font-size:11px;line-height:1.65;color:var(--on-surface-variant);margin-top:8px">歌单、收藏、播放统计、歌词等全部数据都只保存在本机；歌词优先读取音频同目录的 .lrc / .krc / .yrc 文件，其次读取音频内嵌歌词。
-联网行为只有一处：「检查更新 / 下载新版本」访问 GitHub 上的公共分发仓库（LuckyLearning/Release；先直连官方地址，连不上时自动切换第三方加速镜像，也可在「下载线路」中手动指定）。不采集、不上传任何信息。</div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-top:10px">
-          <div style="flex:1"><div style="font-size:15px">诊断与排障</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">悬浮歌词自检 · 前台应用记录 · 崩溃日志 · 开机自启</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">外观</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div class="section-title" style="padding-left:2px;padding-right:2px">主题</div>
+          <div class="set-card">
+            <div class="srow" style="display:block">
+              <div class="srow-t">主题模式</div>
+              <div class="srow-s">跟随系统，固定用浅色，或固定用深色</div>
+              <div class="choice"><span class="on">跟随系统</span><span>浅色</span><span>深色</span></div>
+            </div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">主题跟随封面取色</div><div class="srow-s">从当前歌曲封面提取主色，驱动整个界面的配色</div></div><span class="switch"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">Material You 动态取色</div><div class="srow-s">跟随系统壁纸配色（Android 12+）；与封面取色同时开启时封面优先</div></div><span class="switch"><i></i></span></div>
+          </div>
+          <div class="section-title" style="padding-left:2px;padding-right:2px">车载</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">车载模式</div><div class="srow-s">启动直进播放页 · 大控件首页 · 切换后立即生效</div></div><svg class="ic ic-15 muted"><use href="#i-info"/></svg><span class="switch"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">蓝牙自动车机</div><div class="srow-s">匹配的蓝牙音频连上时，自动切入车载布局</div></div><svg class="ic ic-15 muted"><use href="#i-info"/></svg><span class="switch"><i></i></span></div>
+          </div>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>2026-10-30：一页拆成两级</b>（用户拍板）。原「关于与诊断」把四类东西焊在一起 ——
-  播放统计（看数据）、数据与存储（维护动作）、调试（排障）、关于（版本与更新），用户找「版本号」和找「清缓存」要进同一页。
-  现在本页只留<b>关于 + 更新</b>，另外两块各有归处：<br>
-  &nbsp;&nbsp;· <b>播放统计 / 数据与存储</b> → 「曲库与存储」（见 <a href="#scr-settings-library">㉚</a>），因为那是曲库的「管」；<br>
-  &nbsp;&nbsp;· <b>调试</b> → 二级页「诊断与排障」（见 <a href="#scr-diagnostics-foreground-log">㉚F</a>），入口在本页最后一行。<br>
-  <b>版本卡（连点 5 次解锁调试，v1.1.31）保留不变</b>：计数只活在「本页连续点击」，退出即清零 —— 零散误触攒不够 5 次。
-  解锁后「诊断与排障」子页才会把排障工具摆出来，未解锁时该页只有一行说明。<br>
-  <b>CPU 架构行（v1.0.7）</b>：展示本机主 ABI（<code>UpdateChecker.primaryAbiLabel()</code>），
-  与公共分发仓库里按 ABI 分包的资产名（<code>WindTone-v1.2.12-arm64-v8a.apk</code> 等）一一对应，方便用户对照下载。<br>
-  <b>更新来源行（v1.1.30 起）</b>：显示 <code>BuildConfig.RELEASE_OWNER/RELEASE_REPO</code> = <code>LuckyLearning/Release</code>——安装包与 <code>latest.json</code> 都在这个公共仓库，不再是源码仓库的 Releases。<br>
-  <b>隐私说明是产品信任核心</b>，不要删：它写明「只有一处联网」以及具体是哪个仓库。</p>
+  <p class="note"><b>说明：</b><code>ChoiceRow</code> 三档顺序与 <code>ThemeMode</code> 枚举一致（跟随系统 / 浅色 / 深色），切换立即换肤。封面取色与 Material You 同时开启时<b>封面优先</b>（种子色非空走封面派生）。车载模式旁的 <code>?</code> 打开说明弹窗（见 ⑰）；开关打开时原生展开「蓝牙自动车机」的恢复布局与设备选择子项。任一项偏离默认值时行尾出现 ↺ 复位图标，默认态不显示。</p>
 </figure>
 
-<figure class="fig" id="scr-diagnostics-foreground-log">
-  <div class="cap"><b>㉚F 诊断与排障子页</b><em>SettingsSystemPages.kt · SettingsDiagnosisPage（原「调试」分区，2026-10-30 升为二级页）</em></div>
+<!-- ⑤ 播放 -->
+<figure class="fig" id="scr-set-playback">
+  <div class="cap"><b>⑤ 播放</b><em>SettingsPages.kt · SettingsPlaybackPage · DeviceSchemeSettingsSection</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">诊断与排障</div></div>
-      </div>
-      <div class="list" style="padding:0 18px 12px">
-        <div class="section-label" style="padding:0;margin:12px 0 4px">调试</div>
-        <div style="font-size:13.5px;font-weight:500;margin-top:6px">前台应用记录</div>
-        <div class="sw-row"><div class="sw-main"><div class="sw-t">记录前台应用切换</div>
-          <div class="sw-s">记录中：最多 300 条，只写本机（关掉不影响名单生效）</div></div><svg class="ic ic-18 rst"><use href="#i-reset"/></svg><span class="switch"><i></i></span></div>
-        <div style="font-size:12.5px;line-height:1.6">检测通道：无障碍服务（已开启） · 使用情况权限（未授予）</div>
-        <div style="font-size:11px;color:var(--on-surface-variant);margin-top:4px">两个通道任一可用即可按名单收起悬浮窗；都不可用时按「不隐藏」放行，悬浮窗不会因此消失。没有 adb 也能用：无障碍服务在系统设置里手动开启。</div>
-        <div style="display:flex;gap:6px;margin-top:8px">
-          <button class="txtbtn" style="border:1px solid var(--outline);border-radius:18px;padding:5px 12px">无障碍设置</button>
-          <button class="txtbtn" style="border:1px solid var(--outline);border-radius:18px;padding:5px 12px">使用情况权限</button>
-          <button class="txtbtn" style="border:1px solid var(--outline);border-radius:18px;padding:5px 12px">实测日志可读</button>
-        </div>
-        <div style="font-size:11px;color:var(--on-surface-variant);margin-top:6px">日志可读性：未测试（不影响任何功能，仅作信息）</div>
-        <div style="font-size:12.5px;margin-top:8px">当前前台：未知</div>
-        <div style="font-size:12.5px;margin-top:6px">最近 8 条切换（最新在上）：</div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:8px 12px;margin-top:4px;max-height:220px;overflow:hidden">
-          <div style="display:flex;align-items:center;gap:8px;font-size:11.5px;padding:3px 0"><span class="mono" style="color:var(--on-surface-variant);flex:none">10-19 00:54:48</span><span style="flex:1">360 影像<br><span class="mono" style="color:var(--on-surface-variant);font-size:10px">com.byd.aeri.caranywhere</span></span><span style="color:var(--primary);font-size:12px">加入名单</span></div>
-          <div style="display:flex;align-items:center;gap:8px;font-size:11.5px;padding:3px 0"><span class="mono" style="color:var(--on-surface-variant);flex:none">10-19 00:54:26</span><span style="flex:1">Settings<br><span class="mono" style="color:var(--on-surface-variant);font-size:10px">com.android.settings</span></span><span style="color:var(--on-surface-variant);font-size:12px">已在名单</span></div>
-          <div style="display:flex;align-items:center;gap:8px;font-size:11.5px;padding:3px 0"><span class="mono" style="color:var(--on-surface-variant);flex:none">10-19 00:54:12</span><span style="flex:1">（应用名解析不到）<br><span class="mono" style="color:var(--on-surface-variant);font-size:10px">com.google.android.apps.nexuslauncher</span></span><span style="color:var(--primary);font-size:12px">加入名单</span></div>
-        </div>
-        <div style="display:flex;gap:6px;margin-top:8px">
-          <button class="txtbtn" style="border:1px solid var(--outline);border-radius:18px;padding:5px 12px">复制全部</button>
-          <button class="txtbtn" style="border:1px solid var(--outline);border-radius:18px;padding:5px 12px">刷新</button>
-          <button class="txtbtn" style="border:1px solid var(--outline);border-radius:18px;padding:5px 12px">清空</button>
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">播放</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div class="section-title" style="padding-left:2px;padding-right:2px">播放行为</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">打开应用继续上次播放</div><div class="srow-s">从上次的进度接着播；关闭后只恢复队列与进度，停在暂停态</div></div><span class="switch on"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">开机后台播放</div><div class="srow-s">关闭时开机不做任何播放入口动作；打开后上车通电即续播，且不弹界面</div></div><span class="switch"><i></i></span></div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">音频焦点丢失时</div>
+              <div class="srow-s">导航播报、来电等抢走音频焦点时，音乐的应对方式</div>
+              <div class="choice"><span class="on">标准</span><span>降音量</span><span>继续播放</span></div>
+              <div class="muted" style="font-size:10.5px;line-height:1.55;margin-top:6px"><b>标准</b>：交给系统默认处理：来电等瞬时打断时暂停，允许闪避时自动压低音量，焦点归还后恢复播放</div>
+              <div class="muted" style="font-size:10.5px;line-height:1.55;margin-top:3px"><b>降音量</b>：瞬时打断（如导航播报）不暂停，只把音量压到 20%，播报结束自动恢复；长期被其他应用占用时仍暂停</div>
+              <div class="muted" style="font-size:10.5px;line-height:1.55;margin-top:3px"><b>继续播放</b>：忽略音频焦点变化，不暂停也不降低音量；部分系统或车机可能因此直接压制音频输出</div>
+            </div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">音效按输出设备自动挂档</div><div class="srow-s">插上耳机或连上蓝牙设备时，自动套用为它保存的音效方案；拔掉自动还原</div></div><span class="switch"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">设备绑定</div><div class="srow-s">未绑定任何设备</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">均衡器与音效</div><div class="srow-s">方案 / 预设 / 频段曲线 / 低音 / 环绕 / 响度 / 混响 / 淡入淡出 / 音量平衡；可用性取决于本机音频系统，车机可能只支持车辆自带的音效设置</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>为什么要有历史</b>：实时「当前前台」对听风没用——它藏在后台时用户根本看不见；要定位「360 影像到底是哪个包名」，必须<b>多条、按时间倒序</b>地看切换历史。v1.1.31 起每条右侧直接给「加入名单」（已在名单的显示「已在名单」），<b>原地一键加进名单</b>，不再需要复制包名切页粘贴（车机上这套动作没人愿意做）。<br>
-  <b>v1.1.31 的分区重排 → 2026-10-30 整段升为二级页</b>：排障工具（前台应用记录 / 悬浮歌词自检 / 崩溃日志 / 开机自启 / 诊断包 / 一键取证 / 电池优化白名单 / 开机自启证据）原先是「关于与诊断」里的一个 `SectionTitle("调试")` 分区，现在独立成页，入口在「关于与更新」最后一行。拆页之后播放统计与数据与存储已搬去「曲库与存储」，本页<b>只剩排障</b>。<br>
-  <b>⚠️ 出厂状态这一区根本不存在</b>（v1.1.31）：默认 <code>SettingsDefaults.DEBUG_UNLOCKED = false</code>，整段被 <code>if (player.debugUnlocked)</code> 包着，界面上连「调试」两个字都看不到 —— 上图是<b>解锁后</b>的样子。解锁动线：在下方「关于」信息卡（应用 / 版本 / 包名那一块）上<b>连点 5 次</b>，第 5 次落下时出现一条「调试功能已显示」提示；分区顶部还有「显示调试功能」开关，关掉即整段消失。解锁状态落盘（<code>settings_debug_unlocked</code>），重启仍在；连点计数<b>不落盘</b>，退出本页重新数。<br>
-  <b>三条口径</b>：①记录<b>默认关</b>（本区顶部的开关门控写入，<code>SettingsDefaults.FOREGROUND_LOG_ENABLED = false</code>，带 ↺）；②只存本机 <code>files/foreground_app_log.tsv</code>，滚动 300 条，坏了只丢日志不伤曲库（故意不进数据库）；③应用名解析不到时显示「（应用名解析不到）」并保留包名——launcher 一类无 label 包名的真实降级表现，真机验证过。<br>
-  <b>区块结构</b>：开关 → 通道状态行（实时）→ 两颗系统设置跳转 + 「实测日志可读」（READ_LOGS 探针，纯信息、不影响功能）→ 当前前台 → 历史列表（LazyColumn，最新在上，每行「加入名单」）→ 复制全部 / 刷新 / 清空（清空二次确认）。</p>
+  <p class="note"><b>说明：</b>焦点策略三档对应 <code>FocusLossMode</code>（STANDARD / DUCK / KEEP_PLAYING），<code>ChoiceRow</code> 的 <code>descriptions</code> 逐档给出效果说明；状态直读 <code>AudioFocusController.mode</code>。设备绑定行在 <code>bindings.isEmpty()</code> 时显示「未绑定任何设备」，点开为绑定管理弹窗。「均衡器与音效」打开 <code>EqSheet</code>（见第三章 ⑧）。</p>
 </figure>
 
-<figure class="fig" id="scr-dlg-carmode">
-  <div class="cap"><b>㉚E 设置页 · 车载模式说明弹窗</b><em>SettingsScreen.kt · showCarModeInfo（AlertDialog）</em></div>
+<!-- ⑥ 歌词 -->
+<figure class="fig" id="scr-set-lyrics">
+  <div class="cap"><b>⑥ 歌词</b><em>SettingsLyricsPage.kt · 播放页歌词 / 悬浮歌词入口</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">设置</div></div>
-      </div>
-      <div class="list" style="padding:4px 18px 12px">
-        <div class="cat-row"><span class="cat-ic"><svg class="ic"><use href="#i-palette"/></svg></span>
-          <div class="cat-main"><div class="cat-t">外观</div><div class="cat-s">主题模式 · 主题取色 · 车载模式</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg></div>
-        <div class="cat-row"><span class="cat-ic"><svg class="ic"><use href="#i-play"/></svg></span>
-          <div class="cat-main"><div class="cat-t">播放</div><div class="cat-s">播放行为 · 音频焦点 · 均衡器与音效</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg></div>
-      </div>
-      <div class="dim"></div>
-      <div class="dialog">
-        <div class="dlg-title">车载模式</div>
-        <div style="font-size:12.5px;line-height:1.75;color:var(--on-bg)">启动后直接进入播放页并锁定横屏，适合车机或手机横放。<br><br>
-        歌词页 5 秒无操作会自动收起顶栏、控制键与底部状态行，只留歌词、歌名、进度与时间；触摸任意位置恢复。切到封面态不收起。<br><br>
-        开启后，设备开机时应用会自动拉起（车载场景）。</div>
-        <div class="dlg-actions">
-          <button class="txtbtn">知道了</button>
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">歌词</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div class="section-title" style="padding-left:2px;padding-right:2px">播放页歌词</div>
+          <div class="set-card">
+            <div class="srow" style="display:block">
+              <div class="srow-t">歌词字号 1.0x</div>
+              <div class="slider-wrap"><div class="slider"><i style="width:34%"></i><b style="left:34%"></b></div></div>
+            </div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">点击歌词跳转</div><div class="srow-s">关闭（推荐）：歌词只能上下拖动，播放进度不会被误触改动；长按校准偏移仍可用</div></div><span class="switch"><i></i></span></div>
+          </div>
+          <div class="section-title" style="padding-left:2px;padding-right:2px">悬浮歌词</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">桌面悬浮歌词</div><div class="srow-s">关闭中 · 退到桌面 / 导航页后在最上层显示当前歌词行</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>为什么要弹窗</b>：这段说明原本就是「车载模式」的副标题，原文 180 字，
-  实测一条设置项就占掉大半屏 —— 而它是<b>安装时看一次</b>的说明性文字，不是需要反复读的操作提示。<br>
-  <b>呈现方式</b>：副标题压成一行三要点「横屏大界面 · 歌词页自动收起 · 开机自启」；标题右侧加一个 13px 的 <code>i-info</code> 图标
-  （<code>AppIcons.Info</code>），点击弹出本对话框。非授权态的 <code>SwitchRow</code> 也复用了这个参数（<code>onInfo</code>），后续要补说明的设置项直接挂图标即可。<br>
-  <b>图标不是开关的一部分</b>：点图标只开弹窗，不会切换开关；开关点击区域仍是整行右侧的 Switch。</p>
+  <p class="note"><b>变化（以代码为准）：</b>本页只剩「歌词字号滑块（0.7x–1.6x）」「点击歌词跳转（默认关）」两行与「桌面悬浮歌词」入口行。<b>双语歌词切换、逐字歌词开关、已唱颜色均已删除</b>——播放页固定「原文 + 译文都显示」，只有当前行整行高亮。入口行副标题随状态变化：关闭中 / 已开启 · 单条字幕 · 样式：xx / 已开启 · 全屏歌词 · 样式：xx。</p>
 </figure>
 
-<figure class="fig" id="scr-dlg-update">
-  <div class="cap"><b>㉛ 更新对话框（三态）</b><em>SettingsScreen.kt · UpdateDialog</em></div>
+<!-- ⑦ 悬浮歌词页（分组折叠） -->
+<figure class="fig" id="scr-set-overlay">
+  <div class="cap"><b>⑦ 悬浮歌词页（折叠分组）</b><em>SettingsOverlayPage.kt · OverlayGroup + OverlayPresetCard（手机预设池 P1–P5）</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">设置</div></div>
-      </div>
-      <div class="list" style="padding:4px 18px 12px">
-        <div class="cat-row"><span class="cat-ic"><svg class="ic"><use href="#i-cloud"/></svg></span>
-          <div class="cat-main"><div class="cat-t">更新</div><div class="cat-s">检查更新 · 自动检查 · 下载线路</div></div>
-          <span style="font-size:11px;color:var(--primary)">v1.0.6</span>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg></div>
-      </div>
-      <div class="dim"></div>
-      <div class="dialog">
-        <div class="dlg-title">发现新版本 v1.0.6</div>
-        <div style="font-size:12px;color:var(--on-surface-variant);margin-bottom:2px">当前版本 v1.0.5 · 新版本 3.02 MB</div>
-        <div style="font-size:11px;color:var(--on-surface-variant);margin-bottom:10px">下载线路：自动（可在「设置 → 更新 → 下载线路」中更换）</div>
-        <div style="background:var(--c-low);border-radius:10px;padding:12px;font-size:12.5px;line-height:1.7;color:var(--on-bg);max-height:150px;overflow:hidden">• 播放模式（顺序 / 列表循环 / 单曲循环 / 随机）合并为一个按钮
-• 文件夹视图支持「移除扫描结果」，不再显示「未知目录」
-• 播放页控制区改三段式布局，播放键居中
-• 修复部分机型状态栏重叠</div>
-        <button class="txtbtn" style="margin-top:10px;font-size:12px">在浏览器中查看发布页</button>
-        <div class="dlg-actions">
-          <button class="txtbtn" style="color:var(--on-surface-variant)">忽略</button>
-          <button class="txtbtn">下载并安装</button>
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px;padding-left:0">悬浮歌词</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list" style="padding-bottom:8px">
+          <div class="section-title" style="padding-left:2px;padding-right:2px;padding-top:6px">桌面悬浮歌词</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">桌面悬浮歌词</div><div class="srow-s">退到桌面 / 导航页后，在屏幕最上层显示当前歌词行（App 内自动隐藏，开启瞬间有 6 秒预览）</div></div><span class="switch on"><i></i></span></div>
+          </div>
+          <div class="muted" style="font-size:10.5px;padding:4px 2px 6px">运行中：已挂载悬浮窗，退到桌面即可看到歌词行</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">外观与预设</div><div class="srow-s">毛玻璃双行</div></div><svg class="ic ic-18 chev"><use href="#i-up"/></svg></div>
+            <div class="group-label" style="padding:2px 14px 4px">样式预设</div>
+            <div class="preset-grid">
+              <div class="preset-card"><div class="pv" style="background:#101014"><span class="ov-mini">只留一句词</span></div><div class="pm"><b>极简单行</b><small>只留一句词，游戏 / 阅读不碍事</small></div></div>
+              <div class="preset-card" style="outline:2px solid var(--primary);outline-offset:-2px"><div class="pv"><span class="ov-glass">当前句 + 下一句</span></div><div class="pm"><b style="color:var(--primary)">毛玻璃双行 ✓</b><small>当前句 + 下一句，信息量刚好（推荐）</small></div></div>
+              <div class="preset-card"><div class="pv" style="background:linear-gradient(140deg,#2A1B5E,#5B2A86)"><span class="ov-grad">当前句高亮</span></div><div class="pm"><b>液态渐变</b><small>深紫底 + 当前行高亮，氛围感拉满</small></div></div>
+              <div class="preset-card"><div class="pv" style="background:#2A2A2E"><span class="ov-classic">浅色小卡片</span></div><div class="pm"><b>经典方块</b><small>浅色小卡片，纸面质感</small></div></div>
+              <div class="preset-card"><div class="pv" style="background:linear-gradient(135deg,#5D6B8A,#20263A)"><span class="ov-stroke" style="font-weight:700">描边浮层</span></div><div class="pm"><b>描边浮层</b><small>透明无框·白黑通吃·当前行放大</small></div></div>
+            </div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">位置与尺寸</div><div class="srow-s">单条 · 宽 80% · 2 行</div></div><svg class="ic ic-18 chev"><use href="#i-down"/></svg></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">正文</div><div class="srow-s">字号 20 磅 · 居中</div></div><svg class="ic ic-18 chev"><use href="#i-down"/></svg></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">副行</div><div class="srow-s">当前行上下句的字号、颜色、亮度与行距</div></div><svg class="ic ic-18 chev"><use href="#i-down"/></svg></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">标题块</div><div class="srow-s">歌名 + 歌手 · 下方 · 居中 · 22 磅</div></div><svg class="ic ic-18 chev"><use href="#i-down"/></svg></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">全部恢复默认</div><div class="srow-s">把形态、尺寸、位置、字体、背景、行为全部恢复到出厂值；开关和隐藏名单保持不变</div></div></div>
+          </div>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>另外两态（同一对话框切换）</b>：<br>
-  · <b>下载中</b>：标题「正在下载新版本」，正文第一行小字「下载线路：自动」（手动指定时显示所选线路名）+「已下载 N%」+ 进度条（无进度时显示「已下载 1.2 MB」+ 不确定进度条），<b>此态不可取消</b>；<br>
-  · <b>安装包已就绪</b>：标题「安装包已就绪」，需授权时正文「系统需要你允许「听风」安装应用，才能继续升级…」+ 按钮「去授权」；已授权时正文「点击「立即安装」会调起系统安装器，确认后即可完成升级。歌单、收藏、播放统计都会保留。」+ 按钮「立即安装」，右侧「稍后」。<br>
-  没有更新说明时显示「该版本没有填写更新说明。」；下载失败时提示会点明是哪条线路，并指引去「设置 → 更新 → 下载线路」换线或到发布页手动下载。<br>
-  <b>说明正文先洗净成纯文本再上屏</b>（v1.1.12 修）：Atom 通道给的是 GitHub <b>渲染后的 HTML</b>、
-  REST API 给的是 <b>Markdown 原文</b>，两种都得吃下并收敛到同一份文本 ——
-  在此之前弹窗里会原样显示 <code>&lt;p&gt;&lt;strong&gt;</code>，像乱码。列表项折成「• 」行、
-  表格折成「• a · b」行、段间不留空行。</p>
+  <p class="note"><b>结构：</b>只有顶部「桌面悬浮歌词」开关常显（未授权时副标题换成授权提示，点开关跳系统授权页）；<b>开关关闭时下方全部不渲染</b>。开启后为折叠卡（本屏展示「外观与预设」展开态）：<b>外观与预设</b>（预设网格 5 张 → 输出屏幕 / 白天夜间两套 / 已改参数·恢复原值）→ 位置与尺寸 → 正文（默认展开）→ 副行 → 标题块 → 窗框（含文字描边）→ 行为；车机模式另多一组「侧钮」。预设卡三行：名称 / 定位语 / <code>summary()</code> 摘要；手机池 = P1–P5。完整预设参数与其余分组展开态见第八章。</p>
 </figure>
 
-<figure class="fig" id="scr-dlg-downloadroute">
-  <div class="cap"><b>㉚G 设置页 · 下载线路弹窗</b><em>SettingsScreen.kt · showRouteDialog（AlertDialog，单选）</em></div>
+<!-- ⑧ 曲库与存储 -->
+<figure class="fig" id="scr-set-library">
+  <div class="cap"><b>⑧ 曲库与存储</b><em>SettingsPages.kt · SettingsLibraryPage · SettingsLibrarySections.kt</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">设置</div></div>
-      </div>
-      <div class="list" style="padding:4px 18px 12px">
-        <div class="cat-row"><span class="cat-ic"><svg class="ic"><use href="#i-cloud"/></svg></span>
-          <div class="cat-main"><div class="cat-t">更新</div><div class="cat-s">检查更新 · 自动检查 · 下载线路</div></div>
-          <span style="font-size:11px;color:var(--primary)">v1.0.6</span>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg></div>
-      </div>
-      <div class="dim"></div>
-      <div class="dialog">
-        <div class="dlg-title">下载线路</div>
-        <div style="font-size:11px;line-height:1.65;color:var(--on-surface-variant);margin-bottom:6px">检查更新与下载安装包都走这条线路：「自动」先直连 GitHub 官方地址，连不上时依次尝试加速镜像；手动选定则只走那一条。镜像有缓存，偶尔会慢或滞后，失败时换一条线路再试即可。</div>
-        <div style="display:flex;align-items:center;gap:10px;padding:9px 2px">
-          <div style="flex:1"><div style="font-size:14.5px;color:var(--primary)">自动</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">直连优先，连不上自动换镜像</div></div>
-          <svg class="ic" style="color:var(--primary)"><use href="#i-check"/></svg>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;padding:9px 2px">
-          <div style="flex:1"><div style="font-size:14.5px">直连 GitHub</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">只用官方地址，最及时；国内可能较慢</div></div>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;padding:9px 2px">
-          <div style="flex:1"><div style="font-size:14.5px">ghproxy.net</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">公共加速镜像，速度较快</div></div>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;padding:9px 2px">
-          <div style="flex:1"><div style="font-size:14.5px">gh-proxy.com</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">公共加速镜像，ghproxy 不通时备用</div></div>
-        </div>
-        <div class="dlg-actions">
-          <button class="txtbtn">完成</button>
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">曲库与存储</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div class="section-title" style="padding-left:2px;padding-right:2px">统计</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">播放统计</div><div class="srow-s">播放过的歌曲 128 首 · 1,204 次</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">曲库统计</div><div class="srow-s">各格式的首数与占用、无损 / 有损占比（全部按本机文件大小统计）</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="section-title" style="padding-left:2px;padding-right:2px">本地曲库</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">过滤短音频（&lt; 60 秒）</div><div class="srow-s">时长已知且低于阈值的音频不会进入曲库（滤掉提示音、转场音效等）。修改后自动重新扫描；填 0 关闭过滤</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="section-title" style="padding-left:2px;padding-right:2px">本地曲库</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">扫描黑名单</div><div class="srow-s">扫描时跳过录音、短视频碎片等目录；修改后自动重扫</div></div><span class="srow-trail">3 条规则</span><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="section-title" style="padding-left:2px;padding-right:2px">数据与存储</div>
+          <div class="set-card">
+            <div class="srow" style="display:block;padding-bottom:4px">
+              <div class="srow-s" style="display:flex;justify-content:space-between"><span>曲库歌曲</span><span>1,284 首</span></div>
+              <div class="srow-s" style="display:flex;justify-content:space-between"><span>暂不可见</span><span>3 首</span></div>
+              <div class="srow-s" style="display:flex;justify-content:space-between"><span>已移出曲库</span><span>5 首</span></div>
+              <div class="srow-s" style="display:flex;justify-content:space-between"><span>导入目录</span><span>2 个</span></div>
+              <div class="srow-s" style="display:flex;justify-content:space-between"><span>我的列表</span><span>9 个</span></div>
+              <div class="srow-s" style="display:flex;justify-content:space-between"><span>封面缓存</span><span>12.4 MB</span></div>
+              <div class="srow-s" style="display:flex;justify-content:space-between"><span>数据库占用</span><span>3.1 MB</span></div>
+            </div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">清理失效歌曲</div><div class="srow-s">3 首歌曲的文件已不在本机</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">恢复被移出曲库的歌曲</div><div class="srow-s">5 首歌曲被移出曲库</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">重复歌曲清理</div><div class="srow-s">按歌名 / 歌手 / 时长找出重复项</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">清空封面缓存</div><div class="srow-s">只删除可重新生成的封面图</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>四个选项单选，选中项标题用 primary 色 + 右侧 ✓（与弹层 <code>OptionRow</code> 的选中态一致，<b>没有右箭头</b>）；
-  点任一项立即生效并关闭弹窗，<code>完成</code> 只是显式关闭。入口在「更新」子页（见 ㉚C），行上带右箭头。选项即 <code>DownloadRoute</code> 枚举（Prefs.kt）：<br>
-  &nbsp;&nbsp;· <b>自动</b>（默认）→ 检查与下载都先用直链，连不上依次退 ghproxy.net → gh-proxy.com（检查还会多试一条 jsDelivr）；<br>
-  &nbsp;&nbsp;· <b>直连 GitHub</b> → 只用官方直链，不套任何前缀；<br>
-  &nbsp;&nbsp;· <b>ghproxy.net / gh-proxy.com</b> → <b>只走这一条</b>（手动选了就不偷偷换线，失败时提示去改线路）。<br>
-  <b>v1.1.32 起这条线路同时管「检查更新」</b>：此前检查只认官方直连，国内被阻断就只能报超时；现在检查也按同一份候选表降级，单条 6s/8s、整体 18s 封顶。
-  下载侧仍保留 8 秒内不足 512KB 视为「线路过慢」的判定：自动模式下直接换下一条，手动模式下报错并提示换线。</p>
+  <p class="note"><b>分区顺序（自上而下）：</b>① 统计（播放统计 → <code>ListeningReportScreen</code>；曲库统计 → <code>LibraryStatsScreen</code>）② 本地曲库 · 短音频过滤（对话框见 ⑱）③ 本地曲库 · 扫描黑名单（副标题为空集时的「关闭」或「N 条规则」）④ 数据与存储（实时占用 + 四条维护动作；清理失效歌曲带二次确认）⑤ 危险操作（滚动到页尾：清空播放统计 / 清空全部用户数据 / 清空曲库与导入目录，各自 <code>AppDialog</code> 确认，见 ⑳）。</p>
 </figure>
 
-
-<figure class="fig" id="scr-dlg-minduration">
-  <div class="cap"><b>㉚F 设置页 · 过滤短音频弹窗</b><em>SettingsScreen.kt · showMinDurationDialog（AlertDialog）</em></div>
+<!-- ⑨ 关于与更新 -->
+<figure class="fig" id="scr-set-about">
+  <div class="cap"><b>⑨ 关于与更新</b><em>SettingsAboutSections.kt · AboutVersionSection / UpdateEntrySection / BackgroundRunSection / PrivacyNoticeSection / DiagnosticsEntrySection</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">音乐库</div></div>
-      </div>
-      <div class="list" style="padding:0 18px 12px">
-        <div class="section-label" style="padding:0;margin:12px 0 4px">本地曲库</div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px">
-          <div style="flex:1"><div style="font-size:15px">过滤短音频（&lt; 60 秒）</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">时长已知且低于阈值的音频不会进入曲库（滤掉提示音、转场音效等）。修改后自动重新扫描；填 0 关闭过滤</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-      </div>
-      <div class="dim"></div>
-      <div class="dialog">
-        <div class="dlg-title">过滤短音频</div>
-        <div style="font-size:11.5px;color:var(--on-surface-variant);line-height:1.6">时长小于该秒数的音频不进入曲库；填 0 关闭过滤。默认 60 秒。</div>
-        <div style="border:1px solid var(--primary);border-radius:10px;padding:9px 12px;margin-top:10px">
-          <div style="font-size:10px;color:var(--primary)">最短时长（秒）</div>
-          <div style="font-size:14px;margin-top:2px">60</div>
-        </div>
-        <div class="dlg-actions">
-          <button class="txtbtn" style="color:var(--on-surface-variant)">取消</button>
-          <button class="txtbtn">确定</button>
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">关于与更新</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div class="section-title" style="padding-left:2px;padding-right:2px">关于</div>
+          <div class="set-card">
+            <div class="srow" style="padding-top:8px;padding-bottom:8px"><div class="srow-main" style="display:flex;justify-content:space-between;gap:10px"><span class="srow-s">应用</span><span class="srow-s" style="color:var(--on-surface);text-align:right">听风 WindTone</span></div></div>
+            <div class="srow" style="padding-top:8px;padding-bottom:8px"><div class="srow-main" style="display:flex;justify-content:space-between;gap:10px"><span class="srow-s">版本</span><span class="srow-s" style="color:var(--on-surface);text-align:right">v1.3.84</span></div></div>
+            <div class="srow" style="padding-top:8px;padding-bottom:8px"><div class="srow-main" style="display:flex;justify-content:space-between;gap:10px"><span class="srow-s">包名</span><span class="srow-s" style="color:var(--on-surface);text-align:right">com.luckylearning.windtone</span></div></div>
+            <div class="srow" style="padding-top:8px;padding-bottom:8px"><div class="srow-main" style="display:flex;justify-content:space-between;gap:10px"><span class="srow-s">最低系统</span><span class="srow-s" style="color:var(--on-surface);text-align:right">Android 7.0（API 24）</span></div></div>
+            <div class="srow" style="padding-top:8px;padding-bottom:8px"><div class="srow-main" style="display:flex;justify-content:space-between;gap:10px"><span class="srow-s">CPU 架构</span><span class="srow-s" style="color:var(--on-surface);text-align:right">arm64-v8a</span></div></div>
+            <div class="srow" style="padding-top:8px;padding-bottom:8px"><div class="srow-main" style="display:flex;justify-content:space-between;gap:10px"><span class="srow-s">更新来源</span><span class="srow-s" style="color:var(--on-surface);text-align:right">LuckyLearning/Release</span></div></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">检查更新</div><div class="srow-s">检查更新 · 自动检查已开启</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="section-title" style="padding-left:2px;padding-right:2px">后台运行</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">电池优化</div><div class="srow-s">已加入白名单 —— 后台播放与悬浮歌词不会被系统冻结</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="muted" style="font-size:10.5px;line-height:1.65;padding:10px 2px 2px">列表、收藏、播放统计、歌词等全部数据都只保存在本机；歌词优先读取音频同目录的 .lrc / .krc / .yrc 文件，其次读取音频内嵌歌词。<br>联网行为只有一处：「检查更新 / 下载新版本」访问 GitHub 上的公共分发仓库（LuckyLearning/Release；先直连官方地址，连不上时自动切换第三方加速镜像，也可在「下载线路」中手动指定）。不采集、不上传任何信息。</div>
+          <div class="set-card" style="margin-top:10px">
+            <div class="srow"><div class="srow-main"><div class="srow-t">诊断与排障</div><div class="srow-s">悬浮歌词自检 · 前台应用记录 · 崩溃日志 · 开机自启</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>取值范围</b>：0 ~ 3600 秒（输入框只收数字、最多 4 位，<code>coerceIn(0, 3600)</code>；留空按 0 处理 = 关闭过滤）。<br>
-  <b>入口位置</b>：在「音乐库」子页的「本地曲库」分组里，行上带右箭头（因为点开会进入一个输入界面）。<br>
-  <b>生效方式</b>：确定后立即写 Prefs 并触发一次重扫（扫描范围为「未选择」时不触发，界面给提示）；扫描结束后曲库立即反映过滤结果。<br>
-  <b>过滤口径</b>：只剔除<b>时长已知且小于阈值</b>的曲目——时长未知（<code>durationMs == 0</code>）的不参与过滤，播过一次拿到真实时长后由下次扫描接管。<br>
-  <b>入口文案三态</b>：正常值显示「过滤短音频（&lt; 60 秒）」；为 0 时显示「过滤短音频（未开启）」。</p>
+  <p class="note"><b>规则：</b>版本卡<b>连点 5 次</b>解锁调试工具（提示「调试功能已显示」，之后版本卡不再响应点击）；卡内版本、包名、最低系统、ABI、更新来源为静态信息。「检查更新」副标题随状态变化（有新版本 vX / 自动检查已开启 / 已关闭），有更新时行尾多「有新版本」。「电池优化」未加入白名单时副标题提示系统可能在后台冻结；部分车机不支持标准白名单，改为引导「应用启动管理」。「隐私说明」是纯文本段落，固定保留。</p>
 </figure>
 
-<figure class="fig" id="scr-settings-online">
-  <div class="cap"><b>㉚G 设置页 · 在线播放</b><em>SettingsOnlinePage.kt · 缓存上限弹窗 / 在线收听报告</em></div>
+<!-- ⑩ 更新 -->
+<figure class="fig" id="scr-set-update">
+  <div class="cap"><b>⑩ 更新</b><em>SettingsSystemPages.kt · SettingsUpdatePage</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">在线播放</div></div>
-      </div>
-      <div class="list" style="padding:4px 18px 16px">
-        <div class="section-label" style="padding:0;margin:8px 0 4px">来源</div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px">
-          <div style="flex:1"><div style="font-size:15px">阿里云盘</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">扫码登录后播放云盘里的音乐。只读，收藏和统计与本地曲库分开</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px;padding-left:0">更新</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div class="section-title" style="padding-left:2px;padding-right:2px">更新</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">检查更新</div><div class="srow-s">当前版本 v1.3.84 · 安装包由公共仓库分发</div></div><span class="srow-trail">正在检查更新…</span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">安装已下载的更新包</div><div class="srow-s">v1.3.84 已下载就绪，点此直接安装，无需重新下载</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">启动时自动检查更新</div><div class="srow-s">关闭后应用不再发起任何网络请求（在线更新是唯一的联网功能）</div></div><span class="switch on"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">下载线路</div><div class="srow-s">检查更新与下载安装包都走这条线路</div></div><span class="srow-trail">自动（按顺序）</span><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
         </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-top:8px">
-          <div style="flex:1"><div style="font-size:15px">在线歌单（M3U）</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">添加 m3u / m3u8 / pls 直链并播放</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div class="section-label" style="padding:0;margin:16px 0 4px">播放缓存</div>
-        <div style="font-size:15px;padding:2px 2px 0">已用 186.4 MB</div>
-        <div class="slider" style="margin:8px 0 8px"><span class="fill" style="width:36%"></span></div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px">
-          <div style="flex:1"><div style="font-size:15px">缓存上限</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">同一首再次播放时直接读已下载的部分。调小上限会立刻删掉最久没听的歌。</div></div>
-          <span style="font-size:12px;color:var(--primary);font-weight:700">512MB</span>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;margin-top:8px">
-          <div style="font-size:15px">清空缓存</div>
-          <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">清空后，听过的歌需要重新下载</div>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-top:8px">
-          <div style="flex:1"><div style="font-size:15px">下载目录</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">选择后授予读写权限；保存本身不改曲库，若目录在扫描范围内下次扫描仍会收录</div></div>
-          <span style="font-size:12px;color:var(--primary);font-weight:700">未选择</span>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-top:8px">
-          <div style="flex:1"><div style="font-size:15px">边播边存</div>
-            <div class="sw-s">默认关。打开后，在线歌曲边播边缓存；缓存补齐时自动复制一份到下面的下载目录。保存只读缓存，不会切换当前播放源或改动播放列表。</div></div>
-          <span class="switch off"><i></i></span>
-        </div>
-        <div class="section-label" style="padding:0;margin:16px 0 4px">播放记录</div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px">
-          <div style="flex:1"><div style="font-size:15px">收听报告</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">阿里云盘歌曲的收听时长、时段和榜单。不计入本地收听报告</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-      </div>
-      <div class="dim"></div>
-      <div class="dialog">
-        <div class="dlg-title">缓存上限</div>
-        <div style="font-size:11px;line-height:1.55;color:var(--on-surface-variant);margin-bottom:4px">调小上限会立刻删掉最久没听的歌。默认 512MB。</div>
-        <div style="display:flex;align-items:center;gap:10px;padding:8px 2px">
-          <div style="flex:1"><div style="font-size:14.5px">128MB</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">占用更少存储</div></div>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;padding:8px 2px">
-          <div style="flex:1"><div style="font-size:14.5px">256MB</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">占用更少存储</div></div>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;padding:8px 2px">
-          <div style="flex:1"><div style="font-size:14.5px;color:var(--primary)">512MB</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">默认</div></div>
-          <svg class="ic" style="color:var(--primary)"><use href="#i-check"/></svg>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;padding:8px 2px">
-          <div style="flex:1"><div style="font-size:14.5px">1GB</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">占用更多存储</div></div>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;padding:8px 2px">
-          <div style="flex:1"><div style="font-size:14.5px">2GB</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">占用更多存储</div></div>
-        </div>
-        <div class="dlg-actions"><button class="txtbtn">关闭</button></div>
       </div>
     </div>
   </div>
-  <p class="note"><b>缓存上限</b>点开弹窗单选，选中项标题用 primary 色并在右侧打 ✓。点任一项立即生效并关闭；「关闭」只是收起弹窗。默认 512MB，偏离默认时这一行出现 ↺。<br>
-  <b>用量</b>仍是没有圆点的进度条，写在「缓存上限」上面。清空缓存是就地动作，不加右箭头。<br>
-  <b>下载目录 / 边播边存</b>：目录行点开系统文件树授权读写，选中后显示叶名；开关默认关，未选目录时即使打开也不生效。恢复默认会同时释放目录授权并关掉开关。<br>
-  <b>收听报告</b>在本页「播放记录」里。打开后的页面与曲库「收听报告」相同（近 7 天 / 近 30 天、每日时长、时段分布、最常播放、最长收听）。数据只来自阿里云盘自己的播放记录和小时桶，不读本地 <code>listen_log</code>，也不写进本地报告。<br>
-  阿里云盘、在线歌单不再出现在「音乐库」里。</p>
+  <p class="note"><b>三态：</b>检查中（副标题「正在检查更新…」）→ 发现新版本（弹窗给出<b>打开发布页面 / 忽略此版本 / 下载</b>，下载中显示进度与线路回退）→ 已下载就绪（出现「安装已下载的更新包」）。无更新时副标题显示当前版本。下载线路对话框见 ㉑。</p>
+</figure>
+
+<!-- ⑪ 诊断与排障（未解锁） -->
+<figure class="fig" id="scr-set-diagnosis-locked">
+  <div class="cap"><b>⑪ 诊断与排障 · 未解锁</b><em>SettingsSystemPages.kt · SettingsDiagnosisPage（debugUnlocked = false）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">诊断与排障</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div class="section-title" style="padding-left:2px;padding-right:2px">调试</div>
+          <div class="muted" style="font-size:11px;line-height:1.6;padding:8px 2px">调试工具默认隐藏：到「关于」的版本卡上连点 5 次即可显示。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>门禁：</b>整段排障工具默认不渲染，未解锁时只给出一行说明（入口在「关于与更新」页尾，点进来不能是空白）。解锁状态持久化在 <code>SettingsDefaults.DEBUG_UNLOCKED</code>，关闭方式为解锁后的第一个开关。</p>
+</figure>
+
+<!-- ⑫ 诊断与排障（已解锁） -->
+<figure class="fig" id="scr-set-diagnosis">
+  <div class="cap"><b>⑫ 诊断与排障 · 已解锁</b><em>SettingsDiagnosisPage（debugUnlocked = true）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">诊断与排障</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div class="section-title" style="padding-left:2px;padding-right:2px">调试</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">显示调试功能</div><div class="srow-s">关闭后本区隐藏；需要时在「关于」连点 5 次可再次显示</div></div><span class="switch on"><i></i></span></div>
+          </div>
+          <div class="group-label" style="padding:10px 2px 4px">前台应用记录</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">记录前台应用切换</div><div class="srow-s">最多保留 300 条（先进先出）；关闭后不再记录</div></div><span class="switch"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">使用情况访问</div><div class="srow-s">未授权 · 打开系统「使用情况访问」授权页</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">日志可读性</div><div class="srow-s">信息性检查：未测试，仅作参考</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">后台运行</div><div class="srow-s">电池优化：已加入白名单</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">诊断包</div><div class="srow-s">导出内存、曲库与悬浮窗状态快照</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">取证日志</div><div class="srow-s">采集前台应用切换与系统事件</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">链路探测</div><div class="srow-s">逐项探测在线播放链路并保存结果</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="group-label" style="padding:10px 2px 4px">悬浮歌词自检</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">悬浮歌词自检</div><div class="srow-s">检查权限、开关、服务与窗口状态</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="group-label" style="padding:10px 2px 4px">崩溃日志</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">没有崩溃记录</div><div class="srow-s">崩溃数据只保存在本机，可导出后反馈</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>分区顺序：</b>调试（显示调试功能）→ <b>前台应用记录</b>（记录开关、使用情况访问 / 日志可读性探测、路径向导、最近应用与切换日志、复制全部 / 清空）→ <b>悬浮歌词自检</b>（权限、6 秒预览、重启服务、重置位置）→ <b>崩溃日志</b>（查看 / 导出 / 清空，需确认）→ <b>开机自启</b>（开关状态、最近广播、决策与结果、「立即尝试后台续播」、刷新状态、路径向导）。</p>
+</figure>
+
+<!-- ⑬ 在线播放：音质 / 来源 / 播放缓存 -->
+<figure class="fig" id="scr-set-online">
+  <div class="cap"><b>⑬ 在线播放（音质 · 来源 · 播放缓存）</b><em>SettingsOnlinePage.kt · 在线音质 / 来源 / 播放缓存</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">在线播放</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div class="section-title" style="padding-left:2px;padding-right:2px">在线音质</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">在线音质</div><div class="srow-s">在线播放的起始音质</div></div><span class="srow-trail">最高可用</span></div>
+          </div>
+          <div class="section-title" style="padding-left:2px;padding-right:2px">来源</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">音源管理</div><div class="srow-s">打开音源管理</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="section-title" style="padding-left:2px;padding-right:2px">播放缓存</div>
+          <div class="set-card">
+            <div class="srow" style="display:block;padding-bottom:8px">
+              <div class="srow-s">已用 128 MB</div>
+              <div class="slider" style="margin-top:6px"><i style="width:25%"></i></div>
+            </div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">缓存上限</div><div class="srow-s">同一首再次播放时直接读已下载的部分。调小上限会立刻删掉最久没听的歌。</div></div><span class="srow-trail">512 MB</span><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">清空缓存</div><div class="srow-s">清空后，听过的歌需要重新下载</div></div></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">自动缓存歌曲</div><div class="srow-s">默认开启：暂停时把当前曲没缓存的后半段补齐，缓冲领先足够时预取后面的在线歌。总占用受上面「缓存上限」约束。</div></div><span class="switch on"><i></i></span></div>
+            <div class="srow" style="border-bottom:0"><div class="srow-main"><div class="srow-t">并行分片下载</div><div class="srow-s">默认关（车机偏省）。打开后：当前在线曲用少量连接分段下载。</div></div><span class="switch"><i></i></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>说明：</b>在线音质为 <code>PickerField</code>（默认「最高可用」）。缓存上限点击打开步进对话框（见 ⑲）。自动缓存默认开、并行分片默认关（车机偏省）。</p>
+</figure>
+
+<!-- ⑭ 在线播放：下载与订阅 -->
+<figure class="fig" id="scr-set-online-download">
+  <div class="cap"><b>⑭ 在线播放（下载管理 · 边播边存 · 订阅）</b><em>SettingsOnlinePage.kt · 下载管理分区</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">在线播放</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div class="section-title" style="padding-left:2px;padding-right:2px;padding-top:4px">下载管理</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">下载管理</div><div class="srow-s">查看下载任务、进度与已下载歌曲</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">下载目录</div><div class="srow-s">Music/WindTone</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">边播边存</div><div class="srow-s">默认关。打开后，在线歌曲边播边缓存；缓存补齐时自动复制一份到下面的下载目录。保存只读缓存，不会切换当前播放源或改动播放列表。</div></div><span class="switch"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">订阅歌单自动检查更新</div><div class="srow-s">定期检查已订阅歌单的新增与移除曲目，仅生成待确认预览，不会自动转存或删除本地列表</div></div><span class="switch on"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">仅 Wi-Fi 自动更新</div><div class="srow-s">关闭后移动网络下也会检查订阅更新</div></div><span class="switch on"><i></i></span></div>
+            <div class="srow" style="border-bottom:0"><div class="srow-main"><div class="srow-t">整单下载仅 Wi-Fi</div><div class="srow-s">移动网络下暂停整份歌单离线下载</div></div><span class="switch on"><i></i></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>状态：</b>下载目录未选择时副标题为「选择后授予读写权限…」，未授权时提示无权限，行尾显示「未选择」。下载目录变更不改曲库——若目录在扫描范围内，下次扫描仍会收录。点「下载管理」进入 <code>DownloadManagerPage</code>（见第九章）。</p>
+</figure>
+
+<!-- ⑮ 实验室功能 -->
+<figure class="fig" id="scr-set-lab">
+  <div class="cap"><b>⑮ 实验室功能</b><em>SettingsLabPage.kt · set_lab_title / bt_car_lyric_title</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">实验室功能</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div class="section-title" style="padding-left:2px;padding-right:2px">实验室功能</div>
+          <div class="muted" style="font-size:11px;line-height:1.65;padding:6px 2px 4px">这里放还没有定型的功能：先跑一段时间，确认稳定、不会误伤日常使用之后，再移到正式位置。它们依然是正式实现，只是入口先放在这里。</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">调整菜单顺序</div><div class="srow-s">拖动不顺手时用上移 / 下移排列主页分类卡</div></div><span class="srow-trail">实验</span><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">车载蓝牙歌词</div><div class="srow-s">实验功能：把当前歌词行写进蓝牙标题，车机屏/仪表可直接显示（歌名挪到歌手位）</div></div><span class="switch"><i></i></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>口径：</b>实验项与正式设置同一套行组件，只在入口行尾部加「实验」标签。「在线播放」已于 2026-11-25 提升为设置主页一级卡，<b>不再出现在实验室</b>；这里只剩「调整菜单顺序」与「车载蓝牙歌词」（AVRCP 标题歌词，实验）。</p>
+</figure>
+
+<!-- ⑯ 调整菜单顺序 -->
+<figure class="fig" id="scr-set-menu-order">
+  <div class="cap"><b>⑯ 调整菜单顺序</b><em>SettingsOnlinePage.kt · SettingsMenuOrderPage（仅调整设置主页分类卡）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">调整菜单顺序</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div class="section-title" style="padding-left:2px;padding-right:2px">分类顺序</div>
+          <div class="muted" style="font-size:11px;line-height:1.6;padding:4px 2px 0">上移、下移调整设置主页的分类卡。子页里面的开关不参加排序。</div>
+          <div class="muted" style="font-size:10.5px;line-height:1.6;padding:2px 2px 6px">分组固定；此处只调整各分组内的先后顺序</div>
+          <div class="group-label" style="padding-left:2px">常用</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">播放</div></div><span class="srow-trail muted">上移</span><span class="srow-trail" style="color:var(--primary);font-weight:600">下移</span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">歌词</div></div><span class="srow-trail" style="color:var(--primary);font-weight:600">上移</span><span class="srow-trail" style="color:var(--primary);font-weight:600">下移</span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">曲库与存储</div></div><span class="srow-trail" style="color:var(--primary);font-weight:600">上移</span><span class="srow-trail muted">下移</span></div>
+          </div>
+          <div class="group-label" style="padding-left:2px">在线与设备</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">外观</div></div><span class="srow-trail muted">上移</span><span class="srow-trail" style="color:var(--primary);font-weight:600">下移</span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">在线播放</div></div><span class="srow-trail" style="color:var(--primary);font-weight:600">上移</span><span class="srow-trail muted">下移</span></div>
+          </div>
+          <div class="group-label" style="padding-left:2px">关于与维护</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">关于与更新</div></div><span class="srow-trail muted">上移</span><span class="srow-trail" style="color:var(--primary);font-weight:600">下移</span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">实验室功能</div></div><span class="srow-trail" style="color:var(--primary);font-weight:600">上移</span><span class="srow-trail muted">下移</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>规则（v1.3.84 P2）：</b>顺序仍存入 <code>SettingsMenuStore</code>（<code>settings_menu</code> 首选项，格式不变）；<code>SettingsMenuOrder.merge</code> 负责旧 id 迁移（<code>DIAGNOSTICS → ABOUT</code>）与新页面插回默认位置。<code>SettingsMenuOrder.grouped(pages)</code> 按三组呈现；本页上移 / 下移<strong>只在同组内交换</strong>（组内首行「上移」、末行「下移」禁用置灰），顶部提示「分组固定；此处只调整各分组内的先后顺序」。跨组顺序的旧存档仍可读，渲染按组过滤、组内保持相对顺序。</p>
 </figure>
 
   </div>
 </section>
 
-  <div class="pagenav">
-    <a href="03-sheets.html">← 抽屉与弹窗</a>
-    <a href="index.html">↑ 全部屏</a>
-    <a href="05-extras.html">小组件·通知 →</a>
-  </div>
-</div>
+<!-- ============================================================ 第二组：对话框 -->
+<section class="sec" id="sec-set-dialogs">
+  <div class="sec-hd"><h2>四、设置页 · 对话框（手机）</h2><span>SettingsPages.kt · SettingsLibrarySections.kt · SettingsSystemPages.kt · SettingsRows.kt（AppDialog）</span></div>
+  <div class="board">
 
+<!-- ⑰ 车载模式说明 -->
+<figure class="fig" id="scr-set-dlg-carmode">
+  <div class="cap"><b>⑰ 车载模式说明弹窗</b><em>SettingsAppearancePage · onInfo → AppDialog（仅「知道了」）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">外观</h1></div></div></div>
+      <div class="scroll"><div class="set-list"><div class="section-title" style="padding-left:2px;padding-right:2px">车载</div><div class="set-card"><div class="srow"><div class="srow-main"><div class="srow-t">车载模式</div><div class="srow-s">启动直进播放页 · 大控件首页 · 切换后立即生效</div></div><span class="switch"><i></i></span></div></div></div></div>
+      <div class="dim"></div>
+      <div class="dialog">
+        <div class="dlg-title">车载模式</div>
+        <div class="dlg-body">启动后直接进入播放页并锁定横屏，适合车机或手机横放。<br><br>切换后立即生效：打开就转横屏并展开播放页，不用重开应用（关闭时不打断当前页面，只是下次启动回到曲库）。<br><br>曲库页换成车机版式：顶部横向分类、行高与字号放大、底部大播放条，触摸目标都 ≥76dp，并关掉长按多选与滑动切歌这类在车上容易误触的手势。<br><br>播放页 5 秒无操作会自动收起顶栏、控制键与底部状态行，只留歌词、歌名、进度与时间；触摸任意位置恢复。切到封面态不收起。<br><br>开启后，设备开机时应用会自动拉起（车载场景）。</div>
+        <div class="dlg-actions"><span class="btn">知道了</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>为什么收进弹窗：</b>说明原文约 180 字，直接作为开关副标题会把一条设置项撑成大半屏；副标题只保留一行摘要，<code>?</code> 图标（15dp）打开 <code>AppDialog</code>，只有一个确认按钮「知道了」。</p>
+</figure>
+
+<!-- ⑱ 过滤短音频 -->
+<figure class="fig" id="scr-set-dlg-shortaudio">
+  <div class="cap"><b>⑱ 过滤短音频 · 最短时长</b><em>LocalLibrarySection · AppDialog + OutlinedTextField</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">曲库与存储</h1></div></div></div>
+      <div class="scroll"><div class="set-list"><div class="section-title" style="padding-left:2px;padding-right:2px">本地曲库</div><div class="set-card"><div class="srow"><div class="srow-main"><div class="srow-t">过滤短音频（&lt; 60 秒）</div><div class="srow-s">时长已知且低于阈值的音频不会进入曲库（滤掉提示音、转场音效等）。修改后自动重新扫描；填 0 关闭过滤</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div></div></div></div>
+      <div class="dim"></div>
+      <div class="dialog">
+        <div class="dlg-title">过滤短音频</div>
+        <div class="dlg-body">时长小于该秒数的音频不进入曲库；填 0 关闭过滤。默认 60 秒。</div>
+        <div class="field" style="margin-top:12px"><span class="ph" style="flex:1">最短时长（秒）</span><span>60</span></div>
+        <div class="dlg-actions"><span class="btn" style="color:var(--on-surface-variant)">取消</span><span class="btn">确定</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>规则：</b>仅接受非负整数；填 0 或留空即关闭过滤。修改后自动重扫，入口行标题同步为「过滤短音频（&lt; N 秒）」或「过滤短音频（未开启）」；设置主页卡片摘要显示「统计 · 清理 · 过滤 &lt; N 秒」。</p>
+</figure>
+
+<!-- ⑲ 缓存上限 -->
+<figure class="fig" id="scr-set-dlg-cache">
+  <div class="cap"><b>⑲ 缓存上限（步进对话框）</b><em>SettingsOnlinePage.kt · AppDialog + Stepper</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">在线播放</h1></div></div></div>
+      <div class="scroll"><div class="set-list"><div class="section-title" style="padding-left:2px;padding-right:2px">播放缓存</div><div class="set-card"><div class="srow"><div class="srow-main"><div class="srow-t">缓存上限</div><div class="srow-s">同一首再次播放时直接读已下载的部分。调小上限会立刻删掉最久没听的歌。</div></div><span class="srow-trail">512 MB</span></div></div></div></div>
+      <div class="dim"></div>
+      <div class="dialog">
+        <div class="dlg-title">缓存上限</div>
+        <div class="dlg-body">调小上限会立刻删掉最久没听的歌。默认 512MB。</div>
+        <div class="step" style="justify-content:space-between;margin-top:16px"><button>−</button><span style="font-size:18px;font-weight:700">512 MB</span><button>＋</button></div>
+        <div class="muted" style="font-size:10.5px;text-align:center;margin-top:8px">默认 · 占用更多存储</div>
+        <div class="dlg-actions"><span class="btn">关闭</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>档位：</b>步进值映射到 <code>OnlineMediaCache</code> 的容量档；等于默认上限时提示「默认」，更小显示「占用更少存储」，更大显示「占用更多存储」。确认即生效并按新上限腾退最久未听的缓存。</p>
+</figure>
+
+<!-- ⑳ 危险操作确认 -->
+<figure class="fig" id="scr-set-dlg-danger">
+  <div class="cap"><b>⑳ 危险操作确认（清空曲库）</b><em>LibraryDangerZoneSection · AppDialog（confirmButton 用 error 色）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">曲库与存储</h1></div></div></div>
+      <div class="scroll"><div class="set-list"><div class="section-title" style="padding-left:2px;padding-right:2px">危险操作</div><div class="set-card"><div class="srow"><div class="srow-main"><div class="srow-t" style="color:var(--error)">清空曲库与导入目录（保留收藏与统计）</div><div class="srow-s">移除全部歌曲记录与导入目录</div></div></div></div></div></div>
+      <div class="dim"></div>
+      <div class="dialog">
+        <div class="dlg-title">清空曲库与导入目录？</div>
+        <div class="dlg-body">会移除曲库里的全部歌曲记录与导入的目录（含已排出的目录），下次启动停在「请选择扫描范围」，需要重新选择要扫描的位置。<br><br>收藏、播放统计、列表与逐曲歌词偏移会保留 —— 重扫到同一批文件时它们会自动接上。<br><br>存储中的音频文件不会被删除。该操作不可撤销。</div>
+        <div class="dlg-actions"><span class="btn" style="color:var(--on-surface-variant)">取消</span><span class="btn danger">清空曲库</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>三个危险项：</b>「清空播放统计？」（保留收藏与列表，按钮「清空」）、「清空全部用户数据？」（清空收藏 / 统计 / 偏移 / 标签 / 列表 / 队列 / 搜索历史，保留曲库与目录，按钮「清空」）、「清空曲库与导入目录？」（按钮「清空曲库」）。确认按钮使用 <code>error</code> 色；三项均不可撤销。另有「清理失效歌曲？」确认框（按钮「清理」）。</p>
+</figure>
+
+<!-- ㉑ 下载线路 -->
+<figure class="fig" id="scr-set-dlg-route">
+  <div class="cap"><b>㉑ 下载线路对话框</b><em>SettingsUpdatePage · AppDialog（单选 + 测试延迟）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">更新</h1></div></div></div>
+      <div class="scroll"><div class="set-list"><div class="section-title" style="padding-left:2px;padding-right:2px">更新</div><div class="set-card"><div class="srow"><div class="srow-main"><div class="srow-t">下载线路</div><div class="srow-s">检查更新与下载安装包都走这条线路</div></div><span class="srow-trail">自动（按顺序）</span></div></div></div></div>
+      <div class="dim"></div>
+      <div class="dialog">
+        <div class="dlg-title">下载线路</div>
+        <div class="dlg-body">检查更新与下载安装包都走这条线路：「自动」先直连 GitHub 官方地址，连不上时依次尝试加速镜像；手动选定则只走那一条。镜像有缓存，偶尔会慢或滞后，失败时换一条线路再试即可。</div>
+        <div class="set-card" style="margin-top:10px;box-shadow:none;border:1px solid var(--outline-variant);background:transparent">
+          <div class="srow" style="padding:8px 10px"><div class="srow-main"><div class="srow-t" style="font-size:12.5px">自动（按顺序）</div></div><svg class="ic ic-18" style="color:var(--primary)"><use href="#i-check"/></svg></div>
+          <div class="srow" style="padding:8px 10px"><div class="srow-main"><div class="srow-t" style="font-size:12.5px">GitHub 直连</div></div><span class="srow-trail" style="font-size:10.5px">128 ms</span></div>
+          <div class="srow" style="padding:8px 10px"><div class="srow-main"><div class="srow-t" style="font-size:12.5px">加速镜像 1</div></div><span class="srow-trail" style="font-size:10.5px">86 ms</span></div>
+          <div class="srow" style="padding:8px 10px"><div class="srow-main"><div class="srow-t" style="font-size:12.5px">加速镜像 2</div></div><span class="srow-trail" style="font-size:10.5px">超时</span></div>
+        </div>
+        <div class="dlg-actions" style="justify-content:space-between"><span class="btn">测试延迟</span><span class="btn">完成</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>行为：</b>单选列表（选中项右侧 ✓），底部「测试延迟」逐一探测各线路并显示毫秒或失败（探测中显示「正在测试延迟…」），「完成」关闭。默认「自动（按顺序）」。所有网络仅用于检查更新与下载安装包，入口在「启动时自动检查更新」副标题中有明示。</p>
+</figure>
+
+  </div>
+  <div class="pagenav">
+    <a href="03-sheets.html">← 弹层与状态</a>
+    <span class="pn-mid">共 21 屏 · 对应 Compose：SettingsScreen.kt / SettingsPages.kt / SettingsLyricsPage.kt / SettingsOverlayPage.kt / SettingsLibrarySections.kt / SettingsAboutSections.kt / SettingsSystemPages.kt / SettingsOnlinePage.kt / SettingsLabPage.kt / SettingsMenuOrder.kt</span>
+    <a href="05-extras.html">下一章：系统集成 →</a>
+  </div>
+</section>
+
+</div>
 <script src="ui.js"></script>
 </body>
 </html>

@@ -130,4 +130,34 @@ class SettingsSearchTest {
         assertEquals("目录不应有重复条目：${keys.size - keys.toSet().size}", keys.size, keys.toSet().size)
         assertTrue("低频子项补全后目录应超过 60 条", catalog.size >= 60)
     }
+
+    // ================================================================ v1.3.84 P2 组名可搜
+
+    @Test
+    fun groupNamesAndKeywords_areSearchable() {
+        // 搜「维护」→ 命中「关于与维护」组内条目（含诊断、实验室等子页按父级归组）
+        val maintain = filter("维护")
+        assertTrue(maintain.any { it.page == SettingsPage.ABOUT })
+        assertTrue(maintain.any { it.page == SettingsPage.DIAGNOSIS })
+        assertTrue(maintain.any { it.page == SettingsPage.LAB })
+        assertTrue(
+            "含「维护」的命中项都应属于关于与维护组",
+            maintain.all { it.page.searchGroup() == SettingsGroup.ABOUT_MAINTENANCE },
+        )
+
+        // 搜组名「常用」→ 播放 / 歌词 / 曲库与存储及悬浮歌词子页
+        val common = filter("常用")
+        assertTrue(common.any { it.page == SettingsPage.PLAYBACK })
+        assertTrue(common.any { it.page == SettingsPage.LYRICS })
+        assertTrue(common.any { it.page == SettingsPage.LIBRARY })
+        assertTrue(common.all { it.page.searchGroup() == SettingsGroup.FREQUENT })
+
+        // 搜组名「在线与设备」→ 在线播放 + 外观
+        val device = filter("在线与设备")
+        assertTrue(device.any { it.page == SettingsPage.ONLINE_HUB })
+        assertTrue(device.any { it.page == SettingsPage.APPEARANCE })
+        assertTrue(device.all { it.page.searchGroup() == SettingsGroup.ONLINE_DEVICE })
+        // 英文别名同样可搜
+        assertTrue(filter("maintain").any { it.page == SettingsPage.ABOUT })
+    }
 }

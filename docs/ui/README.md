@@ -1,159 +1,158 @@
----
-layout: default
-title: 界面效果图
-nav_exclude: false
-nav_order: 3
----
+# docs/ui —— 听风 WindTone · UI 效果图（唯一视觉真源）
 
-# UI 效果图（设计基准 / Design Source of Truth）
+> 对齐版本：**v1.3.84（2026-12-21）**。本目录是按**当前仓库的 Jetpack Compose 实现**逐屏重建的静态 HTML 效果图与设计规范；旧稿、旧截图式描述、旧流程页与备份文件已全部删除。
 
-> `docs/ui/` 目录是听风 WindTone 全部 UI 的唯一视觉真源。
-> **任何 UI 改动，先改这里，确认视觉后再改 Compose 代码。**
+## 1. 它是什么 / 不是什么
 
-## 工作流（硬约定）
+- **是**：用纯 HTML + CSS（无构建、无外链、无框架）排出来的「屏幕级设计稿」，用来快速核对文案、布局、层级、状态与规范；每屏都标注对应的 Compose 文件与关键函数。
+- **是**：`07-spec.html` 里的令牌与组件规范（颜色角色、字阶、圆角 / 间距 / 图标 / 海拔 / 动效、导航模型、车机尺寸），取值均抄自 `theme/*.kt`、`CarMetrics.kt`、`LxNavigation.kt`。
+- **不是**：可执行原型 / 像素级截图。手机壳固定 360×762 仅为视觉近似，真实设备由 `theme/Density.kt` 的 `UiDensity` 四档决定；平板 / 车机按 `CarMetrics` 单独画在 `06-car.html`。
+- **不是**：设计来源。**唯一真源永远是代码与 `res/values/strings.xml`**；代码变了先改代码，再同步本目录（见 §6）。
 
-```
-① 打开 docs/ui/index.html（总览：各章屏数 + 全屏索引）
-        ↓
-② 进入对应分章（01-main … 09-online；07-spec 是规范），改该章的 HTML
-        ↓
-③ 浏览器预览确认视觉（默认跟随系统配色，可手动切深/浅）
-        ↓
-④ 按同一屏下方标注的「Compose 位置」改 ui/*.kt
-        ↓
-⑤ gradlew assembleRelease 出包真机核对
-```
-
-不经过 ①~④ 直接改 Compose 的 UI 变更视为违规改动，需要回补效果图。
-
-## 文件结构（2026-10-19 起按章拆分）
-
-拆分的动机很实际：单文件到 3900 行 / 33 万字符后，**改一屏要把整份设计稿读进上下文**，既慢又容易改错位置。现在按章拆开，改哪一屏只读哪一章。
-
-| 文件 | 作用 | 规模 |
-|---|---|---|
-| `index.html` | **总览**：效果图章卡片 + 规范/验证入口；总屏数由 `ui.js` 现算 |
-| `01-main.html` | 一、主界面（15 屏） |
-| `02-player.html` | 二、播放页（7 屏） |
-| `03-sheets.html` | 三、抽屉与弹窗（14 屏） |
-| `04-settings.html` | 四、设置页（16 屏） |
-| `05-extras.html` | 五、桌面小组件 / 通知 / 快捷磁贴 / 提示（3 屏） |
-| `06-car.html` | 六、车机版（17 屏：曲库/播放/设置/悬浮 + 歌手/文件夹/歌单/搜索/阿里云盘/N/A/空态/扫描引导） |
-| `07-spec.html` | 七、颜色与尺寸规范（无屏） |
-| `08-floating-lyrics.html` | 八、歌词菜单整合与悬浮窗样式（13 屏） |
-| `09-online.html` | 九、在线与云盘 · 手机（阿里云盘 / 在线歌单 / 收听报告；百度网盘已删除） |
-| `verify.html` | 模拟器验证说明（AVD 命令 + 对照章节） |
-| `UI清单.md` | 完整 UI 图清单（id / 形态 / 章节 / Compose / 状态） |
-| `ui.css` | **全部样式**（设计令牌 + 组件 + 画板骨架） | 554 行 |
-| `ui.js` | **全部行为**：主题切换 / 播放模式轮换 / 抽屉开合 / 屏数统计 / 全屏索引 / 回到顶部 | ~200 行 |
-| `ui-sprite.js` | **图标池**（38 个 `<symbol>`）+ 侧边抽屉模板，每页 `<body>` 开头注入 | 74 行 |
-
-**合计 97 屏**（`figure.fig` 有 id 的屏；手机 79 + 车机 18）。
-
-硬约定：
-
-- **分章文件里不写内联样式、不写内联脚本** —— 样式进 `ui.css`，行为进 `ui.js`，图标进 `ui-sprite.js`。
-- 每屏一个 `<figure class="fig">`；屏数徽标、章节徽标、总览索引**全部由脚本现算**，不手写任何数字。
-- 分章之间没有跨页 `<a href="#...">`：链接一律写 `文件名.html#屏id`。
-- 双击任一 HTML 都能直接打开（`file://` 下样式 / 图标 / 交互正常；只有总览页的「全屏索引」需要 HTTP，退化为卡片导航）。
-
-> **v1.1.3 UI 重构（2026-10-15）**：① 手机版**底部五视图导航整体移除**，改为顶栏汉堡按钮 + **可收起/展开的侧边抽屉**（①C 屏，宽 280dp，「更多」组 = 扫描范围 / 设置）；② 设置主页改为**二级分类入口卡**（六张 `CategoryRow`：外观 / 播放 / 歌词 / 音乐库 / 更新 / 关于与诊断），外观 / 播放 / 歌词下沉为子页（㉙B/㉙C/㉙D）。车机版左导航不受影响。
->
-> **v1.1.10 入口收敛（2026-10-17）**：同一目的地不再挂多处入口 —— **「设置」只有左侧抽屉一个入口**，「检查更新」只在**设置 → 更新**里（原先抽屉与顶栏「⋮」菜单各挂了一份，都已删）。顶栏「⋮」菜单从此只放就地动作（扫描 / 导入 / 重匹配 / 收听报告），不放跳转项。①C 屏与 ①B 下拉菜单已同步。
->
-> **v1.1.11 均衡器与音效页重排（2026-10-17）**：⑲ 屏重画为**三段式**（预设 → 频段曲线与频段滑块 → 增强音效），并新增 **⑲B 下半屏**（增强音效：低音 / 环绕 / 响度 / **混响**）。预设从「横向滚动 chips」改成**自动换行网**（听感 / 流派各 8 个）+ 选中项说明卡；新增**曲线预览**；混响是新增的第四种音效。Compose 侧同时把 `EqSheet` 从 `Sheets.kt` 拆到 `ui/EqSheet.kt`。
->
-> **v1.1.12 更新弹窗的说明正文（2026-10-17）**：㉚ 屏的「更新说明」**先洗净成纯文本再上屏** —— 更新检查的两条通道给的格式不同（Atom 是 GitHub 渲染好的 HTML、REST API 是 Markdown 原文），此前弹窗里会原样显示 `<p><strong>` 这类标签。现在列表项折成「• 」行、表格折成「• a · b」行、段间不留空行，屏里的示例项目符号也已统一为「• 」。UI 结构无变化。
-
-| 章节（文件） | 屏数 | 内容 |
-|---|---|---|
-| 一、主界面（`01-main.html`） | 14 | 歌曲列表、抽屉、搜索、专辑/歌手/文件夹、歌单、空态等 |
-| 二、播放页（`02-player.html`） | 6 | 歌词态/封面态/音量/无歌词/纯文本等 |
-| 三、抽屉与弹窗（`03-sheets.html`） | 13 | 队列、EQ、睡眠、歌曲操作、对话框等 |
-| 四、设置页（`04-settings.html`） | 16 | 主页六卡、子页、在线入口、更新弹窗等 |
-| 五、小组件 / 通知 / 提示（`05-extras.html`） | 3 | 小组件、通知、Snackbar |
-| 六、车机版（`06-car.html`） | 15 | 曲库导航壳、播放、设置、悬浮、歌手/文件夹/歌单/搜索/阿里云盘、手机-only N/A |
-| 八、悬浮歌词（`08-floating-lyrics.html`） | 12 | 歌词菜单、悬浮样式、预设、车机悬浮样式设置 |
-| 九、在线与云盘（`09-online.html`） | — | 阿里云盘 / 在线歌单 / 收听报告（百度网盘原型已删） |
-| 七、颜色与尺寸规范（`07-spec.html`） | — | 颜色角色对照表（浅/深）、圆角五档、字号、播放页渐变公式、图标尺寸、车机尺寸基准 |
-
-## 页面自带的导航能力
-
-- **总览页徽标**：总屏数（HTTP 下脚本扫各章求和）。
-- **章节卡片**：每章一张卡，右上角是该章屏数，点进去即该章。
-- **每章页头**：7 章切换胶囊（当前章高亮）+ 本页屏数徽标 + 主题按钮。
-- **全部屏索引**（总览页 `<details>` 折叠）：脚本扫各章生成，按章列出每一屏，链接直跳 `文件#屏id`。
-- **跳转高亮**：从索引点进某一屏，该屏描边高亮，并用 `scroll-margin` 避免被顶栏挡住。
-- **页脚翻页**：上一章 / 全部屏 / 下一章。
-- **返回顶部**：右下角浮动按钮，滚动超过 600px 出现。
-- **打印**：`@media print` 下自动隐藏顶栏导航与索引，方便导 PDF 评审。
-- **旧链接兜底**：`index.html#scr-xxx` 这类分章前的锚点，在 HTTP 下会自动重定向到所在分章（`file://` 下不生效）。
-
-## 主题（深 / 浅）
-
-页面**默认跟随系统配色**（`prefers-color-scheme`），与 App 行为一致。右上角按钮可手动切换：
-
-- 点一下 → 切到另一套配色，并记住选择（`localStorage`）
-- 手动选过后按钮显示为「🌙 深色主题」/「☀️ 浅色主题」；未选过时后面带「（跟随系统）」，系统主题变化实时跟随
-- **双击**按钮 → 清除手动选择，回到跟随系统
-
-主题定位脚本内联在每个页面 `<head>` 最前面（避免首帧闪错色），这是唯一允许的内联脚本。
-
-## 改配色 / 设计令牌
-
-所有颜色集中在 **`ui.css` 顶部**的 `:root` 与 `[data-theme="dark"|"light"]` CSS 变量里。
-改配色先改令牌并预览，确认后再同步到 `app/src/main/java/com/luckylearning/windtone/ui/theme/Theme.kt`。
-
-## 新增 / 修改一屏
-
-1. 先到 `index.html` 确认这一屏归哪一章，进对应分章文件；
-2. 复制一个相邻的 `<figure class="fig">` 作为起点，改 `id="scr-xxx"`、标题和 `<em>` 里的 Compose 位置说明；
-3. 手机壳结构固定为 `statusbar → app(内容) [→ dim → sheet/dialog/menu]`；车机壳为 `carbar → cargrid(carnav + carmain) [→ 底部播放条]`；
-4. 复用既有 class（`song-row` / `group-row` / `sheet` / `dialog` / `chip-lsrc` 等），**不要写一次性内联样式**（布局微调除外）；确需新样式一律加进 `ui.css`；
-5. **编号规范**：新屏顺延取下一个圈码；**同一屏的另一种状态用字母后缀**（如 ⑫ 的沉浸态 = ⑫D），不占用新号——避免撞号（曾发生过，现已改为 ㉚B / ㉚C）；
-6. **屏数徽标 / 章节屏数 / 总览索引都不用手改**（脚本自动生成）；新增**章节**才需要新建文件并在总览页加卡片；
-7. 若引入了新颜色/圆角/字号，先加设计令牌，再同步第七节规范表。
-
-## 行组件规范（防画错，与代码一致）
-
-| 组件 | 出处 | 左侧图标 | 右侧元素 |
-|---|---|---|---|
-| `CategoryRow` | 设置主页（SettingsScreen.kt，v1.1.3） | 有（语义图标，40dp 容器） | 摘要 + 右箭头（二级分类入口专用） |
-| `ActionRow` | 设置子页（SettingsScreen.kt） | 无 | 可有「当前值摘要」；箭头只给「点开会进入另一个界面」的行 |
-| `OptionRow` | 底部弹层（Sheets.kt） | 有（语义图标） | 无箭头，仅选中态 ✓ |
-
-**chevron 规则**（v1.1.3 收口）：只有设置主页的 `CategoryRow` 与子页里「点开进入另一个界面」的 `ActionRow` 能带右箭头；`OptionRow` 与其余位置仍然不画。
-
-## 图标
-
-全部图标是 SVG `<symbol>`（`#i-xxx`），**集中在 `ui-sprite.js`**，对应 `ui/AppIcons.kt` 的图标集。新增图标时：在 `ui-sprite.js` 的 `SPRITE` 里加 `<symbol>`，并同步在 `AppIcons.kt` 里加同语义图标。
-
-⚠️ 两个坑：① `ui-sprite.js` 用模板字符串承载图标池，**里面不能出现 HTML 注释与反引号**（会截断字符串，整页图标静默消失）；② 弧线路径的 flag 与相邻数字之间**必须留空格**（连写 `0 00` 会让浏览器以外的解析器少读参数）。
-
-## 已知与代码的刻意差异
-
-- 效果图里的封面是渐变占位（真实 App 用专辑封面或取色占位）。
-- 效果图数据为示例数据（500 首、1,284 首云端曲目等），版本号示例随当前版本更新。
-- 桌面小组件背景固定浅色（App 内不随主题），效果图中如实呈现。
-
-## 自查清单（改完效果图后跑一遍）
-
-1. 圈码无重复：列出全部 `<div class="cap">`，确认编号唯一；
-2. 结构平衡：**逐个文件**核对 `<figure>` / `</figure>`、`<div>` / `</div>`、`<section>` / `</section>` 数量相等；
-3. 屏数合计：8 章效果图 `figure.fig` 之和 = 总览页徽标数（当前 **88**；手机 72 / 车机 16）；
-4. 图标无缺失：每个 `<use href="#i-xxx">` 都在 `ui-sprite.js` 里有对应 `<symbol>`；
-5. 链接可解析：`<a href="文件.html#屏id">` 的目标文件与锚点都存在，分章之间没有裸 `#锚点`；
-6. 脚本语法：`node --check ui.js` 与 `node --check ui-sprite.js`；
-7. 浏览器控制台无报错（可用 `--headless --dump-dom` 确认 `<symbol>` 已注入）。
-
-## 模拟器验证
-
-对照 HTML 原型启动 AVD（仓库根目录、Git Bash）：
+## 2. 如何预览
 
 ```bash
-bash scripts/emulator.sh start wt_phone --window   # 手机
-bash scripts/emulator.sh start wt_auto --window    # 车机
+# 在仓库根目录
+python -m http.server 8765 --directory docs
+# 打开 http://localhost:8765/ui/index.html
 ```
 
-说明页：`docs/ui/verify.html`。完整屏表：`docs/ui/UI清单.md`。
+- **必须用 HTTP 打开总览页**：`index.html` 的「全站屏索引」、各章卡片屏数、`#screenCount` 由 `ui.js` 跨章 `fetch` 后现算；`file://` 直开时浏览器禁止读取本地文件，只会显示静态占位数字与提示，但不影响分章页。
+- 分章页可 `file://` 直开，每页 `#pageCount` 由本页 `figure.fig` 数量现算。
+- 右上角按钮切换深 / 浅主题（写入 `localStorage['wt-ui-theme']`；双击按钮 = 清除手动选择，回到跟随系统；未手动选择时跟随 `prefers-color-scheme` 实时变化，与 App 行为一致）。
+- `@media print` 已隐藏顶栏 / 页码 / 回到顶部，并给卡片加 `break-inside: avoid`，可直接导 PDF 评审。
 
+## 3. 文件一览
+
+| 文件 | 作用 | 屏数（DOM 现算） |
+|---|---|---|
+| `index.html` | 总览：章节卡 + 跨章屏索引 + 主题切换 | —（汇总，初始 119） |
+| `01-main.html` | 主界面：离线曲库四视图、我的列表、在线发现、搜索、抽屉、歌单详情、歌手、音源管理、多选态 | 14 |
+| `02-player.html` | 播放页：封面 / 歌词 / 信息、卷帘音量、无歌词、沉浸、纯色占位 | 7 |
+| `03-sheets.html` | 弹层与状态：首次启动、扫描、空态、队列、播放设置、歌词设置弹层、均衡器、睡眠、歌曲操作、歌单菜单等 | 20 |
+| `04-settings.html` | 设置页：主页 7 卡 + 搜索、各子页（外观 / 播放 / 歌词 / 悬浮歌词 / 曲库与存储 / 关于与更新 / 更新 / 诊断 / 在线播放 / 实验室 / 菜单排序）+ 确认对话框 | 21 |
+| `05-extras.html` | 系统集成：桌面小组件、桌面快捷方式、媒体通知、悬浮歌词通知、QS 磁贴、顶部 Snackbar | 6 |
+| `06-car.html` | 车机版（1000×600 车机框）：曲库、视图菜单、搜索、专辑、分组、播放页四态、设置、空态、多选、阿里云盘 | 13 |
+| `07-spec.html` | 规范页（无屏幕）：形态与密度、颜色角色、令牌、字阶、玻璃 / 封面兜底、组件规范、导航与覆盖层、歌词排版、车机尺寸、已移除的过时项 | 0（规范） |
+| `08-floating-lyrics.html` | 悬浮歌词：播放设置歌词分组、样式速选面板、八套预设、桌面预览、设置页折叠分组、调整态、车机侧钮 | 17 |
+| `09-online.html` | 云盘·工具：阿里云盘、下载管理、整单下载弹层、重复清理、听歌日历、收听报告、曲库统计 | 21 |
+| `verify.html` | 模拟器验证说明：AVD / 命令 / 章节对照链接 | — |
+| `UI清单.md` | 全量屏幕清单（id / 标题 / 形态 / Compose 来源 / 章节） | — |
+| `ui.css` | 全站唯一样式文件（设计令牌 + 画板外壳 + 手机壳 + 组件类 + 车机框 + 悬浮歌词 / 小组件 / 通知 / 预设卡样式） | — |
+| `ui.js` | 全站唯一行为脚本：主题切换、播放模式轮换、抽屉注入与开合、屏数统计、跨章索引、旧锚点兜底、回到顶部 | — |
+| `ui-sprite.js` | 图标池（46 个 `<symbol id="i-…">`，24×24 viewBox）+ 抽屉模板 `<template id="tpl-drawer">` | — |
+
+> 屏数以各分章页 `<span id="pageCount">` 与 `figure.fig` 数量为准；`ui.js` 会按 DOM 覆盖静态数字。当前合计 **119 屏 + 1 规范页**（14+7+20+21+6+13+17+21）。
+
+## 4. 页面骨架（照抄即可）
+
+分章页统一结构（`01`–`06`、`08`、`09`）：
+
+```html
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>X、章名 · 听风 WindTone UI 效果图</title>
+  <!-- 1) 尽早设置 data-theme（读 localStorage / prefers-color-scheme），避免闪烁 -->
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<script src="ui-sprite.js"></script>   <!-- 必须紧跟 <body>，图标 <use href="#i-…"> 才解析得到 -->
+
+<header class="board-head">
+  <div class="bh-row">
+    <a class="backdocs" href="index.html">← 效果图总览</a>
+    <div class="bh-title">X、章名<small>UI 效果图 · 设计基准（第 X / 9 章）</small></div>
+    <span class="bh-badge"><span id="pageCount">N</span> 屏</span>
+    <span class="bh-badge">对齐 v1.3.84 · 2026-12-21</span>
+    <button class="tgl" id="themeBtn">🌙 深色主题</button>
+  </div>
+  <nav class="bh-nav">… 九个章节链接 + verify.html，本章加 class="on" …</nav>
+</header>
+
+<div class="wrap">
+  <div class="legend">… 本页来源 / 本章回答什么 / 已删除的过时内容 / 目录 …</div>
+  <section class="sec" id="sec-xxx">
+    <div class="sec-hd"><h2>章名 · 小节名</h2><span>对应 Compose 文件</span></div>
+    <div class="board">
+      <figure class="fig" id="scr-xxx">
+        <div class="cap"><b>① 屏名</b><em>Compose 来源（文件 · 函数 / 关键参数）</em></div>
+        <div class="phone">
+          <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+          <div class="app">…</div>
+        </div>
+        <p class="note"><b>规则 / 状态 / 联动：</b>…</p>
+      </figure>
+    </div>
+  </section>
+  <div class="pagenav">…</div>
+</div>
+<script src="ui.js"></script>
+</body>
+</html>
+```
+
+- 车机屏用 `<figure class="fig car" id="scr-car-…">` + `.cbox`（1000×600）而非 `.phone`。
+- 宽内容用 `<figure class="fig wide">`（720px），如八套预设总览、桌面预览、车机侧钮示意。
+- 规范页用 `<section class="sec" id="spec-…">` + `.spec-cols / .spec-card / table`，不放 `figure.fig`（总览会显示「规范」）。
+
+## 5. 约定与规则
+
+1. **不改行为到分章文件**：分章 HTML 内**禁止**写 `<script>`（`<head>` 里设置主题的那一小段除外，它必须在 CSS 前同步执行以避免闪烁）。主题 / 抽屉 / 播放模式 / 计数 / 索引全部集中在 `ui.js`。
+2. **图标只改 `ui-sprite.js`**：分章里只写 `<svg class="ic [ic-20 …]"><use href="#i-xxx"/></svg>`，不复制 `<symbol>`，不写内联 SVG 路径。sprite 内不要出现 `</script>` 与 HTML 注释。
+3. **计数从 DOM 来**：新增屏幕只写 `<figure class="fig" id="scr-…">`，`#pageCount`、章节 `N 屏` 徽标、总览 `#screenCount` / `#idxGrid` 自动更新；`id` 必须全站唯一（锚点直达 `文件.html#scr-xxx`）。
+4. **样式回 `ui.css`**：通用组件（卡片、行、滑块、开关、弹层、对话框、预设卡、车机框…）落成类；分章只允许**布局微调**用 `style="…"`（间距、宽度、少量一次性视觉）。颜色只用 CSS 变量（`var(--primary)` / `var(--on-surface-variant)` …），不写死主题色，保证深浅两套都可读。
+5. **行组件语义**（与 Compose 一致）：
+   - `CategoryRow`（设置主页分类，40dp 圆角图标底 + 标题 + 摘要 + 箭头）：**带箭头**。
+   - `ActionRow`（进入子页 / 弹窗 / 选择器）：**带右箭头**（`i-chevron`）；有当前值时可在箭头左侧加 `.srow-trail`。
+   - `SwitchRow`：右侧 `.switch`，无箭头。
+   - `ChoiceRow`：行内 `.choice` 分段胶囊，无箭头。
+   - `SliderRow / StepperRow`：滑块 / `− 值 ＋` 步进；偏离默认值时可出现 ↺（`i-reset`）。
+   - `OptionRow`（播放设置弹层的可选项）：左侧图标 + 标题 + 副标题，**不带箭头**，选中用右侧 ✓ 表达（`i-check`）。
+6. **文案以 `strings.xml` 为准**：图上的中文尽量与资源字符串逐字一致；`<p class="note">` 可解释状态机、显隐联动与代码函数名（用 `<code>` 包裹）。资源名与代码函数名保持英文原样，便于搜索。
+7. **数据类图**（如八套预设、统计数字）用示例数据（夜航星 / 不才、周杰伦 · 晴天、1,286 首等），跨图保持一致；不要把示例数据写成「真源」。
+8. **`07-spec.html` 的维护**：改令牌先改 Compose（`theme/*.kt`），再改本页与 `ui.css` 的 `:root` / `[data-theme]` 变量；新增过时项删除记录追加到 `#spec-legacy`。
+9. **流程不再单独成页**：旧 `flow.html` 已删除；导航与覆盖层规则写在 `07-spec.html#spec-nav`，各页流程以屏幕 + `note` 表达。
+
+## 6. 新增 / 修改一屏的步骤
+
+1. 找到对应的 Composable 与资源字符串（`grep -n "R.string.xxx" ui/…kt`、`res/values/strings.xml`），确认当前**真实**布局、显隐条件与默认值。
+2. 选一个未被占用的 `scr-…` id，在对应章节 `.board` 里加 `figure.fig`（车机 `.fig.car`，宽内容 `.fig.wide`），按 §4 写 `cap` + 手机 / 车机壳 + `note`。
+3. 需要新样式时先在 `ui.css` 末尾追加类；需要新图标时先在 `ui-sprite.js` 加 `<symbol>`。
+4. 更新 `UI清单.md` 与 `index.html` 对应章卡的静态屏数（仅占位，真实数以 DOM 为准）。
+5. 自检（见 §7）。
+
+## 7. 自检清单
+
+```bash
+# 1) 脚本语法
+node --check docs/ui/ui.js && node --check docs/ui/ui-sprite.js
+
+# 2) 每页 figure 数与 id 唯一性
+grep -c '<figure class="fig' docs/ui/0*.html
+
+# 3) 图标引用全部命中 sprite
+#    （列出页面里用到的 #i-xxx，与 ui-sprite.js 的 symbol id 对比）
+
+# 4) HTTP 打开总览，DevTools Console 应无报错；索引九列齐全、屏数 119
+```
+
+- 浏览器 Console 无报错；深 / 浅主题切换后文字、卡片、弹层、车机框都保持可读（没有写死的深色字落在深色底上）。
+- 抽屉按钮页（带 `[data-menu]` 的 `.app`）会被 `ui.js` 自动注入抽屉，静态展开态页需自带 `.drawer + .dim` 并避免重复 id。
+- 跨章链接（`bh-nav`、`pagenav`、`index.html` 卡片、`verify.html` 对照表）无死链；`07-spec.html#spec-nav` 等锚点存在。
+
+## 8. 变更记录
+
+- **2026-12-21 · 同步 v1.3.84（界面信息架构优化 P0–P3，一次版本）**
+  - P0：`01-main.html` 本地音乐页标题下 7 视图 `.vchips`（专辑 / 文件夹 / 空态 / 多选等页头同步去掉视图下拉）；`03-sheets.html`、`05-extras.html` 页头视图下拉一并清除。
+  - P1：`02-player.html` 播放页改统一主题（`PlayerThemeColors` / `PlayerSystemBars`）、底部三胶囊；`03-sheets.html` 播放设置歌词组精简为两行 + 新增第 20 屏「歌词设置弹层」`scr-lyric-setup`（共 20 屏）；`07-spec.html` 播放页统一主题参数表替换 `PhonePlayerColors` 表；`08-floating-lyrics.html` 入口行同步。
+  - P2：`04-settings.html` 设置首页三组（常用 / 在线与设备 / 关于与维护）、调整顺序页分组标签与组内调整提示；`07-spec.html` 补设置三层分组说明。
+  - P3：`06-car.html` 8 处 `.cnav` 转 96dp 图标栏（分隔线代替组标题）、5 处曲库头补 `.ctabs` 视图 Tab、快捷卡收敛为 2 枚、专辑屏改为分组行；`07-spec.html` 补 `CarMetrics` 图标栏令牌（`railWidth / railButton / railIcon / railLabelSp`）。
+  - 屏数：14 + 7 + 20 + 21 + 6 + 13 + 17 + 21 = **119 屏** + 规范页 1。
+- **2026-12-21 · 按 v1.3.83 代码全面重建**
+  - 删除旧 `01`–`09`、`index.html`、`flow.html`、`verify.html`、`README.md`、`UI清单.md`、`index.html.bak-20261015` 与旧 `ui.css` / `ui-sprite.js`，重新生成 `ui.css`（令牌对齐 `theme/Tokens.kt` · `Theme.kt` · `DesignTokens.kt` · `Density.kt`）与 `ui-sprite.js`（46 symbol + `tpl-drawer`）。
+  - 删除与代码不符的旧内容：底部三 Tab、188px 车机导航、车机左下播放页按钮、「发现 / 搜索」旧布局、v1.2.8 旧项、字幕式歌词精度描述、设置页「双语歌词 / 逐字开关 / 已唱色」三件套、「驾驶中简化（FR-08）」（已否决）。
+  - 新增对齐：设置主页 7 卡顺序（`SettingsMenuOrder.DEFAULT`）、`OptionRow` 无箭头规则、悬浮歌词 8 套预设与 `summary()` 实际格式、`OverlayStyleSheet` 速选面板、`SettingsOverlayPage` 折叠分组（默认仅「正文」展开）与「文字描边」开关、播放设置歌词分组（字号百分比 + ±0.5s/±0.1s 偏移 + 导出 LRC）、车机 `CarSideActions` / 场景芯片 / 信息页、系统集成（固定浅色小组件、快捷方式、悬浮歌词通知、4 磁贴、顶部 Snackbar）、阿里云盘 / 下载管理 / 整单下载 / 重复清理 / 听歌日历 / 收听报告 / 曲库统计。
+  - 屏数：14 + 7 + 20 + 21 + 6 + 13 + 17 + 21 = **119 屏** + 规范页 1。

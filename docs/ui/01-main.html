@@ -3,19 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>一、主界面 · 听风 WindTone UI 效果图</title>
+<title>一、主界面与在线音乐 · 听风 WindTone UI 效果图</title>
 <script>
-/* 主题必须在样式之前定位，避免首帧闪错色：
-   1) 用户手动切过 → 用记住的选择（localStorage）
-   2) 没切过 → 跟随系统 prefers-color-scheme（App 也是跟随系统主题） */
+/* 主题在样式之前定位，避免首帧闪错色：手动选择优先，否则跟随系统 */
 (function(){
   try{
     var saved=localStorage.getItem('wt-ui-theme');
     var theme=saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     document.documentElement.setAttribute('data-theme',theme);
-  }catch(e){
-    document.documentElement.setAttribute('data-theme','dark');
-  }
+  }catch(e){ document.documentElement.setAttribute('data-theme','dark'); }
 })();
 </script>
 <link rel="stylesheet" href="ui.css">
@@ -26,286 +22,516 @@
 <header class="board-head">
   <div class="bh-row">
     <a class="backdocs" href="index.html">← 效果图总览</a>
-    <div class="bh-title">一、主界面<small>UI 效果图 · 设计基准（第 1 / 7 章）</small></div>
+    <div class="bh-title">一、主界面与在线音乐<small>UI 效果图 · 设计基准（第 1 / 9 章）</small></div>
     <span class="bh-badge"><span id="pageCount">14</span> 屏</span>
-    <span class="bh-badge">对齐 v1.3.78</span>
+    <span class="bh-badge">对齐 v1.3.84 · 2026-12-21</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
-  <nav class="bh-nav"><a href="01-main.html" class="on">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">抽屉与弹窗</a><a href="04-settings.html">设置页</a><a href="05-extras.html">小组件·通知</a><a href="06-car.html">车机版</a><a href="09-online.html">在线与云盘</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
+  <nav class="bh-nav"><a href="01-main.html" class="on">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">弹层与状态</a><a href="04-settings.html">设置页</a><a href="05-extras.html">系统集成</a><a href="06-car.html">车机版</a><a href="09-online.html">云盘·工具</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
 </header>
 
 <div class="wrap">
 <section class="sec" id="sec-main">
-  <div class="sec-hd"><h2>一、主界面</h2><span>MainScreen.kt · MainScreenParts.kt · Common.kt —— 顶栏（汉堡开抽屉）+ 列表 + 迷你播放条 + 侧边抽屉</span></div>
+  <div class="sec-hd"><h2>一、主界面与在线音乐（手机）</h2><span>MainScreen.kt · OnlinePage.kt · OnlineSearchPane.kt · OnlineSheetPanes.kt · OnlineMinePanes.kt · OnlineBoardPanes.kt · LibraryHeader.kt · LibraryLists.kt · LibraryDrawer.kt</span></div>
   <div class="board">
-<figure class="fig" id="scr-songs">
-  <div class="cap"><b>① 歌曲列表（主态）</b><em>MainScreen · SongsList / Common.SongRow</em></div>
+
+<!-- ① 歌单（启动默认页） -->
+<figure class="fig" id="scr-lx-sheets">
+  <div class="cap"><b>① 歌单页（启动默认页）</b><em>OnlinePage.kt · LxSection.SHEETS · DiscoverShortcuts + SonglistPane</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
       <div class="topbar">
         <div class="tb-row">
-          <button class="ibtn" data-menu title="打开侧边抽屉"><svg class="ic"><use href="#i-menu"/></svg></button>
-          <h1 class="lib-title">本地音乐</h1><span class="pill">500 首</span><div class="sp"></div>
+          <div class="tb-title-wrap">
+            <h1 class="tb-title">歌单</h1>
+            <span class="tb-sub"><span class="dot"></span> 已加载 12 个音源</span>
+          </div>
+        </div>
+      </div>
+      <div class="scroll">
+        <div class="tiles">
+          <div class="tile"><svg class="ic"><use href="#i-heart"/></svg><b>我的收藏</b></div>
+          <div class="tile"><svg class="ic"><use href="#i-history"/></svg><b>最近播放</b></div>
+          <div class="tile"><svg class="ic"><use href="#i-download"/></svg><b>边播边存</b></div>
+          <div class="tile"><svg class="ic"><use href="#i-note"/></svg><b>本地音乐</b></div>
+          <div class="tile"><svg class="ic"><use href="#i-person"/></svg><b>歌手</b></div>
+        </div>
+        <div class="linkrow"><b>排行榜</b><svg class="ic ic-22 chev"><use href="#i-chevron"/></svg></div>
+        <div class="filter-bar">
+          <span class="fchip pri">平台：全部 <svg class="ic ic-13"><use href="#i-down"/></svg></span>
+          <span class="fchip pri">分类：全部 <svg class="ic ic-13"><use href="#i-down"/></svg></span>
+          <span class="fchip plain">推荐 <svg class="ic ic-13"><use href="#i-down"/></svg></span>
+          <span class="sp"></span>
+          <svg class="ic ic-20 muted"><use href="#i-search"/></svg>
+        </div>
+        <div class="sheet-grid">
+          <div class="sheet-card">
+            <div class="sheet-cover c1" style="--cov-a:#5A6CF0;--cov-b:#8C3DE0"><small>QQ音乐</small>华语</div>
+            <div class="sheet-name">华语流行精选 · 深夜循环</div>
+            <div class="sheet-meta">听风精选 · 128 首 · 1.2 万</div>
+          </div>
+          <div class="sheet-card">
+            <div class="sheet-cover c2" style="--cov-a:#FB7185;--cov-b:#E23D5A"><small>网易云音乐</small>民谣</div>
+            <div class="sheet-name">民谣在路上：一把吉他的旅行</div>
+            <div class="sheet-meta">拾光 · 96 首 · 8600</div>
+          </div>
+          <div class="sheet-card">
+            <div class="sheet-cover c3" style="--cov-a:#3ED6A8;--cov-b:#0E9E8F"><small>酷狗音乐</small>粤语</div>
+            <div class="sheet-name">粤语黄金年代</div>
+            <div class="sheet-meta">港乐档案 · 75 首 · 2.4 万</div>
+          </div>
+          <div class="sheet-card">
+            <div class="sheet-cover c4" style="--cov-a:#FBBF4A;--cov-b:#EF7C1A"><small>酷我音乐</small>轻音乐</div>
+            <div class="sheet-name">学习工作 · 无人声纯音乐</div>
+            <div class="sheet-meta">专注电台 · 60 首 · 5100</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>启动落点：</b>返回栈初始为 <code>[LxFrame(SHEETS)]</code>，手机与车机都先落在「歌单」页，不再是本地曲库或搜索页。顶栏只在 <code>canPop</code> 时显示返回键；手机抽屉靠<b>右滑</b>拉出，顶栏不放汉堡。标题在 <code>foldStatusIntoTitle</code> 成立时折叠音源状态（绿点 +「已加载 N 个音源」），否则下方出现 <code>SourceStatusBanner</code>。发现区 5 枚快捷方块（我的收藏 / 最近播放 / 边播边存 / 本地音乐 / 歌手）+「排行榜」行；下方是歌源 / 分类 / 排序 / 搜索过滤栏与两列自适应歌单网格，标题最多 2 行，次行「作者 · 歌数 · 播放量」。</p>
+</figure>
+
+<!-- ② 搜索 -->
+<figure class="fig" id="scr-lx-search">
+  <div class="cap"><b>② 搜索（本地与在线结果同屏）</b><em>OnlineSearchPane.kt · SearchBody</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar">
+        <div class="tb-row"><div class="tb-title-wrap"><h1 class="tb-title">搜索</h1></div></div>
+      </div>
+      <div class="scroll">
+        <div class="search-card">
+          <div class="field"><span class="ph">搜索歌曲或歌手</span></div>
+          <button class="btn">搜索</button>
+        </div>
+        <div class="chips">
+          <span class="chip">晴天 周杰伦</span><span class="chip">夜曲</span><span class="chip">起风了</span>
+          <span class="chip outline">清空</span>
+        </div>
+        <div class="chips" style="padding-top:0">
+          <span class="chip on">全部</span><span class="chip">本地</span><span class="chip">酷我音乐</span>
+          <span class="chip">酷狗音乐</span><span class="chip">QQ音乐</span><span class="chip">咪咕音乐</span><span class="chip">网易云音乐</span>
+        </div>
+        <div class="group-label">本地曲库 · 2</div>
+        <div class="track-row">
+          <div class="cov c1"><svg><use href="#i-note"/></svg></div>
+          <div class="t-main">
+            <div class="t-title">晴天</div>
+            <div class="t-sub">周杰伦 · 叶惠美</div>
+            <div class="t-meta"><span>本地</span><span class="badge badge-lrc">LRC</span></div>
+          </div>
+          <span class="t-q">FLAC</span>
+          <button class="ibtn sm t-fav"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
+        </div>
+        <div class="group-label">QQ音乐</div>
+        <div class="track-row">
+          <div class="cov c2"><svg><use href="#i-note"/></svg></div>
+          <div class="t-main">
+            <div class="t-title">晴天</div>
+            <div class="t-sub">周杰伦 · 叶惠美 · 4:29</div>
+            <div class="t-meta"><span>QQ音乐</span><span class="badge">VIP</span></div>
+          </div>
+          <span class="t-q">无损</span>
+          <button class="ibtn sm t-fav"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
+        </div>
+        <div class="track-row">
+          <div class="cov c3"><svg><use href="#i-note"/></svg></div>
+          <div class="t-main">
+            <div class="t-title">晴天 (Live)</div>
+            <div class="t-sub">周杰伦 · 演唱会 · 5:02</div>
+            <div class="t-meta"><span>网易云音乐</span></div>
+          </div>
+          <span class="t-q">320K</span>
+          <button class="ibtn sm t-fav"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>搜索卡：</b><code>Radius.l 22dp</code> 玻璃容器 + 16dp 输入框 +「搜索」按钮（搜索中变「搜索中…」并禁用）。<b>搜索历史</b>只在未搜索或输入框清空时出现；<b>平台筛选</b>对已拿到的结果即时过滤（全部 = 本地 + 各平台混排，本地 = 只本地曲库，单平台 = 只看该平台）。结果按来源分组，本地命中最多 50 条；每行 <code>TrackRow</code>：封面 46/48、标题、副行「歌手 · 专辑 · 时长」、来源与 VIP/离线标记、音质档、收藏心。正在搜索显示 <code>LxListSkeleton(6)</code>；全部失败或为空用 <code>LxEmptyPane</code>。</p>
+</figure>
+
+<!-- ③ 排行榜 -->
+<figure class="fig" id="scr-lx-boards">
+  <div class="cap"><b>③ 排行榜</b><em>OnlineBoardPanes.kt · LxSection.BOARDS</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><div class="tb-title-wrap"><h1 class="tb-title">排行榜</h1></div></div></div>
+      <div class="scroll">
+        <div class="chips">
+          <span class="chip on">全部平台</span><span class="chip">QQ音乐</span><span class="chip">网易云音乐</span><span class="chip">酷狗音乐</span>
+        </div>
+        <div class="board-grid">
+          <div class="board-card"><i></i><b>飙升榜</b></div>
+          <div class="board-card"><i></i><b>新歌榜</b></div>
+          <div class="board-card"><i></i><b>热歌榜</b></div>
+          <div class="board-card"><i></i><b>原创榜</b></div>
+          <div class="board-card"><i></i><b>抖音热歌榜</b></div>
+          <div class="board-card"><i></i><b>华语金曲榜</b></div>
+          <div class="board-card"><i></i><b>欧美榜</b></div>
+          <div class="board-card"><i></i><b>日韩榜</b></div>
+          <div class="board-card"><i></i><b>古风榜</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>布局：</b><code>boards.chunked(3)</code> 每行 3 枚 <code>Surface(Radius.m 16dp, surfaceContainerLow, minHeight 64dp)</code>；顶部 18×3dp 圆角 primary 短条 + 8dp + 名称（<code>labelLarge</code> Medium，最多 2 行居中）。点开进入 <code>LxDetail.BOARD</code> 详情（返回先退详情，再退分区）。</p>
+</figure>
+
+<!-- ④ 我的列表 -->
+<figure class="fig" id="scr-lx-mine">
+  <div class="cap"><b>④ 我的列表（虚拟列表 + 本地音乐 + 自建/收藏）</b><em>OnlineMinePanes.kt · MyListsPane</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><div class="tb-title-wrap"><h1 class="tb-title">我的列表</h1></div></div></div>
+      <div class="scroll">
+        <div class="list" style="padding-top:6px">
+          <div class="lrow" style="margin:0 0 8px"><div class="cov cov-46 c2"><svg><use href="#i-heart"/></svg></div><div class="lrow-main"><div class="lrow-t">我的收藏</div><div class="lrow-s">本地与在线收藏共用</div></div><span class="count-pill">86 首</span></div>
+          <div class="lrow" style="margin:0 0 8px"><div class="cov cov-46 c1"><svg><use href="#i-history"/></svg></div><div class="lrow-main"><div class="lrow-t">最近播放</div></div><span class="count-pill">120 首</span></div>
+          <div class="lrow" style="margin:0 0 8px"><div class="cov cov-46 c4"><svg><use href="#i-download"/></svg></div><div class="lrow-main"><div class="lrow-t">边播边存</div></div><span class="count-pill">18 首</span></div>
+          <div class="lrow" style="margin:0 0 8px"><div class="cov cov-46 c5"><svg><use href="#i-star"/></svg></div><div class="lrow-main"><div class="lrow-t">最近添加</div></div><span class="count-pill">30 首</span></div>
+          <div class="lrow" style="margin:0 0 8px"><div class="cov cov-46 c6"><svg><use href="#i-board"/></svg></div><div class="lrow-main"><div class="lrow-t">最常播放</div></div><span class="count-pill">30 首</span></div>
+          <div class="lrow" style="margin:0 0 10px;padding:12px"><svg class="ic ic-22" style="color:var(--primary)"><use href="#i-library"/></svg><div class="lrow-main"><div class="lrow-t">本地音乐</div></div><svg class="ic ic-16 chev"><use href="#i-chevron"/></svg></div>
+          <div class="chips tight" style="padding-left:2px">
+            <span class="chip on">全部</span><span class="chip">自建</span><span class="chip">收藏</span>
+            <span class="sp"></span><span class="chip outline">排序：置顶优先</span>
+          </div>
+          <div class="group-label" style="padding-left:2px">我创建的</div>
+          <div class="lrow" style="margin:0 0 8px"><div class="cov cov-46 c3"><svg><use href="#i-note"/></svg></div><div class="lrow-main"><div class="lrow-t">通勤循环</div><div class="lrow-s">32 首</div></div><svg class="ic ic-18 chev"><use href="#i-more"/></svg></div>
+          <div class="group-label" style="padding-left:2px">从平台收进</div>
+          <div class="lrow" style="margin:0 0 8px"><div class="cov cov-46 c1"><svg><use href="#i-library"/></svg></div><div class="lrow-main"><div class="lrow-t">华语流行精选</div><div class="lrow-s">来自 QQ音乐 · 128 首</div></div><span class="pill pri">已收进</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>内容顺序：</b>虚拟列表（<code>recallVirtuals</code>：最近添加 / 最常播放 等，旧的「从未播放 / 很久没听」已删除）→「本地音乐」入口卡 → 真实列表区。<code>realLists.size ≥ 6</code> 才出现搜索框（<code>sub_search_hint</code>）；下方「全部 / 自建 / 收藏」来源筛选 + 排序（置顶优先 / 按名称 / 最近同步）；有文件夹时再多一行文件夹 chips。分「我创建的」「从平台收进」两节；多选后可移动到分组。点击真实列表走主界面全屏 <code>PlaylistDetail</code> 覆盖层。</p>
+</figure>
+
+<!-- ⑤ 歌手 -->
+<figure class="fig" id="scr-lx-artists">
+  <div class="cap"><b>⑤ 歌手（从歌单页快捷入口进入，不进抽屉）</b><em>OnlineArtistPanes.kt · LxSection.ARTISTS</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar">
+        <div class="tb-row">
+          <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="tb-title-wrap"><h1 class="tb-title" style="font-size:18px">歌手</h1></div>
           <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
+        </div>
+      </div>
+      <div class="scroll">
+        <div class="chips" style="padding-top:8px">
+          <span class="chip on">热门歌手</span><span class="chip">华语</span><span class="chip">欧美</span><span class="chip">日韩</span>
+        </div>
+        <div class="list" style="padding-top:2px">
+          <div class="lrow" style="margin:0 0 8px"><div class="cov c1" style="width:48px;height:48px;border-radius:50%"><svg><use href="#i-artist"/></svg></div><div class="lrow-main"><div class="lrow-t">周杰伦</div><div class="lrow-s">歌手 · 328 首</div></div><span class="count-pill">歌曲</span></div>
+          <div class="lrow" style="margin:0 0 8px"><div class="cov c2" style="width:48px;height:48px;border-radius:50%"><svg><use href="#i-artist"/></svg></div><div class="lrow-main"><div class="lrow-t">陈奕迅</div><div class="lrow-s">歌手 · 412 首</div></div><span class="count-pill">歌曲</span></div>
+          <div class="lrow" style="margin:0 0 8px"><div class="cov c3" style="width:48px;height:48px;border-radius:50%"><svg><use href="#i-artist"/></svg></div><div class="lrow-main"><div class="lrow-t">林俊杰</div><div class="lrow-s">歌手 · 276 首</div></div><span class="count-pill">歌曲</span></div>
+          <div class="lrow" style="margin:0 0 8px"><div class="cov c4" style="width:48px;height:48px;border-radius:50%"><svg><use href="#i-artist"/></svg></div><div class="lrow-main"><div class="lrow-t">Taylor Swift</div><div class="lrow-s">歌手 · 305 首</div></div><span class="count-pill">歌曲</span></div>
+          <div class="lrow" style="margin:0 0 8px"><div class="cov c5" style="width:48px;height:48px;border-radius:50%"><svg><use href="#i-artist"/></svg></div><div class="lrow-main"><div class="lrow-t">五月天</div><div class="lrow-s">歌手 · 198 首</div></div><span class="count-pill">歌曲</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>入口：</b>歌单页快捷方块「歌手」，<code>onDeepLink(ARTISTS)</code>，返回回到歌单页；抽屉里没有这一项。顶部提供全平台歌手搜索（输入框 + 取消 / 搜索）与热门分类 chips；点歌手进 <code>LxDetail.ARTIST</code>，详情内分「歌曲 / 专辑」两段（专辑网格、播放全部 / 随机）。</p>
+</figure>
+
+<!-- ⑥ 在线列表详情 -->
+<figure class="fig" id="scr-lx-detail">
+  <div class="cap"><b>⑥ 在线列表详情（歌单 / 榜单 / 我的列表详情复用）</b><em>OnlineSheetPanes.kt · SheetDetailPane · LxStackedDetail</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar">
+        <div class="tb-row">
+          <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="tb-title-wrap"><h1 class="tb-title" style="font-size:18px">华语流行精选 · 深夜循环</h1></div>
           <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
         </div>
-        <div class="stat-row">
-          <span class="chip-scope"><svg class="ic ic-13"><use href="#i-folder"/></svg>指定目录 2 个</span>
-          <span class="sp"></span><span class="stat-text">共 500 首 · 含歌词文件 318 首</span>
-        </div>
       </div>
-      <div class="list" style="position:relative">
-        <div class="song-row">
-          <div class="cov cov-48 c1"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">晴天</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div>
-          <div class="song-time">4:29</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+      <div class="scroll">
+        <div class="detail-hd">
+          <div class="cov c1" style="--cov-a:#5A6CF0;--cov-b:#8C3DE0;width:72px;height:72px"><svg><use href="#i-note"/></svg></div>
+          <div style="flex:1;min-width:0">
+            <div class="detail-t">华语流行精选 · 深夜循环</div>
+            <div class="detail-s">听风精选 · 128 首 · 播放 1.2 万</div>
+            <div class="detail-s">更新于 12-18 · 已加载 128 首</div>
+          </div>
         </div>
-        <div class="song-row playing">
-          <div class="cov cov-48 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title"><span class="bars" aria-label="正在播放"><i></i><i></i><i></i></span>夜曲</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-emb">内嵌</span></div></div>
-          <div class="song-time">3:46</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+        <div class="row-actions">
+          <button class="btn"><svg class="ic ic-16"><use href="#i-play"/></svg> 播放全部</button>
+          <button class="btn tonal">随机播放</button>
+          <button class="btn tonal">收进我的列表</button>
         </div>
-        <div class="song-row">
-          <div class="cov cov-48 c3"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">富士山下</div>
-            <div class="song-sub"><span>陈奕迅</span><span class="badge badge-lrc">LRC</span></div></div>
-          <div class="song-time">4:19</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+        <div class="chips" style="padding-top:0">
+          <span class="chip outline">下载</span><span class="chip outline">多选</span><span class="chip outline">排序</span>
         </div>
-        <div class="song-row">
-          <div class="cov cov-48 c4"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">平凡之路</div>
-            <div class="song-sub"><span>朴树</span><span class="badge badge-emb">内嵌</span></div></div>
-          <div class="song-time">5:03</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+        <div class="track-row">
+          <span class="q-idx">1</span>
+          <div class="cov c2"><svg><use href="#i-note"/></svg></div>
+          <div class="t-main"><div class="t-title">晴天</div><div class="t-sub">周杰伦 · 叶惠美 · 4:29</div><div class="t-meta"><span>QQ音乐</span></div></div>
+          <span class="t-q">无损</span>
+          <button class="ibtn sm t-fav"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
         </div>
-        <div class="song-row">
-          <div class="cov cov-48 c5"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">海阔天空</div>
-            <div class="song-sub"><span>Beyond</span><span class="badge badge-lrc">LRC</span></div></div>
-          <div class="song-time">5:22</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+        <div class="track-row">
+          <span class="q-idx">2</span>
+          <div class="cov c3"><svg><use href="#i-note"/></svg></div>
+          <div class="t-main"><div class="t-title">夜曲</div><div class="t-sub">周杰伦 · 十一月的萧邦 · 3:46</div><div class="t-meta"><span>QQ音乐</span></div></div>
+          <span class="t-q">无损</span>
+          <button class="ibtn sm t-fav"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
         </div>
-        <div class="song-row">
-          <div class="cov cov-48 c6"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">起风了</div>
-            <div class="song-sub"><span>买辣椒也用券</span><span class="badge badge-emb">内嵌</span></div></div>
-          <div class="song-time">5:11</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+        <div class="track-row">
+          <span class="q-idx">3</span>
+          <div class="cov c4"><svg><use href="#i-note"/></svg></div>
+          <div class="t-main"><div class="t-title">富士山下</div><div class="t-sub">陈奕迅 · What's Going On… · 4:19</div><div class="t-meta"><span>网易云音乐</span></div></div>
+          <span class="t-q">320K</span>
+          <button class="ibtn sm t-fav"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
         </div>
-        <div class="idx-bar"><b>#</b><span>A</span><span>B</span><span>C</span><span>D</span><span>F</span><span>H</span><span>J</span><span>L</span><span>P</span><span>Q</span><span>S</span><span>W</span><span>X</span><span>Y</span><span>Z</span></div>
-        <div class="fab"><svg class="ic ic-18"><use href="#i-play"/></svg>回到当前播放</div>
-      </div>
-      <div class="mini">
-        <div class="mini-track"><i style="width:56%"></i></div>
-        <div class="mini-row">
-          <div class="cov cov-46 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="mini-main"><div class="mini-title">夜曲</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
+        <div class="track-row">
+          <span class="q-idx">4</span>
+          <div class="cov c5"><svg><use href="#i-note"/></svg></div>
+          <div class="t-main"><div class="t-title">平凡之路</div><div class="t-sub">朴树 · 猎户星座 · 5:03</div><div class="t-meta"><span>酷狗音乐</span><span class="badge">VIP</span></div></div>
+          <span class="t-q">无损</span>
+          <button class="ibtn sm t-fav"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>① 顶部「本地音乐 + 数量胶囊 + 3 图标（搜索/排序/更多）」；② 统计行左侧扫描范围胶囊、右侧「共 N 首 · 含歌词文件 N 首」；
-  ③ 歌曲行：封面 48dp/圆角10 · 标题 15sp（当前播放项 primary 加粗，标题前带<b>三柱动效标识</b> <code>NowPlayingBars</code>：播放时三柱错峰伸缩、暂停时冻结为静态柱并切 <code>onSurfaceVariant</code>、带「正在播放 / 已暂停」无障碍语义）· 副行 = 歌手 + 歌词来源徽标（有 .lrc 显示 <b>LRC</b>，否则 <b>内嵌</b>）· 右侧时长 + ⋮；
-  ④ 行底色：普通 surfaceContainerLow，当前播放 primaryContainer 55%；⑤ 右侧字母索引仅在字母数 &gt; 4 时出现；⑥ 当前曲不在首位时右下浮出「回到当前播放」胶囊；
-  ⑦ 行点击 = 从该位置起播，长按 / 点 ⋮ = 打开歌曲操作抽屉；⑧ 迷你播放条 = 封面（左右滑切歌/双击暂停）+ 标题/歌手 + <b>收藏红心</b> + 播放暂停 + 下一首（无上一首键，上一首靠封面右滑）；
-  ⑨ <b>顶栏左侧汉堡按钮打开侧边抽屉</b>（见 ①C）——原底部五视图导航已整体移除，列表纵向空间因此多出一条导航栏的高度；
-  ⑩ <b>排序按视图各存一份</b>（v1.1.4「排序下沉」）：此前全 App 只有一份排序，在「专辑」里改成按歌手，切回「歌曲」也跟着变。现在<b>五个视图各记各的</b>，且排序菜单<b>只列该视图讲得通的项</b> —— 歌曲=标题/歌手/专辑/时长/添加时间/文件名；专辑=专辑名/歌手/添加时间；歌手=歌手名/添加时间；文件夹=文件夹名/路径/添加时间；歌单=歌单内顺序/标题/添加时间。文案也跟着视图变（同一枚举在文件夹视图下显示「按文件夹名」）。</p>
+  <p class="note"><b>工具栏：</b>只有 <code>SHEET / BOARD / ARTIST</code> 详情页顶栏才出现 ⋮ <code>OnlineListToolsMenuContent</code>（多选 / 排序 / 批量收藏 / 加入列表 / 下载等；歌单与榜单在曲目 &gt; 1 时允许「调整顺序」）。头部操作区：播放全部 / 随机 / 收进我的列表（订阅）/ 下载；收藏歌单元信息可「更新 / 取消收进」。列表 ↔ 详情同槽覆盖，返回保留滚动位置；长按曲目或 ⋮ 出操作菜单。</p>
 </figure>
 
-<figure class="fig" id="scr-moremenu">
-  <div class="cap"><b>①B 顶栏「更多」下拉菜单（展开态）</b><em>MainScreen · LibraryHeader DropdownMenu</em></div>
+<!-- ⑦ 音源管理 -->
+<figure class="fig" id="scr-lx-sources">
+  <div class="cap"><b>⑦ 音源管理（设置 → 在线播放 → 音源管理）</b><em>OnlineSourcesPane.kt · LxSection.SOURCES</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
       <div class="topbar">
         <div class="tb-row">
-          <button class="ibtn" data-menu title="打开侧边抽屉"><svg class="ic"><use href="#i-menu"/></svg></button>
-          <h1 class="lib-title">本地音乐</h1><span class="pill">500 首</span><div class="sp"></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
-          <button class="ibtn" style="background:var(--c-highest)"><svg class="ic"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="stat-row">
-          <span class="chip-scope"><svg class="ic ic-13"><use href="#i-folder"/></svg>指定目录 2 个</span>
-          <span class="sp"></span><span class="stat-text">共 500 首 · 含歌词文件 318 首</span>
+          <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="tb-title-wrap"><h1 class="tb-title" style="font-size:18px">音源管理</h1></div>
         </div>
       </div>
-      <div class="list" style="position:relative">
-        <div class="song-row"><div class="cov cov-48 c1"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">晴天</div><div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div><div class="song-time">4:29</div></div>
-        <div class="song-row playing"><div class="cov cov-48 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title"><span class="bars" aria-label="正在播放"><i></i><i></i><i></i></span>夜曲</div><div class="song-sub"><span>周杰伦</span><span class="badge badge-emb">内嵌</span></div></div><div class="song-time">3:46</div></div>
-        <div class="song-row"><div class="cov cov-48 c3"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">富士山下</div><div class="song-sub"><span>陈奕迅</span><span class="badge badge-lrc">LRC</span></div></div><div class="song-time">4:19</div></div>
-        <div class="song-row"><div class="cov cov-48 c4"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">平凡之路</div><div class="song-sub"><span>朴树</span><span class="badge badge-emb">内嵌</span></div></div><div class="song-time">5:03</div></div>
-        <div class="menu" style="top:96px;right:12px;min-width:216px">
-          <div class="menu-item">扫描范围：指定目录 2 个</div>
-          <div class="menu-item">重新扫描当前范围</div>
-          <div class="menu-item">扫描全盘音乐…</div>
-          <div class="menu-item">导入音乐目录…</div>
-          <div class="menu-item">重新匹配 .lrc 歌词</div>
-          <div class="menu-item">导入 M3U 歌单…</div>
-          <div class="menu-item">所有文件访问权限（深度扫描）</div>
+      <div class="scroll">
+        <div class="section-title">已加载 12 个音源</div>
+        <div class="note" style="margin:0 16px 8px">本应用不含任何音频内容，也不内置音源。导入的音源在本机运行，只用于换取播放地址。</div>
+        <div class="chips" style="padding-top:0"><span class="chip outline"><svg class="ic ic-15"><use href="#i-reset"/></svg> 重新加载</span></div>
+        <div style="padding:4px 16px">
+          <div class="field"><span class="ph">粘贴 .js 脚本地址，或直接粘贴脚本内容</span></div>
+          <div class="chips tight" style="margin-top:8px"><span class="chip">从网址导入</span><span class="chip">从内容导入</span></div>
         </div>
-      </div>
-      <div class="mini">
-        <div class="mini-track"><i style="width:56%"></i></div>
-        <div class="mini-row">
-          <div class="cov cov-46 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="mini-main"><div class="mini-title">夜曲</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
+        <div class="section-title">已导入脚本</div>
+        <div class="list" style="padding-top:2px">
+          <div class="lrow" style="margin:0 0 8px;padding:10px">
+            <div class="lrow-main"><div class="lrow-t">洛雪音源 · v2 聚合</div><div class="lrow-s">支持 5 家平台 · 已启用</div></div>
+            <svg class="ic ic-18 chev"><use href="#i-up"/></svg><svg class="ic ic-18 chev"><use href="#i-down"/></svg>
+          </div>
+          <div class="lrow" style="margin:0 0 8px;padding:10px">
+            <div class="lrow-main"><div class="lrow-t">kw 备用脚本</div><div class="lrow-s">酷我音乐 · 已启用</div></div>
+            <span class="pill">停用</span><svg class="ic ic-18 chev"><use href="#i-trash"/></svg>
+          </div>
+          <div class="lrow" style="margin:0;padding:10px">
+            <div class="lrow-main"><div class="lrow-t">wy 备用脚本</div><div class="lrow-s">网易云音乐 · 已停用</div></div>
+            <span class="pill">启用</span><svg class="ic ic-18 chev"><use href="#i-trash"/></svg>
+          </div>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>菜单项按状态变化</b>（截图为「指定目录 + 已授权」状态）：<br>
-  · 首行扫描范围三态：「扫描范围：未选择」/「扫描范围：全盘扫描」/「扫描范围：指定目录 N 个」（点击打开扫描范围抽屉，见 ㉔）；范围 ≠ 未选择时其后多一行「重新扫描当前范围」；<br>
-  · 「扫描全盘音乐…」在已授权时显示，未授权时变为「授权并扫描全盘…」（仅范围 ≠ 全盘时出现）；<br>
-  · 「导入音乐目录…」「重新匹配 .lrc 歌词」「导入 M3U 歌单…」恒定；<br>
-  · 深度扫描项：未开启「所有文件访问权限（深度扫描）」/ 已开启「深度扫描：已开启（点击管理）」；<br>
-  · 范围 ≠ 全盘且未授权时插入「授予音频读取权限」。<b>v1.1.10 起本菜单不再放跳转项</b>——原来的末两项「检查更新」「设置」已删：设置只剩左侧抽屉一个入口，检查更新只在设置 → 更新里（同一个目的地三处入口没必要）。</p>
+  <p class="note"><b>入口与口径：</b>音源管理不占一级入口（抽屉无此项），统一从「设置 → 在线播放 → 音源管理」进入；零音源时状态横幅也会给「打开音源管理」。包含：状态与隐私说明、重新加载、脚本地址/内容导入、<b>音源选择</b>（同平台多脚本时选自动或指定顺序）、已导入脚本列表（启用 / 停用、上移 / 下移、删除、自动 / 手动选择）。</p>
 </figure>
 
+<!-- ⑧ 侧边抽屉 -->
 <figure class="fig" id="scr-drawer">
-  <div class="cap"><b>①C 主界面 · 侧边抽屉（展开态）</b><em>MainScreen · ModalNavigationDrawer（顶栏汉堡按钮开合）</em></div>
+  <div class="cap"><b>⑧ 侧边抽屉（右侧滑出，宽 280dp）</b><em>LibraryDrawer.kt · SourceMenus.groups()</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app drawer-open">
-      <div class="topbar">
-        <div class="tb-row">
-          <button class="ibtn" data-menu title="收起抽屉"><svg class="ic"><use href="#i-menu"/></svg></button>
-          <h1 class="lib-title">本地音乐</h1><span class="pill">500 首</span><div class="sp"></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="stat-row">
-          <span class="chip-scope"><svg class="ic ic-13"><use href="#i-folder"/></svg>指定目录 2 个</span>
-          <span class="sp"></span><span class="stat-text">共 500 首 · 含歌词文件 318 首</span>
-        </div>
-      </div>
-      <div class="list">
-        <div class="song-row">
-          <div class="cov cov-48 c1"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">晴天</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div>
-          <div class="song-time">4:29</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="song-row playing">
-          <div class="cov cov-48 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title"><span class="bars" aria-label="正在播放"><i></i><i></i><i></i></span>夜曲</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-emb">内嵌</span></div></div>
-          <div class="song-time">3:46</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="song-row">
-          <div class="cov cov-48 c3"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">富士山下</div>
-            <div class="song-sub"><span>陈奕迅</span><span class="badge badge-lrc">LRC</span></div></div>
-          <div class="song-time">4:19</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-      </div>
-      <div class="mini">
-        <div class="mini-track"><i style="width:56%"></i></div>
-        <div class="mini-row">
-          <div class="cov cov-46 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="mini-main"><div class="mini-title">夜曲</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
-        </div>
-      </div>
-      <div class="dim d-dim"></div>
-      <nav class="drawer">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><div class="tb-title-wrap"><h1 class="tb-title">歌单</h1><span class="tb-sub"><span class="dot"></span> 已加载 12 个音源</span></div></div></div>
+      <div class="dim"></div>
+      <nav class="drawer open">
         <div class="d-brand">
           <span class="d-halo"><svg class="ic"><use href="#i-note"/></svg></span>
           <span><span class="d-t">听风</span><span class="d-s">WindTone · 本地音乐</span></span>
         </div>
-        <div class="d-label">音乐库</div>
-        <div class="d-item on"><svg class="ic ic-22"><use href="#i-note"/></svg>歌曲</div>
-        <div class="d-item"><svg class="ic ic-22"><use href="#i-album"/></svg>专辑</div>
-        <div class="d-item"><svg class="ic ic-22"><use href="#i-artist"/></svg>歌手</div>
-        <div class="d-item"><svg class="ic ic-22"><use href="#i-folder"/></svg>文件夹</div>
-        <div class="d-item"><svg class="ic ic-22"><use href="#i-library"/></svg>歌单</div>
+        <div class="d-label">在线音乐</div>
+        <div class="d-item"><svg class="ic ic-22"><use href="#i-search"/></svg>搜索</div>
+        <div class="d-item on"><svg class="ic ic-22"><use href="#i-library"/></svg>歌单</div>
+        <div class="d-item"><svg class="ic ic-22"><use href="#i-board"/></svg>排行榜</div>
+        <div class="d-item"><svg class="ic ic-22"><use href="#i-heart"/></svg>我的列表</div>
         <div class="d-gap"></div>
-        
-          <div class="d-label">在线音乐</div>
-          <div class="d-item"><svg class="ic"><use href="#i-cloud"/></svg>阿里云盘</div>
-          <div class="d-label">更多</div>
+        <div class="d-label">更多</div>
+        <div class="d-item"><svg class="ic ic-22"><use href="#i-cloud"/></svg>阿里云盘</div>
         <div class="d-item"><svg class="ic ic-22"><use href="#i-folder"/></svg>扫描范围</div>
-        <div class="d-item"><svg class="ic ic-22"><use href="#i-tune"/></svg>设置</div>
+        <div class="d-item"><svg class="ic ic-22"><use href="#i-gear"/></svg>设置</div>
       </nav>
     </div>
   </div>
-  <p class="note"><b>v1.1.3 重构：底部五视图导航 → 侧边抽屉。</b>原底部的「歌曲 / 专辑 / 歌手 / 文件夹 / 歌单」五个浏览视图整体收入左侧抽屉，<b>可收起、可展开</b>：<br>
-  · <b>展开</b>：点顶栏左侧<b>汉堡按钮</b>（列表纵向空间因此多出一整条导航栏的高度）；<b>收起</b>：点遮罩、再点汉堡、或系统返回键；<br>
-  · 抽屉宽 280dp、右缘圆角 28dp（与底部弹层顶部同档）、滑入动画 220ms；<br>
-  · <b>第一组「音乐库」</b>= 原五个浏览视图，选中项 secondaryContainer 实底胶囊 + 加粗，切换视图不关闭抽屉（点视图即切换并收起，与 App 内实现一致）；<br>
-  · <b>第二组「更多」</b>=「扫描范围 / 设置」两个快捷入口。<b>入口收敛（v1.1.10）</b>：原来还有一项「检查更新」、并且本组目的地与顶栏「⋮」菜单重复，现已收口 ——<b>设置只有本抽屉一个入口</b>（顶栏菜单里那一项已删），<b>「检查更新」只在设置 → 更新里</b>（抽屉与顶栏各挂的那份都已删）；顶栏「⋮」菜单从此只放就地动作（扫描 / 导入 / 重匹配 / 收听报告），不放跳转项；<b>打开方式有两个</b>（v1.1.4 起）：顶栏左上角的汉堡按钮，或在内容区<b>任意位置向右滑动</b> —— 刻意不做成「从左边缘起手」，边缘手势的起手带只有十几 dp，车机上单手够不着，而且屏幕左缘正是系统「返回」手势区，抢不过它；<br>
-  · 抽屉盖在迷你播放条之上（遮罩拦住下层触摸），搜索态、首次进入态、扫描中态同样可从汉堡打开。</p>
+  <p class="note"><b>结构（<code>SourceMenus.groups()</code>）：</b>「在线音乐」= 搜索 / 歌单 / 排行榜 / 我的列表；「更多」= 阿里云盘 / 扫描范围 / 设置。末尾组之前 <code>Spacer(weight 1f)</code> 压底。<b>没有</b>底部 tab，也没有「本地音乐」「音源管理」一级项（本地音乐在「我的列表」里，音源管理在设置 → 在线播放）。视觉：宽 280dp、右缘 28dp 圆角、<code>glassBg</code>（深 94% / 浅 94%）+ 1dp 描边 + level 3 投影；选中项 primary 实底白字，图标 22dp，文字 14sp。手机通过曲库 / 在线 / 云盘三页的右滑手势（<code>DrawerSwipe.kt</code>）拉出，按 <code>progress = dx/200dp</code> 跟手，松手超过 84dp 判定打开；遮罩按 <code>progress²</code> 渐进加深。</p>
 </figure>
 
-<figure class="fig" id="scr-search">
-  <div class="cap"><b>② 歌曲列表 · 搜索态</b><em>MainScreen · LibraryHeader.searchMode</em></div>
+<!-- ⑨ 本地音乐 · 歌曲 -->
+<figure class="fig" id="scr-local-songs">
+  <div class="cap"><b>⑨ 本地音乐 · 歌曲（默认视图）</b><em>MainScreen.kt listArea → LibraryHeader + SongsList / SongRow</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="topbar">
+      <div class="lib-head">
         <div class="tb-row">
-          <div class="field" style="flex:1;margin-top:0;padding:10px 12px">
-            <label>搜索</label><div class="val" style="color:var(--on-surface-variant)">zjl</div>
+          <button class="ibtn" data-menu title="打开侧边抽屉"><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="tb-title-wrap"><h1 class="tb-title" style="font-size:20px">本地音乐</h1></div>
+          <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
+          <button class="ibtn" style="position:relative"><svg class="ic"><use href="#i-tune"/></svg><i style="position:absolute;right:8px;top:8px;width:6px;height:6px;border-radius:50%;background:var(--primary)"></i></button>
+          <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
+          <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+        <div class="view-row">
+          <span class="stat-text" style="margin-left:2px">共 500 首</span>
+          <span class="sp"></span>
+        </div>
+        <div class="vchips">
+          <span class="vchip on">歌曲</span><span class="vchip">专辑</span><span class="vchip">歌手</span><span class="vchip">合辑艺人</span><span class="vchip">流派</span><span class="vchip">年份</span><span class="vchip">文件夹</span>
+        </div>
+      </div>
+      <div class="list-wrap">
+        <div class="list" style="padding-top:8px">
+          <div class="song-row">
+            <div class="cov c1"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">晴天</div><div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div>
+            <div class="song-time">4:29</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
           </div>
-          <button class="ibtn"><svg class="ic"><use href="#i-close"/></svg></button>
+          <div class="song-row playing">
+            <div class="cov c2"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title"><span class="bars"><i></i><i></i><i></i></span>夜曲</div><div class="song-sub"><span>周杰伦</span><span class="badge">内嵌</span></div></div>
+            <div class="song-time">3:46</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row">
+            <div class="cov c3"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">富士山下</div><div class="song-sub"><span>陈奕迅</span><span class="badge badge-lrc">LRC</span></div></div>
+            <div class="song-time">4:19</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row">
+            <div class="cov c4"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">平凡之路</div><div class="song-sub"><span>朴树</span><span class="badge">内嵌</span></div></div>
+            <div class="song-time">5:03</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row">
+            <div class="cov c5"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">海阔天空</div><div class="song-sub"><span>Beyond</span><span class="badge badge-lrc">LRC</span></div></div>
+            <div class="song-time">5:22</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row">
+            <div class="cov c6"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">起风了</div><div class="song-sub"><span>买辣椒也用券</span><span class="badge">内嵌</span></div></div>
+            <div class="song-time">5:11</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
         </div>
-        <div class="stat-row">
-          <span style="font-size:11px;color:var(--on-surface-variant);font-weight:700">历史</span>
-          <span class="chip-scope">周杰伦</span><span class="chip-scope">夜曲</span><span class="chip-scope">粤语</span>
-          <span class="sp"></span><button class="txtbtn" style="font-size:12px">清空</button>
+        <div class="idx-bar"><b>#</b><span>A</span><span>B</span><span>C</span><span>D</span><span>F</span><span>H</span><span>J</span><span>L</span><span>P</span><span>Q</span><span>S</span><span>W</span><span>X</span><span>Y</span><span>Z</span></div>
+        <div class="fab"><svg class="ic ic-15"><use href="#i-play"/></svg>回到当前播放</div>
+      </div>
+      <div class="mini">
+        <div class="mini-track"><i style="width:56%"></i></div>
+        <div class="mini-row">
+          <div class="cov cov-46 c2"><svg><use href="#i-note"/></svg></div>
+          <div class="mini-main"><div class="mini-title">夜曲</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
+          <button class="ibtn fav-on"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
+          <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
+          <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
         </div>
       </div>
-      <div class="list">
-        <div class="song-row">
-          <div class="cov cov-48 c1"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">晴天</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div>
-          <div class="song-time">4:29</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+    </div>
+  </div>
+  <p class="note"><b>Header（手机）：</b>玻璃底 + 底部发丝线；第一行汉堡 →「本地音乐」<code>PhonePinnedTitle</code> → 搜索 → 格式筛选（有筛选时红点）→ 排序（首项「升序 / 降序切换」红色粗体 + 当前视图可选项）→ ⋮ <code>LibraryToolsMenu</code>（9 项，手机与车机共用）。第二行右侧是总曲数，第三行是<b>视图 chips</b>（v1.3.84 P0：<code>LibraryViewChips</code>，<code>LibraryViews</code> 7 项：歌曲 / 专辑 / 歌手 / 合辑艺人 / 流派 / 年份 / 文件夹横向 <code>LazyRow</code> 常驻直点，选中项 primary 实底；<code>PLAYLIST</code> 不在其中；标题旁旧下拉已删除）；平板 / 车机 <code>pinTitle=false</code>，大标题放在按钮行下方。<b>行：</b><code>SongRow</code> 圆角 16、当前曲 primaryContainer 底 + 三柱动效 <code>NowPlayingBars</code> + 标题主色 SemiBold；副行歌手 + 歌词来源徽标（LRC / 内嵌）；右侧时长 + ⋮。字母索引在字母数 &gt; 4 时出现；当前曲滚出屏幕后浮出「回到当前播放」。<b>迷你条：</b>封面 46dp（左右滑切歌 / 双击暂停）+ 标题歌手 + 收藏 + 播放暂停 + 下一首，<b>无上一首</b>。</p>
+</figure>
+
+<!-- ⑩ 本地搜索 -->
+<figure class="fig" id="scr-local-search">
+  <div class="cap"><b>⑩ 本地音乐 · 搜索态</b><em>LibraryHeader.kt searchMode / searchDraft · LibraryLists.kt query</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="lib-head">
+        <div class="tb-row">
+          <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="field" style="flex:1;border-radius:12px;padding:8px 10px"><svg class="ic ic-18"><use href="#i-search"/></svg><span style="flex:1">晴天</span><svg class="ic ic-18"><use href="#i-lyrics"/></svg></div>
         </div>
-        <div class="song-row">
-          <div class="cov cov-48 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">夜曲</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-emb">内嵌</span></div></div>
-          <div class="song-time">3:46</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+        <div class="chips" style="padding:6px 10px 2px"><span class="muted" style="font-size:11px">历史</span><span class="chip">晴天</span><span class="chip">周杰伦</span><span class="chip">zjl</span></div>
+      </div>
+      <div class="scroll">
+        <div class="chips" style="padding-top:8px"><span class="chip on">搜索：晴天 ✕</span><span class="sp"></span><span class="stat-text">找到 12 首</span></div>
+        <div class="list">
+          <div class="song-row">
+            <div class="cov c1"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">晴天</div><div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div>
+            <div class="song-time">4:29</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row">
+            <div class="cov c3"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">晴天 (Live)</div><div class="song-sub"><span>周杰伦</span><span class="badge">内嵌</span></div></div>
+            <div class="song-time">5:02</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row">
+            <div class="cov c5"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">晴天 · 钢琴版</div><div class="song-sub"><span>纯音乐</span><span class="badge badge-lrc">LRC</span></div></div>
+            <div class="song-time">3:58</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
         </div>
-        <div class="song-row">
-          <div class="cov cov-48 c7"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">稻香</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div>
-          <div class="song-time">3:43</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+      </div>
+      <div class="mini">
+        <div class="mini-track"><i style="width:36%"></i></div>
+        <div class="mini-row">
+          <div class="cov cov-46 c2"><svg><use href="#i-note"/></svg></div>
+          <div class="mini-main"><div class="mini-title">夜曲</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
+          <button class="ibtn fav-on"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
+          <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
+          <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
         </div>
-        <div class="song-row">
-          <div class="cov cov-48 c4"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">七里香</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-emb">内嵌</span></div></div>
-          <div class="song-time">4:59</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>草稿态 vs 生效态（v1.3.76）：</b>输入框里的字是草稿，不即时过滤；点搜索 / 回车后关键词成为顶部可点掉的「搜索：xxx」chip，输入框清空并退出搜索态。搜索框末尾麦克风走系统语音识别（无识别服务时提示改用输入法语音键）。本地无结果时：列表尾出现「在在线音源中搜索『xxx』」行，空态主按钮「去在线搜索」（带词跳到搜索页并即时搜索）。搜索范围支持歌名 / 歌手 / 专辑 / 文件名 / 拼音首字母。</p>
+</figure>
+
+<!-- ⑪ 专辑视图 -->
+<figure class="fig" id="scr-local-album">
+  <div class="cap"><b>⑪ 本地音乐 · 专辑视图（网格 / 列表双版式）</b><em>LibraryLists.kt · GroupListView → GroupAlbumArea（网格仅非车机）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="lib-head">
+        <div class="tb-row">
+          <button class="ibtn" data-menu><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="tb-title-wrap"><h1 class="tb-title" style="font-size:20px">本地音乐</h1></div>
+          <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
+          <button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button>
+          <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
+          <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+        <div class="view-row">
+          <span class="stat-text" style="margin-left:2px">共 86 张</span>
+          <span class="sp"></span>
+        </div>
+        <div class="vchips">
+          <span class="vchip">歌曲</span><span class="vchip on">专辑</span><span class="vchip">歌手</span><span class="vchip">合辑艺人</span><span class="vchip">流派</span><span class="vchip">年份</span><span class="vchip">文件夹</span>
+        </div>
+      </div>
+      <div class="scroll">
+        <div class="chips" style="justify-content:flex-end;padding-top:8px">
+          <span class="chip on"><svg class="ic ic-15"><use href="#i-album"/></svg> 网格</span>
+          <span class="chip"><svg class="ic ic-15"><use href="#i-sort"/></svg> 列表</span>
+        </div>
+        <div class="grid-wrap">
+          <div class="album-card"><div class="album-cover c1"><svg><use href="#i-album"/></svg></div><div class="album-t">叶惠美</div><div class="album-s">周杰伦 · 11 首</div></div>
+          <div class="album-card"><div class="album-cover c2"><svg><use href="#i-album"/></svg></div><div class="album-t">十一月的萧邦</div><div class="album-s">周杰伦 · 12 首</div></div>
+          <div class="album-card"><div class="album-cover c3"><svg><use href="#i-album"/></svg></div><div class="album-t">What's Going On…?</div><div class="album-s">陈奕迅 · 12 首</div></div>
+          <div class="album-card"><div class="album-cover c4"><svg><use href="#i-album"/></svg></div><div class="album-t">猎户星座</div><div class="album-s">朴树 · 10 首</div></div>
+          <div class="album-card"><div class="album-cover c5"><svg><use href="#i-album"/></svg></div><div class="album-t">乐与怒</div><div class="album-s">Beyond · 10 首</div></div>
+          <div class="album-card"><div class="album-cover c6"><svg><use href="#i-album"/></svg></div><div class="album-t">自定义</div><div class="album-s">许嵩 · 9 首</div></div>
         </div>
       </div>
       <div class="mini">
@@ -313,66 +539,45 @@
         <div class="mini-row">
           <div class="cov cov-46 c2"><svg><use href="#i-note"/></svg></div>
           <div class="mini-main"><div class="mini-title">夜曲</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
+          <button class="ibtn fav-on"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
           <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
           <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>搜索框 placeholder「搜索歌名 / 歌手 / 专辑 / 文件名 / 拼音」，圆角 10dp；输入为空且存在历史时展示「历史 + 关键词 AssistChip + 清空」；
-  支持拼音首字母（如 <b>zjl</b> → 周杰伦）。无结果时切换为「没有匹配的结果」空态（见 ⑪）。<br>
-  <b>麦克风（2026-10-27）</b>：输入框右侧新增语音听写入口 —— 车机上打字成本高，说一句比敲五个字快。
-  优先走系统语音识别（<code>RecognizerIntent</code>），识别结果直接落进搜索框并起播；
-  本机没有识别服务时退回「聚焦输入框 + 弹键盘」并提示改用输入法的语音键（车机上的讯飞输入法自带）。
-  <b>不是</b>常驻麦克风按钮、也不在后台收音：只在搜索态出现，点一次录一次。</p>
+  <p class="note"><b>视图切换：</b>标题下方视图 chips 7 项（受 <code>LibraryViews</code> 控制，一行横向可滑）。专辑视图在非车机模式下多一个「网格 / 列表」开关：网格是两列自适应 <code>AlbumGridCard</code>（封面圆角 14dp + 标题 + 「歌手 · N 首」），列表沿用 <code>GroupRowsColumn</code>（52dp 封面圆角 12、标题、副标题、右侧 <code>CountPill</code>）。车机不提供网格开关，统一大触控列表。排序项随视图变化：专辑 = 按专辑名 / 歌手 / 时间，默认按专辑名。</p>
 </figure>
 
-<figure class="fig" id="scr-album">
-  <div class="cap"><b>③ 专辑视图</b><em>MainScreen · GroupListView（ALBUM）</em></div>
+<!-- ⑫ 文件夹视图 -->
+<figure class="fig" id="scr-local-folder">
+  <div class="cap"><b>⑫ 本地音乐 · 文件夹（分组行 + 移除扫描结果）</b><em>LibraryLists.kt · GroupRowsColumn · FolderScanner.kt</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="topbar">
+      <div class="lib-head">
         <div class="tb-row">
-          <button class="ibtn" data-menu title="打开侧边抽屉"><svg class="ic"><use href="#i-menu"/></svg></button>
-          <h1 class="lib-title">本地音乐</h1><span class="pill">500 首</span><div class="sp"></div>
+          <button class="ibtn" data-menu><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="tb-title-wrap"><h1 class="tb-title" style="font-size:20px">本地音乐</h1></div>
           <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
+          <button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button>
           <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
           <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
         </div>
-        <div class="stat-row"><span class="chip-scope"><svg class="ic ic-13"><use href="#i-folder"/></svg>指定目录 2 个</span><span class="sp"></span><span class="stat-text">共 500 首 · 含歌词文件 318 首</span></div>
+        <div class="view-row">
+          <span class="stat-text" style="margin-left:2px">共 12 个文件夹</span>
+          <span class="sp"></span>
+        </div>
+        <div class="vchips">
+          <span class="vchip">歌曲</span><span class="vchip">专辑</span><span class="vchip">歌手</span><span class="vchip">合辑艺人</span><span class="vchip">流派</span><span class="vchip">年份</span><span class="vchip on">文件夹</span>
+        </div>
       </div>
-      <div class="list">
-        <div class="group-row">
-          <div class="cov cov-52 c1"><svg><use href="#i-note"/></svg></div>
-          <div class="group-main"><div class="group-title">叶惠美</div><div class="group-sub">周杰伦</div></div>
-          <span class="pill-n">11</span>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c3"><svg><use href="#i-note"/></svg></div>
-          <div class="group-main"><div class="group-title">What's Going On…?</div><div class="group-sub">陈奕迅</div></div>
-          <span class="pill-n">10</span>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c4"><svg><use href="#i-note"/></svg></div>
-          <div class="group-main"><div class="group-title">生如夏花</div><div class="group-sub">朴树</div></div>
-          <span class="pill-n">11</span>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c5"><svg><use href="#i-note"/></svg></div>
-          <div class="group-main"><div class="group-title">乐与怒</div><div class="group-sub">Beyond</div></div>
-          <span class="pill-n">12</span>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c6"><svg><use href="#i-note"/></svg></div>
-          <div class="group-main"><div class="group-title">山丘</div><div class="group-sub">李宗盛</div></div>
-          <span class="pill-n">10</span>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c8"><svg><use href="#i-note"/></svg></div>
-          <div class="group-main"><div class="group-title">范特西</div><div class="group-sub">周杰伦</div></div>
-          <span class="pill-n">10</span>
+      <div class="scroll">
+        <div class="list" style="padding-top:8px">
+          <div class="lrow" style="margin:0 0 8px;padding:10px 12px"><div class="cov cov-52 c1"><svg><use href="#i-folder"/></svg></div><div class="lrow-main"><div class="lrow-t">Music</div><div class="lrow-s">存储/音乐/Music · 128 首</div></div><span class="count-pill">128</span><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button></div>
+          <div class="lrow" style="margin:0 0 8px;padding:10px 12px"><div class="cov cov-52 c2"><svg><use href="#i-folder"/></svg></div><div class="lrow-main"><div class="lrow-t">周杰伦</div><div class="lrow-s">存储/音乐/周杰伦 · 86 首</div></div><span class="count-pill">86</span><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button></div>
+          <div class="lrow" style="margin:0 0 8px;padding:10px 12px"><div class="cov cov-52 c3"><svg><use href="#i-folder"/></svg></div><div class="lrow-main"><div class="lrow-t">粤语经典</div><div class="lrow-s">存储/音乐/粤语经典 · 54 首</div></div><span class="count-pill">54</span><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button></div>
+          <div class="lrow" style="margin:0 0 8px;padding:10px 12px"><div class="cov cov-52 c4"><svg><use href="#i-folder"/></svg></div><div class="lrow-main"><div class="lrow-t">纯音乐</div><div class="lrow-s">存储/音乐/纯音乐 · 32 首</div></div><span class="count-pill">32</span><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button></div>
         </div>
       </div>
       <div class="mini">
@@ -380,62 +585,129 @@
         <div class="mini-row">
           <div class="cov cov-46 c2"><svg><use href="#i-note"/></svg></div>
           <div class="mini-main"><div class="mini-title">夜曲</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
+          <button class="ibtn fav-on"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
           <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
           <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>分组行 = 52dp 封面（圆角 12）+ 标题（专辑名）+ 副标题（歌手）+ 右侧数量胶囊；副标题为空时回退显示「N 首」；
-  点击整行进分组详情；空库时显示「暂无分组 / 扫描完成后即可按此维度浏览」。歌手视图同构（标题=歌手、副标题=N 首）。</p>
+  <p class="note"><b>分组规则：</b><code>folderPath</code> 取「所选目录完整文档 ID」下的一级文件夹，组标题 = 最后一个文件夹名；行容器 <code>Surface(surfaceContainerLow, Radius.m)</code>，外 padding 横向 10dp / 纵向 4dp，内 padding 10dp（车机 14dp）；封面 52dp（车机 64dp）圆角 12/14dp，标题 <code>bodyLarge</code>，副标题为路径 / 歌曲数，右侧 <code>CountPill</code>。文件夹视图 <code>canRemove=true</code>：⋮ 可「移除目录及扫描结果」。排序项：按文件夹名（TITLE 在 FOLDER 下显示名）/ 路径 / 时间。</p>
 </figure>
 
-<figure class="fig" id="scr-artist">
-  <div class="cap"><b>④ 歌手视图</b><em>MainScreen · GroupListView（ARTIST）</em></div>
+<!-- ⑬ 分组详情 -->
+<figure class="fig" id="scr-local-group">
+  <div class="cap"><b>⑬ 分组详情（专辑）</b><em>LibraryLists.kt · GroupDetail + DiscSectionHeader</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
       <div class="topbar">
         <div class="tb-row">
-          <button class="ibtn" data-menu title="打开侧边抽屉"><svg class="ic"><use href="#i-menu"/></svg></button>
-          <h1 class="lib-title">本地音乐</h1><span class="pill">500 首</span><div class="sp"></div>
+          <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="tb-title-wrap"><h1 class="tb-title" style="font-size:18px;padding-left:0">叶惠美</h1></div>
+          <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+      <div class="scroll">
+        <div class="detail-hd">
+          <div class="cov c1" style="width:72px;height:72px;border-radius:12px"><svg><use href="#i-album"/></svg></div>
+          <div style="flex:1;min-width:0"><div class="detail-t">叶惠美</div><div class="detail-s">周杰伦 · 2003 · 11 首 · 46:12</div></div>
+        </div>
+        <div class="row-actions">
+          <button class="btn"><svg class="ic ic-16"><use href="#i-play"/></svg> 播放全部</button>
+          <button class="btn tonal">随机播放</button>
+        </div>
+        <div class="disc-hd">碟 1</div>
+        <div class="list" style="padding-top:0">
+          <div class="song-row">
+            <div class="cov c1"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">以父之名</div><div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div>
+            <div class="song-time">5:42</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row playing">
+            <div class="cov c2"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title"><span class="bars"><i></i><i></i><i></i></span>晴天</div><div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div>
+            <div class="song-time">4:29</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row">
+            <div class="cov c3"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">东风破</div><div class="song-sub"><span>周杰伦</span><span class="badge">内嵌</span></div></div>
+            <div class="song-time">5:15</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row">
+            <div class="cov c4"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">你听得到</div><div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div>
+            <div class="song-time">3:48</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row">
+            <div class="cov c5"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">她的睫毛</div><div class="song-sub"><span>周杰伦</span><span class="badge">内嵌</span></div></div>
+            <div class="song-time">4:10</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>结构：</b>头部卡（封面 + 标题 + meta）+「播放全部 / 随机播放」+ 分碟（多碟时用 <code>DiscSectionHeader</code>「碟 N」，单碟不额外分段）+ <code>SongRow</code> 列表。长按歌曲进 <code>SongActionsSheet</code>；点 ⋮ 同效。返回回到进入前的分组视图。</p>
+</figure>
+
+<!-- ⑭ 本地列表详情 -->
+<figure class="fig" id="scr-playlist-detail">
+  <div class="cap"><b>⑭ 本地列表详情（全屏覆盖层，支持拖动排序）</b><em>LibraryLists.kt · PlaylistDetail · ReorderablePlaylist</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar">
+        <div class="tb-row">
+          <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="tb-title-wrap"><h1 class="tb-title" style="font-size:18px;padding-left:0">通勤循环</h1></div>
           <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
           <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
           <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
         </div>
-        <div class="stat-row"><span class="chip-scope"><svg class="ic ic-13"><use href="#i-folder"/></svg>指定目录 2 个</span><span class="sp"></span><span class="stat-text">共 500 首 · 含歌词文件 318 首</span></div>
       </div>
-      <div class="list">
-        <div class="group-row">
-          <div class="cov cov-52 c1"><svg style="fill:currentColor;opacity:.9"><use href="#i-artist"/></svg></div>
-          <div class="group-main"><div class="group-title">周杰伦</div><div class="group-sub">128 首</div></div>
-          <span class="pill-n">128</span>
+      <div class="scroll">
+        <div class="detail-hd">
+          <div class="cov c3" style="width:72px;height:72px;border-radius:12px"><svg><use href="#i-note"/></svg></div>
+          <div style="flex:1;min-width:0"><div class="detail-t">通勤循环</div><div class="detail-s">自建列表 · 32 首 · 1 小时 48 分</div><div class="detail-s">上班路上 · 标签：通勤、摇滚</div></div>
         </div>
-        <div class="group-row">
-          <div class="cov cov-52 c3"><svg style="fill:currentColor;opacity:.9"><use href="#i-artist"/></svg></div>
-          <div class="group-main"><div class="group-title">陈奕迅</div><div class="group-sub">96 首</div></div>
-          <span class="pill-n">96</span>
+        <div class="row-actions">
+          <button class="btn"><svg class="ic ic-16"><use href="#i-play"/></svg> 全部播放</button>
+          <button class="btn tonal">随机</button>
+          <button class="btn tonal">多选</button>
         </div>
-        <div class="group-row">
-          <div class="cov cov-52 c5"><svg style="fill:currentColor;opacity:.9"><use href="#i-artist"/></svg></div>
-          <div class="group-main"><div class="group-title">Beyond</div><div class="group-sub">61 首</div></div>
-          <span class="pill-n">61</span>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c4"><svg style="fill:currentColor;opacity:.9"><use href="#i-artist"/></svg></div>
-          <div class="group-main"><div class="group-title">朴树</div><div class="group-sub">43 首</div></div>
-          <span class="pill-n">43</span>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c6"><svg style="fill:currentColor;opacity:.9"><use href="#i-artist"/></svg></div>
-          <div class="group-main"><div class="group-title">李宗盛</div><div class="group-sub">37 首</div></div>
-          <span class="pill-n">37</span>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c8"><svg style="fill:currentColor;opacity:.9"><use href="#i-artist"/></svg></div>
-          <div class="group-main"><div class="group-title">王菲</div><div class="group-sub">29 首</div></div>
-          <span class="pill-n">29</span>
+        <div class="chips" style="padding-top:0"><span class="chip pri">手动顺序</span><span class="chip">按歌手</span><span class="chip">按加入时间</span></div>
+        <div class="list" style="padding-top:2px">
+          <div class="song-row">
+            <svg class="ic ic-18 chev"><use href="#i-sort"/></svg>
+            <div class="cov c1"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">海阔天空</div><div class="song-sub"><span>Beyond</span></div></div>
+            <div class="song-time">5:22</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row">
+            <svg class="ic ic-18 chev"><use href="#i-sort"/></svg>
+            <div class="cov c2"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">光辉岁月</div><div class="song-sub"><span>Beyond</span></div></div>
+            <div class="song-time">4:59</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row">
+            <svg class="ic ic-18 chev"><use href="#i-sort"/></svg>
+            <div class="cov c3"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">夜曲</div><div class="song-sub"><span>周杰伦</span></div></div>
+            <div class="song-time">3:46</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row">
+            <svg class="ic ic-18 chev"><use href="#i-sort"/></svg>
+            <div class="cov c4"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">晴天</div><div class="song-sub"><span>周杰伦</span></div></div>
+            <div class="song-time">4:29</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="song-row">
+            <svg class="ic ic-18 chev"><use href="#i-sort"/></svg>
+            <div class="cov c5"><svg><use href="#i-note"/></svg></div>
+            <div class="song-main"><div class="song-title">平凡之路</div><div class="song-sub"><span>朴树</span></div></div>
+            <div class="song-time">5:03</div><button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
+          </div>
         </div>
       </div>
       <div class="mini">
@@ -443,467 +715,24 @@
         <div class="mini-row">
           <div class="cov cov-46 c2"><svg><use href="#i-note"/></svg></div>
           <div class="mini-main"><div class="mini-title">夜曲</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
+          <button class="ibtn fav-on"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
           <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
           <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>无封面时用「歌手」图标占位（primaryContainer 底 + onPrimaryContainer 图标）。</p>
+  <p class="note"><b>全屏覆盖层：</b><code>PlaylistDetail</code> 整屏盖住外壳，自带返回。顶栏：返回 / 名称 / 搜索（<code>pl_search_hint</code>）/ 排序 / ⋮。操作行：全部播放 / 随机 / 多选。排序项 <code>PLAYLIST_ORDER / TITLE / DATE_ADDED</code>（默认列表内顺序）；选「手动顺序」时可长按拖动（<code>ReorderablePlaylist</code>）。⋮ <code>PlaylistActionsMenu</code>：重命名、元信息、封面、置顶、复制、合并、导出、导入、移除重复、删除；多选后可加入列表 / 收藏 / 加入队列 / 移出列表等。</p>
 </figure>
 
-<figure class="fig" id="scr-folder">
-  <div class="cap"><b>⑤ 文件夹视图（⋮ 菜单展开）</b><em>MainScreen · GroupListView（FOLDER，canRemove=true）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="topbar">
-        <div class="tb-row">
-          <button class="ibtn" data-menu title="打开侧边抽屉"><svg class="ic"><use href="#i-menu"/></svg></button>
-          <h1 class="lib-title">本地音乐</h1><span class="pill">500 首</span><div class="sp"></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="stat-row"><span class="chip-scope"><svg class="ic ic-13"><use href="#i-folder"/></svg>指定目录 2 个</span><span class="sp"></span><span class="stat-text">共 500 首 · 含歌词文件 318 首</span></div>
-      </div>
-      <div class="list" style="position:relative">
-        <div class="group-row">
-          <div class="cov cov-52 c1"><svg style="fill:currentColor;opacity:.9"><use href="#i-folder"/></svg></div>
-          <div class="group-main"><div class="group-title">华语流行</div><div class="group-sub">168 首</div></div>
-          <span class="pill-n">168</span>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c3"><svg style="fill:currentColor;opacity:.9"><use href="#i-folder"/></svg></div>
-          <div class="group-main"><div class="group-title">粤语经典</div><div class="group-sub">92 首</div></div>
-          <span class="pill-n">92</span>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c4"><svg style="fill:currentColor;opacity:.9"><use href="#i-folder"/></svg></div>
-          <div class="group-main"><div class="group-title">无损合集</div><div class="group-sub">214 首</div></div>
-          <span class="pill-n">214</span>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c5"><svg style="fill:currentColor;opacity:.9"><use href="#i-folder"/></svg></div>
-          <div class="group-main"><div class="group-title">纯音乐</div><div class="group-sub">26 首</div></div>
-          <span class="pill-n">26</span>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="menu" style="top:196px;right:22px">
-          <div class="menu-item">移除扫描结果</div>
-        </div>
-      </div>
-      <div class="mini">
-        <div class="mini-track"><i style="width:56%"></i></div>
-        <div class="mini-row">
-          <div class="cov cov-46 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="mini-main"><div class="mini-title">夜曲</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
-        </div>
-      </div>
-    </div>
   </div>
-  <p class="note"><b>关键点：</b>只有文件夹视图的分组行带 ⋮（专辑/歌手视图没有），菜单唯一项「移除扫描结果」，点击弹确认框（见 ⑳）；
-  <b>「未知目录」不再作为分组显示</b>（folders → filterKeys { it != "未知目录" }）。<br>
-  <b>组标题口径</b>：只显示<b>最后一个文件夹名字</b>——SAF 导入的目录直接用所选目录名，全盘扫描下的真实父目录取路径最后一段
-  （<code>/storage/emulated/0/Music/华语</code> →「华语」）；分组键仍是完整路径，同名目录不会互相合并（详见 ⑤B）。</p>
-</figure>
-
-<figure class="fig" id="scr-folder-grouping">
-  <div class="cap"><b>⑤B 文件夹视图 · 分组规则（按所选目录）</b><em>FolderScanner.kt → folderPath = 所选目录完整文档 ID；组标题 = 最后一个文件夹名字</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="topbar">
-        <div class="tb-row">
-          <button class="ibtn" data-menu title="打开侧边抽屉"><svg class="ic"><use href="#i-menu"/></svg></button>
-          <h1 class="lib-title">本地音乐</h1><span class="pill">1,784 首</span><div class="sp"></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="stat-row"><span class="chip-scope"><svg class="ic ic-13"><use href="#i-folder"/></svg>指定目录 2 个</span><span class="sp"></span><span class="stat-text">共 1,784 首 · 含歌词文件 921 首</span></div>
-      </div>
-      <div class="list">
-        <div class="group-row">
-          <div class="cov cov-52 c1"><svg style="fill:currentColor;opacity:.9"><use href="#i-folder"/></svg></div>
-          <div class="group-main"><div class="group-title">Music</div><div class="group-sub">452 首 · 含子目录</div></div>
-          <span class="pill-n">452</span>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c3"><svg style="fill:currentColor;opacity:.9"><use href="#i-folder"/></svg></div>
-          <div class="group-main"><div class="group-title">Music</div><div class="group-sub">/storage/emulated/0/Download/Music · 1,284 首</div></div>
-          <span class="pill-n">1,284</span>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c5"><svg style="fill:currentColor;opacity:.9"><use href="#i-folder"/></svg></div>
-          <div class="group-main"><div class="group-title">Download</div><div class="group-sub">48 首 · 含子目录</div></div>
-          <span class="pill-n">48</span>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-      </div>
-      <div class="mini">
-        <div class="mini-track"><i style="width:56%"></i></div>
-        <div class="mini-row">
-          <div class="cov cov-46 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="mini-main"><div class="mini-title">夜曲</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
-        </div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>分组规则（v1.0.5 起，v1.0.7 强化）</b>：分组粒度 = <b>用户在系统文件选择器里挑中的那一层目录</b>，其下所有子目录的歌曲都归到这一组，子目录不再单独成组。<br>
-  · <b>分组键（key）</b>：SAF 导入目录用<b>解码后的完整文档 ID</b>（如 <code>primary:Music/华语</code>），全盘扫描用绝对父路径 —— 两个不同位置的同名目录<b>各自成组，不会互相合并</b>；<br>
-  · <b>组标题</b>：仍然只显示<b>最后一个文件夹名字</b>（<code>folderDisplayName()</code> 取路径最后一段）；当多个分组的叶名相同时，<b>副标题带父路径消歧</b>（如「Download/Music · 1,284 首」，见第二行示例）；<br>
-  · <b>目录登记表</b>：每次扫描成功后把导入目录 upsert 进 Room 表 <code>scanned_folders</code>（自增 id / treeUri / docId / fullPath / name / addedAt），移除目录时同步删行 —— 这就是「按添加的目录显示、移除时目录一并移除」的数据基础；<br>
-  · <b>全盘扫描 / 深度扫描</b>：没有「所选目录」概念，按音频真实父目录分组，口径同上；<br>
-  · <b>混合来源去重</b>：同一首歌若同时被媒体库与 SAF 扫到，按 stableKey 去重，先到的来源决定它落在哪一组。<br>
-  <b>升级提示</b>：分组键从「叶名」改为「完整文档 ID」需要重扫才生效——升级后请手动触发一次「重新扫描」（或等下次冷启动自动扫描）。</p>
-</figure>
-
-<figure class="fig" id="scr-playlist">
-  <div class="cap"><b>⑥ 歌单列表</b><em>MainScreen · PlaylistListView</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="topbar">
-        <div class="tb-row">
-          <button class="ibtn" data-menu title="打开侧边抽屉"><svg class="ic"><use href="#i-menu"/></svg></button>
-          <h1 class="lib-title">本地音乐</h1><span class="pill">500 首</span><div class="sp"></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="stat-row"><span class="chip-scope"><svg class="ic ic-13"><use href="#i-folder"/></svg>指定目录 2 个</span><span class="sp"></span><span class="stat-text">共 500 首 · 含歌词文件 318 首</span></div>
-      </div>
-      <div class="list">
-        <div class="list-hd"><b>我的歌单</b><button class="txtbtn">导入 M3U</button></div>
-        <div class="group-row">
-          <div class="cov cov-52" style="background:var(--primary-container);color:var(--on-primary-container)"><svg style="fill:currentColor;opacity:.9"><use href="#i-queue"/></svg></div>
-          <div class="group-main"><div class="group-title">最近播放</div><div class="group-sub">60 首</div></div>
-          <span class="pill-n">60</span>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52" style="background:var(--primary-container);color:var(--on-primary-container)"><svg style="fill:currentColor;opacity:.9"><use href="#i-queue"/></svg></div>
-          <div class="group-main"><div class="group-title">最常播放</div><div class="group-sub">40 首</div></div>
-          <span class="pill-n">40</span>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c6"><svg><use href="#i-note"/></svg></div>
-          <div class="group-main"><div class="group-title">深夜单曲循环</div><div class="group-sub">18 首</div></div>
-          <span class="pill-n">18</span>
-        </div>
-        <div class="group-row">
-          <div class="cov cov-52 c3"><svg><use href="#i-note"/></svg></div>
-          <div class="group-main"><div class="group-title">通勤路上的歌</div><div class="group-sub">26 首</div></div>
-          <span class="pill-n">26</span>
-        </div>
-      </div>
-      <div class="mini">
-        <div class="mini-track"><i style="width:56%"></i></div>
-        <div class="mini-row">
-          <div class="cov cov-46 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="mini-main"><div class="mini-title">夜曲</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
-        </div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点：</b>头部「我的歌单」+「导入 M3U」；两条虚拟歌单「最近播放 / 最常播放」固定在最前（无封面用图标占位，且不可重命名/删除/导出）；
-  没有自建歌单时插入空提示「还没有自建歌单 / 在歌曲列表点行尾「⋮」即可加入或新建歌单」。</p>
-</figure>
-
-<figure class="fig" id="scr-groupdetail">
-  <div class="cap"><b>⑦ 分组详情（专辑）</b><em>MainScreen · GroupDetail + DetailHeader</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="detail-hd">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">叶惠美</div><div class="detail-sub">11 首</div></div>
-        <button class="txtbtn">播放全部</button>
-      </div>
-      <div class="list">
-        <div class="song-row">
-          <div class="cov cov-48 c1"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">以父之名</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div>
-          <div class="song-time">5:42</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="song-row">
-          <div class="cov cov-48 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">懦夫</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-emb">内嵌</span></div></div>
-          <div class="song-time">4:08</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="song-row playing">
-          <div class="cov cov-48 c3"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title"><span class="bars" aria-label="正在播放"><i></i><i></i><i></i></span>晴天</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div>
-          <div class="song-time">4:29</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="song-row">
-          <div class="cov cov-48 c4"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">三年二班</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-emb">内嵌</span></div></div>
-          <div class="song-time">4:43</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="song-row">
-          <div class="cov cov-48 c5"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">东风破</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div>
-          <div class="song-time">5:13</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="song-row">
-          <div class="cov cov-48 c6"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">你听得到</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-emb">内嵌</span></div></div>
-          <div class="song-time">4:22</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-      </div>
-      <div class="mini">
-        <div class="mini-track"><i style="width:30%"></i></div>
-        <div class="mini-row">
-          <div class="cov cov-46 c3"><svg><use href="#i-note"/></svg></div>
-          <div class="mini-main"><div class="mini-title">晴天</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
-          <button class="ibtn" title="收藏"><svg class="ic ic-20 ic-outline"><use href="#i-heart"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
-        </div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点：</b>DetailHeader = 返回箭头 + 标题（19sp 粗体）+ 副标题「N 首」+ 右侧「播放全部」；
-  列表行与歌曲视图完全同构；返回键 / 返回箭头都关闭详情回到分组列表。</p>
-</figure>
-
-<figure class="fig" id="scr-playlistdetail">
-  <div class="cap"><b>⑧ 歌单详情</b><em>MainScreen · PlaylistDetail + PlaylistActionsMenu</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="detail-hd">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">深夜单曲循环</div><div class="detail-sub">18 首</div></div>
-        <button class="txtbtn">播放全部</button>
-        <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
-      </div>
-      <div class="list" style="position:relative">
-        <div class="song-row">
-          <div class="cov cov-48 c6"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">夜曲</div>
-            <div class="song-sub"><span>周杰伦</span><span class="badge badge-emb">内嵌</span></div></div>
-          <div class="song-time">3:46</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-close"/></svg></button>
-        </div>
-        <div class="song-row">
-          <div class="cov cov-48 c3"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">富士山下</div>
-            <div class="song-sub"><span>陈奕迅</span><span class="badge badge-lrc">LRC</span></div></div>
-          <div class="song-time">4:19</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-close"/></svg></button>
-        </div>
-        <div class="song-row">
-          <div class="cov cov-48 c8"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">山丘</div>
-            <div class="song-sub"><span>李宗盛</span><span class="badge badge-emb">内嵌</span></div></div>
-          <div class="song-time">5:31</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-close"/></svg></button>
-        </div>
-        <div class="song-row">
-          <div class="cov cov-48 c5"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">海阔天空</div>
-            <div class="song-sub"><span>Beyond</span><span class="badge badge-lrc">LRC</span></div></div>
-          <div class="song-time">5:22</div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-close"/></svg></button>
-        </div>
-        <div class="menu" style="top:12px;right:22px">
-          <div class="menu-item">重命名…</div>
-          <div class="menu-item">导出为 M3U…</div>
-          <div class="menu-item">删除歌单</div>
-        </div>
-      </div>
-      <div class="mini">
-        <div class="mini-track"><i style="width:56%"></i></div>
-        <div class="mini-row">
-          <div class="cov cov-46 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="mini-main"><div class="mini-title">夜曲</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
-        </div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点：</b>歌单行的尾部按钮是 ✕「从歌单移除」而不是 ⋮；头部右侧 ⋮ 菜单含「重命名… / 导出为 M3U… / 删除歌单」；
-  虚拟歌单（最近播放 / 最常播放）无此菜单、行尾也没有 ✕；空歌单时「播放全部」禁用并显示「歌单是空的」空态。</p>
-</figure>
-
-<figure class="fig" id="scr-setup">
-  <div class="cap"><b>⑨ 首次进入 · 选择音乐位置</b><em>MainScreen · ScanSetupView（扫描范围 UNSET 且库为空）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="topbar">
-        <div class="tb-row">
-          <button class="ibtn" data-menu title="打开侧边抽屉"><svg class="ic"><use href="#i-menu"/></svg></button>
-          <h1 class="lib-title">本地音乐</h1><div class="sp"></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="stat-row">
-          <span class="chip-scope"><svg class="ic ic-13"><use href="#i-folder"/></svg>未选择扫描范围</span>
-          <span class="sp"></span><span class="stat-text">共 0 首</span>
-        </div>
-      </div>
-      <div class="setup">
-        <div class="halo"><svg><use href="#i-note"/></svg></div>
-        <div class="setup-title">选择音乐位置</div>
-        <div class="setup-sub">本应用默认不会扫描整个手机存储。
-请选择一种方式建立你的音乐库：</div>
-        <button class="btn"><svg class="ic ic-18"><use href="#i-sort"/></svg>扫描全盘音乐</button>
-        <div class="btn-note">读取系统媒体库里已有的音乐；授予「所有文件访问权限」后还能连带识别同目录 .lrc 歌词</div>
-        <button class="btn ghost" style="margin-top:6px"><svg class="ic ic-18"><use href="#i-folder"/></svg>选择音乐目录</button>
-        <div class="btn-note">只扫描你指定的文件夹，可以选多个目录，之后也能随时追加</div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点：</b>安装后不自动申请任何权限，所有权限都由这里的按钮触发；主按钮 48dp 高、圆角 20dp；按钮下方两行 11sp 说明小字是重要信任信息，不要删。</p>
-</figure>
-
-<figure class="fig" id="scr-scanning">
-  <div class="cap"><b>⑩ 扫描中 · 骨架屏</b><em>MainScreen · ScanningState + Common.LibrarySkeleton</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="topbar">
-        <div class="tb-row">
-          <button class="ibtn" data-menu title="打开侧边抽屉"><svg class="ic"><use href="#i-menu"/></svg></button>
-          <h1 class="lib-title">本地音乐</h1><div class="sp"></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="stat-row">
-          <span class="chip-scope"><svg class="ic ic-13"><use href="#i-folder"/></svg>指定目录 2 个</span>
-          <span class="sp"></span><span class="stat-text">正在扫描导入文件夹 1/2…</span>
-        </div>
-      </div>
-      <div class="list">
-        <div style="display:flex;align-items:center;gap:10px;padding:2px 16px 10px">
-          <span class="spin"></span><span style="font-size:12px;color:var(--on-surface-variant)">正在扫描导入文件夹 1/2… · 已找到 348 首</span>
-        </div>
-        <div class="skel-row"><div class="skel-sq"></div><div class="skel-main"><div class="skel-a"></div><div class="skel-b"></div></div><div class="skel-c"></div></div>
-        <div class="skel-row"><div class="skel-sq"></div><div class="skel-main"><div class="skel-a"></div><div class="skel-b"></div></div><div class="skel-c"></div></div>
-        <div class="skel-row"><div class="skel-sq"></div><div class="skel-main"><div class="skel-a"></div><div class="skel-b"></div></div><div class="skel-c"></div></div>
-        <div class="skel-row"><div class="skel-sq"></div><div class="skel-main"><div class="skel-a"></div><div class="skel-b"></div></div><div class="skel-c"></div></div>
-        <div class="skel-row"><div class="skel-sq"></div><div class="skel-main"><div class="skel-a"></div><div class="skel-b"></div></div><div class="skel-c"></div></div>
-        <div class="skel-row"><div class="skel-sq"></div><div class="skel-main"><div class="skel-a"></div><div class="skel-b"></div></div><div class="skel-c"></div></div>
-        <div class="skel-row"><div class="skel-sq"></div><div class="skel-main"><div class="skel-a"></div><div class="skel-b"></div></div><div class="skel-c"></div></div>
-        <div class="skel-row"><div class="skel-sq"></div><div class="skel-main"><div class="skel-a"></div><div class="skel-b"></div></div><div class="skel-c"></div></div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点：</b>扫描时无迷你播放条（还没有曲目）；骨架屏 8 行 = 48dp 方块 + 62%/35% 两条占位 + 右侧 30×11，带 1400ms 微光扫过；
-  状态文案由扫描阶段推送（「正在读取系统媒体库…」「正在扫描导入文件夹 N/M…」「已找到 N 首…」「正在深度扫描本地文件…」）。</p>
-</figure>
-
-<figure class="fig" id="scr-emptyscan">
-  <div class="cap"><b>⑪ 空状态 · 未扫到音频 / 无匹配结果</b><em>Common.EmptyHint（黑胶插画 128dp）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="topbar">
-        <div class="tb-row">
-          <button class="ibtn" data-menu title="打开侧边抽屉"><svg class="ic"><use href="#i-menu"/></svg></button>
-          <h1 class="lib-title">本地音乐</h1><div class="sp"></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="stat-row">
-          <span class="chip-scope"><svg class="ic ic-13"><use href="#i-folder"/></svg>指定目录 1 个</span>
-          <span class="sp"></span><span class="stat-text">共 0 首</span>
-        </div>
-      </div>
-      <div class="hint-center">
-        <div class="vinyl"><div class="hub"><i></i></div></div>
-        <div class="hint-title">所选目录里没有音频</div>
-        <div class="hint-sub">确认目录里有 mp3 / flac 等音频，或换一个目录。
-同目录的 .lrc 歌词会被自动识别。</div>
-        <button class="btn" style="margin-top:6px">更换目录</button>
-        <button class="btn ghost">扫描范围设置</button>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>空态共 4 套文案</b>（同一视觉骨架：黑胶插画 + 标题 + 说明 + 主/次按钮）：<br>
-  · 指定目录空库 → 「所选目录里没有音频」/「更换目录」+「扫描范围设置」<br>
-  · 未授权空库 → 「全盘扫描没找到音频」/「授予权限并扫描全盘」+「扫描范围设置」<br>
-  · 已授权空库 → 「全盘扫描没找到音频」/「重新扫描全盘」+「扫描范围设置」<br>
-  · 搜索无结果 → 「没有匹配的结果」/「换个关键词试试，支持歌名、歌手、专辑、文件名，也支持拼音首字母（如 zjl）」+ <b>「清除搜索」主按钮（v1.3.78，见 scr-empty-actions）</b>；格式筛选为空 → 「当前筛选没有歌曲」+「清除格式筛选」<br>
-  <b>车机档（carMode）：</b>标题升 <code>titleLarge</code>、正文升 <code>bodyMedium</code>（行高 24sp），主 / 次按钮 ≥<code>CAR_TOUCH_TARGET</code> 76dp 高 × 240dp 宽；手机档尺寸不变。见 06-car 的 scr-car-empty。</p>
-</figure>
-
-<figure class="fig" id="scr-empty-actions">
-  <div class="cap"><b>⑪B 空状态 · 搜索无结果（一键清除）</b><em>LibraryLists.kt · SongsList / GroupListView / PlaylistDetail 的 EmptyHint</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="topbar">
-        <div class="tb-row">
-          <button class="ibtn" data-menu title="打开侧边抽屉"><svg class="ic"><use href="#i-menu"/></svg></button>
-          <h1 class="lib-title">本地音乐</h1><div class="sp"></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="stat-row">
-          <span class="chip-scope"><svg class="ic"><use href="#i-close"/></svg>zjl</span>
-          <span class="sp"></span><span class="stat-text">共 0 首 · 含歌词文件 0 首</span>
-        </div>
-      </div>
-      <div class="hint-center">
-        <div class="vinyl"><div class="hub"><i></i></div></div>
-        <div class="hint-title">没有匹配的结果</div>
-        <div class="hint-sub">换个关键词试试，支持歌名、歌手、专辑、文件名，也支持拼音首字母（如 zjl）</div>
-        <button class="btn" style="margin-top:6px">清除搜索</button>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点（v1.3.78）：</b>① 歌曲列表 / 分组视图 / 歌单详情三处统一：搜索无结果时给主按钮「清除搜索」（点击清空 query 回到完整列表）；格式筛选为空给「清除格式筛选」。<br>
-  ② <b>分组视图不再把「搜索无结果」误报成「暂无分组」</b>：有 query 时改为与歌曲列表一致的「没有匹配的结果 + 清除搜索」，只有无 query 且无格式筛选时才显示「暂无分组」。<br>
-  ③ 按钮为带文字的主按钮（非纯图标），文案走 <code>lib_lists_action_clear_search</code> / <code>lib_lists_action_clear_format</code>；车机档同样升格为 76dp×240dp（见 06-car）。</p>
-</figure>
-
+  <div class="pagenav">
+    <a href="index.html">← 效果图总览</a>
+    <span class="pn-mid">共 14 屏 · 对应 Compose：MainScreen.kt / Online*.kt / LibraryLists.kt / LibraryHeader.kt / LibraryDrawer.kt</span>
+    <a href="02-player.html">下一章：播放页 →</a>
   </div>
 </section>
-
-  <div class="pagenav">
-    <a href="index.html">← 总览</a>
-    <a href="index.html">↑ 全部屏</a>
-    <a href="02-player.html">播放页 →</a>
-  </div>
 </div>
-
 <script src="ui.js"></script>
 </body>
 </html>

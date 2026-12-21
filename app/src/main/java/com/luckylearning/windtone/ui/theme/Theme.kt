@@ -40,7 +40,7 @@ val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(Radius.xl),
 )
 
-private val LightColors = lightColorScheme(
+internal val LightColors = lightColorScheme(
     primary = AccentPink,
     onPrimary = Color.White,
     primaryContainer = PinkContainer,
@@ -72,7 +72,7 @@ private val LightColors = lightColorScheme(
     inversePrimary = AccentPink,
 )
 
-private val DarkColors = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     primary = AccentPink,
     onPrimary = Color.White,
     primaryContainer = Color(0xFF3A1218),

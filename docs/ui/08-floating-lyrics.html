@@ -3,17 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>八、歌词菜单整合与悬浮窗样式 · 听风 WindTone UI 效果图</title>
+<title>八、悬浮歌词 · 听风 WindTone UI 效果图</title>
 <script>
-/* 主题必须在样式之前定位，避免首帧闪错色 */
 (function(){
   try{
     var saved=localStorage.getItem('wt-ui-theme');
     var theme=saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     document.documentElement.setAttribute('data-theme',theme);
-  }catch(e){
-    document.documentElement.setAttribute('data-theme','dark');
-  }
+  }catch(e){ document.documentElement.setAttribute('data-theme','dark'); }
 })();
 </script>
 <link rel="stylesheet" href="ui.css">
@@ -24,558 +21,684 @@
 <header class="board-head">
   <div class="bh-row">
     <a class="backdocs" href="index.html">← 效果图总览</a>
-    <div class="bh-title">八、歌词菜单整合与悬浮窗样式<small>UI 效果图 · 设计稿（v1.1.78 开发基准）</small></div>
-    <span class="bh-badge"><span id="pageCount">12</span> 屏</span>
-    <span class="bh-badge">待开发</span>
+    <div class="bh-title">八、悬浮歌词<small>UI 效果图 · 设计基准（第 8 / 9 章）</small></div>
+    <span class="bh-badge"><span id="pageCount">17</span> 屏</span>
+    <span class="bh-badge">对齐 v1.3.84 · 2026-12-21</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
-  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">抽屉与弹窗</a><a href="04-settings.html">设置页</a><a href="05-extras.html">小组件·通知</a><a href="06-car.html">车机版</a><a href="09-online.html">在线与云盘</a><a href="08-floating-lyrics.html" class="on">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
+  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">弹层与状态</a><a href="04-settings.html">设置页</a><a href="05-extras.html">系统集成</a><a href="06-car.html">车机版</a><a href="09-online.html">云盘·工具</a><a href="08-floating-lyrics.html" class="on">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
 </header>
-
-<div class="intro">
-  <b>本章是三项改动的开发基准（v2.1：四项用户决策已并入，见《设计-悬浮歌词预设化.md》§十七）：</b>
-  ① <b>悬浮歌词整合进歌词菜单</b>——播放设置弹层「歌词」分组升级为歌词菜单（D2 拍板落点），
-  新增「悬浮歌词」一行（开关 + 「样式 ›」），不再只藏在设置三级页里；
-  ② <b>内置样式预设</b>——手机 4 套（极简单行 / 毛玻璃双行 / 液态渐变 / 经典方块）+
-  车机 3 套专属（导航窄条 / 驻停歌词 / 纯净浮层，D3 按车机场景重新设计）一键套用；
-  <b>全部预设只展示、无任何控制按钮</b>（D1 拍板，播放控制走通知栏 / 小组件 / 方向盘按键）；
-  ③ <b>整体布局与设置页样式优化</b>——统一卡片圆角 / 间距 / 图标位三件套，设置主页与歌词子页改成「分组容器」版式。<br>
-  <b>本章所有视觉规格（渐变、投影、圆角）均取自 ui.css 令牌</b>，开发时同步落到 <code>DesignTokens.kt</code> 与主题。
-</div>
 
 <div class="wrap">
 
-<!-- ============================================================ §1 歌词菜单 -->
-<section class="sec" id="sec-menu">
-  <div class="sec-hd"><h2>一、歌词菜单 · 整合悬浮歌词</h2><span>PlayerScreen.kt 歌词态顶栏「歌词」按钮 → LyricsMenu（新增悬浮歌词行 + 样式速选）</span></div>
+<div class="legend">
+<b>本页来源（唯一真源 = Compose 代码）：</b><code>SheetsPlayback.kt</code>（<code>PlayerOptionsSheet</code> 歌词分组 · <code>LyricScaleControl</code> · <code>LyricOffsetControl</code> · <code>OverlayStyleSheet</code>）· <code>data/OverlayPresets.kt</code>（P1–P5 / C1–C3 与 <code>summary()</code>）· <code>SettingsOverlayPage.kt</code> · <code>SettingsOverlayParts.kt</code>（<code>OverlayGroup</code> / <code>OverlayPresetCard</code> / 各组摘要）· <code>overlay/OverlayNotification.kt</code>。<br>
+<b>本章回答三件事：</b>① 播放中怎么开关 / 换样式（播放设置弹层 → 悬浮窗样式速选面板）；② 八套内置预设长什么样、各是什么参数；③ 设置 → 歌词 → 桌面悬浮歌词 的完整折叠结构与调整 / 锁定态。<br>
+<b>已删除的过时内容：</b>「驾驶中简化（FR-08）」已否决（不实现）；旧稿的「桌面歌词窗口 ±100ms 偏移」已改为 <code>-0.5s / -0.1s / +0.1s / +0.5s</code> 步进；设置页「双语歌词 / 逐字开关 / 已唱色」三件套已不在歌词页（<code>SettingsLyricsPage</code>），逐字只保留在悬浮窗的「正文」分组里。<br>
+<b>目录：</b><a href="#sec-ov-play">①–④ 播放设置与样式速选</a> · <a href="#sec-ov-presets">⑤–⑥ 八套预设与桌面预览</a> · <a href="#sec-ov-set">⑦–⑮ 悬浮歌词设置页（折叠分组）</a> · <a href="#sec-ov-float">⑯–⑰ 调整态与车机侧钮</a>
+</div>
+
+<!-- ============================================================ 组一：播放设置弹层与速选面板 -->
+<section class="sec" id="sec-ov-play">
+  <div class="sec-hd"><h2>八、悬浮歌词 · 播放设置与样式速选（手机）</h2><span>SheetsPlayback.kt · PlayerOptionsSheet（SectionLabel po_section_lyrics）· OverlayStyleSheet</span></div>
   <div class="board">
 
-    <figure class="fig" id="scr-lyr-menu">
-      <div class="cap"><b>㉔ 播放设置弹层 · 歌词菜单（整合后）</b><em>SheetsPlayback.kt「歌词」分组升级（D2 拍板：不做新顶栏菜单，落点=播放设置弹层）</em></div>
-      <div class="phone">
-        <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-        <div class="app">
-          <div class="player" style="padding-bottom:40px">
-            <div class="p-top">
-              <button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button>
-              <div class="t-main"><div class="sp"></div></div>
-              <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
-            </div>
-            <div class="p-mid" style="padding-top:6px">
-              <div class="lyr">
-                <div class="lyr-line">城市的夜晚灯火阑珊</div>
-                <div class="lyr-line">像星星落满了地面</div>
-                <div class="lyr-line cur"><span class="tr">我把心事写进旋律里面</span></div>
-                <div class="lyr-line">让风替我带到你身边</div>
-                <div class="lyr-line">穿过人潮与时间的缝隙</div>
-                <div class="lyr-line">终于学会与自己和解</div>
-              </div>
-            </div>
+<!-- ① 播放设置弹层 · 歌词分组（已开启） -->
+<figure class="fig" id="scr-ov-options">
+  <div class="cap"><b>① 播放设置弹层 · 歌词分组（已开启）</b><em>PlayerOptionsSheet → SectionLabel(po_section_lyrics) → OptionRow(桌面悬浮歌词) + ActionRow(歌词设置)</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app pl">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button><span class="sp"></span><button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button></div></div>
+      <div class="p-body"><div class="p-mid"></div></div>
+      <div class="sheet" style="max-height:94%;padding-bottom:10px">
+        <div class="handle"></div>
+        <div class="sheet-title">播放设置</div>
+        <div style="font-size:11px;font-weight:700;color:var(--primary);padding:2px 0 2px">歌词</div>
+        <div class="set-card">
+          <div class="srow">
+            <svg class="ic ic-20" style="color:var(--primary)"><use href="#i-lyrics"/></svg>
+<div class="srow-main"><div class="srow-t" style="color:var(--primary)">桌面悬浮歌词</div><div class="srow-s">已开启 · 当前：毛玻璃双行</div></div>
+<svg class="ic ic-20" style="color:var(--primary)"><use href="#i-check"/></svg>
           </div>
-          <div class="dim"></div>
-          <div class="sheet" style="max-height:430px">
-            <div class="handle"></div>
-            <div class="sheet-title"><svg class="ic" style="color:var(--primary)"><use href="#i-lyrics"/></svg>歌词菜单</div>
-            <div class="section-label">歌词</div>
-            <div class="row-opt"><div class="ro-main"><div class="ro-title">歌词 / 封面切换</div><div class="ro-sub">当前：歌词态</div></div></div>
-            <div class="row-opt"><div class="ro-main"><div class="ro-title">歌词大小</div><div class="ro-sub">当前 1.0x · 0.8x ~ 1.6x</div></div></div>
-            <div class="row-opt"><div class="ro-main"><div class="ro-title">双语歌词</div><div class="ro-sub">中英都显示</div></div></div>
-            <div class="row-opt sel"><div class="ro-main"><div class="ro-title">悬浮歌词</div><div class="ro-sub">退到桌面 / 其他应用时在最上层显示歌词</div></div><span class="switch"><i></i></span></div>
-            <div class="row-opt" style="padding-left:34px"><div class="ro-main"><div class="ro-title">悬浮窗样式</div><div class="ro-sub" style="color:var(--primary)">液态渐变 · 唱片 ›</div></div></div>
-            <div class="section-label">高级</div>
-            <div class="row-opt"><div class="ro-main"><div class="ro-title">歌词偏移校准</div><div class="ro-sub">当前 +120ms</div></div></div>
-            <div class="row-opt"><div class="ro-main"><div class="ro-title">重新匹配 .lrc 歌词</div></div></div>
+          <div class="srow">
+            <svg class="ic ic-20 muted"><use href="#i-lyrics"/></svg>
+            <div class="srow-main"><div class="srow-t">歌词设置</div><div class="srow-s">字号 100% · 偏移 0 ms · 悬浮歌词开</div></div>
+            <svg class="ic ic-18 chev"><use href="#i-chevron"/></svg>
+          </div>
           </div>
         </div>
       </div>
-      <p class="note"><b>整合点（改动 ①）：</b>播放设置弹层的「歌词」分组新增两行——<br>
-      · <b>「悬浮歌词」</b>行内开关（替代设置里的总开关，两处状态同一份）；<br>
-      · <b>「悬浮窗样式」</b>缩进子行，显示当前预设名，点击展开样式速选（下一屏）；<br>
-      开启状态行尾常驻「已开启 · 样式名」；行驶中（车机）该行显示「行驶中 · 导航窄条」。<b>全形态只展示、无控制按钮</b>（D1 拍板）。</p>
-    </figure>
+    </div>
+  </div>
+  <p class="note"><b>歌词分组（<code>po_section_lyrics</code>，v1.3.84 P1 精简为两行）：</b>① <b>桌面悬浮歌词</b> <code>OptionRow</code>（左侧 <code>AppIcons.Lyrics</code>，开启时标题 + 右侧 ✓ 用 primary；副标题三态：开启 <code>已开启 · 当前：{预设名}</code> / 无权限 <code>需要系统「显示悬浮窗」授权，点击后自动跳转</code> / 关闭 <code>在桌面最上层显示当前歌词行（App 内自动隐藏）</code>）；② <b>歌词设置</b> <code>ActionRow</code>（扁平行 <code>LocalSettingsRowFlat</code>，带箭头；副标题 <code>字号 100% · 偏移 +120 ms · 悬浮歌词开/关</code> → 打开独立弹层 <code>LyricSetupSheet</code>，见 <code>03-sheets.html#scr-lyric-setup</code>）。原字号滑块 / 偏移 5 键 / 导出 LRC / 悬浮窗样式全部迁入该弹层，不再挤在 70% 限高弹层内。</p>
+</figure>
 
-    <figure class="fig" id="scr-lyr-style-quick">
-      <div class="cap"><b>㉕ 歌词菜单 · 悬浮窗样式速选（展开态）</b><em>播放设置弹层内展开：手机 4 套预设 + 车机 3 套（仅车机模式）</em></div>
-      <div class="phone">
-        <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-        <div class="app">
-          <div class="player" style="padding-bottom:40px">
-            <div class="p-top">
-              <button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button>
-              <div class="t-main"><div class="sp"></div></div>
-              <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
-            </div>
-            <div class="p-mid" style="padding-top:6px">
-              <div class="lyr">
-                <div class="lyr-line">城市的夜晚灯火阑珊</div>
-                <div class="lyr-line cur"><span class="tr">我把心事写进旋律里面</span></div>
-                <div class="lyr-line">让风替我带到你身边</div>
-              </div>
-            </div>
+<!-- ② 播放设置弹层 · 歌词分组（未授权 / 关闭） -->
+<figure class="fig" id="scr-ov-options-off">
+  <div class="cap"><b>② 播放设置弹层 · 歌词分组（未授权）</b><em>po_desktop_lyrics_need_perm · 点按 OptionRow 立即跳系统授权页 · 歌词设置入口保留</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app pl">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button><span class="sp"></span><button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button></div></div>
+      <div class="p-body"><div class="p-mid"></div></div>
+      <div class="sheet" style="max-height:82%;padding-bottom:10px">
+        <div class="handle"></div>
+        <div class="sheet-title">播放设置</div>
+        <div style="font-size:11px;font-weight:700;color:var(--primary);padding:2px 0 2px">歌词</div>
+        <div class="set-card">
+          <div class="srow">
+            <svg class="ic ic-20 muted"><use href="#i-lyrics"/></svg>
+<div class="srow-main"><div class="srow-t">桌面悬浮歌词</div><div class="srow-s">需要系统「显示悬浮窗」授权，点击后自动跳转</div></div>
           </div>
-          <div class="dim"></div>
-          <div class="sheet" style="max-height:470px">
-            <div class="handle"></div>
-            <div class="sheet-title" style="justify-content:space-between">悬浮窗样式<span style="font-size:11px;color:var(--on-surface-variant);font-weight:500">全部只展示 · 无控制按钮（D1）</span></div>
-            <div class="section-label">预设 · 手机</div>
-            <div class="chips" style="gap:8px">
-              <span class="fchip">极简单行</span>
-              <span class="fchip">毛玻璃双行</span>
-              <span class="fchip on">液态渐变 · 唱片</span>
-              <span class="fchip">经典方块</span>
-            </div>
-            <div class="section-label">预设 · 车机专属（仅车载模式展示）</div>
-            <div class="chips" style="gap:8px">
-              <span class="fchip">🚗 导航窄条</span>
-              <span class="fchip">🚗 驻停歌词</span>
-              <span class="fchip">🚗 纯净浮层</span>
-            </div>
-            <div class="section-label">液态渐变 · 唱片</div>
-            <div style="display:flex;gap:10px;margin:2px 0 8px">
-              <div style="flex:1;background:var(--c-high);border-radius:12px;padding:8px;text-align:center">
-                <div style="height:64px;border-radius:10px;background:linear-gradient(135deg,#FF6B81,#FA2D48);position:relative;overflow:hidden">
-                  <div style="position:absolute;left:6px;bottom:6px;right:6px;font-size:10px;color:#fff;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.4)">我把心事写进旋律里面</div>
-                </div>
-                <div style="font-size:10.5px;color:var(--on-surface-variant);margin-top:5px">深色壁纸</div>
-              </div>
-              <div style="flex:1;background:var(--c-high);border-radius:12px;padding:8px;text-align:center">
-                <div style="height:64px;border-radius:10px;background:linear-gradient(135deg,#FBBF4A,#F472B6);position:relative;overflow:hidden">
-                  <div style="position:absolute;left:6px;bottom:6px;right:6px;font-size:10px;color:#fff;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.4)">我把心事写进旋律里面</div>
-                </div>
-                <div style="font-size:10.5px;color:var(--on-surface-variant);margin-top:5px">浅色壁纸</div>
-              </div>
-            </div>
-            <div class="row-opt"><div class="ro-main"><div class="ro-title">跟随封面取色</div><div class="ro-sub">渐变底色取自主播歌曲封面</div></div><span class="switch"><i></i></span></div>
-            <div class="row-opt"><div class="ro-main"><div class="ro-title">显示唱片</div><div class="ro-sub">左侧旋转唱片缩略</div></div><span class="switch"><i></i></span></div>
-            <div class="row-opt"><div class="ro-main"><div class="ro-title">更多设置…</div><div class="ro-sub">字号 / 行数 / 宽度 / 位置 / 点击穿透（设置 → 歌词 → 悬浮窗样式）</div></div></div>
+          <div class="srow">
+            <svg class="ic ic-20 muted"><use href="#i-lyrics"/></svg>
+            <div class="srow-main"><div class="srow-t">歌词设置</div><div class="srow-s">字号 100% · 偏移 0 ms · 悬浮歌词关</div></div>
+            <svg class="ic ic-18 chev"><use href="#i-chevron"/></svg>
+          </div>
           </div>
         </div>
       </div>
-      <p class="note"><b>速选面板：</b>手机 4 套 + 车机 3 套（🚗 标记，仅车机模式可选）；
-      每套预设只暴露<b>它自己的 2~3 个差异参数</b>（如渐变套的「跟随封面取色 / 显示唱片」），
-      通用参数收进「更多设置…」——避免一屏 20 个开关。<b>全部预设只展示、无任何控制按钮</b>（D1 拍板：
-      播放控制走通知栏媒体卡 / 桌面小组件 / 车机方向盘按键）。切换预设即时生效（悬浮窗重绘，无确认弹窗）。</p>
-    </figure>
+    </div>
+  </div>
+  <p class="note"><b>未授权态：</b>选项标题保持常规色、<b>不显示 ✓</b>，副标题换成授权说明，点击后直接跳系统「显示悬浮窗 / 出现在其他应用上」授权页（<code>!canDrawOverlay</code>）。授权返回且开关已开时，副标题变为 <code>已开启 · 当前：{预设名}</code>；「歌词设置」入口始终保留（字号 / 偏移 / 悬浮窗样式 / 导出均在弹层内，偏移为 0 时「重置」禁用）。<br><b>设计理由：</b>开关放第一位（「往哪儿显示」最高频）；调音与开关解耦后，播放设置弹层只留开关与入口两行，字号 / 偏移 / 样式统一进歌词设置弹层。</p>
+</figure>
+
+<!-- ③ 悬浮窗样式速选面板（已命中预设） -->
+<figure class="fig" id="scr-ov-style-sheet">
+  <div class="cap"><b>③ 悬浮窗样式速选面板（命中预设）</b><em>OverlayStyleSheet · FilterChip（手机池 P1–P5）· 差异参数卡 · 更多设置…</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app pl">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button><span class="sp"></span><button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button></div></div>
+      <div class="p-body"><div class="p-mid"></div></div>
+      <div class="sheet" style="max-height:90%;padding-bottom:12px">
+        <div class="handle"></div>
+        <div class="sheet-title">悬浮窗样式</div>
+        <div style="font-size:11px;color:var(--on-surface-variant);padding:0 0 10px">点按即套用，悬浮窗立即换样式；可到设置页微调细节</div>
+        <div class="chips tight" style="row-gap:8px;gap:8px">
+          <span class="chip">极简单行</span>
+          <span class="chip pri">毛玻璃双行</span>
+          <span class="chip">液态渐变</span>
+          <span class="chip">经典方块</span>
+          <span class="chip">描边浮层</span>
+        </div>
+        <div style="margin-top:12px;border-radius:12px;background:var(--c-high);padding:12px">
+          <div style="font-size:13.5px;font-weight:600">毛玻璃双行</div>
+          <div style="font-size:12px;margin-top:2px">当前句 + 下一句，信息量刚好（推荐）</div>
+          <div style="font-size:11px;color:var(--on-surface-variant);margin-top:4px">2 行 · 20sp · 底板 68% · 圆角 14dp · 标题</div>
+        </div>
+        <div style="font-size:13px;color:var(--primary);padding:12px 4px;font-weight:500">更多设置…</div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>结构：</b><code>AppSheet(glassContainerColor)</code> 内纵向滚动，左右 20dp：标题 <code>ov_style_title</code>（titleMedium SemiBold）→ 提示 <code>ov_style_hint</code>（labelSmall onSurfaceVariant）→ <b>FilterChip 流式换行</b>（间距 8dp，label 13sp；手机池 = <code>OverlayPreset.PHONE</code> 即 P1–P5；车机池 = <code>OverlayPreset.ALL</code> 含 🚗 前缀的 C1–C3）→ <b>差异参数卡</b>（圆角 12dp、surfaceVariant 45% 底、内边距 12dp：<code>name</code> titleSmall SemiBold / <code>tagline</code> bodySmall / <code>summary()</code> labelSmall 次要色）→ 可选「已修改」还原行 → <b>更多设置…</b>（bodyMedium primary，点按先关闭弹层再跳设置 → 歌词 → 桌面悬浮歌词）。<br><b>交互：</b>点任意 chip 立即批量写盘并生效（服务每帧读 Prefs，下一帧即换样式），<b>不做二次确认</b>——样式随时可换回，误触成本为零；本地 <code>selectedId</code> 立刻高亮，不等状态回流。参数卡展示的是当前高亮 chip 对应预设的摘要（或本会话最后套用的预设）。</p>
+</figure>
+
+<!-- ④ 悬浮窗样式速选面板（自定义 → 可还原） -->
+<figure class="fig" id="scr-ov-style-modified">
+  <div class="cap"><b>④ 悬浮窗样式速选面板（自定义可还原）</b><em>ov_style_modified「参数已被手动修改。恢复「%1$s」原样」</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app pl">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-down"/></svg></button><span class="sp"></span><button class="ibtn"><svg class="ic"><use href="#i-tune"/></svg></button></div></div>
+      <div class="p-body"><div class="p-mid"></div></div>
+      <div class="sheet" style="max-height:92%;padding-bottom:12px">
+        <div class="handle"></div>
+        <div class="sheet-title">悬浮窗样式</div>
+        <div style="font-size:11px;color:var(--on-surface-variant);padding:0 0 10px">点按即套用，悬浮窗立即换样式；可到设置页微调细节</div>
+        <div class="chips tight" style="row-gap:8px;gap:8px">
+          <span class="chip">极简单行</span>
+          <span class="chip pri">毛玻璃双行</span>
+          <span class="chip">液态渐变</span>
+          <span class="chip">经典方块</span>
+          <span class="chip">描边浮层</span>
+        </div>
+        <div style="margin-top:12px;border-radius:12px;background:var(--c-high);padding:12px">
+          <div style="font-size:13.5px;font-weight:600">毛玻璃双行</div>
+          <div style="font-size:12px;margin-top:2px">当前句 + 下一句，信息量刚好（推荐）</div>
+          <div style="font-size:11px;color:var(--on-surface-variant);margin-top:4px">2 行 · 20sp · 底板 68% · 圆角 14dp · 标题</div>
+        </div>
+        <div style="font-size:12.5px;color:var(--primary);padding:14px 4px 2px;line-height:1.5">参数已被手动修改。恢复「毛玻璃双行」原样</div>
+        <div style="font-size:13px;color:var(--primary);padding:12px 4px;font-weight:500">更多设置…</div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>何时出现还原行：</b>当前参数<b>匹配不到任何预设</b>（自定义）且不是出厂默认，并且本会话 <code>OverlayPresetTracker.lastAppliedId != null</code> → 显示 primary 色可点文字 <code>ov_style_modified</code>，点击把上次套用那套预设的快照原样重写。重启后 <code>lastAppliedId</code> 记忆清空，此行为不再出现，但仍可直接点 chip 重新套用。<br><b>反推匹配：</b>「当前预设」不落盘——由参数值反推：与某套预设快照完全一致 → 显示其名；与出厂默认一致 → <code>默认预设</code>；都对不上 → 参数卡展示 <code>highlighted</code>（本会话最后套用，否则 <code>DEFAULT_ID = "P2"</code>）。</p>
+</figure>
 
   </div>
 </section>
 
-<!-- ============================================================ §2 设置子页 -->
-<section class="sec" id="sec-overlay-page">
-  <div class="sec-hd"><h2>二、设置 · 悬浮窗样式子页</h2><span>SettingsLyricsPage.kt → 新增「悬浮窗样式」子页（SettingsPage.OVERLAY_STYLE）：预设网格 + 通用参数 + 权限状态</span></div>
+<!-- ============================================================ 组二：八套预设与桌面预览 -->
+<section class="sec" id="sec-ov-presets">
+  <div class="sec-hd"><h2>八、悬浮歌词 · 八套内置预设与桌面预览</h2><span>data/OverlayPresets.kt · OverlayPreset.summary() · All = P1–P5 + C1–C3 · DEFAULT_ID = "P2"</span></div>
   <div class="board">
 
-    <figure class="fig" id="scr-overlay-style">
-      <div class="cap"><b>㉖ 设置 → 歌词 → 悬浮窗样式（总览 · 收起态）</b><em>SettingsOverlayPage.kt · 主开关 + 六张折叠卡 + 页尾恢复默认（v1.2.54 第二版）</em></div>
-      <div class="phone">
-        <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-        <div class="app">
-          <div class="topbar"><div class="tb-row">
-            <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-            <div class="lib-title" style="font-size:15px">悬浮窗样式</div>
-            <button class="ibtn"><svg class="ic"><use href="#i-reset"/></svg></button>
-          </div></div>
-          <div class="list" style="padding:12px 14px;overflow:hidden">
-            <div class="sw-row">
-              <div class="sw-main"><div class="sw-t">桌面悬浮歌词</div><div class="sw-s">运行中 · 已授权「显示在其他应用上层」</div></div>
-              <span class="switch"><i></i></span>
-            </div>
-            <div style="background:var(--c-high);border-radius:14px;padding:10px 12px;margin-top:8px;display:flex;align-items:center;gap:8px"><div style="flex:1"><div style="font-size:13px;font-weight:700">外观与预设</div><div style="font-size:10.5px;color:var(--on-surface-variant)">毛玻璃双行</div></div><span style="color:var(--on-surface-variant);font-size:14px">⌄</span></div>
-            <div style="background:var(--c-high);border-radius:14px;padding:10px 12px;margin-top:8px;display:flex;align-items:center;gap:8px"><div style="flex:1"><div style="font-size:13px;font-weight:700">位置与尺寸</div><div style="font-size:10.5px;color:var(--on-surface-variant)">单条 · 宽 80% · 3 行</div></div><span style="color:var(--on-surface-variant);font-size:14px">⌄</span></div>
-            <div style="background:var(--c-high);border-radius:14px;padding:10px 12px;margin-top:8px;display:flex;align-items:center;gap:8px"><div style="flex:1"><div style="font-size:13px;font-weight:700">歌词文字</div><div style="font-size:10.5px;color:var(--on-surface-variant)">20 磅 · 居中 · 描边关</div></div><span style="color:var(--on-surface-variant);font-size:14px">⌃</span></div>
-            <div style="background:var(--c-high);border-radius:14px;padding:10px 12px;margin-top:8px;display:flex;align-items:center;gap:8px"><div style="flex:1"><div style="font-size:13px;font-weight:700">标题块</div><div style="font-size:10.5px;color:var(--on-surface-variant)">上方 · 居中 · 12 磅</div></div><span style="color:var(--on-surface-variant);font-size:14px">⌄</span></div>
-            <div style="background:var(--c-high);border-radius:14px;padding:10px 12px;margin-top:8px;display:flex;align-items:center;gap:8px"><div style="flex:1"><div style="font-size:13px;font-weight:700">背景</div><div style="font-size:10.5px;color:var(--on-surface-variant)">不透明度 55%</div></div><span style="color:var(--on-surface-variant);font-size:14px">⌄</span></div>
-            <div style="background:var(--c-high);border-radius:14px;padding:10px 12px;margin-top:8px;display:flex;align-items:center;gap:8px"><div style="flex:1"><div style="font-size:13px;font-weight:700">行为</div><div style="font-size:10.5px;color:var(--on-surface-variant)">暂停淡出 · 淡入 160ms</div></div><span style="color:var(--on-surface-variant);font-size:14px">⌄</span></div>
-            <div style="display:flex;align-items:center;gap:8px;padding:12px 2px 2px;color:var(--on-surface-variant)">
-              <div style="flex:1;font-size:12.5px">全部恢复默认</div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <p class="note"><b>整页只剩「开关 + 六张卡」（v1.2.54 第二版）：</b>上一版虽然把细参拆成了五组，
-      但「输出屏幕 / 白天夜间两套 / 预设网格」还留在组外常显，加起来七八行、五种高度，
-      与折叠卡片混排，整页仍是一长串平铺。这一版把它们全部收进卡里：
-      <b>外观与预设</b>（预设网格 + 输出屏幕 + 明暗两套）/ <b>位置与尺寸</b>（含全屏形态开关与位置调整）/
-      <b>歌词文字</b> / <b>标题块</b> / <b>背景</b> / <b>行为</b>，车载模式另有<b>侧钮</b>卡。
-      运行状态与授权引导贴在开关正下方；<b>「全部恢复默认」单独排在页尾</b>——它是兜底入口，
-      卡收起时跟着消失就等于在最需要它的时候找不到。
-      <br><b>一张卡一层皮：</b>每张卡是 14dp 圆角 + <code>surfaceVariant</code> 底 + 一级阴影，
-      卡内的行切成<b>透明底、无阴影</b>（<code>LocalSettingsRowFlat</code>）。否则 <code>ActionRow</code>
-      自带的卡面会在组卡里再套一层小卡，边框与阴影叠起来比平铺更花。
-      <br><b>收起不等于看不见：</b>每张卡的副标题报当前关键值（「毛玻璃双行」「单条 · 宽 80% · 3 行」
-      「上方 · 居中 · 12 磅」「不透明度 55%」），不展开也知道现在是什么档。</p>
-    </figure>
+<!-- ⑤ 全部预设参数卡 -->
+<figure class="fig wide" id="scr-ov-presets">
+  <div class="cap"><b>⑤ 八套预设参数总览（P1–P5 手机 · C1–C3 车机专属）</b><em>OverlayPresets.kt · OverlayPreset.ALL · displayName（车机带 🚗 标）· summary() 摘要格式：N 行 · {textSp}sp · 底板 {bgAlphaPercent}% · 圆角 {dp}dp [· 标题][· 车机]</em></div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+    <div class="preset-card">
+      <div class="pv" style="background:#101014"><span class="ov-pill ov-mini" style="background:rgba(16,16,20,.9);border-radius:28px;position:static">我越过山丘</span></div>
+      <div class="pm"><b>P1 极简单行</b><small>只留一句词，游戏 / 阅读不碍事</small><small style="color:var(--on-surface-variant);display:block;margin-top:4px">1 行 · 18sp · 底板 72% · 圆角 28dp</small></div>
+    </div>
+    <div class="preset-card" style="outline:2px solid var(--primary);outline-offset:-2px">
+      <div class="pv"><span class="ov-pill ov-glass" style="position:static;background:rgba(29,35,48,.74);border:1px solid rgba(255,255,255,.4);border-radius:14px;font-size:10px;padding:6px 9px">我越过山丘<br><span style="opacity:.42">才发现无人等候</span></span></div>
+      <div class="pm"><b style="color:var(--primary)">P2 毛玻璃双行 ✓</b><small>当前句 + 下一句，信息量刚好（推荐）</small><small style="color:var(--on-surface-variant);display:block;margin-top:4px">2 行 · 20sp · 底板 68% · 圆角 14dp · 标题</small></div>
+    </div>
+    <div class="preset-card">
+      <div class="pv" style="background:linear-gradient(140deg,#241B33,#1A1326)"><span class="ov-pill" style="position:static;background:rgba(36,27,51,.9);border:1px solid rgba(255,255,255,.2);border-radius:16px;color:#C5B8FF;font-size:10px;padding:6px 9px">我越过山丘<br><span style="opacity:.42;color:#fff">才发现无人等候</span></span></div>
+      <div class="pm"><b>P3 液态渐变</b><small>深紫底 + 当前行高亮，氛围感拉满</small><small style="color:var(--on-surface-variant);display:block;margin-top:4px">2 行 · 20sp · 底板 82% · 圆角 16dp · 标题</small></div>
+    </div>
+    <div class="preset-card">
+      <div class="pv" style="background:#2A2A2E"><span class="ov-pill ov-classic" style="position:static;font-size:10px;padding:6px 9px;border-radius:8px">我越过山丘<br><span style="opacity:.45">才发现无人等候</span></span></div>
+      <div class="pm"><b>P4 经典方块</b><small>浅色小卡片，纸面质感</small><small style="color:var(--on-surface-variant);display:block;margin-top:4px">2 行 · 18sp · 底板 92% · 圆角 8dp · 标题</small></div>
+    </div>
+    <div class="preset-card">
+      <div class="pv" style="background:linear-gradient(135deg,#5D6B8A,#20263A)"><span class="ov-pill ov-stroke" style="position:static;font-size:11px;font-weight:700;text-shadow:1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000">我越过山丘<br><span style="opacity:.5">才发现无人等候</span></span></div>
+      <div class="pm"><b>P5 描边浮层</b><small>透明无框·白黑通吃·当前行放大</small><small style="color:var(--on-surface-variant);display:block;margin-top:4px">2 行 · 20sp · 底板 无 · 圆角 0dp · 标题</small></div>
+    </div>
+    <div class="preset-card">
+      <div class="pv" style="background:linear-gradient(135deg,#7E8CA8,#2A3348)"><span class="ov-pill ov-mini" style="position:static;background:rgba(16,16,20,.9);border-radius:10px;font-size:11px;padding:7px 11px">🚗 我越过山丘</span></div>
+      <div class="pm"><b>🚗 C1 导航窄条</b><small>贴顶窄条大字，驾驶中不挡地图</small><small style="color:var(--on-surface-variant);display:block;margin-top:4px">1 行 · 28sp · 底板 90% · 圆角 10dp · 车机</small></div>
+    </div>
+    <div class="preset-card">
+      <div class="pv" style="background:linear-gradient(135deg,#46536E,#1C2432)"><span class="ov-pill ov-glass" style="position:static;background:rgba(29,35,48,.7);border:1px solid rgba(255,255,255,.4);border-radius:14px;font-size:9.5px;padding:5px 8px">夜航星<br>我越过山丘<br><span style="opacity:.42">才发现无人等候</span></span></div>
+      <div class="pm"><b>🚗 C2 驻停歌词</b><small>三行带歌名，驻停时慢慢看</small><small style="color:var(--on-surface-variant);display:block;margin-top:4px">3 行 · 24sp · 底板 60% · 圆角 14dp · 标题 · 车机</small></div>
+    </div>
+    <div class="preset-card">
+      <div class="pv" style="background:linear-gradient(135deg,#8C98AE,#3B4660)"><span class="ov-pill ov-stroke" style="position:static;font-size:11px;font-weight:700;text-shadow:1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000">我越过山丘</span></div>
+      <div class="pm"><b>🚗 C3 纯净浮层</b><small>无底板纯文字，低存在感</small><small style="color:var(--on-surface-variant);display:block;margin-top:4px">1 行 · 20sp · 底板 无 · 圆角 0dp · 车机</small></div>
+    </div>
+  </div>
+  <p class="note"><b>参数口径（<code>OverlayPreset</code>）：</b>位置与尺寸（行数 / 宽 / 高 / 水平% / 垂直%）· 字体（正文字号 / 对齐 / 文字色 / 当前行色 / 其他行压暗% / 描边宽与色 / 行距）· 标题（是否显示 / 占正文字号% / 标题模式 / 标题位置 / 标题对齐 / 标题描边开关、粗细、颜色）· 分角色字号（当前行 <code>currentSp</code>、其他行 <code>contextSp</code>，0 = 跟随正文）· 逐字（已唱色、未唱透明度）· 背景（不透明度% / 颜色 / 圆角 / 边框宽与色）· 行为（暂停表现 / 淡入 ms）。<br><b>预设不改的东西：</b>主开关 <code>lyricOverlay</code>、全屏形态及其四个尺寸位置项、不显示悬浮窗的应用名单、前台应用记录 / 调试解锁等诊断项。<br><b>车机专属三套</b>（<code>carOnly = true</code>）仅在车载模式下展示与可套用（<code>OverlayPreset.CAR</code>），<code>PHONE</code> 池不含它们；速选面板里车机池 = <code>ALL</code>，手机池 = <code>PHONE</code>。<code>DEFAULT_ID = "P2"</code>。</p>
+</figure>
 
-    <figure class="fig" id="scr-overlay-groups">
-      <div class="cap"><b>㉖b 展开两张卡：卡内是扁平行（v1.2.54）</b><em>OverlayGroup + LocalSettingsRowFlat · 卡面只有一层，行不再各自带底色</em></div>
-      <div class="phone">
-        <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-        <div class="app">
-          <div class="topbar"><div class="tb-row">
-            <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-            <div class="lib-title" style="font-size:15px">悬浮窗样式</div>
-            <button class="ibtn"><svg class="ic"><use href="#i-reset"/></svg></button>
-          </div></div>
-          <div class="list" style="padding:12px 14px;overflow:hidden">
-            <div style="background:var(--c-high);border-radius:14px;padding:10px 12px;margin-top:4px">
-              <div style="display:flex;align-items:center;gap:8px;padding-bottom:6px;border-bottom:1px solid var(--glass-bd)">
-                <div style="flex:1"><div style="font-size:13px;font-weight:700">歌词文字</div>
-                <div style="font-size:10.5px;color:var(--on-surface-variant)">20 磅 · 居中 · 描边关</div></div>
-                <span style="color:var(--on-surface-variant);font-size:14px">⌃</span>
+<!-- ⑥ 桌面悬浮效果预览 -->
+<figure class="fig wide" id="scr-ov-desk">
+  <div class="cap"><b>⑥ 桌面悬浮效果预览（P2 / P5 / P4）</b><em>悬浮窗画在系统最上层（TYPE_APPLICATION_OVERLAY）· App 内自动隐藏 · 开启瞬间有 6 秒预览</em></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">
+    <div class="ov-phone" style="height:320px">
+      <div class="clock">9:41 · 周三 12/21</div>
+      <div class="ov-pill ov-glass" style="left:50%;top:12%;transform:translateX(-50%);width:80%;background:rgba(29,35,48,.68);border:1px solid rgba(255,255,255,.4);border-radius:14px;padding:10px 12px">
+        <small style="opacity:.78;margin:0 0 3px;font-size:9px">夜航星 · 不才</small>
+        <div class="cur">我越过山丘 才发现无人等候</div>
+        <div style="opacity:.42;margin-top:3px;font-size:11px">喋喋不休 时不我予的哀愁</div>
+      </div>
+      <div style="position:absolute;left:14px;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+        <div style="height:46px;border-radius:13px;background:rgba(255,255,255,.14)"></div><div style="height:46px;border-radius:13px;background:rgba(255,255,255,.14)"></div><div style="height:46px;border-radius:13px;background:rgba(255,255,255,.14)"></div><div style="height:46px;border-radius:13px;background:rgba(255,255,255,.14)"></div>
+      </div>
+    </div>
+    <div class="ov-phone" style="height:320px;background:linear-gradient(160deg,#6F7E9E,#2C3550 55%,#1A2238)">
+      <div class="clock">9:41 · 周三 12/21</div>
+      <div class="ov-pill ov-stroke" style="left:50%;top:12%;transform:translateX(-50%);width:82%;padding:8px 10px;font-size:15px;font-weight:600;text-shadow:1.2px 1.2px 0 #000,-1.2px -1.2px 0 #000,1.2px -1.2px 0 #000,-1.2px 1.2px 0 #000">
+        <div style="font-size:18px">我越过山丘</div>
+        <div style="opacity:.42;font-size:14px;margin-top:3px;font-weight:500">才发现无人等候</div>
+      </div>
+      <div style="position:absolute;left:14px;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+        <div style="height:46px;border-radius:13px;background:rgba(255,255,255,.14)"></div><div style="height:46px;border-radius:13px;background:rgba(255,255,255,.14)"></div><div style="height:46px;border-radius:13px;background:rgba(255,255,255,.14)"></div><div style="height:46px;border-radius:13px;background:rgba(255,255,255,.14)"></div>
+      </div>
+    </div>
+    <div class="ov-phone" style="height:320px;background:linear-gradient(160deg,#D8C7E8,#8FA6D8 60%,#5B6FA8)">
+      <div class="clock">9:41 · 周三 12/21</div>
+      <div class="ov-pill ov-classic" style="left:50%;top:8%;transform:translateX(-50%);width:72%;background:rgba(232,232,232,.92);border-radius:8px;padding:9px 11px;color:#15161A">
+        <small style="opacity:.6;margin:0 0 3px;font-size:9px;color:#15161A">夜航星 · 不才</small>
+        <div class="cur">我越过山丘 才发现无人等候</div>
+        <div style="opacity:.45;margin-top:3px;font-size:11px">喋喋不休 时不我予的哀愁</div>
+      </div>
+      <div style="position:absolute;left:14px;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+        <div style="height:46px;border-radius:13px;background:rgba(255,255,255,.3)"></div><div style="height:46px;border-radius:13px;background:rgba(255,255,255,.3)"></div><div style="height:46px;border-radius:13px;background:rgba(255,255,255,.3)"></div><div style="height:46px;border-radius:13px;background:rgba(255,255,255,.3)"></div>
+      </div>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:8px;text-align:center;font-size:11px;color:var(--board-dim)">
+    <span><b style="color:var(--board-fg)">P2 毛玻璃双行</b> · 宽 80% · 距顶 12% · 深蓝底 68% · 1dp 浅边</span>
+    <span><b style="color:var(--board-fg)">P5 描边浮层</b> · 宽 82% · 距顶 12% · 无底板 · 当前行 24 磅放大 · 2dp 黑描边</span>
+    <span><b style="color:var(--board-fg)">P4 经典方块</b> · 宽 72% · 距顶 8% · 浅灰底 92% · 8dp 圆角 · 深字</span>
+  </div>
+  <p class="note"><b>渲染要点：</b>悬浮窗内容跟随当前歌词行：当前行高亮（颜色由预设 <code>currentColor</code> 或主题文字色决定），其余行按 <code>dimPercent</code> 压暗；标题块按 <code>showTitle / titleMode</code> 显示（P3 只显示歌名、P5 单行「歌名 - 歌手」超 10 字仅歌名）；无底板（<code>bgAlphaPercent = 0</code>）时自动启用 2dp 硬描边（C3 即是 <code>strokeWidthDp = 0</code> 的自动档）。悬浮窗在 App 内自动隐藏，退到桌面 / 导航页后显示；开启瞬间展示 6 秒预览。车机带侧钮的形态见 ⑰。</p>
+</figure>
+
+  </div>
+</section>
+
+<!-- ============================================================ 组三：悬浮歌词设置页 -->
+<section class="sec" id="sec-ov-set">
+  <div class="sec-hd"><h2>八、悬浮歌词 · 设置页「设置 → 歌词 → 桌面悬浮歌词」（手机）</h2><span>SettingsOverlayPage.kt · OverlayGroup（折叠卡）· OverlayPresetCard · OverlayDisplaySection · OverlayStyleScopeSection · SettingsOverlayParts.kt</span></div>
+  <div class="board">
+
+<!-- ⑦ 默认态：开关开 + 正文组展开 -->
+<figure class="fig" id="scr-ov-set-default">
+  <div class="cap"><b>⑦ 设置页默认态（开关开 · 正文组默认展开）</b><em>SettingsOverlayPage · rememberSaveable groupStyle=false / groupPosition=false / groupText=true / groupSecondary=false / groupTitle=false / groupBackground=false / groupBehavior=false / groupHandles=false</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">悬浮歌词</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list" style="padding-bottom:8px">
+          <div class="section-title" style="padding-left:2px;padding-right:2px;padding-top:6px">桌面悬浮歌词</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">桌面悬浮歌词</div><div class="srow-s">退到桌面 / 导航页后，在屏幕最上层显示当前歌词行（App 内自动隐藏，开启瞬间有 6 秒预览）</div></div><span class="switch on"><i></i></span></div>
+          </div>
+          <div style="font-size:10.5px;color:var(--on-surface-variant);padding:5px 2px 7px">运行中：已挂载悬浮窗，退到桌面即可看到歌词行</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">外观与预设</div><div class="srow-s">毛玻璃双行</div></div><svg class="ic ic-18 chev"><use href="#i-down"/></svg></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">位置与尺寸</div><div class="srow-s">单条 · 宽 80% · 2 行</div></div><svg class="ic ic-18 chev"><use href="#i-down"/></svg></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">正文</div><div class="srow-s">字号 20 磅 · 居中</div></div><svg class="ic ic-18 chev"><use href="#i-up"/></svg></div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">正文字号</div>
+              <div class="srow-s">按磅数调，不设上下限。手机 16–22 磅合适，车机离得远建议 24–32 磅；改完立刻生效，行数选「自动」时会跟着重新排</div>
+              <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+                <span style="width:38px;height:38px;border-radius:10px;background:var(--c-high);display:grid;place-items:center;font-size:18px">−</span>
+                <span style="flex:1;text-align:center;font-size:15px;font-weight:600;color:var(--primary)">20 磅</span>
+                <span style="width:38px;height:38px;border-radius:10px;background:var(--c-high);display:grid;place-items:center;font-size:18px">＋</span>
               </div>
-            <div style="display:flex;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--glass-bd)"><div style="flex:1"><div style="font-size:12.5px">正文字号</div><div style="font-size:10px;color:var(--on-surface-variant)">点 −/＋ 逐档增减，不设上下限</div></div><div class="chips" style="flex:none;align-items:center;gap:6px"><span class="fchip" style="padding:2px 9px">−</span><span style="font-size:11.5px;color:var(--primary);min-width:44px;text-align:center">20 磅</span><span class="fchip" style="padding:2px 9px">＋</span></div></div>
-            <div style="display:flex;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--glass-bd)"><div style="flex:1"><div style="font-size:12.5px">水平对齐</div><div style="font-size:10px;color:var(--on-surface-variant)">歌词在框内居左 / 居中</div></div><div class="chips" style="flex:none"><span class="fchip">居左</span><span class="fchip on">居中</span></div></div>
-              <div class="section-label" style="margin-top:8px">当前行</div>
-            <div style="display:flex;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--glass-bd)"><div style="flex:1"><div style="font-size:12.5px">当前行字号</div><div style="font-size:10px;color:var(--on-surface-variant)">点 −/＋ 逐档增减，不设上下限</div></div><div class="chips" style="flex:none;align-items:center;gap:6px"><span class="fchip" style="padding:2px 9px">−</span><span style="font-size:11.5px;color:var(--primary);min-width:44px;text-align:center">26 磅</span><span class="fchip" style="padding:2px 9px">＋</span></div></div>
-              <div class="section-label" style="margin-top:8px">其他行</div>
-            <div style="display:flex;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--glass-bd)"><div style="flex:1"><div style="font-size:12.5px">其他行字号</div><div style="font-size:10px;color:var(--on-surface-variant)">0 = 跟随正文</div></div><div class="chips" style="flex:none;align-items:center;gap:6px"><span class="fchip" style="padding:2px 9px">−</span><span style="font-size:11.5px;color:var(--primary);min-width:44px;text-align:center">跟随正文</span><span class="fchip" style="padding:2px 9px">＋</span></div></div>
-            <div style="display:flex;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--glass-bd)"><div style="flex:1"><div style="font-size:12.5px">其他行颜色</div><div style="font-size:10px;color:var(--on-surface-variant)">使用单独的颜色</div></div><span style="width:18px;height:18px;border-radius:6px;background:#8A8F98;flex:none"></span></div>
-            <div style="display:flex;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--glass-bd)"><div style="flex:1"><div style="font-size:12.5px">文字描边</div><div style="font-size:10px;color:var(--on-surface-variant)">关掉后是纯文字</div></div><span class="switch"><i></i></span></div>
             </div>
-            <div style="background:var(--c-high);border-radius:14px;padding:10px 12px;margin-top:8px;display:flex;align-items:center;gap:8px"><div style="flex:1"><div style="font-size:13px;font-weight:700">标题块</div><div style="font-size:10.5px;color:var(--on-surface-variant)">上方 · 居中 · 12 磅</div></div><span style="color:var(--on-surface-variant);font-size:14px">⌄</span></div>
-            <div style="background:var(--c-high);border-radius:14px;padding:10px 12px;margin-top:8px;display:flex;align-items:center;gap:8px"><div style="flex:1"><div style="font-size:13px;font-weight:700">背景</div><div style="font-size:10.5px;color:var(--on-surface-variant)">不透明度 55%</div></div><span style="color:var(--on-surface-variant);font-size:14px">⌄</span></div>
-            <div style="background:var(--c-high);border-radius:14px;padding:10px 12px;margin-top:8px;display:flex;align-items:center;gap:8px"><div style="flex:1"><div style="font-size:13px;font-weight:700">行为</div><div style="font-size:10.5px;color:var(--on-surface-variant)">暂停淡出 · 淡入 160ms</div></div><span style="color:var(--on-surface-variant);font-size:14px">⌄</span></div>
-          </div>
-        </div>
-      </div>
-      <p class="note"><b>卡内的行是「扁」的：</b>标题行下方是一条细分隔线，之后每行只有文字与控件，
-      没有独立底色、没有阴影、没有圆角 —— 一整张卡只有一个卡面。点按仍有水波纹（<code>clip</code> 到 8dp 圆角）。
-      −/＋ 按钮在卡内改用 <code>surfaceContainerHighest</code>：与卡面同色会完全看不见。
-      <br><b>显示隐藏联动（五个判据）：</b>① 全屏形态决定出现哪一套尺寸控件；
-      ② 背景不透明度 0 → 收颜色 / 圆角 / 边框；③ 文字描边关 → 收粗细 / 颜色；
-      ④ 标题关 → 收整块子项；⑤ 单条只显示一行 → 收「其他行」与<b>歌词行距</b>（一行字之间没有行与行之间）。
-      外加车载才有侧钮卡、主开关关掉整页只剩开关与授权引导。
-      <br><b>样式规则：</b>卡标题 <code>titleSmall / SemiBold</code>，副标题 <code>labelSmall / onSurfaceVariant</code>，
-      箭头用 24dp 的 <code>KeyboardArrowDown</code> 并旋转 180°（180ms，与全站转场同速）；
-      卡间距 8dp，卡内水平内边距 14dp。
-      <b>字号一律用 <code>StepperRow</code></b>：<code>− [20 磅] ＋</code> 一行，点一次 ±2 磅、不设上下限
-      （滑杆天生要 <code>range</code>，用它就等于把区间又装回去了）。0 在「当前行 / 其他行」上是「跟随正文」的哨兵值。</p>
-    </figure>
-
-    <figure class="fig" id="scr-overlay-preset-detail">
-      <div class="cap"><b>㉗ 预设切换即时预览（选中「毛玻璃双行」）</b><em>预设差异参数卡 + 桌面实时预览小窗</em></div>
-      <div class="phone">
-        <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-        <div class="app">
-          <div class="topbar"><div class="tb-row">
-            <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-            <div class="lib-title" style="font-size:15px">悬浮窗样式</div>
-            <button class="ibtn"><svg class="ic"><use href="#i-reset"/></svg></button>
-          </div></div>
-          <div class="list" style="padding:12px 14px;overflow:hidden">
-            <div style="background:var(--c-high);border-radius:14px;padding:12px">
+            <div class="srow"><div class="srow-main"><div class="srow-t">悬浮歌词对齐</div><div class="srow-s">歌词在窗内水平居中（窗口位置由拖动决定）</div></div><span class="srow-trail">居中</span><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">悬浮歌词文字颜色</div><div class="srow-s">歌名、上下句与正文同一个色相，只靠明暗区分；不跟随 App 主题</div></div><span class="sw" style="width:22px;height:22px;border-radius:50%;background:#fff;margin:0"></span></div>
+            <div class="group-label" style="padding:8px 14px 2px">当前行</div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">当前行颜色</div><div class="srow-s">跟随上面的文字颜色（默认）—— 上下句靠压暗区分明暗</div></div><span class="sw" style="width:22px;height:22px;border-radius:50%;background:#fff;border:2px solid var(--outline);margin:0"></span></div>
+            <div class="srow" style="display:block">
               <div style="display:flex;align-items:center;gap:8px">
-                <div class="t-ic" style="width:34px;height:34px;background:var(--glass-bg);border:1px solid var(--glass-bd);border-radius:10px;display:flex;align-items:center;justify-content:center"><svg class="ic" style="color:var(--primary)"><use href="#i-palette"/></svg></div>
-                <div style="flex:1"><div style="font-size:13.5px;font-weight:700">毛玻璃双行</div>
-                <div style="font-size:11px;color:var(--on-surface-variant)">玻璃拟态底 + 当前行 / 下一行</div></div>
-                <span class="switch"><i></i></span>
+                <div class="srow-main"><div class="srow-t">当前行字号</div></div>
+                <span style="width:34px;height:34px;border-radius:9px;background:var(--c-high);display:grid;place-items:center;font-size:17px">−</span>
+                <span style="min-width:56px;text-align:center;font-size:14px;font-weight:600;color:var(--primary)">20 磅</span>
+                <span style="width:34px;height:34px;border-radius:9px;background:var(--c-high);display:grid;place-items:center;font-size:17px">＋</span>
               </div>
-              <div class="slider" style="margin-top:10px"><span class="fill" style="width:60%"></span><span class="knob" style="left:60%"></span></div>
-              <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--on-surface-variant);margin-top:4px"><span>通透度</span><span>60%</span></div>
-              <div style="display:flex;gap:8px;margin-top:10px">
-                <span class="fchip on">显示下一行</span><span class="fchip">封面小图</span><span class="fchip on">圆角 14dp</span>
-              </div>
+              <div class="srow-s" style="margin-top:2px">点 −/＋ 逐档增减，不设上下限</div>
             </div>
-            <div class="section-label" style="margin-top:14px">效果预览</div>
-            <div style="background:linear-gradient(160deg,#3A1218,#FA2D48 55%,#FF6B81);border-radius:14px;height:150px;position:relative;overflow:hidden">
-              <div style="position:absolute;left:14px;right:14px;top:14px;background:var(--glass-bg);border:1px solid var(--glass-bd);border-radius:14px;padding:9px 12px;backdrop-filter:blur(8px)">
-                <div style="font-size:13px;font-weight:700;color:var(--primary)">我把心事写进旋律里面</div>
-                <div style="font-size:11.5px;color:var(--on-surface-variant);margin-top:2px">让风替我带到你身边</div>
-              </div>
-            </div>
-            <div class="section-label" style="margin-top:14px">其它预设</div>
-            <div class="chips"><span class="fchip">极简单行</span><span class="fchip on">毛玻璃双行</span><span class="fchip">液态渐变</span><span class="fchip">经典方块</span><span class="fchip">迷你胶囊·车机</span></div>
+            <div class="group-label" style="padding:8px 14px 2px">逐字歌词</div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">逐字歌词</div><div class="srow-s">唱到哪个字，哪个字亮。带字级时间的按它走，没有的按整句时长平均分。默认关闭 —— 很短的句子逐字扫过去只剩闪烁。</div></div><span class="switch"><i></i></span></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">副行</div><div class="srow-s">当前行上下句的字号、颜色、亮度与行距</div></div><svg class="ic ic-18 chev"><use href="#i-down"/></svg></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">标题块</div><div class="srow-s">歌名 + 歌手 · 下方 · 居中 · 22 磅</div></div><svg class="ic ic-18 chev"><use href="#i-down"/></svg></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">窗框</div><div class="srow-s">不透明度 68% · 圆角 14dp · 描边 2dp</div></div><svg class="ic ic-18 chev"><use href="#i-down"/></svg></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">行为</div><div class="srow-s">暂停后淡出 · 淡入 160ms</div></div><svg class="ic ic-18 chev"><use href="#i-down"/></svg></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">全部恢复默认</div><div class="srow-s">把形态、尺寸、位置、字体、背景、行为全部恢复到出厂值；开关和隐藏名单保持不变</div></div></div>
           </div>
         </div>
       </div>
-      <p class="note"><b>即时生效：</b>点预设 tile = 套用 + 该预设的差异参数卡展开（通透度 / 下一行 / 封面小图 / 圆角档），
-      下方「效果预览」是同一渲染组件的实况小窗（非图片），改参数立刻看到效果——不需要真的退到桌面去验证。</p>
-    </figure>
+    </div>
+  </div>
+  <p class="note"><b>整页规则：</b>① 只有顶部主开关常显；<b>关掉开关后下方全部不渲染</b>（形态、宽度、位置、行数、字号、对齐、底板、暂停表现、文字颜色只对「浮层已经在屏幕上」有意义）。② 开启后为折叠卡：<b>外观与预设</b> → <b>位置与尺寸</b> → <b>正文</b> → <b>副行</b> → <b>标题块</b> → <b>窗框</b> → <b>行为</b>（车机模式另加 <b>侧钮</b> 组），默认只展开「正文」。③ 每组收起时副标题报一次关键值（<code>presetSummary</code> / <code>positionSummary</code> / <code>textSummary</code> / <code>titleSummary</code> / <code>behaviorSummary</code>），不展开也能确认当前档位。④ 所有行支持 <code>onReset</code>：值偏离出厂默认时标题右侧出现 ↺ 按钮。⑤ 页底「全部恢复默认」弹确认框（见 ⑮）。</p>
+</figure>
+
+<!-- ⑧ 外观与预设（展开） -->
+<figure class="fig" id="scr-ov-set-style">
+  <div class="cap"><b>⑧ 外观与预设（展开）</b><em>OverlayGroup(overlay_group_style) · GroupLabel(style_presets) · OverlayPresetCard（手机池 P1–P5，chunked(2)）· OverlayDisplaySection · OverlayStyleScopeSection</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">悬浮歌词</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list" style="padding-bottom:8px">
+          <div class="section-title" style="padding-left:2px;padding-right:2px;padding-top:6px">桌面悬浮歌词</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">桌面悬浮歌词</div><div class="srow-s">退到桌面 / 导航页后，在屏幕最上层显示当前歌词行（App 内自动隐藏，开启瞬间有 6 秒预览）</div></div><span class="switch on"><i></i></span></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">外观与预设</div><div class="srow-s">毛玻璃双行</div></div><svg class="ic ic-18 chev"><use href="#i-up"/></svg></div>
+            <div class="group-label" style="padding:4px 14px 4px">样式预设</div>
+            <div class="preset-grid" style="padding:0 12px 4px;gap:10px">
+              <div class="preset-card" style="box-shadow:none;border:1px solid var(--outline-variant);background:var(--c-high);border-radius:12px"><div class="pv" style="height:50px;background:#101014"><span class="ov-mini" style="border-radius:16px;padding:4px 9px">我越过山丘</span></div><div class="pm" style="padding:7px 9px"><b style="font-size:12px">极简单行</b><small style="font-size:9px">只留一句词，游戏 / 阅读不碍事</small><small style="display:block;font-size:9px;color:var(--on-surface-variant);margin-top:3px">1 行 · 18sp · 底板 72% · 圆角 28dp</small></div></div>
+              <div class="preset-card" style="box-shadow:none;border:2px solid var(--primary);background:var(--primary-container);border-radius:12px"><div class="pv" style="height:50px;background:#1D2330"><span class="ov-glass" style="border-radius:8px;padding:4px 9px">我越过山丘</span></div><div class="pm" style="padding:7px 9px"><b style="font-size:12px;color:var(--primary)">毛玻璃双行 <span style="float:right">✓</span></b><small style="font-size:9px">当前句 + 下一句，信息量刚好（推荐）</small><small style="display:block;font-size:9px;color:var(--on-surface-variant);margin-top:3px">2 行 · 20sp · 底板 68% · 圆角 14dp · 标题</small></div></div>
+              <div class="preset-card" style="box-shadow:none;border:1px solid var(--outline-variant);background:var(--c-high);border-radius:12px"><div class="pv" style="height:50px;background:linear-gradient(140deg,#241B33,#3B2A55)"><span class="ov-grad" style="border-radius:9px;padding:4px 9px">我越过山丘</span></div><div class="pm" style="padding:7px 9px"><b style="font-size:12px">液态渐变</b><small style="font-size:9px">深紫底 + 当前行高亮，氛围感拉满</small><small style="display:block;font-size:9px;color:var(--on-surface-variant);margin-top:3px">2 行 · 20sp · 底板 82% · 圆角 16dp · 标题</small></div></div>
+              <div class="preset-card" style="box-shadow:none;border:1px solid var(--outline-variant);background:var(--c-high);border-radius:12px"><div class="pv" style="height:50px;background:#2A2A2E"><span class="ov-classic" style="padding:4px 9px">我越过山丘</span></div><div class="pm" style="padding:7px 9px"><b style="font-size:12px">经典方块</b><small style="font-size:9px">浅色小卡片，纸面质感</small><small style="display:block;font-size:9px;color:var(--on-surface-variant);margin-top:3px">2 行 · 18sp · 底板 92% · 圆角 8dp · 标题</small></div></div>
+              <div class="preset-card" style="box-shadow:none;border:1px solid var(--outline-variant);background:var(--c-high);border-radius:12px"><div class="pv" style="height:50px;background:linear-gradient(135deg,#5D6B8A,#20263A)"><span class="ov-stroke" style="font-weight:700">我越过山丘</span></div><div class="pm" style="padding:7px 9px"><b style="font-size:12px">描边浮层</b><small style="font-size:9px">透明无框·白黑通吃·当前行放大</small><small style="display:block;font-size:9px;color:var(--on-surface-variant);margin-top:3px">2 行 · 20sp · 底板 无 · 圆角 0dp · 标题</small></div></div>
+            </div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">输出屏幕</div><div class="srow-s">悬浮歌词画在哪块屏幕上；车机带副驾屏 / 头枕屏时用</div></div><span class="srow-trail">内置屏幕</span><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div style="padding:4px 14px 2px">
+              <div class="srow-t" style="font-size:13.5px">白天 / 夜间两套</div>
+              <div style="font-size:11px;font-weight:600;color:var(--primary);margin-top:4px">当前编辑：白天样式</div>
+              <div class="srow-s" style="margin-top:3px">悬浮窗外观分白天 / 夜间两套，跟随主题自动切换。夜里改过的那几项只在夜间生效，其余仍跟随白天。</div>
+            </div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">把白天样式复制到夜间</div><div class="srow-s">复制后夜间自成一套，再改白天不影响夜间</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">夜间样式恢复跟随白天</div><div class="srow-s">丢掉夜间单独改过的那些项</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>预设网格：</b><code>presetPool = if (carMode) OverlayPreset.ALL else OverlayPreset.PHONE</code>，<code>chunked(2)</code> 每行两张、间距 10dp，末行单张补 <code>Spacer(weight 1f)</code>。<code>OverlayPresetCard</code>：圆角 12dp，选中 = primary 10% 底 + 2dp primary 边框 + 标题 primary + 右侧 16dp ✓（contentDescription「当前预设」）；未选中 = surfaceVariant 45% 底 + 1dp outlineVariant 边框。卡内三行：<code>displayName</code>（titleSmall SemiBold 单行省略）/ <code>tagline</code>（labelSmall 次要色）/ <code>summary()</code>（labelSmall 次要色）。<br><b>已修改还原行：</b>当参数偏离所有预设且不是出厂默认时，在网格下方出现 <code>ActionRow(参数已修改，恢复「{last}」原值, 副：上次套用：{last}（{summary}）。点按把它的原始参数写回，当前手动修改会被覆盖)</code>。<br><b>输出屏幕：</b>仅多屏设备渲染（单屏时函数直接返回，不留空选项）。<b>白天 / 夜间：</b>状态行报 <code>当前编辑：白天样式 / 夜间样式</code>；主题固定为浅色或深色时追加提示 <code>主题已固定为浅色或深色，只有「跟随系统」时才会随系统明暗自动切换</code>；「夜间样式恢复跟随白天」仅在夜间有自有值时出现。</p>
+</figure>
+
+<!-- ⑨ 位置与尺寸（展开） -->
+<figure class="fig" id="scr-ov-set-position">
+  <div class="cap"><b>⑨ 位置与尺寸（展开）</b><em>OverlayGroup(position_and_size) · 全屏高度 SwitchRow 置顶 · 单条 / 全屏两套滑块 · 调整悬浮歌词位置</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">悬浮歌词</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list" style="padding-bottom:8px">
+          <div class="section-title" style="padding-left:2px;padding-right:2px;padding-top:6px">桌面悬浮歌词</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">位置与尺寸</div><div class="srow-s">单条 · 宽 80% · 2 行</div></div><svg class="ic ic-18 chev"><use href="#i-up"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">全屏高度</div><div class="srow-s">打开后从单条字幕变成整屏歌词，内容与播放页歌词区一致</div></div><span class="switch"><i></i></span></div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">悬浮歌词行数</div>
+              <div class="srow-s">自动 = 按显示行数撑开（默认）。想把它固定成屏幕上的一个小块，就把滑块往右拉</div>
+              <div class="slider-wrap"><div class="slider"><i style="width:22%"></i><b style="left:22%"></b></div></div>
+            </div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">悬浮歌词宽度 80%</div>
+              <div class="srow-s">屏幕宽度的百分比（1–100%）。窗口越窄，能左右移动的范围越大；窗口越宽，长句折行越晚</div>
+              <div class="slider-wrap"><div class="slider"><i style="width:80%"></i><b style="left:80%"></b></div></div>
+            </div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">高度 自动</div>
+              <div class="srow-s">自动 = 按显示行数撑开（默认）。想把它固定成屏幕上的一个小块，就把滑块往右拉</div>
+              <div class="slider-wrap"><div class="slider"><i style="width:0%"></i><b style="left:0%"></b></div></div>
+            </div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">水平位置 居中</div>
+              <div class="srow-s">在左右留白之间移动；也可以到桌面上直接拖（两处是同一份设置）</div>
+              <div class="slider-wrap"><div class="slider"><i style="width:50%"></i><b style="left:50%"></b></div></div>
+            </div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">垂直位置 顶部偏移 12%</div>
+              <div class="srow-s">在上下留白之间移动；桌面上直接拖也会同步到这里</div>
+              <div class="slider-wrap"><div class="slider"><i style="width:12%"></i><b style="left:12%"></b></div></div>
+            </div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">调整悬浮歌词位置</div><div class="srow-s">临时解锁，把歌词拖到想要的位置；位置会记住，锁定后不挡触摸</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>形态开关置顶：</b>「全屏高度」<code>SwitchRow</code> 是这一组第一行——它决定下面出现哪一套尺寸控件；全屏属「结构切换」而非「皮肤」，<b>不进预设体系</b>。关闭时（本屏）：行数 / 宽度 / 高度 / 水平位置 / 垂直位置 五个单条控件；开启时换成：面板宽度、面板高度、水平位置、垂直位置 四个全屏控件，并提示「占满屏幕（底部给车机 Dock 留 56dp）」等。<br><b>伴随隐藏：</b>宽度 100% 时提示无法左右移动；高度自动时提示没有高度可依据、行数先按 3 行显示；宽度已满时点「在桌面上左右调整位置」会自动先收到 92% 留出两侧空间。<br><b>调整行文案四态：</b>单条未调整 → <code>调整悬浮歌词位置</code>；全屏未调整 → <code>在桌面上左右调整位置</code>；进入调整（单条）→ <code>完成调整</code>（副标题：已进入调整…）；调整中再次点按 = 锁定，双击桌面歌词也可锁定。</p>
+</figure>
+
+<!-- ⑩ 标题块（展开） -->
+<figure class="fig" id="scr-ov-set-title">
+  <div class="cap"><b>⑩ 标题块（展开）</b><em>OverlayGroup(overlay_group_title) · 显示歌名与歌手 · 标题内容 / 位置 / 对齐 / 字号 / 颜色 / 描边</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px;padding-left:0">悬浮歌词</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list" style="padding-bottom:8px">
+          <div class="section-title" style="padding-left:2px;padding-right:2px;padding-top:6px">桌面悬浮歌词</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">标题块</div><div class="srow-s">歌名 + 歌手 · 下方 · 居中 · 22 磅</div></div><svg class="ic ic-18 chev"><use href="#i-up"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">显示歌名与歌手</div><div class="srow-s">在歌词上方 / 下方显示歌名与歌手两行小字</div></div><span class="switch on"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">标题内容</div><div class="srow-s">歌名与歌手两行都显示（默认）</div></div><span class="srow-trail">歌名 + 歌手</span><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">标题位置</div>
+              <div class="srow-s">歌名 / 歌手那两行放在歌词上面还是下面</div>
+              <div class="choice"><span>上方</span><span class="on">下方</span></div>
+            </div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">标题对齐</div>
+              <div class="srow-s">与歌词的对齐各管各的</div>
+              <div class="choice"><span>居左</span><span class="on">居中</span><span>居右</span></div>
+            </div>
+            <div class="srow" style="display:block">
+              <div style="display:flex;align-items:center;gap:8px">
+                <div class="srow-main"><div class="srow-t">标题字号</div></div>
+                <span style="width:34px;height:34px;border-radius:9px;background:var(--c-high);display:grid;place-items:center;font-size:17px">−</span>
+                <span style="min-width:56px;text-align:center;font-size:14px;font-weight:600;color:var(--primary)">22 磅</span>
+                <span style="width:34px;height:34px;border-radius:9px;background:var(--c-high);display:grid;place-items:center;font-size:17px">＋</span>
+              </div>
+              <div class="srow-s" style="margin-top:2px">磅值，与正文各自独立</div>
+            </div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">标题颜色</div><div class="srow-s">标题使用单独的颜色</div></div><span class="sw" style="width:22px;height:22px;border-radius:50%;background:#fff;margin:0"></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">标题描边</div><div class="srow-s">不描边（默认），标题只有纯字</div></div><span class="switch"><i></i></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>联动显隐：</b>「显示歌名与歌手」关闭时，下方标题内容 / 位置 / 对齐 / 字号 / 颜色 / 描边<b>整块收起</b>（只对已显示的标题有意义）；「标题描边」打开后才出现「标题描边 {N} dp」滑块与「标题描边颜色」行。<br><b>标题内容四档</b>（<code>OVERLAY_TITLE_MODE_LABELS</code>）：0 歌名 + 歌手（默认）/ 1 只显示歌名，标题更紧凑 / 2 只显示歌手 / 3 单行「歌名 - 歌手」，超 10 字仅歌名。标题字号独立于正文（v1.2.54 起不再按百分比存储，预设里的 <code>titlePercent</code> 只在套用时换算成绝对磅值）。</p>
+</figure>
+
+<!-- ⑪ 窗框（展开） -->
+<figure class="fig" id="scr-ov-set-frame">
+  <div class="cap"><b>⑪ 窗框（展开）</b><em>OverlayGroup(overlay_group_frame) · 背景不透明度 / 背景色 / 圆角 / 边框 / 文字描边</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px;padding-left:0">悬浮歌词</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list" style="padding-bottom:8px">
+          <div class="section-title" style="padding-left:2px;padding-right:2px;padding-top:6px">桌面悬浮歌词</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">窗框</div><div class="srow-s">不透明度 68% · 圆角 14dp · 描边 2dp</div></div><svg class="ic ic-18 chev"><use href="#i-up"/></svg></div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">背景不透明度 68%</div>
+              <div class="srow-s">0 = 完全透明，100 = 完全不透明。车机上 40–70% 既能压住背景又看得清路况</div>
+              <div class="slider-wrap"><div class="slider"><i style="width:68%"></i><b style="left:68%"></b></div></div>
+            </div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">背景颜色</div><div class="srow-s">预设色板之外的颜色：色相 / 饱和度 / 亮度三档滑杆，可调出任意颜色</div></div><span class="sw" style="width:22px;height:22px;border-radius:50%;background:#1D2330;margin:0"></span><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">底板圆角 14dp</div>
+              <div class="srow-s">背景板的四角弧度；0 是直角，默认 14dp</div>
+              <div class="slider-wrap"><div class="slider"><i style="width:36%"></i><b style="left:36%"></b></div></div>
+            </div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">底板边框 1dp</div>
+              <div class="srow-s">背景板外圈一圈细线；背景色和桌面融在一起时靠它勾出边界</div>
+              <div class="slider-wrap"><div class="slider"><i style="width:12%"></i><b style="left:12%"></b></div></div>
+            </div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">边框颜色</div><div class="srow-s">底板外圈细线的颜色</div></div><span class="sw" style="width:22px;height:22px;border-radius:50%;background:#fff;border:2px solid var(--outline);margin:0"></span><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">文字描边</div><div class="srow-s">让歌词在任何画面上都清晰可读</div></div><span class="switch on"><i></i></span></div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">文字描边 2dp</div>
+              <div class="srow-s">让歌词在任何画面上都清晰可读</div>
+              <div class="slider-wrap"><div class="slider"><i style="width:28%"></i><b style="left:28%"></b></div></div>
+            </div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">描边颜色</div><div class="srow-s">文字外圈描边的颜色</div></div><span class="sw" style="width:22px;height:22px;border-radius:50%;background:#000;margin:0"></span><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>联动显隐：</b>① 背景不透明度调到 0 → 隐藏「背景颜色」行，且背景色行为提示 <code>0% = 无底板：背景消失，文字自动换成硬描边（浅色画面也读得清）</code>；不透明度 &gt; 0 时圆角 / 边框 / 边框色才显示，边框宽 0 显示 <code>底板边框 无</code> 且隐藏边框色。② <b>文字描边总开关独立</b>：关闭 = 纯文字，连可读性阴影都不画（副标题 <code>已关闭 —— 纯文字，不画描边（浅色字落在浅色画面上会发糊）</code>）；开启后显示粗细滑块（0 = <code>文字描边 自动</code>，无底板时自动 3dp，否则 2dp）与描边颜色。<br><b>颜色选择器：</b>点任意颜色行弹出 <code>OverlayColorPickerDialog</code>（标题如「选择背景色」，预设色板 + 任意色相三滑杆）。</p>
+</figure>
+
+<!-- ⑫ 行为（展开） -->
+<figure class="fig" id="scr-ov-set-behavior">
+  <div class="cap"><b>⑫ 行为（展开）</b><em>OverlayGroup(behavior) · overlay_summary_behavior「暂停后%1$s · 淡入 %2$dms」</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px;padding-left:0">悬浮歌词</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list" style="padding-bottom:8px">
+          <div class="section-title" style="padding-left:2px;padding-right:2px;padding-top:6px">桌面悬浮歌词</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">行为</div><div class="srow-s">暂停后淡出 · 淡入 160ms</div></div><svg class="ic ic-18 chev"><use href="#i-up"/></svg></div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">暂停时的悬浮歌词</div>
+              <div class="srow-s">淡出到半透明，方便看清唱到哪一句</div>
+              <div class="choice"><span class="on">淡出（半透明）</span><span>暂停即隐藏</span></div>
+            </div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">换行动画 160ms</div>
+              <div class="srow-s">换到新的一句时的淡入时长；越短越跟手，默认 160ms</div>
+              <div class="slider-wrap"><div class="slider"><i style="width:32%"></i><b style="left:32%"></b></div></div>
+            </div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">360 全景时隐藏</div><div class="srow-s">读车机系统属性 sys.byd.pano，检测到 360 全景打开时自动收起悬浮歌词；无需任何授权（仅支持该属性的车机生效）</div></div><span class="switch"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">不显示悬浮窗的应用</div><div class="srow-s">还没有设置。选中的应用在前台时，悬浮歌词自动收起，退出后恢复；找不到应用就先去「关于与诊断 → 调试 → 前台应用记录」看包名</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>规则：</b>① 暂停表现两档：淡出（默认，副标题「淡出到半透明，方便看清唱到哪一句」）/ 暂停即隐藏（「暂停即隐藏，恢复播放时再出现」）。② 换行动画：0 时为「换行动画 关」，副标题「换行时直接切换，不播动画；觉得歌词『跟不上』或晕动时可关掉」。③ 「360 全景时隐藏」仅识别该属性的车机生效，不申请任何权限。④ 应用名单点开进入选择对话框（多选应用，已设 N 个时副标题 <code>已设 N 个应用；点开可增删</code>）；该名单<b>不参与预设</b>，也不受「全部恢复默认」影响。</p>
+</figure>
+
+<!-- ⑬ 侧钮组（仅车机） -->
+<figure class="fig" id="scr-ov-set-handles">
+  <div class="cap"><b>⑬ 侧钮（车机模式额外出现）</b><em>OverlayGroup(oh_show_handles) · if (carMode) 才出现 · oh_show_collapse / oh_show_play_pause / oh_show_player / oh_order_*</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">悬浮歌词</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list" style="padding-bottom:8px">
+          <div style="font-size:10.5px;font-weight:700;color:var(--primary);padding:6px 2px 2px">车机模式额外出现</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">显示悬浮窗侧钮（仅车载模式）</div><div class="srow-s">歌词窗左侧侧钮：收起 / 播放暂停 / 打开播放页</div></div><svg class="ic ic-18 chev"><use href="#i-up"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">显示悬浮窗侧钮（仅车载模式）</div><div class="srow-s">歌词窗左侧侧钮：收起 / 播放暂停 / 打开播放页</div></div><span class="switch on"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">　显示「收起 / 展开」钮</div><div class="srow-s">关掉后只能从通知栏「收起 / 展开」操作悬浮歌词</div></div><span class="switch on"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">　显示「播放 / 暂停」钮</div><div class="srow-s">关掉后仍可用播放页、通知栏或方向盘控制</div></div><span class="switch on"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">　显示「打开播放页」钮</div><div class="srow-s">关掉后可从桌面图标或通知栏进入播放页</div></div><span class="switch on"><i></i></span></div>
+            <div class="srow" style="display:block">
+              <div class="srow-t">侧钮上下顺序</div>
+              <div class="srow-s">自上而下对应屏幕顺序；默认：收起 → 播放暂停 → 打开播放页</div>
+              <div style="margin-top:6px;border-radius:10px;background:var(--c-high);overflow:hidden">
+                <div class="srow" style="padding:8px 12px"><div class="srow-main" style="font-size:13px">1. 「收起 / 展开」</div><svg class="ic ic-18 chev"><use href="#i-up"/></svg><svg class="ic ic-18 chev"><use href="#i-down"/></svg></div>
+                <div class="srow" style="padding:8px 12px"><div class="srow-main" style="font-size:13px">2. 「播放 / 暂停」</div><svg class="ic ic-18 chev"><use href="#i-up"/></svg><svg class="ic ic-18 chev"><use href="#i-down"/></svg></div>
+                <div class="srow" style="padding:8px 12px"><div class="srow-main" style="font-size:13px">3. 「打开播放页」</div><svg class="ic ic-18 chev"><use href="#i-up"/></svg><svg class="ic ic-18 chev"><use href="#i-down"/></svg></div>
+              </div>
+            </div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">恢复默认顺序</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>出现条件：</b>整个分组只在 <code>carMode == true</code> 时渲染（手机上开了也看不见这三颗钮，所以不出现）。组标题 / 开关标题同为 <code>oh_show_handles</code>「显示悬浮窗侧钮（仅车载模式）」；关闭时副标题 <code>已隐藏；收起与按应用隐藏仍照常工作，只是屏幕上不再显示这三颗钮</code>，三颗钮的子开关与顺序列表全部收起。<br><b>顺序项：</b><code>oh_order_item = "%1$d. %2$s"</code>（<code>oh_name_collapse / oh_name_play_pause / oh_name_player</code>），每行可上移 / 下移；「恢复默认顺序」还原为 收起 → 播放暂停 → 打开播放页。侧钮在车机屏幕上的样子见 ⑰。</p>
+</figure>
+
+<!-- ⑭ 未授权 / 关闭态 -->
+<figure class="fig" id="scr-ov-set-perm">
+  <div class="cap"><b>⑭ 未授权 / 关闭（下方全部不渲染）</b><em>requires_the_display_over_other · 点开关跳系统授权页 · 打开失败提示 Surface</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">悬浮歌词</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list" style="padding-bottom:8px">
+          <div class="section-title" style="padding-left:2px;padding-right:2px;padding-top:6px">桌面悬浮歌词</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">桌面悬浮歌词</div><div class="srow-s">需要先授予「出现在其他应用上」权限，点击开关会自动跳转授权页</div></div><span class="switch"><i></i></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>规则：</b>主开关关闭或未授权时，<b>下方不显示任何折叠卡</b>——只留一张开关卡。未授权时点开关会先尝试跳系统授权页；跳转失败显示提示：<code>未能打开系统授权页（本机 ROM 未提供该入口）。请手动前往：设置 → 应用 → 听风 → 权限 → 「显示悬浮窗」或「出现在其他应用上层」→ 允许。部分系统还需要同时允许「后台弹出界面」，否则授权后仍不显示。</code><br><b>已授权但未开：</b>副标题为 <code>退到桌面 / 导航页后，在屏幕最上层显示当前歌词行（App 内自动隐藏，开启瞬间有 6 秒预览）</code>，开关打开后出现底部状态文字（labelSmall）：运行中 <code>running_go_to_the_home</code> / 启动失败（error 色）<code>启动失败：%s。可到 设置 → 应用 → 显示悬浮窗（部分系统叫「后台弹出界面」）确认，详情见 关于与更新 → 诊断与排障 → 崩溃日志</code> / 未启动 <code>悬浮窗未启动</code>。</p>
+</figure>
+
+<!-- ⑮ 全部恢复默认确认 -->
+<figure class="fig" id="scr-ov-dlg-reset">
+  <div class="cap"><b>⑮ 「全部恢复默认？」确认弹窗</b><em>restore_all_defaults_2 · all_floating_lyric_styling_shape</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">悬浮歌词</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list" style="padding-bottom:8px">
+          <div class="section-title" style="padding-left:2px;padding-right:2px;padding-top:6px">桌面悬浮歌词</div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">桌面悬浮歌词</div><div class="srow-s">退到桌面 / 导航页后，在屏幕最上层显示当前歌词行（App 内自动隐藏，开启瞬间有 6 秒预览）</div></div><span class="switch on"><i></i></span></div>
+          </div>
+          <div class="set-card">
+            <div class="srow"><div class="srow-main"><div class="srow-t">全部恢复默认</div><div class="srow-s">把形态、尺寸、位置、字体、背景、行为全部恢复到出厂值；开关和隐藏名单保持不变</div></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="dim"></div>
+      <div class="dialog">
+        <div class="dlg-title">全部恢复默认？</div>
+        <div class="dlg-body">悬浮歌词的全部样式（形态、尺寸、位置、字体、颜色、背景、行为）都会回到出厂值。开关与隐藏名单不变。</div>
+        <div class="dlg-actions"><button class="btn text">取消</button><button class="btn text danger">恢复默认</button></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>作用范围：</b>确认后把形态（单条 / 全屏）、尺寸、位置、字体、颜色、背景、行为<b>全部</b>写回出厂值；主开关 <code>lyricOverlay</code>、不显示悬浮窗的应用名单、输出屏幕、白天 / 夜间双套状态<b>保持不变</b>。恢复后外观满足「出厂默认 ≠ 任何一套预设」，<code>presetSummary</code> 显示「默认预设」。</p>
+</figure>
 
   </div>
 </section>
 
-<!-- ============================================================ §3 样式预览 -->
-<section class="sec" id="sec-presets">
-  <div class="sec-hd"><h2>三、手机四套预设 · 桌面实景预览 + 车机三套</h2><span>同一首歌（夜曲 · 周杰伦）在手机四套预设下的实际观感 · 深浅壁纸各一；车机三套见 ㉜ 总览</span></div>
+<!-- ============================================================ 组四：调整态与车机侧钮 -->
+<section class="sec" id="sec-ov-float">
+  <div class="sec-hd"><h2>八、悬浮歌词 · 调整态与车机侧钮</h2><span>SettingsOverlayPage（调整 / 锁定）· pe_overlay_auto_locked（60 秒自动锁定）· SettingsOverlayPage oh_*（侧钮）</span></div>
   <div class="board">
 
-    <figure class="fig" id="scr-preset-minimal">
-      <div class="cap"><b>㉘ 预设 1 · 极简单行</b><em>一行当前歌词 · 细胶囊 · 最低干扰</em></div>
-      <div class="phone">
-        <div class="statusbar" style="background:transparent"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-        <div class="app" style="position:relative;background:linear-gradient(165deg,#1B2A4A 0%,#0E1526 60%,#05080F 100%)">
-          <div style="position:absolute;left:0;right:0;top:52px;display:flex;justify-content:center">
-            <div style="background:rgba(10,12,20,.72);border:1px solid rgba(255,255,255,.10);border-radius:999px;padding:7px 16px;font-size:12.5px;color:#F2F3F8;max-width:78%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">我把心事写进旋律里面</div>
-          </div>
-          <div style="position:absolute;left:0;right:0;bottom:26px;text-align:center;color:rgba(255,255,255,.28);font-size:10.5px">触摸穿透到桌面 · 无控制按钮</div>
-        </div>
+<!-- ⑯ 调整位置态 -->
+<figure class="fig" id="scr-ov-adjust">
+  <div class="cap"><b>⑯ 调整位置态（桌面 · 可拖动 → 自动锁定）</b><em>adjust_floating_lyric_position → finish_adjusting · pe_overlay_auto_locked「悬浮歌词已自动锁定位置…」</em></div>
+  <div class="ov-phone" style="height:620px;border-radius:34px">
+    <div class="clock" style="left:22px;top:22px;font-size:22px">9:41</div>
+    <div style="position:absolute;left:22px;top:52px;font-size:11px;opacity:.7">12 月 21 日 星期三</div>
+    <div style="position:absolute;left:14px;right:14px;bottom:18px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+      <div style="height:60px;border-radius:16px;background:rgba(255,255,255,.14)"></div><div style="height:60px;border-radius:16px;background:rgba(255,255,255,.14)"></div><div style="height:60px;border-radius:16px;background:rgba(255,255,255,.14)"></div><div style="height:60px;border-radius:16px;background:rgba(255,255,255,.14)"></div>
+    </div>
+    <!-- 调整态：虚线框 + 四向提示 -->
+    <div style="position:absolute;left:50%;top:24%;transform:translateX(-50%);width:78%;border:2px dashed rgba(255,255,255,.85);border-radius:18px;padding:4px;background:rgba(29,35,48,.68)">
+      <div style="border-radius:14px;padding:12px 14px;text-align:center">
+        <div style="font-size:9px;opacity:.75;margin-bottom:4px">夜航星 · 不才</div>
+        <div style="font-size:17px;font-weight:600">我越过山丘 才发现无人等候</div>
+        <div style="font-size:14px;opacity:.42;margin-top:3px">喋喋不休 时不我予的哀愁</div>
       </div>
-      <p class="note"><b>规格：</b>高 30dp、圆角全圆角、深色底 72% 不透明度（浅色壁纸下自动反转）；
-      只显示当前行，超出省略。适合游戏 / 阅读场景。<b>锁定态触摸穿透</b>（D1：全形态只展示，手指划过去直达桌面）。</p>
-    </figure>
+    </div>
+    <div style="position:absolute;left:50%;top:24%;transform:translate(-50%,-38px);font-size:11px;padding:5px 12px;border-radius:999px;background:rgba(0,0,0,.62);white-space:nowrap">拖动到合适位置 · 双击锁定</div>
+    <div style="position:absolute;left:50%;bottom:110px;transform:translateX(-50%);display:flex;gap:10px">
+      <span style="padding:10px 22px;border-radius:999px;background:var(--primary);color:#fff;font-size:13px;font-weight:600;box-shadow:0 8px 22px rgba(0,0,0,.35)">完成调整</span>
+    </div>
+    <div style="position:absolute;left:24px;right:24px;bottom:176px;text-align:center;font-size:10.5px;color:rgba(255,255,255,.72);line-height:1.6">已进入调整：退到桌面左右拖动歌词，双击即可锁定；<br>60 秒无操作会自动锁定并提示「悬浮歌词已自动锁定位置」</div>
+  </div>
+  <p class="note"><b>调整态：</b>点设置页「调整悬浮歌词位置」后：<code>exit_app</code> 退到桌面并临时解锁悬浮窗触摸，悬浮窗出现虚线边框与四向拖拽提示，屏幕底部浮出「完成调整」。用户在桌面上拖动（全屏形态只允许左右拖）后位置实时写回 <code>lyric_overlay_x / y</code> 等偏好；<b>双击悬浮窗</b>或点「完成调整」即锁定，60 秒无操作也会自动锁定并提示 <code>pe_overlay_auto_locked</code>。锁定后悬浮窗为 <code>FLAG_NOT_TOUCHABLE</code> 穿透，不挡触摸。<br><b>注意：</b>单条形态拖动时若当前宽度 100% 没有余量，会先把宽度收到 92% 留出两侧空间；全屏形态下改的是面板偏移而不是 X/Y 百分比。</p>
+</figure>
 
-    <figure class="fig" id="scr-preset-glass">
-      <div class="cap"><b>㉙ 预设 2 · 毛玻璃双行</b><em>glass 底 + 当前行 / 下一行</em></div>
-      <div class="phone">
-        <div class="statusbar" style="background:transparent"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-        <div class="app" style="position:relative;background:linear-gradient(150deg,#8FB8E8 0%,#5B7FC7 45%,#2E3F6E 100%)">
-          <div style="position:absolute;left:14px;right:14px;top:60px;background:var(--glass-bg);border:1px solid var(--glass-bd);border-radius:14px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.28)">
-            <div style="font-size:13.5px;font-weight:700;color:var(--primary)">我把心事写进旋律里面</div>
-            <div style="font-size:12px;color:var(--on-surface-variant);margin-top:2px">让风替我带到你身边</div>
-          </div>
-          <div style="position:absolute;left:0;right:0;bottom:26px;text-align:center;color:rgba(255,255,255,.4);font-size:10.5px">壁纸：山脉晨雾</div>
-        </div>
+<!-- ⑰ 车机上的悬浮歌词 + 侧钮 -->
+<figure class="fig wide" id="scr-ov-car">
+  <div class="cap"><b>⑰ 车机桌面上的悬浮歌词 + 左侧三颗侧钮</b><em>oh_show_handles / oh_show_collapse / oh_show_play_pause / oh_show_player · 仅车载模式（carMode）</em></div>
+  <div style="position:relative;width:720px;height:420px;border-radius:22px;overflow:hidden;background:linear-gradient(135deg,#1C2A3A,#243B4F 48%,#1A2330);color:#fff">
+    <!-- 简化地图底 -->
+    <div style="position:absolute;inset:0;opacity:.42;background:repeating-linear-gradient(35deg,rgba(255,255,255,.06) 0 2px,transparent 2px 46px),repeating-linear-gradient(-55deg,rgba(255,255,255,.05) 0 2px,transparent 2px 64px)"></div>
+    <div style="position:absolute;left:18px;top:16px;font-size:13px;font-weight:700;opacity:.9">导航 · 12:41</div>
+    <div style="position:absolute;left:18px;top:40px;font-size:11px;opacity:.62">前方 300 米 右转进入 深南大道</div>
+    <!-- 悬浮歌词 + 左侧侧钮：C1 导航窄条样式 -->
+    <div style="position:absolute;left:54%;top:0;transform:translateX(-50%);display:flex;align-items:flex-start;gap:0">
+      <div style="display:flex;flex-direction:column;gap:8px;padding:12px 8px 12px 0">
+        <span style="width:46px;height:46px;border-radius:50%;background:rgba(16,16,20,.82);display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.4)"><svg class="ic ic-20" style="color:#fff"><use href="#i-down"/></svg></span>
+        <span style="width:46px;height:46px;border-radius:50%;background:rgba(16,16,20,.82);display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.4)"><svg class="ic ic-20" style="color:#fff"><use href="#i-pause"/></svg></span>
+        <span style="width:46px;height:46px;border-radius:50%;background:rgba(16,16,20,.82);display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.4)"><svg class="ic ic-20" style="color:#fff"><use href="#i-note"/></svg></span>
       </div>
-      <p class="note"><b>规格：</b>玻璃底 = <code>--glass-bg</code>（暗 90% / 浅 94%）+ <code>--glass-bd</code> 描边 +
-      真模糊（API 31+ RenderEffect，低版本退高不透明度近似）；当前行 primary 加粗、下一行 42% 透明度。
-      宽度默认 86%，可拖动调位置。</p>
-    </figure>
-
-    <figure class="fig" id="scr-preset-gradient">
-      <div class="cap"><b>㉚ 预设 3 · 液态渐变 · 唱片</b><em>封面取色渐变 + 旋转唱片缩略</em></div>
-      <div class="phone">
-        <div class="statusbar" style="background:transparent"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-        <div class="app" style="position:relative;background:linear-gradient(180deg,#2B2733 0%,#17161D 100%)">
-          <div style="position:absolute;left:14px;right:14px;top:60px;background:linear-gradient(135deg,#FF6B81,#FA2D48);border-radius:16px;padding:10px 14px;box-shadow:0 10px 28px rgba(0,0,0,.28);display:flex;align-items:center;gap:10px">
-            <div class="vinyl" style="width:38px;height:38px;flex:none;margin:0"></div>
-            <div style="flex:1;min-width:0">
-              <div style="font-size:13.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">我把心事写进旋律里面</div>
-              <div style="font-size:11px;color:rgba(255,255,255,.72);margin-top:2px">夜曲 · 周杰伦</div>
-            </div>
-          </div>
-          <div style="position:absolute;left:0;right:0;bottom:26px;text-align:center;color:rgba(255,255,255,.3);font-size:10.5px">渐变取自《叶惠美》封面</div>
-        </div>
+      <div style="width:392px;padding:12px 18px;border-radius:0 0 14px 14px;background:rgba(16,16,20,.90);text-align:center">
+        <div style="font-size:22px;font-weight:700;line-height:1.3;text-shadow:1.5px 1.5px 0 #000,-1.5px -1.5px 0 #000,1.5px -1.5px 0 #000,-1.5px 1.5px 0 #000">我越过山丘 才发现无人等候</div>
       </div>
-      <p class="note"><b>规格：</b>渐变 = 封面 <code>coverBrush(stableKey)</code> 六档确定性取色（同一首歌永远同色）；
-      唱片缩略 38dp 旋转动画（<code>AppVisual.Motion.BaseMs</code>）；带歌名 · 歌手副行。
-      无封面时退「极简单行」底色。投影用 <code>windShadow(2)</code> 靛蓝染色。</p>
-    </figure>
-
-    <figure class="fig" id="scr-preset-classic">
-      <div class="cap"><b>㉛ 预设 4 · 经典方块</b><em>方角专辑卡 · 纯展示（D1：无播放控制键）</em></div>
-      <div class="phone">
-        <div class="statusbar" style="background:transparent"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-        <div class="app" style="position:relative;background:linear-gradient(150deg,#F4EFE6 0%,#D8CFC0 100%)">
-          <div style="position:absolute;left:14px;right:14px;top:60px;background:#FFFDF8;border-radius:8px;padding:9px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 22px rgba(60,48,32,.22)">
-            <div class="cov cov-48 c2" style="width:40px;height:40px;flex:none"><svg><use href="#i-note"/></svg></div>
-            <div style="flex:1;min-width:0">
-              <div style="font-size:13px;font-weight:700;color:#2A2833;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">我把心事写进旋律里面</div>
-              <div style="font-size:11px;color:#6B6875;margin-top:2px">夜曲 · 周杰伦</div>
-            </div>
-          </div>
-          <div style="position:absolute;left:0;right:0;bottom:26px;text-align:center;color:rgba(40,36,28,.4);font-size:10.5px">触摸穿透 · 播放控制走通知栏 / 小组件</div>
-        </div>
-      </div>
-      <p class="note"><b>规格：</b>方角 8dp + 米白纸底（深浅壁纸同一套，靠阴影分层）；左封面 40dp + 歌名·歌手 + 当前行。
-      <b>无播放控制键</b>（D1 拍板：全形态只展示；控制由通知栏媒体卡 / 桌面小组件 / 车机方向盘按键承担）。
-      适合喜欢「小卡片」观感、信息要全的用户。</p>
-    </figure>
-
-    <figure class="fig" id="scr-preset-car">
-      <div class="cap"><b>㉜ 车机专属三预设 · 总览（D3：按车机场景重新设计）</b><em>C1 导航窄条 / C2 驻停歌词 / C3 纯净浮层 —— 全部只展示、触摸穿透</em></div>
-      <div class="phone">
-        <div class="statusbar" style="background:transparent"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-        <div class="app" style="position:relative;background:linear-gradient(165deg,#101426 0%,#060810 100%);padding:14px;display:flex;flex-direction:column;gap:12px;justify-content:center">
-          <div style="font-size:10.5px;color:rgba(255,255,255,.4);text-align:center">车机中控屏 · 三套预设同屏对比</div>
-          <div>
-            <div style="font-size:10.5px;color:#8B7CF6;font-weight:700;margin-bottom:4px">C1 导航窄条（驾驶默认 · 可手动选用；原「行驶中强制」方案已否决）</div>
-            <div style="background:rgba(11,13,24,.92);border:1.5px solid #6E63F0;border-radius:14px;padding:10px 16px;font-size:15.5px;font-weight:800;color:#F4F3FA;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">我把心事写进旋律里面</div>
-          </div>
-          <div>
-            <div style="font-size:10.5px;color:#8B7CF6;font-weight:700;margin-bottom:4px">C2 驻停歌词（红灯 / 等待 · 三行 + 歌名）</div>
-            <div style="background:var(--glass-bg);border:1px solid var(--glass-bd);border-radius:16px;padding:10px 14px">
-              <div style="font-size:12px;color:var(--on-surface-variant)">夜曲 · 周杰伦</div>
-              <div style="font-size:14px;font-weight:700;color:var(--primary);margin-top:2px">我把心事写进旋律里面</div>
-              <div style="font-size:12px;color:var(--on-surface-variant);margin-top:2px">让风替我带到你身边</div>
-            </div>
-          </div>
-          <div>
-            <div style="font-size:10.5px;color:#8B7CF6;font-weight:700;margin-bottom:4px">C3 纯净浮层（无底板 · 纯文字 + 轻投影）</div>
-            <div style="font-size:14px;font-weight:600;color:#F4F3FA;text-shadow:0 1px 6px rgba(0,0,0,.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">我把心事写进旋律里面</div>
-          </div>
-        </div>
-      </div>
-      <p class="note"><b>车机三套的设计依据</b>（`docs/竞品调研-车机音乐应用.md`）：① 车机悬浮窗核心价值是<b>导航时看歌词</b>
-      （「7 分屏」白名单对侧载封闭，悬浮歌词是第三方看歌词的主通道）；② 竞品强光高对比是通用规格；③ 方向盘按键覆盖播放控制 → 无需按钮。<br>
-      <b>C1</b>：单行大字加粗（车机 24sp 档）+ 深色实底 90% + 高对比描边，高度 ≤64dp，贴顶居中偏右，不挡地图路线；
-      <b>C2</b>：三行 + 歌名，玻璃底（强光自动加深，NFR-6），驻停场景信息量与美观优先；
-      <b>C3</b>：无底板低存在感，适合干净桌面 / 大屏已在看播放页时辅助。<b>三套全部触摸穿透</b>（车机触控板误触率高）。
-      <b style="color:#B3261E">驾驶中简化（FR-08）已否决 / 不做</b>（2026-10-25）：不再按车速强制降 C1；用户可手动选 C1。</p>
-    </figure>
+    </div>
+    <div style="position:absolute;left:18px;right:18px;bottom:14px;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:16px;background:rgba(16,16,20,.72);border:1px solid rgba(255,255,255,.1)">
+      <span style="width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#5A6CF0,#8C3DE0);display:grid;place-items:center"><svg class="ic ic-20"><use href="#i-note"/></svg></span>
+      <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">夜航星 · 不才</div><div style="font-size:10.5px;opacity:.65">正在播放 · 车机桌面</div></div>
+      <span style="width:36px;height:36px;border-radius:50%;display:grid;place-items:center"><svg class="ic ic-20"><use href="#i-prev"/></svg></span>
+      <span style="width:40px;height:40px;border-radius:50%;background:var(--primary);display:grid;place-items:center"><svg class="ic ic-20"><use href="#i-pause"/></svg></span>
+      <span style="width:36px;height:36px;border-radius:50%;display:grid;place-items:center"><svg class="ic ic-20"><use href="#i-next"/></svg></span>
+    </div>
+  </div>
+  <p class="note"><b>侧钮：</b>显示在歌词窗<b>左侧</b>、自上而下按 <code>oh_order_*</code> 排列，默认 收起 / 展开 → 播放暂停 → 打开播放页（本屏为 C1 导航窄条样式，贴顶偏右，左 62% / 顶 0，避开车机导航转向箭头）。每颗钮独立开关（<code>oh_show_collapse / oh_show_play_pause / oh_show_player</code>）；关闭对应钮后功能仍可通过通知栏、播放页或方向盘完成。整组侧钮仅在 <code>carMode</code> 下生效，手机端不出现。<br><b>注意：</b>「驾驶中简化（FR-08）」已否决，不实现任何按车速切换的简化形态；车机预设（C1–C3）通过 <code>carOnly</code> 只对车机可见。</p>
+</figure>
 
   </div>
 </section>
 
-<!-- ============================================================ §4 车载 -->
-<section class="sec" id="sec-car">
-  <div class="sec-hd"><h2>四、车载模式 · 悬浮窗样式配置</h2><span>车机设置（2560×1600 中控屏）→ 新增「悬浮窗样式」分组 · 大触控预设 + 大滑杆</span></div>
-  <div class="board">
-
-    <figure class="fig car" id="scr-car-overlay-style">
-      <div class="cap"><b>㉝ 车机 · 设置 → 悬浮窗样式（FR-07 已实现）</b><em>CarSettingsScreen.kt · 三枚大卡 + 字号步进 + 四角 chips；不含驾驶中简化（FR-08 已否决）</em></div>
-      <div class="carphone" style="width:900px;height:600px">
-        <div class="carbar"><span class="sp"></span>
-          <span class="cb-item"><svg class="ic"><use href="#i-back"/></svg></span>
-          <span class="cb-item" style="font-size:15px;font-weight:800">悬浮窗样式</span>
-          <span class="cb-item"><svg class="ic"><use href="#i-reset"/></svg></span>
-        </div>
-        <div class="carmain" style="padding:22px 26px;overflow:hidden">
-          <div class="cset" style="margin-top:0">
-            <div class="cset-sec">样式预设 · 车机专属（3 套，按车机场景设计 · 全部只展示）</div>
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px">
-              <div style="background:var(--c-high);border:2px solid var(--primary);border-radius:18px;padding:14px;display:flex;gap:12px;align-items:center">
-                <div style="width:56px;height:56px;border-radius:16px;background:#0B0D18;border:2px solid #6E63F0;display:flex;align-items:center;justify-content:center;flex:none"><svg class="ic ic-22" style="color:#8B7CF6"><use href="#i-speed"/></svg></div>
-                <div style="flex:1"><div style="font-size:15px;font-weight:800">🚗 导航窄条</div>
-                <div style="font-size:11.5px;color:var(--on-surface-variant);margin-top:2px">驾驶默认 · 单行大字高对比 · 贴顶不挡地图</div></div>
-                <svg class="ic" style="color:var(--primary)"><use href="#i-check"/></svg>
-              </div>
-              <div style="background:var(--c-high);border:1px solid var(--board-line);border-radius:18px;padding:14px;display:flex;gap:12px;align-items:center">
-                <div style="width:56px;height:56px;border-radius:16px;background:var(--glass-bg);border:1px solid var(--glass-bd);display:flex;align-items:center;justify-content:center;flex:none"><svg class="ic ic-22" style="color:var(--primary)"><use href="#i-palette"/></svg></div>
-                <div style="flex:1"><div style="font-size:15px;font-weight:800">🚗 驻停歌词</div>
-                <div style="font-size:11.5px;color:var(--on-surface-variant);margin-top:2px">驻停等待 · 三行 + 歌名 · 强光自动加深</div></div>
-              </div>
-              <div style="background:var(--c-high);border:1px solid var(--board-line);border-radius:18px;padding:14px;display:flex;gap:12px;align-items:center">
-                <div style="width:56px;height:56px;border-radius:16px;background:transparent;border:1px dashed var(--outline);display:flex;align-items:center;justify-content:center;flex:none"><svg class="ic ic-22" style="color:var(--on-surface-variant)"><use href="#i-note"/></svg></div>
-                <div style="flex:1"><div style="font-size:15px;font-weight:800">🚗 纯净浮层</div>
-                <div style="font-size:11.5px;color:var(--on-surface-variant);margin-top:2px">无底板 · 纯文字 · 低存在感</div></div>
-              </div>
-            </div>
-            <div class="cset-row">
-              <div style="flex:1"><div class="cset-k">文字大小</div><div class="cset-s">悬浮窗正文字号（磅值，不设上下限）；与预设 textSp 同源</div></div>
-              <div class="cset-step">−</div><div class="cset-v">28 磅</div><div class="cset-step"><svg class="ic"><use href="#i-add"/></svg></div>
-            </div>
-            <div class="cset-row">
-              <div style="flex:1"><div class="cset-k">显示位置</div><div class="cset-s">四角快捷 + 拖动微调</div></div>
-              <div style="display:flex;gap:8px;flex:none">
-                <span class="fchip on">左上</span><span class="fchip">右上</span><span class="fchip">左下</span><span class="fchip">右下</span>
-              </div>
-            </div>
-            <div class="cset-row" style="opacity:.72;border:1px dashed #B3261E;border-radius:12px;padding:10px 12px">
-              <div style="flex:1"><div class="cset-k">驾驶中简化 <span style="color:#B3261E;font-size:11px;font-weight:700">已否决 / 不做</span></div>
-              <div class="cset-s">原方案：车速 &gt; 10km/h 强制降为「导航窄条」。用户 2026-10-25 决策 pass —— <b>不实现</b>；驾驶场景请手动选 C1。</div></div>
-              <span style="font-size:11px;color:#B3261E;font-weight:800;flex:none">PASS</span>
-            </div>
-            <div class="cset-row">
-              <div style="flex:1"><div class="cset-k">触摸穿透</div><div class="cset-s">全形态只展示、无控制按钮；导航时触摸透传给地图应用（D1）</div></div>
-              <span class="switch"><i></i></span>
-            </div>
-            <div class="cset-sec">说明</div>
-            <div style="font-size:12px;color:var(--on-surface-variant);line-height:1.8">
-              车机悬浮窗的核心价值是<b style="color:var(--fg)">导航时看歌词</b>（「7 分屏」白名单对侧载应用封闭，
-              见《竞品调研-车机音乐应用》）；播放控制由<b style="color:var(--fg)">方向盘按键</b>承担，悬浮窗不做任何按钮（D1）。<br>
-              切换车机预设会<b style="color:var(--fg)">同时写回手机端</b>：退出车载模式后悬浮窗保持同一套样式，
-              不需要再设置一遍。
-            </div>
-          </div>
-        </div>
-      </div>
-      <p class="note"><b>车机版差异（改动 ②的车载部分）：</b>预设卡 56dp 图标 + 15sp 标题（手机 tile 是 40dp/13sp）；
-      参数行步进器 −/+ 加大到 40dp；~~「驾驶中简化」~~ <b>已否决 / 不做</b>；
-      「显示位置」给四角 chips 快捷（车机拖动不便）。</p>
-    </figure>
-
-  </div>
-</section>
-
-<!-- ============================================================ §5 布局优化 -->
-<section class="sec" id="sec-layout">
-  <div class="sec-hd"><h2>五、整体布局与设置页样式优化</h2><span>设置主页分类卡 / 歌词子页分组容器 / 全局间距圆角令牌收敛</span></div>
-  <div class="board">
-
-    <figure class="fig" id="scr-settings-home">
-      <div class="cap"><b>㉞ 设置主页（优化后）</b><em>SettingsRootPage.kt · 六张分类卡统一 icon halo + 20dp 圆角 + 12dp 间距</em></div>
-      <div class="phone">
-        <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-        <div class="app">
-          <div class="topbar"><div class="tb-row">
-            <div class="lib-title" style="font-size:17px;font-weight:800">设置</div>
-            <button class="ibtn"><svg class="ic"><use href="#i-menu"/></svg></button>
-          </div></div>
-          <div class="list" style="padding:8px 14px;overflow:hidden">
-            <div class="cat-row" style="border-radius:20px;margin-bottom:10px;background:var(--c-low)"><div class="cat-ic" style="background:linear-gradient(135deg,#8B7CF6,#5040D8)"><svg class="ic"><use href="#i-palette"/></svg></div>
-              <div class="cat-main"><div class="cat-t">外观</div><div class="cat-s">主题取色 · 封面取色</div></div><svg class="ic" style="color:var(--outline)"><use href="#i-chevron"/></svg></div>
-            <div class="cat-row" style="border-radius:20px;margin-bottom:10px;background:var(--c-low)"><div class="cat-ic" style="background:linear-gradient(135deg,#5AA9F8,#2F76E8)"><svg class="ic"><use href="#i-speed"/></svg></div>
-              <div class="cat-main"><div class="cat-t">播放</div><div class="cat-s">自动播放 · 音效 · 淡入淡出</div></div><svg class="ic" style="color:var(--outline)"><use href="#i-chevron"/></svg></div>
-            <div class="cat-row" style="border-radius:20px;margin-bottom:10px;background:var(--c-low);border-color:var(--primary)"><div class="cat-ic" style="background:linear-gradient(135deg,#FF6B81,#FA2D48)"><svg class="ic"><use href="#i-lyrics"/></svg></div>
-              <div class="cat-main"><div class="cat-t">歌词 <span class="badge badge-lrc" style="margin-left:6px">悬浮窗样式</span></div><div class="cat-s">字号 · 双语 · 悬浮歌词 · 样式预设</div></div><svg class="ic" style="color:var(--outline)"><use href="#i-chevron"/></svg></div>
-            <div class="cat-row" style="border-radius:20px;margin-bottom:10px;background:var(--c-low)"><div class="cat-ic" style="background:linear-gradient(135deg,#3ED6A8,#0E9E8F)"><svg class="ic"><use href="#i-library"/></svg></div>
-              <div class="cat-main"><div class="cat-t">音乐库</div><div class="cat-s">扫描范围 · 短音频过滤 · 格式与容量</div></div><svg class="ic" style="color:var(--outline)"><use href="#i-chevron"/></svg></div>
-            <div class="cat-row" style="border-radius:20px;margin-bottom:10px;background:var(--c-low)"><div class="cat-ic" style="background:linear-gradient(135deg,#FB7185,#E23D5A)"><svg class="ic"><use href="#i-cloud"/></svg></div>
-              <div class="cat-main"><div class="cat-t">在线播放</div><div class="cat-s">在线歌单 · 播放缓存 · 收听报告</div></div><svg class="ic" style="color:var(--outline)"><use href="#i-chevron"/></svg></div>
-            <div class="cat-row" style="border-radius:20px;margin-bottom:10px;background:var(--c-low)"><div class="cat-ic" style="background:linear-gradient(135deg,#FBBF4A,#EF7C1A)"><svg class="ic"><use href="#i-gear"/></svg></div>
-              <div class="cat-main"><div class="cat-t">关于与诊断</div><div class="cat-s">版本信息 · 播放统计 · 崩溃日志</div></div><svg class="ic" style="color:var(--outline)"><use href="#i-chevron"/></svg></div>
-          </div>
-        </div>
-      </div>
-      <p class="note"><b>优化点（改动 ③）：</b>①分类卡 icon 位改 40dp <b>渐变 halo</b>（六档确定性取色，与封面缺省同调性），
-      卡片统一 <code>surfaceContainerLow</code> + 20dp 圆角 + 10dp 纵向间距（原来是 14dp 圆角混用 surface/c-low）；
-      ②「歌词」卡加 <span class="badge badge-lrc">悬浮窗样式</span> 徽标——改动 ①的新入口要被看见；
-      ③副标题收敛为「最多两项」，不再一行挤五个名词。</p>
-    </figure>
-
-    <figure class="fig" id="scr-lyrics-page">
-      <div class="cap"><b>㉟ 歌词子页（优化后）</b><em>SettingsLyricsPage.kt · 三段分组容器：显示 / 悬浮窗（新）/ 高级</em></div>
-      <div class="phone">
-        <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-        <div class="app">
-          <div class="topbar"><div class="tb-row">
-            <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-            <div class="lib-title" style="font-size:15px">歌词</div>
-            <span class="sp"></span>
-          </div></div>
-          <div class="list" style="padding:8px 14px;overflow:hidden">
-            <div style="background:var(--c-low);border-radius:16px;padding:4px 12px;margin-bottom:12px">
-              <div class="section-label" style="margin-top:8px">显示</div>
-              <div class="sw-row"><div class="sw-main"><div class="sw-t">歌词大小</div><div class="sw-s">播放页歌词 · 0.8x ~ 1.6x</div></div><div class="slider" style="width:120px;flex:none"><span class="fill" style="width:45%"></span><span class="knob" style="left:45%"></span></div></div>
-              <div class="sw-row"><div class="sw-main"><div class="sw-t">双语歌词</div></div><div class="chips" style="flex:none"><span class="fchip">中英</span><span class="fchip on">仅中</span><span class="fchip">仅英</span></div></div>
-              <div class="sw-row"><div class="sw-main"><div class="sw-t">沉浸态</div><div class="sw-s">歌词态 5 秒无操作收起界面</div></div><span class="switch"><i></i></span></div>
-            </div>
-            <div style="background:var(--c-low);border-radius:16px;padding:4px 12px;margin-bottom:12px;border:1px solid var(--primary)">
-              <div class="section-label" style="margin-top:8px;color:var(--primary)">悬浮窗 <span style="color:var(--on-surface-variant);font-weight:500">· 改动 ①② 的落地入口</span></div>
-              <div class="sw-row"><div class="sw-main"><div class="sw-t">桌面悬浮歌词</div><div class="sw-s">运行中 · 已授权</div></div><span class="switch"><i></i></span></div>
-              <div class="row-action"><svg class="ic" style="color:var(--primary)"><use href="#i-palette"/></svg>
-                <div class="ra-main"><div class="ra-title">悬浮窗样式</div><div class="ra-sub" style="color:var(--primary)">液态渐变 · 唱片 · 手机 4 套 + 车机 3 套</div></div><svg class="ic" style="color:var(--outline)"><use href="#i-chevron"/></svg></div>
-              <div class="row-action"><svg class="ic" style="color:var(--primary)"><use href="#i-cloud"/></svg>
-                <div class="ra-main"><div class="ra-title">不显示悬浮窗的应用</div><div class="ra-sub">3 个应用</div></div><svg class="ic" style="color:var(--outline)"><use href="#i-chevron"/></svg></div>
-              <div class="sw-row"><div class="sw-main"><div class="sw-t">锁屏 / 通知栏歌词</div></div><span class="switch"><i></i></span></div>
-            </div>
-            <div style="background:var(--c-low);border-radius:16px;padding:4px 12px">
-              <div class="section-label" style="margin-top:8px">高级</div>
-              <div class="sw-row"><div class="sw-main"><div class="sw-t">歌词偏移校准</div><div class="sw-s">+120ms</div></div><div class="cset-step">−</div><div class="cset-v" style="min-width:64px;text-align:right">+120ms</div><div class="cset-step"><svg class="ic"><use href="#i-add"/></svg></div></div>
-              <div class="sw-row"><div class="sw-main"><div class="sw-t">重新匹配 .lrc 歌词</div></div></div>
-              <div class="sw-row"><div class="sw-main"><div class="sw-t">导出歌词（LRC）</div></div></div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <p class="note"><b>优化点（改动 ③）：</b>①子页从通铺列表改为<b>分组容器</b>（surfaceContainerLow + 16dp 圆角整组包住），
-        组间距 12dp；②新「悬浮窗」组加 primary 描边（新功能可见性）；③滑杆 / chips / 开关 / 步进器四种控件
-        <b>同行规格统一</b>（右侧控件宽 120px 或 flex:none），不再一行一个样；④「歌词偏移」从弹层改成行内步进器。</p>
-    </figure>
-
-  </div>
-</section>
-
-<!-- ============================================================ 规范小结 -->
-<section class="sec" id="sec-tokens">
-  <div class="sec-hd"><h2>六、本次引入 / 收敛的视觉令牌</h2><span>开发时同步落到 DesignTokens.kt · ui.css · Theme.kt（三处一致）</span></div>
-  <div class="board">
-    <figure class="fig wide">
-      <div class="cap"><b>㊱ 令牌清单（悬浮窗样式 + 布局优化共用）</b></div>
-      <div style="background:var(--board-card);border:1px solid var(--board-line);border-radius:14px;padding:16px 18px;font-size:12.5px;line-height:2;color:var(--board-fg)">
-        <div><b style="color:var(--primary)">间距档</b>　4 / 8 / 12 / 16 / 24（列表行 12、组内 8、组间 12、页边 14）</div>
-        <div><b style="color:var(--primary)">圆角档</b>　xs6（徽标）/ s10（图标位）/ m14（行、参数卡）/ l20（分类卡）/ xl28（抽屉）</div>
-        <div><b style="color:var(--primary)">卡片层级</b>　surfaceContainerLow（分组容器 / 分类卡）→ surfaceContainerHigh（tonal 胶囊 / tile）→ surfaceContainerHighest（图标位）</div>
-        <div><b style="color:var(--primary)">悬浮窗专用</b>　glassBg / glassBorder（毛玻璃双行）· coverBrush(stableKey)（液态渐变）· WindGradient（播放全部按钮）· windShadow(2)（渐变窗）</div>
-        <div><b style="color:var(--primary)">车机专用</b>　触控目标 ≥ 44dp · 标题 15sp/800 · 预设卡图标 56dp · 强光对比描边 1.5dp</div>
-      </div>
-      <p class="note">改动 ③ 的验收标准：设置主页、歌词子页、悬浮窗样式子页三页<b>只用以上令牌拼装</b>，不允许出现新的魔法数；
-      07-spec.html 的颜色与尺寸规范同步补「悬浮窗预设（手机 4 + 车机 3）」小节。</p>
-    </figure>
-  </div>
-</section>
+<div class="pagenav">
+  <a href="07-spec.html">← 颜色与尺寸</a>
+  <span class="pn-mid">共 17 屏 · 对应 Compose：SheetsPlayback.kt · data/OverlayPresets.kt · SettingsOverlayPage.kt · SettingsOverlayParts.kt · overlay/OverlayNotification.kt</span>
+  <a href="09-online.html">下一章：云盘·工具 →</a>
+</div>
 
 </div>
+<script src="ui.js"></script>
 </body>
 </html>

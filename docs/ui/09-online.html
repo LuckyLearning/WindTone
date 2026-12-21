@@ -3,16 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>九、在线与云盘（手机） · 听风 WindTone UI 效果图</title>
+<title>九、云盘·工具 · 听风 WindTone UI 效果图</title>
 <script>
 (function(){
   try{
     var saved=localStorage.getItem('wt-ui-theme');
     var theme=saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     document.documentElement.setAttribute('data-theme',theme);
-  }catch(e){
-    document.documentElement.setAttribute('data-theme','dark');
-  }
+  }catch(e){ document.documentElement.setAttribute('data-theme','dark'); }
 })();
 </script>
 <link rel="stylesheet" href="ui.css">
@@ -23,352 +21,821 @@
 <header class="board-head">
   <div class="bh-row">
     <a class="backdocs" href="index.html">← 效果图总览</a>
-    <div class="bh-title">九、在线与云盘（手机）<small>UI 效果图 · 设计基准（第 9 章）</small></div>
-    <span class="bh-badge"><span id="pageCount">9</span> 屏</span>
-    <span class="bh-badge">对齐 v1.1.98 · 补齐云盘/在线缺口</span>
+    <div class="bh-title">九、云盘·工具<small>UI 效果图 · 设计基准（第 9 / 9 章）</small></div>
+    <span class="bh-badge"><span id="pageCount">21</span> 屏</span>
+    <span class="bh-badge">对齐 v1.3.84 · 2026-12-21</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
-  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">抽屉与弹窗</a><a href="04-settings.html">设置页</a><a href="05-extras.html">小组件·通知</a><a href="06-car.html">车机版</a><a href="09-online.html" class="on">在线与云盘</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
+  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">弹层与状态</a><a href="04-settings.html">设置页</a><a href="05-extras.html">系统集成</a><a href="06-car.html">车机版</a><a href="09-online.html" class="on">云盘·工具</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
 </header>
 
 <div class="wrap">
-<section class="sec" id="sec-online">
-  <div class="sec-hd"><h2>九、在线与云盘（手机）</h2><span>AliyunPanPage · OnlinePlaylistsPage · SettingsOnlinePage · ListeningReportScreen</span></div>
-  <div class="board">
-<figure class="fig" id="scr-aliyun-login">
-  <div class="cap"><b>㉛ 阿里云盘 · 未登录</b><em>AliyunPanPage.kt · NotLoggedInBody（抽屉「在线音乐」一级入口）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">阿里云盘</div></div>
-      </div>
-      <div class="list" style="padding:8px 18px 16px">
-        <div class="section-label" style="padding:0;margin:8px 0 6px">在线音乐 · 未连接</div>
-        <div style="background:var(--surface-variant);border-radius:16px;padding:18px 16px;margin-bottom:12px">
-          <div style="font-size:15px;font-weight:600;margin-bottom:6px">扫码授权阿里云盘</div>
-          <div style="font-size:12px;color:var(--on-surface-variant);line-height:1.55">应用内弹出二维码，用阿里云盘 App 扫码即可；全程不跳浏览器、不复制粘贴。<br>权限只读：不会上传、修改或删除任何文件。</div>
-          <button class="btn" style="margin-top:14px;width:100%">扫码授权</button>
-          <button class="btn ghost" style="margin-top:8px;width:100%">手动粘贴令牌</button>
-          <button class="txtbtn" style="margin-top:6px;width:100%">打开阿里云盘 App</button>
-        </div>
-        <div style="font-size:11px;color:var(--on-surface-variant);line-height:1.5">入口：侧边抽屉 → 在线音乐 → 阿里云盘（v1.1.75 起不再嵌在设置里）。</div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>形态：</b>手机一级页（覆盖曲库）。车机见第六章 <code>scr-car-aliyun</code>。<br><b>关键点：</b>登录态与目录浏览共用同一 <code>AliyunPanPage</code>；未登录只渲染 <code>NotLoggedInBody</code>。</p>
-</figure>
 
-<figure class="fig" id="scr-dlg-aliyun-qr">
-  <div class="cap"><b>㉛B 对话框 · 扫码登录阿里云盘</b><em>AliyunQrLoginDialog.kt · 应用内二维码 + 轮询</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div style="position:relative;min-height:560px;background:var(--surface)">
-        <div class="dim" style="display:block"></div>
-        <div class="dialog" style="display:block">
-          <div class="dlg-t">扫码登录阿里云盘</div>
-          <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 4px 4px">
-            <div style="width:168px;height:168px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;color:#111;font-size:12px;border:1px solid var(--outline-variant)">QR · 本地渲染</div>
-            <div style="font-size:12.5px;text-align:center">用阿里云盘 App 扫这个二维码</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);text-align:center;line-height:1.45">识别不到时调高亮度，或截屏后用「扫一扫 → 相册」</div>
-          </div>
-          <div class="dlg-actions">
-            <button class="txtbtn">网页获取令牌</button>
-            <button class="txtbtn">换一张</button>
-            <button class="txtbtn">关闭</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点：</b>二维码由 ZXing 本地渲染；轮询官方 passport；成功后写入 <code>AliyunAuth</code> refresh_token。</p>
-</figure>
-
-<figure class="fig" id="scr-aliyun-browse">
-  <div class="cap"><b>㉛C 阿里云盘 · 已登录浏览</b><em>AliyunPanPage.kt · LoggedInBody（目录 / 播放 / 扫描为歌单）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">阿里云盘</div></div>
-      </div>
-      <div class="topbar" style="padding:0 10px 6px">
-        <div class="tb-row" style="gap:8px">
-          <div style="font-size:12px;color:var(--on-surface-variant)">已登录 · 小风</div>
-          <div class="sp"></div>
-          <button class="ibtn sm"><svg class="ic ic-20"><use href="#i-more"/></svg></button>
-        </div>
-        <div class="stat-row"><span class="stat-text">当前盘：资源库 · /音乐/流行</span></div>
-      </div>
-      <div class="list" style="padding:0 10px 12px">
-        <div class="song-row"><div class="cov cov-48 c1"><svg><use href="#i-folder"/></svg></div>
-          <div class="song-main"><div class="song-title">周杰伦</div><div class="song-sub"><span>文件夹</span></div></div>
-          <button class="txtbtn">进入</button></div>
-        <div class="song-row"><div class="cov cov-48 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">晴天.flac</div><div class="song-sub"><span>音频</span><span class="badge badge-lrc">可播</span></div></div>
-          <button class="txtbtn">播放</button></div>
-        <div class="song-row"><div class="cov cov-48 c3"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">夜曲.mp3</div><div class="song-sub"><span>音频</span></div></div>
-          <button class="txtbtn">播放</button></div>
-        <button class="btn" style="margin:10px 8px 0;width:calc(100% - 16px)">播放本目录全部音频（12）</button>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>菜单：</b>打开阿里云盘 App / 扫描为歌单（下 2 层）/ 连通性自检 / 退出登录。<br><b>播放：</b>现取直链；失败提示与歌词路径分离。</p>
-</figure>
-
-<!-- 百度网盘原型（scr-baidu-login / scr-baidu-browse）已删除：产品只保留阿里云盘（2026-10-25） -->
-<figure class="fig" id="scr-online-hub">
-  <div class="cap"><b>㉝ 设置页 · 在线播放（实验室入口）</b><em>SettingsOnlinePage.kt · ONLINE_HUB（实验室 → 在线播放）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">在线播放</div></div>
-      </div>
-      <div class="list" style="padding:4px 18px 12px">
-        <div class="section-label" style="padding:0;margin:10px 0 4px">来源</div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-bottom:8px">
-          <div style="flex:1"><div style="font-size:15px">在线歌单（M3U）</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">添加 m3u / m3u8 / pls，或一条 http(s) 音频直链</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div class="section-label" style="padding:0;margin:14px 0 4px">播放缓存</div>
-        <div style="font-size:12px;color:var(--on-surface-variant);margin:0 0 8px">已用 128 MB / 512 MB</div>
-        <div style="height:6px;border-radius:99px;background:var(--surface-variant);overflow:hidden;margin-bottom:10px"><i style="display:block;width:25%;height:100%;background:var(--primary)"></i></div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-bottom:8px">
-          <div style="flex:1"><div style="font-size:15px">缓存上限</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">重播读取已下载部分，默认 512MB</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-bottom:8px">
-          <div style="flex:1"><div style="font-size:15px">清空缓存</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">清空后已播歌曲会重新拉取</div></div>
-          <span style="font-size:11px;color:var(--on-surface-variant)">就地</span>
-        </div>
-        <div class="section-label" style="padding:0;margin:14px 0 4px">播放记录</div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-bottom:8px">
-          <div style="flex:1"><div style="font-size:15px">收听报告</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">收听时长 · 时段 · 最常播放（来自云盘播放记录）</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>入口：</b>设置主页 → 实验室 → 在线播放（v1.1.80）。阿里云盘本身不在此页。旧图 <code>scr-settings-online</code> 仍保留作对照。</p>
-</figure>
-
-<figure class="fig" id="scr-online-playlists">
-  <div class="cap"><b>㉝B 在线歌单列表</b><em>OnlinePlaylistsPage.kt · SettingsPage.ONLINE</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">在线歌单</div></div>
-      </div>
-      <div class="list" style="padding:4px 14px 12px">
-        <div style="font-size:12px;color:var(--on-surface-variant);line-height:1.5;margin:4px 0 10px">支持 m3u / m3u8 / pls 直链；走系统媒体内核，不需要下载。<br>在线条目没有本地文件，因此不参与扫描、收藏与本地播放统计。</div>
-        <div style="background:var(--surface-variant);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:6px;margin-bottom:8px">
-          <div style="flex:1"><div style="font-size:15px">添加在线歌单</div>
-            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">填播放列表地址，也可直接填一条 http(s) 音频直链</div></div>
-          <svg class="ic ic-18" style="color:var(--on-surface-variant)"><use href="#i-chevron"/></svg>
-        </div>
-        <div style="background:var(--surface-variant);border-radius:14px;padding:12px 14px;margin-top:4px">
-          <div style="display:flex;align-items:center;gap:8px">
-            <div style="flex:1"><div style="font-size:15px;font-weight:600">Groove Salad</div>
-              <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">24 首 · SomaFM</div></div>
-            <span class="badge badge-lrc">HLS 直播流</span>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
-            <button class="txtbtn">播放全部</button><button class="txtbtn">刷新</button>
-            <button class="txtbtn">重命名</button><button class="txtbtn">查看条目</button><button class="txtbtn">删除</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>空态：</b>还没有添加过在线歌单；可提示 SomaFM / Radio Paradise 示例地址。</p>
-</figure>
-
-<figure class="fig" id="scr-dlg-online-add">
-  <div class="cap"><b>㉝C 对话框 · 添加在线歌单</b><em>OnlinePlaylistsPage.kt · OnlinePlaylistAddDialog</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div style="position:relative;min-height:420px;background:var(--surface)">
-        <div class="dim" style="display:block"></div>
-        <div class="dialog" style="display:block">
-          <div class="dlg-t">添加在线歌单</div>
-          <div style="font-size:12px;color:var(--on-surface-variant);margin-bottom:8px">播放列表地址</div>
-          <div style="border:1px solid var(--outline-variant);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:10px;color:var(--on-surface-variant)">https://example.com/list.m3u</div>
-          <div style="font-size:12px;color:var(--on-surface-variant);margin-bottom:8px">名称（可留空）</div>
-          <div style="border:1px solid var(--outline-variant);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:10px">&nbsp;</div>
-          <div style="font-size:11px;color:var(--on-surface-variant);line-height:1.45">支持 m3u / m3u8 / pls，也可填一条 http(s) 音频直链。添加时会先读取一次；后续内容不自动保存。</div>
-          <div class="dlg-actions"><button class="txtbtn">取消</button><button class="txtbtn" style="color:var(--primary)">添加</button></div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>关键点：</b>添加失败弹「出了点问题」；删除只从本地移除，不影响远端列表。</p>
-</figure>
-
-<figure class="fig" id="scr-listening-report">
-  <div class="cap"><b>㉞ 收听报告（本地 / 在线共用版式）</b><em>ListeningReportScreen.kt · 本地 listen_log 或 OnlineListeningReport</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app">
-      <div class="detail-hd" style="padding:4px 10px 8px">
-        <button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button>
-        <div class="dh-main"><div class="detail-title">收听报告</div></div>
-      </div>
-      <div class="list" style="padding:4px 14px 12px">
-        <div style="display:flex;gap:8px;margin:6px 0 12px">
-          <span class="chip-lsrc on">近 7 天</span><span class="chip-lsrc">近 30 天</span>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
-          <div style="background:var(--surface-variant);border-radius:12px;padding:10px 12px"><div style="font-size:11px;color:var(--on-surface-variant)">累计收听</div><div style="font-size:18px;font-weight:700;margin-top:4px">6h 20m</div></div>
-          <div style="background:var(--surface-variant);border-radius:12px;padding:10px 12px"><div style="font-size:11px;color:var(--on-surface-variant)">日均</div><div style="font-size:18px;font-weight:700;margin-top:4px">54m</div></div>
-          <div style="background:var(--surface-variant);border-radius:12px;padding:10px 12px"><div style="font-size:11px;color:var(--on-surface-variant)">有收听的天数</div><div style="font-size:18px;font-weight:700;margin-top:4px">6 天</div></div>
-          <div style="background:var(--surface-variant);border-radius:12px;padding:10px 12px"><div style="font-size:11px;color:var(--on-surface-variant)">最常收听时段</div><div style="font-size:18px;font-weight:700;margin-top:4px">21–22</div></div>
-        </div>
-        <div class="section-label" style="padding:0;margin:4px 0 6px">每日收听时长</div>
-        <div style="height:64px;border-radius:12px;background:linear-gradient(180deg,transparent,var(--surface-variant));margin-bottom:12px;display:flex;align-items:flex-end;gap:4px;padding:8px">
-          <i style="flex:1;height:30%;background:var(--primary);border-radius:4px 4px 0 0;opacity:.7"></i>
-          <i style="flex:1;height:55%;background:var(--primary);border-radius:4px 4px 0 0;opacity:.8"></i>
-          <i style="flex:1;height:40%;background:var(--primary);border-radius:4px 4px 0 0;opacity:.75"></i>
-          <i style="flex:1;height:80%;background:var(--primary);border-radius:4px 4px 0 0"></i>
-          <i style="flex:1;height:60%;background:var(--primary);border-radius:4px 4px 0 0;opacity:.85"></i>
-          <i style="flex:1;height:35%;background:var(--primary);border-radius:4px 4px 0 0;opacity:.7"></i>
-          <i style="flex:1;height:70%;background:var(--primary);border-radius:4px 4px 0 0"></i>
-        </div>
-        <div class="section-label" style="padding:0;margin:4px 0 6px">最常播放</div>
-        <div class="song-row"><div class="cov cov-48 c1"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">晴天</div><div class="song-sub"><span>周杰伦</span><span>12 次</span></div></div></div>
-        <button class="btn ghost" style="margin-top:8px;width:100%">播放这些歌</button>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>两处入口：</b>① 设置 → 音乐库 → 收听报告（本地）；② 实验室 → 在线播放 → 收听报告（阿里云盘小时桶）。</p>
-</figure>
-
-  </div>
-</section>
-
-<section class="sec" id="sec-lx">
-  <div class="sec-hd"><h2>九·B、洛雪模式在线页（设计补齐）</h2><span>OnlinePage.kt · OnlineSheetPanes.kt · LxNavigation.kt · 对齐 v1.3.18</span></div>
-  <p class="note"><b>视觉基准：</b>色板 / 圆角 / 投影全部取自第七章。洛雪五页共用同一套：卡片 14dp + 靛蓝轻投影，选中 chip 用 <code>secondary-container</code>，搜索栏为玻璃底 + 彩色描边，导航激活态与空态圆用风之渐变。<br><b>Compose 位置：</b>卡片 / chip / 骨架 / 空态在 <code>OnlineUi.kt</code>；页面壳与搜索在 <code>OnlinePage.kt</code>；分类筛选在 <code>OnlineSheetPanes.kt</code>。</p>
-  <div class="board">
-<figure class="fig" id="scr-lx-search">
-  <div class="cap"><b>㉟A 洛雪 · 搜索</b><em>OnlinePage.kt · SearchBody（玻璃搜索栏 + 平台 chip + 结果分组）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat"></i></span></div>
-    <div class="app">
-      <div class="detail-hd"><button class="ibtn"><svg class="ic ic-20"><use href="#i-back"/></svg></button><div class="dh-main"><div class="detail-title">搜索</div></div><button class="ibtn"><svg class="ic ic-20"><use href="#i-menu"/></svg></button></div>
-      <div style="margin:2px 12px 10px;padding:10px;border-radius:20px;background:var(--glass-bg);border:1px solid var(--glass-bd);box-shadow:var(--sh-2)">
-        <div style="border:1px solid var(--outline);border-radius:14px;padding:9px 12px;font-size:13px;color:var(--on-surface-variant)">搜歌名 / 歌手 / 专辑</div>
-        <button class="btn" style="margin-top:10px;height:40px;font-size:13px">搜索</button>
-      </div>
-      <div style="display:flex;gap:8px;margin:0 12px 10px"><span class="fchip on">全部</span><span class="fchip">酷音乐</span><span class="fchip">咪咕</span></div>
-      <div class="list">
-        <div class="section-label">酷音乐 · 3 首</div>
-        <div class="song-row"><div class="cov cov-48 c1"><svg><use href="#i-note"/></svg></div><div class="song-main"><div class="song-title">晴天</div><div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">词</span></div></div><button class="ibtn sm"><svg class="ic ic-18"><use href="#i-play"/></svg></button></div>
-        <div class="song-row"><div class="cov cov-48 c2"><svg><use href="#i-note"/></svg></div><div class="song-main"><div class="song-title">断桥残雪</div><div class="song-sub"><span>许嵩</span></div></div><button class="ibtn sm"><svg class="ic ic-18"><use href="#i-play"/></svg></button></div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>要点：</b>搜索栏走玻璃令牌（无真模糊时用高不透明度近似），主键 20dp 圆角；结果按平台分组，标题左侧主色竖条。</p>
-</figure>
-
-<figure class="fig" id="scr-lx-sheets">
-  <div class="cap"><b>㉟B 洛雪 · 在线歌单</b><em>OnlineSheetPanes.kt · SonglistPane（一行筛选 + 两列封面网格）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i class="sb-bat"></i></span></div>
-    <div class="app">
-      <div class="detail-hd"><div class="dh-main"><div class="detail-title">在线歌单</div></div></div>
-      <div style="display:flex;align-items:center;gap:6px;margin:2px 8px 8px">
-        <span class="fchip on" style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap">酷我 <svg class="ic ic-18" style="transform:rotate(90deg)"><use href="#i-chevron"/></svg></span>
-        <span class="fchip" style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap">全部 <svg class="ic ic-18" style="transform:rotate(90deg)"><use href="#i-chevron"/></svg></span>
-        <span style="flex:1;min-width:0;display:flex;align-items:center;gap:4px;height:28px;border:1px solid var(--outline);border-radius:10px;padding:0 8px;font-size:12px;color:var(--on-surface-variant);white-space:nowrap;overflow:hidden"><svg class="ic ic-18"><use href="#i-search"/></svg>搜索歌单</span>
-        <span class="fchip on">最新</span>
-        <span class="fchip">最热</span>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 12px">
-        <div><div class="cov cov-292 c3" style="width:100%;height:110px;box-shadow:none"></div><div style="font-size:13px;margin-top:6px">抖音热歌榜</div></div>
-        <div><div class="cov cov-292 c4" style="width:100%;height:110px;box-shadow:none"></div><div style="font-size:13px;margin-top:6px">华语经典</div></div>
-        <div><div class="cov cov-292 c5" style="width:100%;height:110px;box-shadow:none"></div><div style="font-size:13px;margin-top:6px">深夜情歌</div></div>
-        <div><div class="cov cov-292 c6" style="width:100%;height:110px;box-shadow:none"></div><div style="font-size:13px;margin-top:6px">车载 BGM</div></div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>要点：</b>歌源、分类、搜索、排序同一行。歌源是下拉（当前平台填 <code>secondary-container</code>，打开时箭头朝上，菜单里当前项打勾），分类仍是底部弹层；分类名过长在芯片内省略，这一行不换行。封面占位走六档确定性渐变。</p>
-</figure>
-
-<figure class="fig" id="scr-lx-boards">
-  <div class="cap"><b>㉟C 洛雪 · 排行榜</b><em>OnlinePage.kt · RankBoardPane（榜单列表 + 详情）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i class="sb-bat"></i></span></div>
-    <div class="app">
-      <div class="detail-hd"><div class="dh-main"><div class="detail-title">排行榜</div><div class="detail-sub">服务端真实榜单</div></div></div>
-      <div style="display:flex;gap:8px;margin:2px 12px 10px"><span class="fchip on">酷音乐</span><span class="fchip">QQ</span><span class="fchip">咪咕</span></div>
-      <div class="list">
-        <div class="group-row"><div class="pill-n" style="border-radius:14px;background:var(--primary);color:var(--on-primary)">1</div><div class="cov cov-48 c1"><svg><use href="#i-note"/></svg></div><div class="group-main"><div class="group-title">飙升榜</div><div class="group-sub">100 首 · 每小时更新</div></div></div>
-        <div class="group-row"><div class="pill-n" style="border-radius:14px;background:var(--secondary-container);color:var(--on-secondary-container)">2</div><div class="cov cov-48 c2"><svg><use href="#i-note"/></svg></div><div class="group-main"><div class="group-title">热歌榜</div><div class="group-sub">100 首</div></div></div>
-        <div class="group-row"><div class="pill-n" style="border-radius:14px;background:var(--secondary-container);color:var(--on-secondary-container)">3</div><div class="cov cov-48 c7"><svg><use href="#i-note"/></svg></div><div class="group-main"><div class="group-title">原创榜</div><div class="group-sub">100 首</div></div></div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>要点：</b>名次徽标 14dp 圆角，第一档用 primary 强调；行卡与在线歌单共用 14dp + 靛蓝轻投影。</p>
-</figure>
-
-<figure class="fig" id="scr-lx-mine">
-  <div class="cap"><b>㉟D 洛雪 · 我的列表</b><em>OnlineMinePanes.kt · MyListsPane（收进来的列表 / 最近播放 / 下载）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i class="sb-bat"></i></span></div>
-    <div class="app">
-      <div class="detail-hd"><div class="dh-main"><div class="detail-title">我的列表</div></div></div>
-      <div class="list" style="padding:4px 12px">
-        <div class="cat-row"><div class="cat-ic"><svg class="ic ic-20"><use href="#i-heart"/></svg></div><div class="cat-main"><div class="cat-t">我喜欢的</div><div class="cat-s">12 首 · 在线</div></div><span class="pill-n">›</span></div>
-        <div class="cat-row"><div class="cat-ic"><svg class="ic ic-20"><use href="#i-queue"/></svg></div><div class="cat-main"><div class="cat-t">最近播放</div><div class="cat-s">仅在线曲目</div></div><span class="pill-n">›</span></div>
-        <div class="cat-row"><div class="cat-ic"><svg class="ic ic-20"><use href="#i-folder"/></svg></div><div class="cat-main"><div class="cat-t">边播边存</div><div class="cat-s">下载目录里的音频</div></div><span class="pill-n">›</span></div>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>要点：</b>列表入口卡用 <code>surface-container-low</code> + 14dp 圆角；「歌单」只指平台公开歌单，这里文案一律「列表」。</p>
-</figure>
-
-<figure class="fig" id="scr-lx-sources">
-  <div class="cap"><b>㉟E 洛雪 · 音源管理</b><em>OnlinePage.kt · SourceManagerPage（脚本列表 / 平台选择 / 导入）</em></div>
-  <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i class="sb-bat"></i></span></div>
-    <div class="app">
-      <div class="detail-hd"><div class="dh-main"><div class="detail-title">音源管理</div></div></div>
-      <div class="list" style="padding:4px 12px">
-        <div style="background:var(--c-low);border-radius:14px;padding:12px;box-shadow:var(--sh-1);margin-bottom:10px">
-          <div style="font-size:14px;font-weight:700">已加载 3 个音源</div>
-          <div style="font-size:11px;color:var(--on-surface-variant);line-height:1.5;margin-top:4px">脚本只在本地运行；搜索词直传对应平台。</div>
-        </div>
-        <div class="group-row"><div class="cat-ic"><svg class="ic ic-20"><use href="#i-note"/></svg></div><div class="group-main"><div class="group-title">洛雪音源.js</div><div class="group-sub">v1.0 · 酷音乐 / QQ / 咪咕</div></div><div class="switch on"><i></i></div></div>
-        <button class="btn ghost" style="margin-top:10px">导入脚本</button>
-      </div>
-    </div>
-  </div>
-  <p class="note"><b>要点：</b>概览卡与列表卡同档圆角 / 投影；开关走 primary 令牌；导入按钮 ghost 样式与第七章一致。</p>
-</figure>
-  </div>
-</section>
-
-  <div class="pagenav">
-    <a href="06-car.html">← 车机版</a>
-    <a href="index.html">↑ 全部屏</a>
-    <a href="10-tools.html">工具与实验 →</a>
-  </div>
+<div class="legend">
+<b>本页来源（唯一真源 = Compose 代码）：</b><code>AliyunPanPage.kt</code>（未登录 / 已登录 · 账号卡 · 云盘列表 · 目录条目 · ⋮ 菜单）· <code>AliyunQrLoginDialog.kt</code> · <code>AliyunPanDialogs.kt</code> · <code>DownloadManagerPage.kt</code>（目录行 / 已下载 / 下载中 / 多选 / 删除）· <code>PlaylistDownloadSheet.kt</code> · <code>DuplicateCleanupScreen.kt</code> · <code>ListenCalendarScreen.kt</code> · <code>ListeningReportScreen.kt</code> · <code>LibraryStatsScreen.kt</code>。<br>
+<b>入口：</b>阿里云盘 = 主界面抽屉「更多 → 阿里云盘」；下载管理 = 设置 → 在线播放 → 下载管理；重复歌曲清理 = 设置 → 曲库与存储 → 数据与存储；收听报告 / 听歌日历 = 曲库工具菜单（<code>LibraryToolsMenu</code>，报告页内可跳「听歌日历」）；曲库格式与容量 = 设置 → 曲库与存储 → 统计 → 曲库统计。<br>
+<b>目录：</b><a href="#sec-on-cloud">①–⑨ 阿里云盘</a> · <a href="#sec-on-download">⑩–⑮ 下载管理 / 整单下载</a> · <a href="#sec-on-tools">⑯–㉑ 曲库工具（重复清理 · 听歌日历 · 收听报告 · 曲库统计）</a>
 </div>
 
+<!-- ============================================================ 组一：阿里云盘 -->
+<section class="sec" id="sec-on-cloud">
+  <div class="sec-hd"><h2>九、云盘 · 阿里云盘（手机）</h2><span>AliyunPanPage.kt · AliyunQrLoginDialog.kt · AliyunPanDialogs.kt · 抽屉入口 drawer_aliyun</span></div>
+  <div class="board">
+
+<!-- ① 未登录 -->
+<figure class="fig" id="scr-aliyun-connect">
+  <div class="cap"><b>① 未登录 · 连接你的阿里云盘</b><em>AliyunPanPage.NotLoggedInBody · 云徽 84dp WindGradient · 扫码授权（渐变胶囊）/ 手动粘贴令牌（tonal）/ 打开阿里云盘 App</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-menu"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">阿里云盘</h1></div><button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+      <div class="scroll">
+        <div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:28px 24px">
+          <div style="width:84px;height:84px;border-radius:50%;background:linear-gradient(135deg,#FF4B66,#FA2D48);display:grid;place-items:center;box-shadow:var(--sh-3);color:#fff"><svg class="ic ic-40"><use href="#i-cloud"/></svg></div>
+          <div style="font-size:18px;font-weight:800;margin-top:20px">连接你的阿里云盘</div>
+          <div style="font-size:12px;color:var(--on-surface-variant);line-height:1.65;margin-top:8px">扫码授权在应用内完成：用阿里云盘 App 扫二维码即可，无需跳转浏览器、无需复制粘贴。</div>
+          <div style="margin-top:24px;width:100%;height:48px;border-radius:999px;background:linear-gradient(135deg,#FF4B66,#FA2D48);color:#fff;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:15px;box-shadow:var(--sh-2)"><svg class="ic ic-20"><use href="#i-cloud"/></svg>扫码授权</div>
+          <div style="margin-top:12px;width:100%;height:46px;border-radius:999px;background:var(--c-high);display:flex;align-items:center;justify-content:center;font-weight:500;font-size:14px">手动粘贴令牌</div>
+          <div style="margin-top:8px;font-size:13px;font-weight:600;color:var(--primary);padding:6px 12px">打开阿里云盘 App</div>
+          <div style="font-size:11px;color:var(--on-surface-variant);margin-top:10px;line-height:1.6">已配置应用凭据：令牌刷新直连官方接口，只保存在本机。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>结构：</b>居中纵向：84dp 圆形云徽（<code>AppVisual.WindGradient</code> + <code>windShadow(3, CircleShape)</code>，图标 42dp 白）→ 标题 <code>aliyun_connect_title</code>（18sp ExtraBold）→ 说明 <code>aliyun_connect_body</code>（bodySmall 次要色）→ 主按钮「扫码授权」48dp 渐变胶囊（云图标 20dp + 15sp Bold 白）→ 次按钮「手动粘贴令牌」46dp tonal 胶囊 → 文字按钮「打开阿里云盘 App」→ 凭据说明（<code>aliyun_creds_configured</code> / <code>aliyun_creds_missing</code>，labelSmall）。<br>令牌校验中时底部追加 16dp 进度圈 + <code>aliyun_progress_checking_token</code>「正在校验令牌…」。顶部栏：左抽屉按钮（打开主抽屉）、居中标题「阿里云盘」、右 ⋮（未登录时仅登录相关项可用）。</p>
+</figure>
+
+<!-- ② 扫码登录对话框 -->
+<figure class="fig" id="scr-aliyun-qr">
+  <div class="cap"><b>② 扫码登录阿里云盘（二维码对话框）</b><em>AliyunQrLoginDialog · aqr_title / aqr_status_scan / aqr_new_code / aqr_web_token</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-menu"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">阿里云盘</h1></div><button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+      <div class="scroll"><div style="padding:28px 24px;text-align:center"><div style="width:84px;height:84px;border-radius:50%;margin:0 auto;background:linear-gradient(135deg,#FF4B66,#FA2D48);display:grid;place-items:center;color:#fff"><svg class="ic ic-40"><use href="#i-cloud"/></svg></div></div></div>
+      <div class="dim"></div>
+      <div class="dialog" style="width:318px">
+        <div class="dlg-title" style="text-align:center;font-size:16px">扫码登录阿里云盘</div>
+        <div style="display:flex;justify-content:center;margin:10px 0 8px">
+          <div style="position:relative;width:168px;height:168px;background:#fff;border-radius:12px;padding:10px">
+            <div style="width:148px;height:148px;background:repeating-conic-gradient(#111 0% 25%,#fff 0% 50%) 0 0/13.5px 13.5px"></div>
+            <span style="position:absolute;left:10px;top:10px;width:42px;height:42px;background:#fff;border:6px solid #111;box-sizing:border-box"><i style="display:block;width:100%;height:100%;background:#111;transform:scale(.5)"></i></span>
+            <span style="position:absolute;right:10px;top:10px;width:42px;height:42px;background:#fff;border:6px solid #111;box-sizing:border-box"><i style="display:block;width:100%;height:100%;background:#111;transform:scale(.5)"></i></span>
+            <span style="position:absolute;left:10px;bottom:10px;width:42px;height:42px;background:#fff;border:6px solid #111;box-sizing:border-box"><i style="display:block;width:100%;height:100%;background:#111;transform:scale(.5)"></i></span>
+          </div>
+        </div>
+        <div style="text-align:center;font-size:12.5px;font-weight:600">用阿里云盘 App 扫这个二维码</div>
+        <div style="font-size:10.5px;color:var(--on-surface-variant);line-height:1.55;margin-top:8px">识别不到时：①调高屏幕亮度、离 20~30cm 再扫；②或截屏后用阿里云盘「扫一扫」选「相册」识别这张截图（截图是全分辨率，最稳）；③点「换一张」再试。</div>
+        <div class="dlg-actions" style="justify-content:space-between;margin-top:10px"><button class="btn text" style="padding-left:0">网页获取令牌</button><span><button class="btn text">换一张</button><button class="btn text">关闭</button></span></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>状态机：</b>生成中 <code>正在生成二维码…</code>（等待超过阈值追加 <code>（已等待 N 秒）</code> 与 <code>aqr_generating_slow</code>「网络较慢时会多等一会…」）；出码后 <code>aqr_status_scan</code>「用阿里云盘 App 扫这个二维码」；已扫码待确认 <code>已扫码：请在手机上确认授权</code>；确认后 <code>授权成功，正在保存…</code>；轮询不稳 <code>连接不稳，正在自动重试（第 N 次）</code>；生成失败显示 <code>生成二维码失败</code> → 重试 <code>aqr_retry</code>。二维码带 contentDescription <code>阿里云盘扫码授权二维码</code>。<br>失败兜底文案：<code>连不上阿里云盘时可以：① 换 Wi-Fi / 流量再点「重试」；② 点下面「网页获取令牌」用浏览器扫码，拿到的刷新令牌回上一页「手动粘贴令牌」。</code>（底部按钮「网页获取令牌」<code>aqr_web_token</code>）。</p>
+</figure>
+
+<!-- ③ 粘贴刷新令牌 -->
+<figure class="fig" id="scr-aliyun-paste">
+  <div class="cap"><b>③ 粘贴刷新令牌（手动兜底）</b><em>AliyunPanDialogs.kt · aliyun_paste_token_title / aliyun_paste_token_body / aliyun_refresh_token_field</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-menu"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">阿里云盘</h1></div><button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+      <div class="scroll"><div style="padding:28px 24px;text-align:center"><div style="width:84px;height:84px;border-radius:50%;margin:0 auto;background:linear-gradient(135deg,#FF4B66,#FA2D48);display:grid;place-items:center;color:#fff"><svg class="ic ic-40"><use href="#i-cloud"/></svg></div></div></div>
+      <div class="dim"></div>
+      <div class="dialog" style="width:316px">
+        <div class="dlg-title" style="font-size:16px">粘贴刷新令牌</div>
+        <div class="dlg-body">把获取令牌页面上显示的「刷新令牌（Refresh Token）」整段粘贴进来。应用会先换一次令牌做校验，成功才保存。令牌是敏感凭据，只保存在本机，退出登录即清除。</div>
+        <div class="field" style="margin-top:12px;border:1px solid var(--outline);border-radius:12px;padding:10px 12px;font-size:12px;color:var(--on-surface-variant)">Refresh Token</div>
+        <div class="dlg-actions"><button class="btn text">取消</button><button class="btn text">登录</button></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>规则：</b>用户用浏览器完成「网页获取令牌」后把 Refresh Token 整段粘贴进来，应用先换一次令牌校验，成功才保存；令牌只保存在本机，退出登录即清除。对话框标题 <code>aliyun_paste_token_title</code>，输入框占位 <code>aliyun_refresh_token_field</code>「Refresh Token」，确认按钮 <code>aliyun_sign_in</code>「登录」，取消 <code>cancel</code>。</p>
+</figure>
+
+<!-- ④ 已登录浏览 -->
+<figure class="fig" id="scr-aliyun-browser">
+  <div class="cap"><b>④ 已登录 · 云盘浏览</b><em>AliyunPanPage.LoggedInBody · 账号卡（云徽 + 昵称 + 当前盘 + 刷新）· 盘切换 · 搜索 · 上级 / 播放本目录全部 · 最近播放 · 云盘列表 · 目录条目</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-menu"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">阿里云盘</h1></div><button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+      <div class="scroll">
+        <!-- 账号卡 -->
+        <div style="margin:6px 12px;border-radius:16px;background:var(--c-low);box-shadow:var(--sh-1)">
+          <div style="display:flex;align-items:center;gap:12px;padding:10px 6px 10px 12px">
+            <span style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#FF4B66,#FA2D48);display:grid;place-items:center;color:#fff;flex:none"><svg class="ic ic-20"><use href="#i-cloud"/></svg></span>
+            <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700">夜航</div><div style="font-size:11px;color:var(--on-surface-variant)">当前盘：默认盘</div></div>
+            <button class="ibtn"><svg class="ic ic-20 muted"><use href="#i-reset"/></svg></button>
+          </div>
+          <div style="display:flex;gap:8px;padding:0 12px 10px">
+            <span class="pill pri">默认盘</span><span class="pill">资源库</span>
+          </div>
+        </div>
+        <!-- 搜索 -->
+        <div style="margin:4px 12px;border-radius:999px;background:var(--c-low);box-shadow:var(--sh-1);display:flex;align-items:center;gap:10px;padding:11px 14px">
+          <svg class="ic ic-20 muted"><use href="#i-search"/></svg><span style="font-size:13px;color:var(--on-surface-variant)">搜索文件名</span>
+        </div>
+        <!-- 工具行 -->
+        <div style="display:flex;align-items:center;gap:8px;padding:6px 12px 0">
+          <span class="pill"><svg class="ic ic-16" style="display:inline-block;vertical-align:-3px"><use href="#i-back"/></svg> 上级</span>
+        </div>
+        <div style="padding:8px 12px 2px">
+          <div style="height:44px;border-radius:999px;background:linear-gradient(135deg,#FF4B66,#FA2D48);color:#fff;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:700;box-shadow:var(--sh-2)"><svg class="ic ic-20"><use href="#i-play"/></svg>播放本目录全部 · 38 首</div>
+        </div>
+        <!-- 最近播放 -->
+        <div style="margin:6px 12px 0;border-radius:999px;background:var(--c-low);display:flex;align-items:center;gap:10px;padding:10px 16px">
+          <svg class="ic ic-20" style="color:var(--primary)"><use href="#i-queue"/></svg>
+          <span style="flex:1;font-size:13px;font-weight:500">最近播放</span>
+          <span style="font-size:11px;color:var(--on-surface-variant)">12 首</span>
+        </div>
+        <!-- 云盘列表 -->
+        <div style="font-size:12px;font-weight:600;color:var(--on-surface-variant);padding:10px 16px 4px">云盘列表（2）</div>
+        <div style="margin:4px 12px;border-radius:16px;background:var(--c-low);box-shadow:var(--sh-1);display:flex;align-items:center;gap:12px;padding:10px 4px 10px 10px">
+          <span style="width:44px;height:44px;border-radius:10px;background:var(--c-high);display:grid;place-items:center;color:var(--primary)"><svg class="ic"><use href="#i-queue"/></svg></span>
+          <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">周杰伦合集</div><div style="font-size:11px;color:var(--on-surface-variant)">38 首 · 来源：云盘</div></div>
+          <span style="width:34px;height:34px;border-radius:50%;background:var(--primary-container);color:var(--primary);display:grid;place-items:center"><svg class="ic ic-20"><use href="#i-play"/></svg></span>
+          <button class="ibtn"><svg class="ic ic-20 muted"><use href="#i-more"/></svg></button>
+        </div>
+        <div style="margin:4px 12px;border-radius:16px;background:var(--c-low);box-shadow:var(--sh-1);display:flex;align-items:center;gap:12px;padding:10px 4px 10px 10px">
+          <span style="width:44px;height:44px;border-radius:10px;background:var(--c-high);display:grid;place-items:center;color:var(--primary)"><svg class="ic"><use href="#i-queue"/></svg></span>
+          <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">轻音乐</div><div style="font-size:11px;color:var(--on-surface-variant)">21 首 · 来源：根目录</div></div>
+          <span style="width:34px;height:34px;border-radius:50%;background:var(--primary-container);color:var(--primary);display:grid;place-items:center"><svg class="ic ic-20"><use href="#i-play"/></svg></span>
+          <button class="ibtn"><svg class="ic ic-20 muted"><use href="#i-more"/></svg></button>
+        </div>
+        <!-- 目录条目 -->
+        <div style="font-size:12px;font-weight:600;color:var(--on-surface-variant);padding:10px 16px 2px">根目录</div>
+        <div style="margin:2px 12px 4px">
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 4px"><svg class="ic ic-20 muted"><use href="#i-folder"/></svg><div style="flex:1;min-width:0"><div style="font-size:13.5px">周杰伦</div><div style="font-size:11px;color:var(--on-surface-variant)">文件夹</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 4px"><svg class="ic ic-20 muted"><use href="#i-folder"/></svg><div style="flex:1;min-width:0"><div style="font-size:13.5px">轻音乐</div><div style="font-size:11px;color:var(--on-surface-variant)">文件夹</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 4px"><svg class="ic ic-20" style="color:var(--primary)"><use href="#i-note"/></svg><div style="flex:1;min-width:0"><div style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">夜航星.flac</div><div style="font-size:11px;color:var(--on-surface-variant)">FLAC</div></div><svg class="ic ic-20" style="color:var(--primary)"><use href="#i-play"/></svg></div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 4px"><svg class="ic ic-20" style="color:var(--primary)"><use href="#i-note"/></svg><div style="flex:1;min-width:0"><div style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">起风了.mp3</div><div style="font-size:11px;color:var(--on-surface-variant)">MP3</div></div><svg class="ic ic-20" style="color:var(--primary)"><use href="#i-play"/></svg></div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 4px"><svg class="ic ic-20 muted"><use href="#i-folder"/></svg><div style="flex:1;min-width:0"><div style="font-size:13.5px">ISO 镜像</div><div style="font-size:11px;color:var(--on-surface-variant)">文件夹</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+        </div>
+        <div style="text-align:center;padding:8px 0 18px;font-size:12.5px;font-weight:600;color:var(--primary)">加载更多</div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>账号卡（<code>surfaceContainerLow</code> · 圆角 16dp · 边距 12/6）：</b>40dp 渐变云徽 + 昵称（<code>aliyun_account_default</code> 兜底）+ 副标题（有盘名 <code>当前盘：{盘类型}</code> / 账号读取失败 <code>账号信息读取失败。下一步：点重试，或重新扫码授权</code> / 读取中 <code>正在读取账号信息…</code>）+ 刷新按钮。账号确实有多个盘时在卡内显示切换胶囊（<code>默认盘 / 备份盘 / 资源库</code>，选中 primary 底白字）。<br><b>搜索：</b>胶囊输入框，占位 <code>搜索文件名</code>，有内容时右侧出现清除按钮（contentDescription 复用 <code>清空搜索</code>）；有 query 时同时过滤目录条目与云盘列表。<br><b>工具行 / 播放：</b>「上级」tonal 胶囊（<code>aliyun_up</code>，仅可返回上一级或备份盘根时显示）；当前目录有可播放音频时显示渐变胶囊「播放本目录全部 · N 首」。下方「最近播放」行（<code>vp_recent</code> + 首数）仅云盘有最近记录时出现，点按整份最近列表起播。<br><b>云盘列表：</b>标题 <code>云盘列表（N）</code>；每张卡 44dp 图标底（<code>QueueMusic</code> primary）+ 名称 + <code>{首数} 首 · 来源：{根目录名}</code> + 常驻播放钮 + ⋮（<code>曲目管理</code> / <code>删除列表</code>）。<br><b>目录条目：</b>文件夹行（<code>i-folder</code> + 名称 + <code>文件夹</code> + 箭头）；音频行（<code>i-note</code> primary + 文件名 + 格式 + 播放图标；不支持格式追加 <code> · 格式暂不支持播放</code>）。目录为空显示 <code>这个目录里没有内容。</code>；底部「加载更多」<code>aliyun_load_more</code>。扫描进度行：18dp 进度圈 + <code>已扫 N 个目录，收到 M 首…</code> + 「停止」。</p>
+</figure>
+
+<!-- ⑤ 顶栏 ⋮ 菜单 -->
+<figure class="fig" id="scr-aliyun-menu">
+  <div class="cap"><b>⑤ 顶栏 ⋮ 菜单（已登录）</b><em>aliyun_menu_open_app / aliyun_menu_scan_playlist / aliyun_menu_probe / aliyun_menu_sign_out</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-menu"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">阿里云盘</h1></div><button class="ibtn pri"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+      <div class="scroll">
+        <div style="margin:6px 12px;border-radius:16px;background:var(--c-low);box-shadow:var(--sh-1);display:flex;align-items:center;gap:12px;padding:10px 12px">
+          <span style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#FF4B66,#FA2D48);display:grid;place-items:center;color:#fff"><svg class="ic ic-20"><use href="#i-cloud"/></svg></span>
+          <div><div style="font-size:14px;font-weight:700">夜航</div><div style="font-size:11px;color:var(--on-surface-variant)">当前盘：默认盘</div></div>
+        </div>
+      </div>
+      <!-- 下拉菜单（顶栏右侧展开） -->
+      <div style="position:absolute;right:10px;top:46px;z-index:8;width:236px;border-radius:14px;background:var(--c-high);box-shadow:var(--sh-3);padding:6px 0;border:1px solid var(--glass-bd)">
+        <div class="menu-item" style="padding:10px 16px;font-size:13px">打开网盘 App</div>
+        <div class="menu-item" style="padding:10px 16px;font-size:13px">扫描为列表（含 2 层子目录）</div>
+        <div class="menu-item" style="padding:10px 16px;font-size:13px">播放自检（测直链）</div>
+        <div style="height:1px;background:var(--outline-variant);margin:4px 0"></div>
+        <div class="menu-item danger" style="padding:10px 16px;font-size:13px;color:var(--error)">退出登录</div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>菜单项：</b>打开网盘 App（未安装时提示 <code>没有找到阿里云盘 App</code>）· 扫描为列表（含 2 层子目录）· 播放自检（测直链）· 退出登录（清空本机令牌）。<br><b>扫描为列表流程：</b>确认后进入扫描：列表头进度 <code>正在扫描…</code> / <code>已扫 N 个目录，收到 M 首…</code> 可「停止」；为空提示 <code>这个目录（含 2 层子目录）里没有音频文件</code>；扫完弹出「保存为列表」；失败 <code>扫描失败。下一步：检查网络后重试，或重新扫码授权</code>。</p>
+</figure>
+
+<!-- ⑥ 扫描进度 -->
+<figure class="fig" id="scr-aliyun-scan">
+  <div class="cap"><b>⑥ 扫描为列表 · 进行中</b><em>aliyun_scan_progress_count / aliyun_progress_scanning / aliyun_stop</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-menu"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">阿里云盘</h1></div><button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+      <div class="scroll">
+        <div style="margin:6px 12px;border-radius:16px;background:var(--c-low);box-shadow:var(--sh-1);display:flex;align-items:center;gap:12px;padding:10px 12px">
+          <span style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#FF4B66,#FA2D48);display:grid;place-items:center;color:#fff"><svg class="ic ic-20"><use href="#i-cloud"/></svg></span>
+          <div><div style="font-size:14px;font-weight:700">夜航</div><div style="font-size:11px;color:var(--on-surface-variant)">当前盘：默认盘</div></div>
+        </div>
+        <div style="margin:4px 12px;border-radius:999px;background:var(--c-low);box-shadow:var(--sh-1);display:flex;align-items:center;gap:10px;padding:11px 14px"><svg class="ic ic-20 muted"><use href="#i-search"/></svg><span style="font-size:13px;color:var(--on-surface-variant)">搜索文件名</span></div>
+        <div style="margin:8px 12px 0;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:var(--primary-container)">
+          <span style="width:18px;height:18px;border-radius:50%;border:2px solid var(--primary);border-top-color:transparent;flex:none"></span>
+          <span style="flex:1;font-size:12px;color:var(--on-primary-container)">已扫 12 个目录，收到 86 首…</span>
+          <span style="font-size:12.5px;font-weight:600;color:var(--primary)">停止</span>
+        </div>
+        <div style="font-size:12px;font-weight:600;color:var(--on-surface-variant);padding:12px 16px 2px">扫描预览（边扫边列）</div>
+        <div style="margin:2px 12px 4px">
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 4px"><svg class="ic ic-20" style="color:var(--primary)"><use href="#i-note"/></svg><div style="flex:1;min-width:0"><div style="font-size:13.5px">夜航星.flac</div><div style="font-size:11px;color:var(--on-surface-variant)">周杰伦 / 夜航星.flac</div></div></div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 4px"><svg class="ic ic-20" style="color:var(--primary)"><use href="#i-note"/></svg><div style="flex:1;min-width:0"><div style="font-size:13.5px">起风了.mp3</div><div style="font-size:11px;color:var(--on-surface-variant)">轻音乐 / 起风了.mp3</div></div></div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 4px"><svg class="ic ic-20" style="color:var(--primary)"><use href="#i-note"/></svg><div style="flex:1;min-width:0"><div style="font-size:13.5px">晴天.flac</div><div style="font-size:11px;color:var(--on-surface-variant)">周杰伦 / 晴天.flac</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>规则：</b>扫描 = 递归当前目录与 2 层子目录；进度文案两种：<code>正在扫描…</code> → <code>已扫 N 个目录，收到 M 首…</code>，右侧「停止」可随时中断。扫描期间「播放本目录全部」与「最近播放」禁用（alpha 0.5）。扫描结果为空时提示 <code>这个目录（含 2 层子目录）里没有音频文件</code> / <code>没有扫到音频文件。</code>；成功则弹出「保存为列表」。</p>
+</figure>
+
+<!-- ⑦ 保存为列表 -->
+<figure class="fig" id="scr-aliyun-save">
+  <div class="cap"><b>⑦ 保存为列表（扫描完成）</b><em>AliyunPanDialogs.kt · aliyun_save_as_playlist / aliyun_save_playlist_body / aliyun_playlist_name_label</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-menu"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">阿里云盘</h1></div><button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+      <div class="scroll">
+        <div style="margin:6px 12px;border-radius:16px;background:var(--c-low);box-shadow:var(--sh-1);display:flex;align-items:center;gap:12px;padding:10px 12px">
+          <span style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#FF4B66,#FA2D48);display:grid;place-items:center;color:#fff"><svg class="ic ic-20"><use href="#i-cloud"/></svg></span>
+          <div><div style="font-size:14px;font-weight:700">夜航</div><div style="font-size:11px;color:var(--on-surface-variant)">当前盘：默认盘</div></div>
+        </div>
+      </div>
+      <div class="dim"></div>
+      <div class="dialog" style="width:312px">
+        <div class="dlg-title" style="font-size:16px">保存为列表</div>
+        <div class="dlg-body">扫描结果已就绪，起个名字存下来。列表只保存文件引用，播放时现取直链，文件被删除或移走后播放会自动跳过。</div>
+        <div style="margin-top:10px;font-size:11px;color:var(--on-surface-variant)">列表名</div>
+        <div class="field" style="margin-top:4px;border:1px solid var(--primary);border-radius:12px;padding:10px 12px;font-size:13px">云盘列表</div>
+        <div class="dlg-actions"><button class="btn text">取消</button><button class="btn text">保存</button></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>规则：</b>扫描结果非空才会弹出；输入框预填 <code>aliyun_default_playlist_name</code>「云盘列表」，标签 <code>aliyun_playlist_name_label</code>「列表名」，按钮「保存」<code>aliyun_save</code> /「取消」。保存后回到浏览页，在「云盘列表（N）」区域出现新列表（播放时现取直链，文件被删或移走自动跳过）及列表元信息 <code>aliyun_playlist_meta</code>。</p>
+</figure>
+
+<!-- ⑧ 播放自检 -->
+<figure class="fig" id="scr-aliyun-probe">
+  <div class="cap"><b>⑧ 播放自检（测直链）结果</b><em>aliyun_probe_title · aliyun_probe_ok_hint / aliyun_probe_url_fail / aliyun_probe_no_playable_file · aliyun_got_it</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-menu"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">阿里云盘</h1></div><button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+      <div class="scroll">
+        <div style="margin:6px 12px;border-radius:16px;background:var(--c-low);box-shadow:var(--sh-1);display:flex;align-items:center;gap:12px;padding:10px 12px">
+          <span style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#FF4B66,#FA2D48);display:grid;place-items:center;color:#fff"><svg class="ic ic-20"><use href="#i-cloud"/></svg></span>
+          <div><div style="font-size:14px;font-weight:700">夜航</div><div style="font-size:11px;color:var(--on-surface-variant)">当前盘：默认盘</div></div>
+        </div>
+      </div>
+      <div class="dim"></div>
+      <div class="dialog" style="width:314px">
+        <div class="dlg-title" style="font-size:16px">播放自检</div>
+        <div class="dlg-body" style="line-height:1.7">
+          <div>取链成功 · 耗时 420 ms</div>
+          <div>直链主机：cn-beijing-data.aliyundrive.net</div>
+          <div style="margin-top:6px">可播放：夜航星.flac（FLAC）</div>
+          <div style="color:var(--on-surface-variant)">仍播不了：可以到「设置 → 在线播放」清一次在线缓存再试。</div>
+        </div>
+        <div class="dlg-actions"><button class="btn text">知道了</button></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>自检结果文案：</b>没有可测文件 <code>没有可测的文件</code>；取直链失败 <code>取直链失败：{原因}</code>；取不到盘 id <code>取不到账号的盘 id：{原因}</code>，并提示 <code>先解决它（页面上有重试按钮），再回来测直链。</code>；还没账号 <code>还没读到账号信息，正在重新获取…</code>；成功给出耗时、直链主机与可播放文件，并提示可去「设置 → 在线播放」清一次在线缓存再试。结果对话框标题 <code>播放自检</code>，唯一按钮 <code>知道了</code>（<code>aliyun_got_it</code>）。</p>
+</figure>
+
+<!-- ⑨ 错误对话框 -->
+<figure class="fig" id="scr-aliyun-error">
+  <div class="cap"><b>⑨ 错误对话框「没能完成」</b><em>aliyun_error_title · 网络 / 授权 / 目录错误 · 确定</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-menu"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">阿里云盘</h1></div><button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+      <div class="scroll">
+        <div style="margin:6px 12px;border-radius:16px;background:var(--c-low);box-shadow:var(--sh-1);display:flex;align-items:center;gap:12px;padding:10px 12px">
+          <span style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#FF4B66,#FA2D48);display:grid;place-items:center;color:#fff"><svg class="ic ic-20"><use href="#i-cloud"/></svg></span>
+          <div><div style="font-size:14px;font-weight:700">夜航</div><div style="font-size:11px;color:var(--on-surface-variant)">账号信息读取失败。下一步：点重试，或重新扫码授权</div></div>
+        </div>
+      </div>
+      <div class="dim"></div>
+      <div class="dialog" style="width:304px">
+        <div class="dlg-title" style="font-size:16px">没能完成</div>
+        <div class="dlg-body">没有取到可播放的地址（文件可能已删除、进回收站或被屏蔽）。下一步：回云盘目录确认文件还在，或重新授权</div>
+        <div class="dlg-actions"><button class="btn text">确定</button></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>何时出现：</b>取直链 / 列目录 / 读账号失败时统一用 <code>aliyun_error_title</code>「没能完成」对话框（单按钮 <code>ok</code>「确定」）。常见内容：<code>列目录失败</code>、<code>读取账号信息失败。下一步：点重试，或重新扫码授权</code>、<code>还没读到账号信息（盘 id 为空）。下一步：等账号加载完，或点重试 / 重新扫码授权</code>、<code>没有取到可播放的地址…</code>；未知原因兜底 <code>未知原因</code>。<br><b>账号读取失败常驻态：</b>不只在对话框出现——当盘 id 为空时，账号卡下方常驻一行 error 色 <code>读取账号信息失败：{原因}</code> + 「重试」<code>TextButton</code>，否则后续操作都会失败。</p>
+</figure>
+
+  </div>
+</section>
+
+<!-- ============================================================ 组二：下载管理 / 整单下载 -->
+<section class="sec" id="sec-on-download">
+  <div class="sec-hd"><h2>九、云盘 · 下载管理 / 整单离线下载（手机）</h2><span>DownloadManagerPage.kt · PlaylistDownloadSheet.kt · PlaylistDownloadManager</span></div>
+  <div class="board">
+
+<!-- ⑩ 下载管理 · 已下载 -->
+<figure class="fig" id="scr-dm-downloaded">
+  <div class="cap"><b>⑩ 下载管理 · 已下载（目录已设置）</b><em>DownloadManagerPage · DirectoryRow + DmTabRow + ActionBar + DownloadedSongRow</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">下载管理</h1></div><button class="ibtn"><svg class="ic muted"><use href="#i-tune"/></svg></button></div></div>
+      <div class="scroll">
+        <!-- 下载目录（常驻） -->
+        <div style="margin:2px 14px 6px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);padding:11px 14px;display:flex;align-items:center;gap:12px">
+          <span style="width:40px;height:40px;border-radius:12px;background:var(--primary-container);display:grid;place-items:center;color:var(--primary);flex:none"><svg class="ic ic-20"><use href="#i-folder"/></svg></span>
+          <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">下载目录</div><div style="font-size:11px;color:var(--on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Download/WindTone</div><div style="font-size:11px;color:var(--on-surface-variant)">已下载 12 首 · 占用 486.2 MB</div></div>
+          <span style="font-size:12.5px;font-weight:600;color:var(--primary);flex:none">更改目录</span>
+        </div>
+        <!-- 已下载 / 下载中 -->
+        <div style="display:flex;gap:22px;padding:4px 18px 6px">
+          <span style="font-size:13.5px;font-weight:700;color:var(--primary);border-bottom:2px solid var(--primary);padding-bottom:5px">已下载</span>
+          <span style="font-size:13.5px;color:var(--on-surface-variant);padding-bottom:5px">下载中</span>
+        </div>
+        <!-- ActionBar -->
+        <div style="display:flex;align-items:center;gap:4px;padding:2px 14px 6px">
+          <span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--primary);padding:6px 8px"><svg class="ic ic-18"><use href="#i-play"/></svg>播放全部</span>
+          <span style="flex:1"></span>
+          <button class="ibtn"><svg class="ic ic-20 muted"><use href="#i-search"/></svg></button>
+          <span style="font-size:13px;font-weight:600;color:var(--primary);padding:6px 8px">管理</span>
+        </div>
+        <!-- 已下载歌曲 -->
+        <div style="padding:0 14px 18px">
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);margin-bottom:6px">
+            <div class="cov c2" style="width:44px;height:44px"><svg><use href="#i-note"/></svg></div>
+            <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">夜航星</div><div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">不才 · 38.6 MB</div></div>
+            <button class="ibtn"><svg class="ic ic-20 muted"><use href="#i-more"/></svg></button>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);margin-bottom:6px">
+            <div class="cov c4" style="width:44px;height:44px"><svg><use href="#i-note"/></svg></div>
+            <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">起风了</div><div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">买辣椒也用券 · 8.4 MB</div></div>
+            <button class="ibtn"><svg class="ic ic-20 muted"><use href="#i-more"/></svg></button>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);margin-bottom:6px">
+            <div class="cov c1" style="width:44px;height:44px"><svg><use href="#i-note"/></svg></div>
+            <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">晴天</div><div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">周杰伦 · 32.1 MB</div></div>
+            <button class="ibtn"><svg class="ic ic-20 muted"><use href="#i-more"/></svg></button>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1)">
+            <div class="cov c3" style="width:44px;height:44px"><svg><use href="#i-note"/></svg></div>
+            <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">海阔天空</div><div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">Beyond · 41.8 MB</div></div>
+            <button class="ibtn"><svg class="ic ic-20 muted"><use href="#i-more"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>顶栏：</b>返回 · 标题「下载管理」（titleLarge Bold）· 右侧 Tune（contentDescription「下载设置」→ 设置 → 在线播放）。<br><b>下载目录（常驻）：</b>左侧 40dp 图标底；有目录时标题「下载目录」+ 路径（单行省略）+ <code>已下载 N 首 · 占用 X</code>，右侧文字按钮「更改目录」；未设置时标题「未设置下载目录」+ 提示「选一个目录后才能下载歌曲与离线保存」+「选择目录」；目录无写权限时路径位置换成红色提示「下载目录无写入权限，请重新选择」。<br><b>Tab：</b>已下载 / 下载中，选中项 primary + 2dp 下划线。<b>ActionBar：</b>「播放全部」（可播放时 primary，否则灰）+ 搜索图标 + 「管理」。<br><b>歌曲行：</b>44dp 封面 + 歌名（单行省略）+ 歌手 · 文件大小 + ⋮（「删除本地文件」<code>dm_action_delete</code>）；点按播放，长按进入多选。搜索展开后插入 <code>OutlinedTextField</code>（占位「搜索已下载歌曲」，无命中显示「没有匹配的已下载歌曲」）。空态：标题「还没有已下载的歌曲」+ 提示「可在歌单详情或播放页点下载，离线也能听」。</p>
+</figure>
+
+<!-- ⑪ 未设置下载目录 -->
+<figure class="fig" id="scr-dm-unset">
+  <div class="cap"><b>⑪ 下载管理 · 未设置下载目录（空态）</b><em>dm_dir_unset / dm_dir_unset_hint / dm_pick_dir · dm_downloaded_empty_title / hint</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">下载管理</h1></div><button class="ibtn"><svg class="ic muted"><use href="#i-tune"/></svg></button></div></div>
+      <div class="scroll">
+        <div style="margin:2px 14px 6px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);padding:11px 14px;display:flex;align-items:center;gap:12px">
+          <span style="width:40px;height:40px;border-radius:12px;background:var(--c-high);display:grid;place-items:center;color:var(--on-surface-variant);flex:none"><svg class="ic ic-20"><use href="#i-folder"/></svg></span>
+          <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">未设置下载目录</div><div style="font-size:11px;color:var(--on-surface-variant)">选一个目录后才能下载歌曲与离线保存</div></div>
+          <span style="font-size:12.5px;font-weight:600;color:var(--primary);flex:none">选择目录</span>
+        </div>
+        <div style="display:flex;gap:22px;padding:4px 18px 6px">
+          <span style="font-size:13.5px;font-weight:700;color:var(--primary);border-bottom:2px solid var(--primary);padding-bottom:5px">已下载</span>
+          <span style="font-size:13.5px;color:var(--on-surface-variant);padding-bottom:5px">下载中</span>
+        </div>
+        <div class="empty" style="padding-top:56px">
+          <div class="halo"><svg class="ic"><use href="#i-download"/></svg></div>
+          <div class="et">还没有已下载的歌曲</div>
+          <div class="es">可在歌单详情或播放页点下载，离线也能听</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>规则：</b>下载目录未设置时，已下载列表为空态（标题 + 提示 + 圆形图标底）；「下载中」Tab 空态为标题「暂无下载任务」+ 提示「在歌单详情或播放页开始下载后会显示在这里」。目录选择走系统 SAF 目录选择器（<code>pickDir.launch(null)</code>），授权持久化保存。</p>
+</figure>
+
+<!-- ⑫ 下载中 -->
+<figure class="fig" id="scr-dm-active">
+  <div class="cap"><b>⑫ 下载管理 · 下载中（任务卡 + 逐曲状态 + 仅 Wi-Fi）</b><em>dm_tasks_title / dm_cancel_all / DownloadTaskCard / DownloadTrackCard / WifiSwitchCard</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">下载管理</h1></div><button class="ibtn"><svg class="ic muted"><use href="#i-tune"/></svg></button></div></div>
+      <div class="scroll">
+        <div style="margin:2px 14px 6px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);padding:11px 14px;display:flex;align-items:center;gap:12px">
+          <span style="width:40px;height:40px;border-radius:12px;background:var(--primary-container);display:grid;place-items:center;color:var(--primary);flex:none"><svg class="ic ic-20"><use href="#i-folder"/></svg></span>
+          <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">下载目录</div><div style="font-size:11px;color:var(--on-surface-variant)">Download/WindTone</div><div style="font-size:11px;color:var(--on-surface-variant)">已下载 12 首 · 占用 486.2 MB</div></div>
+          <span style="font-size:12.5px;font-weight:600;color:var(--primary);flex:none">更改目录</span>
+        </div>
+        <div style="display:flex;gap:22px;padding:4px 18px 6px">
+          <span style="font-size:13.5px;color:var(--on-surface-variant);padding-bottom:5px">已下载</span>
+          <span style="font-size:13.5px;font-weight:700;color:var(--primary);border-bottom:2px solid var(--primary);padding-bottom:5px">下载中</span>
+        </div>
+        <div style="display:flex;align-items:center;padding:2px 16px 4px"><span style="flex:1;font-size:12px;font-weight:600;color:var(--on-surface-variant)">下载任务</span><span style="font-size:12.5px;font-weight:600;color:var(--primary)">全部取消</span></div>
+        <!-- 任务卡 -->
+        <div style="margin:0 14px 8px;border-radius:16px;background:var(--c-low);box-shadow:var(--sh-1);padding:12px 14px">
+          <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13.5px;font-weight:700;flex:1">整单离线下载 · 周杰伦合集</span><span style="font-size:11px;color:var(--primary);font-weight:600">下载中</span></div>
+          <div style="font-size:11.5px;color:var(--on-surface-variant);margin-top:4px">已完成 18 / 38 · 失败 1</div>
+          <div style="height:4px;border-radius:4px;background:var(--c-highest);margin-top:8px"><i style="display:block;width:47%;height:4px;border-radius:4px;background:var(--primary)"></i></div>
+          <div style="font-size:11px;color:var(--on-surface-variant);margin-top:6px">正在下载：晴天.flac</div>
+          <div style="display:flex;gap:4px;margin-top:8px"><span class="btn text sm">取消任务</span><span class="btn text sm">重试失败曲目</span><span class="btn text sm">清除记录</span></div>
+        </div>
+        <!-- 逐曲卡片 -->
+        <div style="padding:0 14px 18px">
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);margin-bottom:6px">
+            <div class="cov c1" style="width:44px;height:44px"><svg><use href="#i-note"/></svg></div>
+            <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">晴天</div><div style="font-size:11px;color:var(--on-surface-variant)">周杰伦 · 无损 · 下载中 62%</div><div style="height:3px;border-radius:3px;background:var(--c-highest);margin-top:5px"><i style="display:block;width:62%;height:3px;border-radius:3px;background:var(--primary)"></i></div></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);margin-bottom:6px">
+            <div class="cov c2" style="width:44px;height:44px"><svg><use href="#i-note"/></svg></div>
+            <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">七里香</div><div style="font-size:11px;color:var(--on-surface-variant)">周杰伦 · 无损 · 等待中</div></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);margin-bottom:6px">
+            <div class="cov c4" style="width:44px;height:44px"><svg><use href="#i-note"/></svg></div>
+            <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">以父之名</div><div style="font-size:11px;color:var(--error)">周杰伦 · 下载失败</div></div>
+            <span class="btn text sm">重试</span>
+          </div>
+          <!-- 仅 Wi-Fi -->
+          <div style="display:flex;align-items:center;gap:10px;margin-top:10px;padding:11px 14px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1)">
+            <div style="flex:1"><div style="font-size:13.5px;font-weight:500">仅 Wi-Fi 下载</div><div style="font-size:11px;color:var(--on-surface-variant)">用移动网络下载整张歌单会消耗大量流量</div></div>
+            <span class="switch on"><i></i></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>任务卡 <code>DownloadTaskCard</code>：</b>标题「整单离线下载 · {歌单名}」+ 状态（下载中 <code>dm_task_running</code> / 已完成 <code>dm_task_completed</code> / 已取消 <code>dm_task_canceled</code> / 失败 <code>dm_task_failed</code>）；统计 <code>完成 N / M · 失败 K</code>；进度条；当前曲 <code>正在下载：{歌名}</code>；操作按钮按状态显示：取消任务 / 重试失败曲目 / 清除记录。列表头右侧 <code>全部取消</code> 仅在有 RUNNING 任务时出现。<br><b>逐曲卡 <code>DownloadTrackCard</code>：</b>封面 + 歌名 + 歌手 · 音质 · 状态（等待中 / 下载中 N% / 已完成 / 下载失败 / 已取消），已完成曲目自动隐藏（在已下载页可见）。底部常驻「仅 Wi-Fi 下载」开关卡（提示：用移动网络下载整张歌单会消耗大量流量）。</p>
+</figure>
+
+<!-- ⑬ 多选管理 -->
+<figure class="fig" id="scr-dm-manage">
+  <div class="cap"><b>⑬ 已下载 · 多选管理态</b><em>SelectionBar · dm_select_count / dm_select_all / dm_select_delete / dm_select_done · 长按进入</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">下载管理</h1></div><button class="ibtn"><svg class="ic muted"><use href="#i-tune"/></svg></button></div></div>
+      <div class="scroll">
+        <div style="margin:2px 14px 6px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);padding:11px 14px;display:flex;align-items:center;gap:12px">
+          <span style="width:40px;height:40px;border-radius:12px;background:var(--primary-container);display:grid;place-items:center;color:var(--primary);flex:none"><svg class="ic ic-20"><use href="#i-folder"/></svg></span>
+          <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">下载目录</div><div style="font-size:11px;color:var(--on-surface-variant)">Download/WindTone</div><div style="font-size:11px;color:var(--on-surface-variant)">已下载 12 首 · 占用 486.2 MB</div></div>
+          <span style="font-size:12.5px;font-weight:600;color:var(--primary);flex:none">更改目录</span>
+        </div>
+        <div style="display:flex;gap:22px;padding:4px 18px 6px">
+          <span style="font-size:13.5px;font-weight:700;color:var(--primary);border-bottom:2px solid var(--primary);padding-bottom:5px">已下载</span>
+          <span style="font-size:13.5px;color:var(--on-surface-variant);padding-bottom:5px">下载中</span>
+        </div>
+        <!-- SelectionBar -->
+        <div style="display:flex;align-items:center;padding:2px 14px 6px">
+          <span style="flex:1;font-size:12.5px;color:var(--on-surface-variant)">已选 2 项</span>
+          <span style="font-size:12.5px;font-weight:600;color:var(--primary);padding:6px 6px">全选</span>
+          <span style="font-size:12.5px;font-weight:600;color:var(--error);padding:6px 6px">删除</span>
+          <span style="font-size:12.5px;font-weight:600;color:var(--primary);padding:6px 6px">完成</span>
+        </div>
+        <div style="padding:0 14px 18px">
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:14px;background:var(--primary-container);box-shadow:var(--sh-1);margin-bottom:6px">
+            <span class="checkbox on"><svg class="ic ic-13"><use href="#i-check"/></svg></span>
+            <div class="cov c2" style="width:44px;height:44px"><svg><use href="#i-note"/></svg></div>
+            <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">夜航星</div><div style="font-size:11px;color:var(--on-surface-variant)">不才 · 38.6 MB</div></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);margin-bottom:6px">
+            <span class="checkbox"><svg class="ic ic-13"><use href="#i-check"/></svg></span>
+            <div class="cov c4" style="width:44px;height:44px"><svg><use href="#i-note"/></svg></div>
+            <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">起风了</div><div style="font-size:11px;color:var(--on-surface-variant)">买辣椒也用券 · 8.4 MB</div></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:14px;background:var(--primary-container);box-shadow:var(--sh-1);margin-bottom:6px">
+            <span class="checkbox on"><svg class="ic ic-13"><use href="#i-check"/></svg></span>
+            <div class="cov c1" style="width:44px;height:44px"><svg><use href="#i-note"/></svg></div>
+            <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">晴天</div><div style="font-size:11px;color:var(--on-surface-variant)">周杰伦 · 32.1 MB</div></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1)">
+            <span class="checkbox"><svg class="ic ic-13"><use href="#i-check"/></svg></span>
+            <div class="cov c3" style="width:44px;height:44px"><svg><use href="#i-note"/></svg></div>
+            <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">海阔天空</div><div style="font-size:11px;color:var(--on-surface-variant)">Beyond · 41.8 MB</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>规则：</b>未选择时 ActionBar 为「播放全部 / 搜索 / 管理」；进入多选（点「管理」或长按任意行）后整行替换为 <code>SelectionBar</code>：<code>已选 N 项</code> + 全选 + 删除（有选中项时 error 色，否则灰）+ 完成。多选时每行左侧出现 <code>Checkbox</code>，选中行背景 primaryContainer，⋮ 菜单隐藏。切 Tab 自动退出多选。点「删除」后在 <code>pendingDelete</code> 非空时弹确认框（见 ⑭），确认后调用删除并从 Snackbar 提示 <code>已删除 N 首已下载歌曲</code> / 失败 <code>删除失败，文件可能已被移走</code>。</p>
+</figure>
+
+<!-- ⑭ 删除已下载确认 -->
+<figure class="fig" id="scr-dm-delete">
+  <div class="cap"><b>⑭ 删除已下载歌曲 · 确认</b><em>dm_delete_title / dm_delete_text_many / dm_delete_confirm / dm_cancel</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">下载管理</h1></div><button class="ibtn"><svg class="ic muted"><use href="#i-tune"/></svg></button></div></div>
+      <div class="scroll">
+        <div style="margin:2px 14px 6px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);padding:11px 14px;display:flex;align-items:center;gap:12px">
+          <span style="width:40px;height:40px;border-radius:12px;background:var(--primary-container);display:grid;place-items:center;color:var(--primary);flex:none"><svg class="ic ic-20"><use href="#i-folder"/></svg></span>
+          <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">下载目录</div><div style="font-size:11px;color:var(--on-surface-variant)">Download/WindTone</div><div style="font-size:11px;color:var(--on-surface-variant)">已下载 12 首 · 占用 486.2 MB</div></div>
+        </div>
+      </div>
+      <div class="dim"></div>
+      <div class="dialog" style="width:304px">
+        <div class="dlg-title" style="font-size:16px">删除已下载歌曲？</div>
+        <div class="dlg-body">将从下载目录删除 2 首已下载歌曲的本地文件，需要时可重新下载。</div>
+        <div class="dlg-actions"><button class="btn text">取消</button><button class="btn text danger">删除</button></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>两套文案：</b>单首 <code>将从下载目录删除「{歌名}」的本地文件，需要时可重新下载。</code>；多首 <code>将从下载目录删除 N 首已下载歌曲的本地文件，需要时可重新下载。</code>。确认按钮「删除」<code>dm_delete_confirm</code>（error 色文字），取消 <code>dm_cancel</code>。删除只移除下载目录中的本地文件，不动云盘源文件与曲库其它来源。</p>
+</figure>
+
+<!-- ⑮ 整单离线下载弹层 -->
+<figure class="fig" id="scr-dl-sheet">
+  <div class="cap"><b>⑮ 整单离线下载弹层（歌单详情点「下载」）</b><em>PlaylistDownloadSheet.kt · dl_title · 目录状态 · 下载音质 · 仅 Wi-Fi · 已离线 / 进度 / 操作</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">周杰伦合集</h1></div><button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+      <div class="scroll"><div style="padding:8px 16px"><div class="cov c1" style="width:64px;height:64px;border-radius:16px;float:left;margin-right:12px"><svg><use href="#i-note"/></svg></div><div style="font-size:16px;font-weight:700;padding-top:4px">周杰伦合集</div><div style="font-size:12px;color:var(--on-surface-variant);margin-top:4px">38 首 · 来源：云盘</div></div></div>
+      <div class="dim"></div>
+      <div class="sheet" style="max-height:88%;padding:0 20px 14px">
+        <div class="handle"></div>
+        <div class="sheet-title">整单离线下载 · 周杰伦合集</div>
+        <div style="border-radius:12px;background:var(--c-high);padding:10px 12px;font-size:12px;line-height:1.6">保存到已授权的下载目录
+          <div style="font-size:11px;color:var(--on-surface-variant);margin-top:2px">下载目录已占用 486.2 MB · 播放缓存 128.0 MB</div>
+        </div>
+        <div style="font-size:12px;font-weight:600;color:var(--on-surface-variant);margin:12px 0 6px">下载音质</div>
+        <div class="chips tight">
+          <span class="chip">标准</span><span class="chip">较高</span><span class="chip pri">无损</span><span class="chip">Hi-Res</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
+          <div style="flex:1"><div style="font-size:13.5px;font-weight:500">仅 Wi-Fi 下载</div><div style="font-size:11px;color:var(--on-surface-variant)">用移动网络下载整张歌单会消耗大量流量</div></div>
+          <span class="switch on"><i></i></span>
+        </div>
+        <div style="margin-top:12px;font-size:12px;font-weight:600;color:var(--on-surface-variant)">已离线 12 首 / 38</div>
+        <!-- 任务进行中状态 -->
+        <div style="margin-top:8px;border-radius:12px;background:var(--c-high);padding:10px 12px">
+          <div style="font-size:12.5px;font-weight:600">已完成 18 / 38 · 失败 1</div>
+          <div style="height:4px;border-radius:4px;background:var(--c-highest);margin-top:8px"><i style="display:block;width:47%;height:4px;border-radius:4px;background:var(--primary)"></i></div>
+          <div style="font-size:11px;color:var(--on-surface-variant);margin-top:6px">正在处理：晴天.flac</div>
+          <div style="font-size:11px;color:var(--error);margin-top:4px">以父之名：下载失败</div>
+          <div style="display:flex;gap:4px;margin-top:6px"><span class="btn text sm">取消任务</span><span class="btn text sm">重试失败曲目</span><span class="btn text sm">清除记录</span></div>
+        </div>
+        <div style="display:flex;align-items:center;margin-top:8px">
+          <span style="font-size:12.5px;font-weight:600;color:var(--primary);padding:8px 0">下载管理</span>
+          <span style="flex:1"></span>
+          <span style="font-size:12.5px;font-weight:600;color:var(--primary);padding:8px 0">关闭</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>分区：</b>标题「整单离线下载 · {歌单名}」→ 目录状态卡（未选目录：<code>还没有选择下载目录，请先到「设置 → 在线」选择保存目录</code> + 按钮「去设置选择目录」；已就绪：<code>保存到已授权的下载目录</code> + 占用 <code>下载目录已占用 X · 播放缓存 Y</code>）→ 下载音质 <code>FlowRow</code> FilterChip（标准 / 较高 / 无损 / Hi-Res 等，<code>q.shortLabel</code>）→ 仅 Wi-Fi 下载开关 → <code>已离线 N 首 / M</code> → 任务状态（无任务时主按钮 <code>开始下载 N 首</code>；进行中显示 <code>已完成 N / M · 失败 K</code>、进度条、<code>正在处理：{歌名}</code>、失败原因 + 取消任务 / 重试失败曲目 / 清除记录；完成 <code>整单下载完成</code> / 取消 <code>已取消</code>）→ 底部「下载管理」（跳下载管理页并关闭弹层）与「关闭」。无任务且部分已离线时主按钮为 <code>开始下载 {待下首数} 首</code>，全部已离线时为「关闭」等只读状态。</p>
+</figure>
+
+  </div>
+</section>
+
+<!-- ============================================================ 组三：曲库工具 -->
+<section class="sec" id="sec-on-tools">
+  <div class="sec-hd"><h2>九、云盘 · 曲库工具（重复清理 / 听歌日历 / 收听报告 / 曲库统计）</h2><span>DuplicateCleanupScreen.kt · ListenCalendarScreen.kt · ListeningReportScreen.kt · LibraryStatsScreen.kt</span></div>
+  <div class="board">
+
+<!-- ⑯ 重复清理 · 初始 -->
+<figure class="fig" id="scr-dup-empty">
+  <div class="cap"><b>⑯ 重复歌曲清理 · 初始（判定口径说明）</b><em>DuplicateCleanupScreen.kt · 返回 + 标题「重复歌曲清理」· dup_rules · 开始扫描</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">重复歌曲清理</h1></div></div></div>
+      <div class="scroll">
+        <div style="padding:8px 16px 18px">
+          <div style="border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);padding:12px 14px;font-size:12px;color:var(--on-surface-variant);line-height:1.7">判定口径：标题 + 歌手 + 时长（精确到秒）三者完全一致才算重复 —— 刻意保守，宁可漏判也不会把《加州旅馆》的现场版和录音室版当成同一首。<br>每组保留一首（优先文件更大、其次更早入库的那份），其余移出曲库。<br>移出曲库不会删除文件，也不会丢收藏与播放统计，可在「关于与诊断」里恢复。</div>
+          <div style="margin-top:16px;height:44px;border-radius:22px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700">开始扫描</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>判定口径（<code>dup_rules</code>）：</b>标题 + 歌手 + 时长（精确到秒）三者完全一致才算重复——刻意保守，宁可漏判也不误伤现场版 / 录音室版；每组保留一首（优先文件更大、其次更早入库），其余打上「已移出曲库」标记，<b>不删文件、不丢收藏与播放统计</b>，可在设置「曲库与存储 → 恢复已移出曲库的歌曲」恢复。入口：设置 → 曲库与存储 → 数据与存储 → 重复歌曲清理。</p>
+</figure>
+
+<!-- ⑰ 重复清理 · 结果 -->
+<figure class="fig" id="scr-dup-result">
+  <div class="cap"><b>⑰ 重复歌曲清理 · 扫描结果</b><em>dup_found「发现 N 组重复，可移出 M 首」· GroupCard / CopyRow（保留 · 移出）· dup_remove_n</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">重复歌曲清理</h1></div></div></div>
+      <div class="scroll">
+        <div style="padding:8px 16px 18px">
+          <div style="font-size:12.5px;font-weight:600;color:var(--on-surface-variant);margin-bottom:8px">发现 2 组重复，可移出 2 首</div>
+          <!-- 组 1 -->
+          <div style="border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);padding:10px 12px;margin-bottom:10px">
+            <div style="font-size:12.5px;font-weight:700;margin-bottom:6px">晴天</div>
+            <div style="display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:10px;background:var(--primary-container);margin-bottom:4px">
+              <span style="font-size:10.5px;font-weight:700;color:var(--primary);padding:2px 7px;border-radius:999px;background:var(--c-low)">保留</span>
+              <div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600">晴天</div><div style="font-size:10.5px;color:var(--on-surface-variant)">周杰伦 · 04:29 · 32.1 MB</div></div>
+              <svg class="ic ic-18" style="color:var(--primary)"><use href="#i-check"/></svg>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:10px;background:var(--c-high)">
+              <span style="font-size:10.5px;font-weight:700;color:var(--on-surface-variant);padding:2px 7px;border-radius:999px;background:var(--c-low)">移出</span>
+              <div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600">晴天</div><div style="font-size:10.5px;color:var(--on-surface-variant)">周杰伦 · 04:29 · 10.8 MB</div></div>
+            </div>
+          </div>
+          <!-- 组 2 -->
+          <div style="border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);padding:10px 12px;margin-bottom:10px">
+            <div style="font-size:12.5px;font-weight:700;margin-bottom:6px">夜航星</div>
+            <div style="display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:10px;background:var(--primary-container);margin-bottom:4px">
+              <span style="font-size:10.5px;font-weight:700;color:var(--primary);padding:2px 7px;border-radius:999px;background:var(--c-low)">保留</span>
+              <div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600">夜航星</div><div style="font-size:10.5px;color:var(--on-surface-variant)">不才 · 05:12 · 38.6 MB</div></div>
+              <svg class="ic ic-18" style="color:var(--primary)"><use href="#i-check"/></svg>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:10px;background:var(--c-high)">
+              <span style="font-size:10.5px;font-weight:700;color:var(--on-surface-variant);padding:2px 7px;border-radius:999px;background:var(--c-low)">移出</span>
+              <div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600">夜航星</div><div style="font-size:10.5px;color:var(--on-surface-variant)">不才 · 05:12 · 9.2 MB</div></div>
+            </div>
+          </div>
+          <div style="height:44px;border-radius:22px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700">移出这 2 首重复歌曲</div>
+          <div style="display:flex;justify-content:center;gap:6px;margin-top:4px"><span class="btn text sm">清除扫描结果</span><span class="btn text sm">重新扫描</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>结果区：</b>顶部统计 <code>发现 N 组重复，可移出 M 首</code>；每组 <code>GroupCard</code>：组标题（歌名）+ 保留行（primaryContainer 底、「保留」胶囊、勾选图标）+ 若干移出行（surfaceContainerHigh 底、「移出」胶囊），每行副标题 <code>dup_meta = "%1$s · %2$s · %3$s"</code>（歌手 · 时长 · 文件大小）。底部主按钮「移出这 N 首重复歌曲」→ 确认框（⑱）；下方文字按钮「清除扫描结果」<code>dup_clear_results</code> 与「重新扫描」<code>dup_rescan</code>。<br><b>其它状态：</b>扫描中显示 <code>正在比对…</code>（进度圈 + 文案）；无重复显示 <code>没有发现重复歌曲。</code> + 描边按钮「重新扫描」。</p>
+</figure>
+
+<!-- ⑱ 重复清理 · 确认 -->
+<figure class="fig" id="scr-dup-confirm">
+  <div class="cap"><b>⑱ 移出重复歌曲 · 确认对话框</b><em>dup_confirm_title「移出 N 首重复歌曲？」· dup_confirm_body · dup_confirm_action「移出」/ cancel「取消」</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">重复歌曲清理</h1></div></div></div>
+      <div class="scroll">
+        <div style="padding:8px 16px">
+          <div style="border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);padding:10px 12px;opacity:.6"><div style="font-size:12.5px;font-weight:700">晴天</div><div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">保留 · 周杰伦 · 04:29 · 32.1 MB<br>移出 · 周杰伦 · 04:29 · 10.8 MB</div></div>
+        </div>
+      </div>
+      <div class="dim"></div>
+      <div class="dialog" style="width:310px">
+        <div class="dlg-title" style="font-size:16px">移出 2 首重复歌曲？</div>
+        <div class="dlg-body">这 2 首会从曲库中移出（打上「已移出曲库」标记）：<br>· 音频文件不会被删除；<br>· 收藏、播放统计、列表里的条目也会一并从曲库视图中隐藏，但数据保留；<br>· 重新扫描不会再收回来，直到你在「关于与诊断 → 恢复已移出曲库的歌曲」里恢复。<br><br>提交前请确认上面每一组「保留」的那首确实是你要留的。</div>
+        <div class="dlg-actions"><button class="btn text">取消</button><button class="btn text danger">移出</button></div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>后果说明（<code>dup_confirm_body</code>）：</b>确认后只是把重复曲打上「已移出曲库」标记并从曲库视图隐藏（含收藏 / 播放统计 / 列表条目），音频文件不删除、数据保留；重新扫描不会收回，需在「关于与诊断 → 恢复已移出曲库的歌曲」手动恢复。按钮：取消 <code>cancel</code>，确认「移出」（error 色文字）。</p>
+</figure>
+
+<!-- ⑲ 听歌日历 -->
+<figure class="fig" id="scr-cal">
+  <div class="cap"><b>⑲ 听歌日历（月度热力格 + 当日摘要）</b><em>ListenCalendarScreen.kt · cal_title · 月份切换 · MonthSummary · HeatGrid · cal_pick_day / cal_day_listened / cal_day_empty / cal_hint</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">听歌日历</h1></div></div></div>
+      <div class="scroll">
+        <div style="padding:6px 18px 16px">
+          <!-- 月份切换 -->
+          <div style="display:flex;align-items:center;padding:2px 0 8px">
+            <button class="ibtn"><svg class="ic muted"><use href="#i-back"/></svg></button>
+            <div style="flex:1;text-align:center;font-size:16px;font-weight:600">2026 年 12 月</div>
+            <button class="ibtn" style="opacity:.35"><svg class="ic"><use href="#i-chevron"/></svg></button>
+          </div>
+          <!-- 月统计 -->
+          <div style="display:flex;gap:8px;margin-bottom:12px">
+            <div style="flex:1;text-align:center;padding:10px 4px;border-radius:12px;background:var(--c-low);box-shadow:var(--sh-1)"><div style="font-size:10.5px;color:var(--on-surface-variant)">本月合计</div><div style="font-size:13px;font-weight:600;margin-top:3px">18 小时 42 分</div></div>
+            <div style="flex:1;text-align:center;padding:10px 4px;border-radius:12px;background:var(--c-low);box-shadow:var(--sh-1)"><div style="font-size:10.5px;color:var(--on-surface-variant)">有听的日子</div><div style="font-size:13px;font-weight:600;margin-top:3px">19 天</div></div>
+            <div style="flex:1;text-align:center;padding:10px 4px;border-radius:12px;background:var(--c-low);box-shadow:var(--sh-1)"><div style="font-size:10.5px;color:var(--on-surface-variant)">单日最多</div><div style="font-size:13px;font-weight:600;margin-top:3px">3 小时 05 分</div></div>
+          </div>
+          <!-- 热力格：7 列 -->
+          <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:10px;color:var(--on-surface-variant);margin-bottom:4px">
+            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">
+            <span style="height:30px;border-radius:8px;background:var(--c-high)"></span><span style="height:30px;border-radius:8px;background:var(--c-high)"></span>
+            <span style="height:30px;border-radius:8px;background:rgba(250,45,72,.22)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.42)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.68)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.88)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.35)"></span>
+            <span style="height:30px;border-radius:8px;background:rgba(250,45,72,.5)"></span><span style="height:30px;border-radius:8px;background:var(--c-high)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.28)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.6)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.18)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.78)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.46)"></span>
+            <span style="height:30px;border-radius:8px;background:var(--c-high)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.3)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.55)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.24)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.72)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.4)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.9)"></span>
+            <span style="height:30px;border-radius:8px;background:rgba(250,45,72,.2)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.48)"></span><span style="height:30px;border-radius:8px;outline:2px solid var(--primary);outline-offset:-2px;background:rgba(250,45,72,.62)"></span><span style="height:30px;border-radius:8px;background:var(--c-high)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.34)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.52)"></span><span style="height:30px;border-radius:8px;background:rgba(250,45,72,.28)"></span>
+            <span style="height:30px;border-radius:8px;background:var(--c-high)"></span><span style="height:30px;border-radius:8px;background:var(--c-high)"></span><span style="height:30px;border-radius:8px;background:var(--c-high)"></span><span style="height:30px;border-radius:8px;background:var(--c-high)"></span><span style="height:30px;border-radius:8px;background:var(--c-high)"></span><span style="height:30px;border-radius:8px;background:var(--c-high)"></span><span style="height:30px;border-radius:8px;background:var(--c-high)"></span>
+          </div>
+          <div style="font-size:10.5px;color:var(--on-surface-variant);margin-top:8px;line-height:1.6">色块深浅表示当日收听时长；数据来自本机听歌小时桶，不上传。</div>
+          <!-- 当日摘要卡 -->
+          <div style="margin-top:12px;border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);padding:12px 14px">
+            <div style="font-size:12px;font-weight:600;color:var(--on-surface-variant)">12 月 23 日</div>
+            <div style="font-size:14px;font-weight:600;margin-top:4px">收听 2 小时 16 分</div>
+            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:3px">最常听：周杰伦 · 晴天（4 次）</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>结构：</b>顶栏返回 + 「听歌日历」；内容区：月份切换（左箭头 <code>上个月</code> / 居中 <code>2026 年 12 月</code>（titleMedium SemiBold）/ 右箭头 <code>下个月</code>，到达当前月时禁用）→ 月统计三卡「本月合计 / 有听的日子（<code>N 天</code>）/ 单日最多（无数据为「—」<code>cal_em_dash</code>）」→ <code>HeatGrid</code> 七列热力格（周一开头，色块深浅 = 当日收听时长）→ 提示 <code>cal_hint</code>「色块深浅表示当日收听时长；数据来自本机听歌小时桶，不上传。」→ 点选某一天下方卡片显示摘要：未选时「点选某一天查看摘要」<code>cal_pick_day</code>；有记录「收听 X」<code>cal_day_listened</code>；无记录「这一天还没有收听记录」<code>cal_day_empty</code>。加载中显示 <code>cal_loading</code>「正在统计…」。<br><b>入口：</b>收听报告页顶部的「听歌日历」胶囊。</p>
+</figure>
+
+<!-- ⑳ 收听报告 -->
+<figure class="fig" id="scr-lr">
+  <div class="cap"><b>⑳ 收听报告（近 7 / 30 天 · 全部 / 本地 / 洛雪 / 云盘）</b><em>ListeningReportScreen.kt · lib_listening_report · lr_span_days · StatGrid · DayCurve · HourBars · TopList</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">收听报告</h1></div></div></div>
+      <div class="scroll">
+        <div style="padding:4px 18px 18px">
+          <div class="chips tight" style="margin-bottom:6px;gap:6px"><span class="chip">近 7 天</span><span class="chip pri">近 30 天</span></div>
+          <div class="chips tight" style="margin-bottom:6px;gap:6px"><span class="chip pri">全部</span><span class="chip outline">本地</span><span class="chip outline">洛雪</span><span class="chip outline">云盘</span></div>
+          <div style="margin-bottom:12px"><span class="chip outline">听歌日历</span></div>
+          <!-- StatGrid 4 项 -->
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div style="border-radius:12px;background:var(--c-low);box-shadow:var(--sh-1);padding:10px 12px"><div style="font-size:10.5px;color:var(--on-surface-variant)">累计收听</div><div style="font-size:14px;font-weight:600;margin-top:2px">41 小时 08 分</div></div>
+            <div style="border-radius:12px;background:var(--c-low);box-shadow:var(--sh-1);padding:10px 12px"><div style="font-size:10.5px;color:var(--on-surface-variant)">日均</div><div style="font-size:14px;font-weight:600;margin-top:2px">1 小时 22 分</div></div>
+            <div style="border-radius:12px;background:var(--c-low);box-shadow:var(--sh-1);padding:10px 12px"><div style="font-size:10.5px;color:var(--on-surface-variant)">有收听的天数</div><div style="font-size:14px;font-weight:600;margin-top:2px">26 天</div></div>
+            <div style="border-radius:12px;background:var(--c-low);box-shadow:var(--sh-1);padding:10px 12px"><div style="font-size:10.5px;color:var(--on-surface-variant)">最常听的时段</div><div style="font-size:14px;font-weight:600;margin-top:2px">21:00–22:00</div></div>
+          </div>
+          <!-- 每日收听时长 -->
+          <div style="font-size:12.5px;font-weight:700;margin:14px 0 6px">每日收听时长</div>
+          <div style="border-radius:12px;background:var(--c-low);box-shadow:var(--sh-1);padding:12px">
+            <div style="display:flex;align-items:flex-end;gap:2px;height:64px">
+              <i style="flex:1;height:18%;background:var(--primary);opacity:.55;border-radius:2px 2px 0 0"></i><i style="flex:1;height:34%;background:var(--primary);opacity:.6;border-radius:2px 2px 0 0"></i><i style="flex:1;height:22%;background:var(--primary);opacity:.5;border-radius:2px 2px 0 0"></i><i style="flex:1;height:52%;background:var(--primary);opacity:.7;border-radius:2px 2px 0 0"></i><i style="flex:1;height:40%;background:var(--primary);opacity:.62;border-radius:2px 2px 0 0"></i><i style="flex:1;height:66%;background:var(--primary);opacity:.8;border-radius:2px 2px 0 0"></i><i style="flex:1;height:30%;background:var(--primary);opacity:.55;border-radius:2px 2px 0 0"></i><i style="flex:1;height:74%;background:var(--primary);opacity:.86;border-radius:2px 2px 0 0"></i><i style="flex:1;height:46%;background:var(--primary);opacity:.66;border-radius:2px 2px 0 0"></i><i style="flex:1;height:58%;background:var(--primary);opacity:.74;border-radius:2px 2px 0 0"></i><i style="flex:1;height:90%;background:var(--primary);opacity:.95;border-radius:2px 2px 0 0"></i><i style="flex:1;height:38%;background:var(--primary);opacity:.6;border-radius:2px 2px 0 0"></i><i style="flex:1;height:62%;background:var(--primary);opacity:.78;border-radius:2px 2px 0 0"></i><i style="flex:1;height:28%;background:var(--primary);opacity:.52;border-radius:2px 2px 0 0"></i>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--on-surface-variant);margin-top:5px"><span>11-22</span><span>12-06</span><span>今天</span></div>
+          </div>
+          <!-- 时段分布 -->
+          <div style="font-size:12.5px;font-weight:700;margin:14px 0 6px">时段分布</div>
+          <div style="border-radius:12px;background:var(--c-low);box-shadow:var(--sh-1);padding:12px">
+            <div style="display:flex;align-items:flex-end;gap:2px;height:48px">
+              <i style="flex:1;height:8%;background:var(--primary);opacity:.35;border-radius:2px 2px 0 0"></i><i style="flex:1;height:6%;background:var(--primary);opacity:.35;border-radius:2px 2px 0 0"></i><i style="flex:1;height:5%;background:var(--primary);opacity:.35;border-radius:2px 2px 0 0"></i><i style="flex:1;height:5%;background:var(--primary);opacity:.35;border-radius:2px 2px 0 0"></i><i style="flex:1;height:6%;background:var(--primary);opacity:.35;border-radius:2px 2px 0 0"></i><i style="flex:1;height:8%;background:var(--primary);opacity:.35;border-radius:2px 2px 0 0"></i><i style="flex:1;height:18%;background:var(--primary);opacity:.55;border-radius:2px 2px 0 0"></i><i style="flex:1;height:36%;background:var(--primary);opacity:.68;border-radius:2px 2px 0 0"></i><i style="flex:1;height:44%;background:var(--primary);opacity:.75;border-radius:2px 2px 0 0"></i><i style="flex:1;height:30%;background:var(--primary);opacity:.62;border-radius:2px 2px 0 0"></i><i style="flex:1;height:24%;background:var(--primary);opacity:.58;border-radius:2px 2px 0 0"></i><i style="flex:1;height:28%;background:var(--primary);opacity:.6;border-radius:2px 2px 0 0"></i><i style="flex:1;height:46%;background:var(--primary);opacity:.76;border-radius:2px 2px 0 0"></i><i style="flex:1;height:40%;background:var(--primary);opacity:.7;border-radius:2px 2px 0 0"></i><i style="flex:1;height:34%;background:var(--primary);opacity:.64;border-radius:2px 2px 0 0"></i><i style="flex:1;height:30%;background:var(--primary);opacity:.6;border-radius:2px 2px 0 0"></i><i style="flex:1;height:36%;background:var(--primary);opacity:.66;border-radius:2px 2px 0 0"></i><i style="flex:1;height:52%;background:var(--primary);opacity:.8;border-radius:2px 2px 0 0"></i><i style="flex:1;height:68%;background:var(--primary);opacity:.88;border-radius:2px 2px 0 0"></i><i style="flex:1;height:82%;background:var(--primary);opacity:.95;border-radius:2px 2px 0 0"></i><i style="flex:1;height:100%;background:var(--primary);border-radius:2px 2px 0 0"></i><i style="flex:1;height:78%;background:var(--primary);opacity:.9;border-radius:2px 2px 0 0"></i><i style="flex:1;height:42%;background:var(--primary);opacity:.72;border-radius:2px 2px 0 0"></i><i style="flex:1;height:20%;background:var(--primary);opacity:.5;border-radius:2px 2px 0 0"></i>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--on-surface-variant);margin-top:5px"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
+          </div>
+          <!-- 最常播放 -->
+          <div style="display:flex;align-items:center;margin:14px 0 6px"><span style="flex:1;font-size:12.5px;font-weight:700">最常播放</span><span style="font-size:12px;font-weight:600;color:var(--primary)">播放这个榜单</span></div>
+          <div style="border-radius:12px;background:var(--c-low);box-shadow:var(--sh-1);padding:4px 12px">
+            <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--outline-variant)"><span style="width:18px;font-size:12px;font-weight:700;color:var(--primary)">1</span><div class="cov c1" style="width:36px;height:36px;border-radius:10px"><svg><use href="#i-note"/></svg></div><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">晴天</div><div style="font-size:10.5px;color:var(--on-surface-variant)">周杰伦</div></div><span style="font-size:11px;color:var(--on-surface-variant)">86 次</span></div>
+            <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--outline-variant)"><span style="width:18px;font-size:12px;font-weight:700;color:var(--primary)">2</span><div class="cov c2" style="width:36px;height:36px;border-radius:10px"><svg><use href="#i-note"/></svg></div><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">夜航星</div><div style="font-size:10.5px;color:var(--on-surface-variant)">不才</div></div><span style="font-size:11px;color:var(--on-surface-variant)">64 次</span></div>
+            <div style="display:flex;align-items:center;gap:10px;padding:8px 0"><span style="width:18px;font-size:12px;font-weight:700;color:var(--on-surface-variant)">3</span><div class="cov c3" style="width:36px;height:36px;border-radius:10px"><svg><use href="#i-note"/></svg></div><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">海阔天空</div><div style="font-size:10.5px;color:var(--on-surface-variant)">Beyond</div></div><span style="font-size:11px;color:var(--on-surface-variant)">41 次</span></div>
+          </div>
+          <div style="font-size:12.5px;font-weight:700;margin:14px 0 6px">最长收听</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>顶部：</b>跨度胶囊 <code>近 7 天 / 近 30 天</code>（<code>REPORT_SPANS = [7, 30]</code>，<code>lr_span_days</code>）→ 音源筛选 <code>全部 / 本地 / 洛雪 / 云盘</code>（<code>ReportFilter</code>，同屏切换、不新增网络请求；从非曲库入口打开时可省略）→ 「听歌日历」胶囊。<br><b>概览 <code>StatGrid</code>：</b>累计收听 <code>lr_stat_total</code> / 日均 <code>lr_stat_avg_day</code> / 有收听的天数 <code>lr_stat_active_days</code>（<code>N 天</code>）/ 最常听的时段 <code>lr_stat_peak_hour</code>（<code>21:00–22:00</code>，无数据「—」）。<br><b>图表（自绘 Row + 权重 Box，不引图表库）：</b>每日收听时长 <code>DayCurve</code>（<code>lr_section_daily</code>，横轴首日 / 中点 / 今天 <code>lr_today_label</code>）· 时段分布 <code>HourBars</code>（<code>lr_section_hours</code>，0–23 时）· 最常播放（<code>lr_section_top_played</code>，标题右侧「播放这个榜单」<code>lr_play_chart</code>，每行 <code>N 次</code> <code>lr_play_count</code>）· 最长收听（<code>lr_section_top_listened</code>）。空态：<code>这段时间还没有播放记录</code> / <code>这段时间还没有收听记录</code>；加载中 <code>正在统计…</code>；宽屏限宽（<code>contentMaxWidth</code>），否则单根柱子会被拉得过宽。</p>
+</figure>
+
+<!-- ㉑ 曲库统计 -->
+<figure class="fig" id="scr-ls">
+  <div class="cap"><b>㉑ 曲库格式与容量（曲库统计）</b><em>LibraryStatsScreen.kt · ls_title · StatCard（5 项）· 按占用排序 FormatBar · 无损 / 有损 · footnote</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">曲库格式与容量</h1></div></div></div>
+      <div class="scroll">
+        <div style="padding:6px 16px 18px">
+          <!-- 统计 5 项 -->
+          <div style="border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);padding:4px 14px;margin-bottom:14px">
+            <div style="display:flex;align-items:center;padding:9px 0;border-bottom:1px solid var(--outline-variant)"><span style="flex:1;font-size:12.5px;color:var(--on-surface-variant)">歌曲总数</span><span style="font-size:13px;font-weight:600">1,286 首</span></div>
+            <div style="display:flex;align-items:center;padding:9px 0;border-bottom:1px solid var(--outline-variant)"><span style="flex:1;font-size:12.5px;color:var(--on-surface-variant)">合计占用</span><span style="font-size:13px;font-weight:600">46.8 GB</span></div>
+            <div style="display:flex;align-items:center;padding:9px 0;border-bottom:1px solid var(--outline-variant)"><span style="flex:1;font-size:12.5px;color:var(--on-surface-variant)">总时长</span><span style="font-size:13px;font-weight:600">92 小时 14 分</span></div>
+            <div style="display:flex;align-items:center;padding:9px 0;border-bottom:1px solid var(--outline-variant)"><span style="flex:1;font-size:12.5px;color:var(--on-surface-variant)">平均每首</span><span style="font-size:13px;font-weight:600">37.3 MB</span></div>
+            <div style="display:flex;align-items:center;padding:9px 0"><span style="flex:1;font-size:12.5px;color:var(--on-surface-variant)">格式种类</span><span style="font-size:13px;font-weight:600">5 种</span></div>
+          </div>
+          <!-- 按占用排序 -->
+          <div style="font-size:12px;font-weight:700;color:var(--on-surface-variant);margin:0 2px 6px">按占用排序</div>
+          <div style="border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);padding:8px 14px;margin-bottom:14px">
+            <div style="padding:7px 0">
+              <div style="display:flex;align-items:baseline"><span style="font-size:14px;font-weight:700;flex:1">FLAC</span><span style="font-size:12px;font-weight:600">28.6 GB</span><span style="font-size:11px;color:var(--on-surface-variant);margin-left:8px">61%</span></div>
+              <div style="height:6px;border-radius:4px;background:var(--c-highest);margin-top:5px"><i style="display:block;width:61%;height:6px;border-radius:4px;background:var(--primary)"></i></div>
+              <div style="font-size:10.5px;color:var(--on-surface-variant);margin-top:5px">742 首 · 28.6 GB · 61%</div>
+              <div style="font-size:10.5px;color:var(--on-surface-variant)">平均 984 kbps · 平均每首 38.6 MB</div>
+            </div>
+            <div style="padding:7px 0;border-top:1px solid var(--outline-variant)">
+              <div style="display:flex;align-items:baseline"><span style="font-size:14px;font-weight:700;flex:1">MP3</span><span style="font-size:12px;font-weight:600">12.4 GB</span><span style="font-size:11px;color:var(--on-surface-variant);margin-left:8px">26%</span></div>
+              <div style="height:6px;border-radius:4px;background:var(--c-highest);margin-top:5px"><i style="display:block;width:26%;height:6px;border-radius:4px;background:var(--primary);opacity:.72"></i></div>
+              <div style="font-size:10.5px;color:var(--on-surface-variant);margin-top:5px">386 首 · 12.4 GB · 26%</div>
+              <div style="font-size:10.5px;color:var(--on-surface-variant)">平均 320 kbps · 平均每首 32.1 MB</div>
+            </div>
+            <div style="padding:7px 0;border-top:1px solid var(--outline-variant)">
+              <div style="display:flex;align-items:baseline"><span style="font-size:14px;font-weight:700;flex:1">M4A</span><span style="font-size:12px;font-weight:600">4.2 GB</span><span style="font-size:11px;color:var(--on-surface-variant);margin-left:8px">9%</span></div>
+              <div style="height:6px;border-radius:4px;background:var(--c-highest);margin-top:5px"><i style="display:block;width:9%;height:6px;border-radius:4px;background:var(--primary);opacity:.6"></i></div>
+              <div style="font-size:10.5px;color:var(--on-surface-variant);margin-top:5px">108 首 · 4.2 GB · 9%</div>
+              <div style="font-size:10.5px;color:var(--on-surface-variant)">平均 256 kbps · 平均每首 39.8 MB</div>
+            </div>
+            <div style="padding:7px 0;border-top:1px solid var(--outline-variant)">
+              <div style="display:flex;align-items:baseline"><span style="font-size:14px;font-weight:700;flex:1">WAV</span><span style="font-size:12px;font-weight:600">1.4 GB</span><span style="font-size:11px;color:var(--on-surface-variant);margin-left:8px">3%</span></div>
+              <div style="height:6px;border-radius:4px;background:var(--c-highest);margin-top:5px"><i style="display:block;width:3%;height:6px;border-radius:4px;background:var(--primary);opacity:.5"></i></div>
+              <div style="font-size:10.5px;color:var(--on-surface-variant);margin-top:5px">12 首 · 1.4 GB · 3%</div>
+            </div>
+          </div>
+          <!-- 无损 / 有损 -->
+          <div style="font-size:12px;font-weight:700;color:var(--on-surface-variant);margin:0 2px 6px">无损 / 有损</div>
+          <div style="border-radius:14px;background:var(--c-low);box-shadow:var(--sh-1);padding:4px 14px;margin-bottom:12px">
+            <div style="display:flex;align-items:center;padding:9px 0;border-bottom:1px solid var(--outline-variant)"><span style="flex:1;font-size:12.5px">无损</span><span style="font-size:12.5px;font-weight:600">754 首 · 30.0 GB</span></div>
+            <div style="display:flex;align-items:center;padding:9px 0"><span style="flex:1;font-size:12.5px">有损</span><span style="font-size:12.5px;font-weight:600">532 首 · 16.8 GB</span></div>
+          </div>
+          <div style="font-size:10.5px;color:var(--on-surface-variant);line-height:1.65">占用按文件大小累加，与系统「文件管理」里看到的一致；同一首歌的歌词、封面若单独存成文件，不计在这里。<br>m4a 可能是无损的 ALAC，也可能是有损的 AAC，按扩展名分不出来，统计里计入「有损」。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>结构：</b>顶栏返回 + 「曲库格式与容量」；空态 <code>曲库还没有歌曲。扫描完成后这里会列出各格式的首数与占用。</code>。<br><b>统计卡（5 项）：</b>歌曲总数 / 合计占用 / 总时长 / 平均每首 / 格式种类（<code>N 种</code>）。<br><b>按占用排序：</b>每种格式一条 <code>FormatBar</code>：左上格式名 + 右上大小 + 占比 <code> · N%</code>，下方占比条；再下一行 <code>{首数} · {大小} · {占比}</code>（<code>ls_count_dot_size</code> + <code>ls_share_pct</code>）；再下一行 <code>平均 N kbps · 平均每首 X</code>（<code>ls_avg_bitrate</code>，未知比特率时省略）。<br><b>无损 / 有损：</b>无损行、有损行（M4A 一律计入有损），读不到扩展名的计入「格式未知」<code>ls_unknown_format</code>。<br><b>脚注：</b>占用按文件大小累加、不计单独的歌词 / 封面文件；有读不到大小的歌曲时追加「有 N 首读不到文件大小…只计首数、不计占用」；M4A 说明见上。</p>
+</figure>
+
+  </div>
+</section>
+
+<div class="pagenav">
+  <a href="08-floating-lyrics.html">← 悬浮歌词</a>
+  <span class="pn-mid">共 21 屏 · 对应 Compose：AliyunPanPage.kt · AliyunQrLoginDialog.kt · AliyunPanDialogs.kt · DownloadManagerPage.kt · PlaylistDownloadSheet.kt · DuplicateCleanupScreen.kt · ListenCalendarScreen.kt · ListeningReportScreen.kt · LibraryStatsScreen.kt</span>
+  <a href="index.html">回到总览 →</a>
+</div>
+
+</div>
 <script src="ui.js"></script>
 </body>
 </html>

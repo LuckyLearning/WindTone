@@ -3,19 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>听风 WindTone · UI 效果图（总览 / 设计基准）</title>
+<title>听风 WindTone · UI 效果图总览</title>
 <script>
-/* 主题必须在样式之前定位，避免首帧闪错色：
-   1) 用户手动切过 → 用记住的选择（localStorage）
-   2) 没切过 → 跟随系统 prefers-color-scheme（App 也是跟随系统主题） */
 (function(){
   try{
     var saved=localStorage.getItem('wt-ui-theme');
     var theme=saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     document.documentElement.setAttribute('data-theme',theme);
-  }catch(e){
-    document.documentElement.setAttribute('data-theme','dark');
-  }
+  }catch(e){ document.documentElement.setAttribute('data-theme','dark'); }
 })();
 </script>
 <link rel="stylesheet" href="ui.css">
@@ -25,81 +20,79 @@
 
 <header class="board-head">
   <div class="bh-row">
-    <a class="backdocs" href="https://luckylearning.github.io/WindTone/">← 文档站</a>
-    <div class="bh-title">听风 WindTone · UI 效果图<small>设计基准 / Design Source of Truth</small></div>
-    <span class="bh-badge"><span id="screenCount">97</span> 屏</span>
-    <span class="bh-badge">对齐 v1.1.33 · 视觉 v2（设计规范）</span>
+    <div class="bh-title">听风 WindTone · UI 效果图总览<small>唯一视觉真源 = 当前 Compose 代码（对齐 v1.3.84 · 2026-12-21 全面重建）</small></div>
+    <span class="bh-badge"><span id="screenCount">119</span> 屏 + 1 规范页</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
-  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">抽屉与弹窗</a><a href="04-settings.html">设置页</a><a href="05-extras.html">小组件·通知</a><a href="06-car.html">车机版</a><a href="09-online.html">在线与云盘</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
+  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">弹层与状态</a><a href="04-settings.html">设置页</a><a href="05-extras.html">系统集成</a><a href="06-car.html">车机版</a><a href="09-online.html">云盘·工具</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
 </header>
 
 <div class="intro">
-  <b>这份效果图是 UI 的唯一真源</b>，按章拆成 8 个效果图文件 + 规范/验证页维护 —— <b>改哪一屏就只读哪一章</b>，不必把整份设计稿读进上下文。<br>
-  <b>固定顺序</b>：① 改对应分章文件（HTML）→ ② 预览确认视觉（主题默认跟随系统，右上角可切）→ ③ 按该屏标注重写 Compose（<code>app/src/main/java/com/luckylearning/windtone/ui/*.kt</code>）→ ④ 出包真机核对。<br>
-  <b>资产约定</b>：样式全在 <code>ui.css</code>、行为全在 <code>ui.js</code>、图标池与抽屉模板在 <code>ui-sprite.js</code> —— <b>分章文件里不写内联样式、不写内联脚本</b>。<br>
-  <b>屏数、章节徽标、屏索引都由脚本现算</b>：新增屏只需在对应分章里写一个 <code>&lt;figure class="fig"&gt;</code>，计数自动跟上，不要手改任何数字。
-  <b>视觉已升级到设计规范 v2</b>：「风之渐变 + 玻璃拟态 + 靛蓝投影 + 统一动效」全部沉淀在 <code>ui.css</code> 的「视觉升级层」，改视觉只动这一处，分章零改动。
- 合计 <b>97</b> 屏（手机 79 / 车机 18）。工具与实验章已移除（代码保留、不再维护设计稿）；新一轮融合改造以 <a href="../设计-统一播放器.md">统一播放器设计</a> 与下方的统一规范为准。详细屏表见 <a href="UI清单.md">UI清单.md</a>；模拟器命令见 <a href="verify.html">verify.html</a>。<br>
+  <b>这套效果图按当前仓库的 Jetpack Compose 实现逐屏重建（旧稿与备份已删除）。</b>每个屏幕的文案、尺寸、颜色、组件行为都对照 <code>app/src/main/java/com/luckylearning/windtone/ui/*.kt</code> 与 <code>res/values/strings.xml</code> 核实；图中手机壳为 360×762 视觉近似，真实设备以 <code>theme/Density.kt</code> 的 <code>UiDensity</code> 四档为准（见规范页）。<br>
+  分章页数与屏幕清单由脚本从 DOM 现算，新增屏只写 <code>&lt;figure class="fig" id="scr-…"&gt;</code>，不改任何计数。总览下方「全站屏索引」与各章卡片的屏数需要 <b>HTTP 方式</b>打开本页（本地预览服务或 GitHub Pages）才能自动扫描，<code>file://</code> 直开时只会显示静态占位数字。<br>
+  <b>2026-12-21 删除的过时内容：</b>底部三 Tab 导航、188px 车机导航栏、车机左下角播放页按钮、「发现页 / 搜索页」旧布局、Flow 流程页（<code>flow.html</code>）、旧版 <code>index.html.bak-*</code> 与旧 <code>ui-sprite.js</code>。当前导航只有一套：手机抽屉（280dp）/ 平板与车机常驻侧栏（见 <a href="07-spec.html#spec-nav">规范 §⑦</a>）。
 </div>
 
 <div class="hub-grid">
-  <a class="hub-card" data-chapter="01-main.html" href="01-main.html">
-    <span class="hub-n">15 屏</span><b>一、主界面</b>
-    <span>①~⑪ · MainScreen.kt · MainScreenParts.kt · Common.kt —— 顶栏（汉堡开抽屉）+ 列表 + 迷你播放条 + 侧边抽屉</span>
+  <a class="hub-card" href="01-main.html" data-chapter="01-main.html">
+    <span class="hub-n">14 屏</span>
+    <b>一、主界面</b>
+    <span>离线曲库四视图（歌曲 / 专辑 / 歌手 / 分组）+ 我的列表、在线发现四大分区（歌单 / 排行 / 我的列表 / 搜索）、抽屉、歌单详情、歌手、音源管理、多选态。<br><code>MainScreen.kt · LibraryHeader.kt · SongsList · SongRow · OnlinePage.kt · SourceManagerPage.kt · LxNavigation.kt</code></span>
   </a>
-  <a class="hub-card" data-chapter="02-player.html" href="02-player.html">
-    <span class="hub-n">7 屏</span><b>二、播放页</b>
-    <span>⑫~⑯ · PlayerScreen.kt · PlayerScreenParts.kt · LyricsPane.kt —— 歌词态 / 封面态 / 音量浮层 / 暂无歌词 / 纯文本 / 沉浸态（手机 + 车机）</span>
+  <a class="hub-card" href="02-player.html" data-chapter="02-player.html">
+    <span class="hub-n">7 屏</span>
+    <b>二、播放页</b>
+    <span>封面 / 歌词 / 信息三视图中部 + 进度 + 控制栏 + 场景芯片；卷帘音量、无歌词、沉浸模式、纯色占位。<br><code>PlayerScreen.kt · LyricsPane.kt · SongInfoPane · SceneChips.kt · PlayerLayoutSpec.kt</code></span>
   </a>
-  <a class="hub-card" data-chapter="03-sheets.html" href="03-sheets.html">
-    <span class="hub-n">14 屏</span><b>三、抽屉与弹窗</b>
-    <span>⑰~㉘ · Sheets*.kt · MainScreen.kt · MainScreenParts.kt —— ModalBottomSheet / AlertDialog / DropdownMenu</span>
+  <a class="hub-card" href="03-sheets.html" data-chapter="03-sheets.html">
+    <span class="hub-n">20 屏</span>
+    <b>三、弹层与状态</b>
+    <span>首次启动 / 扫描 / 空态 / 多选；队列、播放设置（含歌词分组）、均衡器、睡眠定时、歌曲操作、歌曲信息、加入列表、歌词搜索、评论、扫描范围、歌单菜单与各类输入对话框。<br><code>Sheets*.kt · QueueSheet · EqSheet.kt · SleepSheet · SongActionsSheet · CommentSheet · LyricsSearchSheet.kt</code></span>
   </a>
-  <a class="hub-card" data-chapter="04-settings.html" href="04-settings.html">
-    <span class="hub-n">16 屏</span><b>四、设置页</b>
-    <span>㉙~㉚F · SettingsScreen.kt —— 主页面只放二级分类入口卡（六类）+ 各分类子页（顺序与代码一致）</span>
+  <a class="hub-card" href="04-settings.html" data-chapter="04-settings.html">
+    <span class="hub-n">21 屏</span>
+    <b>四、设置页</b>
+    <span>设置主页 7 卡 + 搜索（命中 / 无匹配）· 外观 / 播放 / 歌词 / 悬浮歌词 / 曲库与存储 / 关于与更新 / 更新 / 诊断（锁定与解锁）/ 在线播放 / 实验室 / 菜单排序 + 5 个确认对话框。<br><code>SettingsScreen.kt · SettingsPages.kt · SettingsOverlayPage.kt · SettingsLibrarySections.kt · SettingsAboutSections.kt · SettingsSystemPages.kt · SettingsOnlinePage.kt · SettingsLabPage.kt · SettingsMenuOrder.kt</code></span>
   </a>
-  <a class="hub-card" data-chapter="05-extras.html" href="05-extras.html">
-    <span class="hub-n">3 屏</span><b>五、桌面小组件 / 通知 / 快捷磁贴 / 提示</b>
-    <span>㉜~㉞ · MusicWidgetProvider · PlaybackTileService · Snackbar</span>
+  <a class="hub-card" href="05-extras.html" data-chapter="05-extras.html">
+    <span class="hub-n">6 屏</span>
+    <b>五、系统集成</b>
+    <span>桌面小组件（固定浅色）· 桌面长按快捷方式（播放全部 / 随机 / 收藏）· Media3 默认媒体通知 · 悬浮歌词常驻通知 · 4 个 QS 磁贴 · 顶部 Snackbar。<br><code>widget/MusicWidgetProvider.kt · widget_music.xml · shortcuts.xml · PlaybackService.kt · OverlayNotification.kt · tile/*TileService.kt · MainScreen.kt</code></span>
   </a>
-  <a class="hub-card" data-chapter="06-car.html" href="06-car.html">
-    <span class="hub-n">17 屏</span><b>六、车机版（2560×1600 中控屏）</b>
-    <span>㊱~㊴ · v3 布局（2026-10-20）· 左常驻导航 + 底部播放条 · 1707×1067dp 基准</span>
+  <a class="hub-card" href="06-car.html" data-chapter="06-car.html">
+    <span class="hub-n">13 屏</span>
+    <b>六、车机版</b>
+    <span>车机曲库（96dp 图标栏 + 视图 Tab + 2 快捷卡 + 播放条）、搜索、专辑网格、分组、播放页四态（封面 / 歌词 / 沉浸 / 信息）、设置、空态、多选、阿里云盘。<br><code>CarLibraryScreen.kt · CarMetrics.kt · PlayerScreen.kt（PlayerLayoutSpec）· CarNavRail</code></span>
   </a>
-  
-  <a class="hub-card" data-chapter="09-online.html" href="09-online.html">
-    <span class="hub-n">12 屏</span><b>九、在线与云盘（手机）</b>
-    <span>阿里云盘 / 在线歌单 / 收听报告 — AliyunPanPage · OnlinePlaylistsPage</span>
+  <a class="hub-card" href="07-spec.html" data-chapter="07-spec.html">
+    <span class="hub-n">规范</span>
+    <b>七、颜色与尺寸规范</b>
+    <span>无屏幕。形态判据（UiFormFactor）与 UiDensity 四档、Light/Dark 全角色表、播放页统一主题参数（<code>PlayerThemeColors.kt</code>）、deriveScheme、Spacing / Radius / IconSize / Elevation / Motion、AppTypography 字阶、玻璃与封面兜底、组件规范、导航与覆盖层、歌词排版、车机尺寸、已移除的过时项与维护约定。<br><code>theme/Theme.kt · Tokens.kt · Type.kt · Density.kt · FormFactor.kt · DesignTokens.kt · CarMetrics.kt · LxNavigation.kt</code></span>
   </a>
-  <a class="hub-card" href="verify.html">
-    <span class="hub-n">AVD</span><b>模拟器验证</b>
-    <span>wt_phone / wt_auto 启动命令 · 对照章节清单 · UI清单.md</span>
+  <a class="hub-card" href="08-floating-lyrics.html" data-chapter="08-floating-lyrics.html">
+    <span class="hub-n">17 屏</span>
+    <b>八、悬浮歌词</b>
+    <span>播放设置弹层「歌词」分组、悬浮窗样式速选面板（命中 / 自定义可还原）、P1–P5 + C1–C3 八套预设参数与桌面预览、设置页七大折叠分组（默认 / 外观 / 位置 / 标题 / 窗框 / 行为 / 侧钮）与未授权、全部恢复默认、调整位置态、车机侧钮。<br><code>SheetsPlayback.kt · data/OverlayPresets.kt · SettingsOverlayPage.kt · SettingsOverlayParts.kt · OverlayNotification.kt</code></span>
   </a>
-  <a class="hub-card" href="UI清单.md">
-    <span class="hub-n">清单</span><b>UI 图清单</b>
-    <span>每屏 id · 手机/车机 · Compose 路径 · 已有/新建/待对齐</span>
-  </a>
-
-  <a class="hub-card" data-chapter="08-floating-lyrics.html" href="08-floating-lyrics.html">
-    <span class="hub-n">13 屏</span><b>八、歌词菜单整合与悬浮窗样式</b>
-    <span>㉔~㊱ · v1.1.78 开发基准 —— 歌词菜单挂悬浮歌词入口 / 手机 4 套 + 车机 3 套预设（全形态只展示）/ 设置页布局优化</span>
-  </a>
-  <a class="hub-card" data-chapter="07-spec.html" href="07-spec.html">
-    <span class="hub-n">规范</span><b>七、颜色与尺寸规范</b>
-    <span>Theme.kt · 改配色请先改本页顶部令牌，再同步 Theme.kt</span>
+  <a class="hub-card" href="09-online.html" data-chapter="09-online.html">
+    <span class="hub-n">21 屏</span>
+    <b>九、云盘·工具</b>
+    <span>阿里云盘未登录 / 扫码登录 / 粘贴令牌 / 已登录浏览 / ⋮ 菜单 / 扫描 / 保存为列表 / 播放自检 / 错误框；下载管理（已下载 / 未设目录 / 下载中 / 多选 / 删除确认）与整单离线下载弹层；重复歌曲清理（初始 / 结果 / 确认）；听歌日历；收听报告；曲库格式与容量。<br><code>AliyunPanPage.kt · AliyunQrLoginDialog.kt · AliyunPanDialogs.kt · DownloadManagerPage.kt · PlaylistDownloadSheet.kt · DuplicateCleanupScreen.kt · ListenCalendarScreen.kt · ListeningReportScreen.kt · LibraryStatsScreen.kt</code></span>
   </a>
 </div>
 
-<details class="index" id="screenIndex">
-  <summary>全部屏索引 <em>（脚本扫各章实时生成，点击直跳；需 HTTP 打开，file:// 下请直接进各章）</em></summary>
-  <div class="idx-grid" id="idxGrid"><div class="idx-hint">正在读取各章屏列表…</div></div>
-</details>
+<div class="index">
+  <details open>
+    <summary>全站屏索引<em>由脚本跨章读取 <code>figure.fig</code> 现算；需 HTTP 打开本页才会填充（file:// 直开显示提示）</em></summary>
+    <div class="idx-grid" id="idxGrid"></div>
+  </details>
+</div>
 
-<div class="wrap">
+<div class="wrap" style="padding-top:0">
   <div class="pagenav">
-    <span class="pn-mid">维护约定见 <code>docs/ui/README.md</code>；设计令牌在 <code>ui.css</code> 顶部的 <code>:root / [data-theme]</code>，改配色先改那里。</span>
+    <a href="01-main.html">从第一章开始 →</a>
+    <span class="pn-mid">共 9 章：8 个屏幕章节（119 屏）+ 1 个规范页 · 对齐 v1.3.84 · 2026-12-21 · 唯一真源 = Compose 代码与 strings.xml</span>
+    <a href="verify.html">模拟器验证说明</a>
   </div>
 </div>
 

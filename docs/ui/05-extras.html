@@ -3,19 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>五、桌面小组件 / 通知 / 快捷磁贴 / 提示 · 听风 WindTone UI 效果图</title>
+<title>五、系统集成 · 听风 WindTone UI 效果图</title>
 <script>
-/* 主题必须在样式之前定位，避免首帧闪错色：
-   1) 用户手动切过 → 用记住的选择（localStorage）
-   2) 没切过 → 跟随系统 prefers-color-scheme（App 也是跟随系统主题） */
 (function(){
   try{
     var saved=localStorage.getItem('wt-ui-theme');
     var theme=saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     document.documentElement.setAttribute('data-theme',theme);
-  }catch(e){
-    document.documentElement.setAttribute('data-theme','dark');
-  }
+  }catch(e){ document.documentElement.setAttribute('data-theme','dark'); }
 })();
 </script>
 <link rel="stylesheet" href="ui.css">
@@ -26,148 +21,198 @@
 <header class="board-head">
   <div class="bh-row">
     <a class="backdocs" href="index.html">← 效果图总览</a>
-    <div class="bh-title">五、桌面小组件 / 通知 / 快捷磁贴 / 提示<small>UI 效果图 · 设计基准（第 5 / 7 章）</small></div>
-    <span class="bh-badge"><span id="pageCount">3</span> 屏</span>
-    <span class="bh-badge">对齐 v1.1.29</span>
+    <div class="bh-title">五、系统集成<small>UI 效果图 · 设计基准（第 5 / 9 章）</small></div>
+    <span class="bh-badge"><span id="pageCount">6</span> 屏</span>
+    <span class="bh-badge">对齐 v1.3.84 · 2026-12-21</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
-  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">抽屉与弹窗</a><a href="04-settings.html">设置页</a><a href="05-extras.html" class="on">小组件·通知</a><a href="06-car.html">车机版</a><a href="09-online.html">在线与云盘</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
+  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">弹层与状态</a><a href="04-settings.html">设置页</a><a href="05-extras.html" class="on">系统集成</a><a href="06-car.html">车机版</a><a href="09-online.html">云盘·工具</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
 </header>
 
 <div class="wrap">
-<section class="sec" id="sec-other">
-  <div class="sec-hd"><h2>五、桌面小组件 / 通知 / 快捷磁贴 / 提示</h2><span>MusicWidgetProvider · PlaybackTileService · Snackbar</span></div>
+<section class="sec" id="sec-extras">
+  <div class="sec-hd"><h2>五、系统集成（桌面小组件 / 快捷方式 / 通知 / 磁贴 / Snackbar）</h2><span>widget/MusicWidgetProvider.kt · res/layout/widget_music.xml · res/xml/music_widget_info.xml · res/xml/shortcuts.xml · playback/PlaybackService.kt（Media3 MediaLibraryService）· overlay/OverlayNotification.kt · tile/*TileService.kt · MainScreen.kt（SnackbarHost）</span></div>
   <div class="board">
-<figure class="fig wide" id="scr-widget">
-  <div class="cap"><b>㉜ 桌面小组件 + 快捷设置磁贴</b><em>MusicWidgetProvider · PlaybackTileService</em></div>
-  <div class="panel">
-    <div class="launcher">
-      <div class="widget" style="width:100%">
-        <div class="w-cov"><svg class="ic" style="fill:rgba(255,255,255,.9)"><use href="#i-note"/></svg></div>
-        <div class="w-main"><div class="w-t">夜曲</div><div class="w-a">周杰伦 · 叶惠美</div></div>
-        <div class="w-btns">
-          <span class="b" style="width:36px;height:36px"><svg class="ic ic-22"><use href="#i-prev"/></svg></span>
-          <span class="b" style="width:40px;height:40px"><svg class="ic"><use href="#i-pause"/></svg></span>
-          <span class="b" style="width:36px;height:36px"><svg class="ic ic-22"><use href="#i-next"/></svg></span>
+
+<!-- ① 桌面小组件 -->
+<figure class="fig" id="scr-widget">
+  <div class="cap"><b>① 桌面小组件（MusicWidgetProvider）</b><em>widget_music.xml · 4×1 横向条，minWidth 250dp / minHeight 40dp，可横向纵向拉伸</em></div>
+  <div class="phone">
+    <div class="statusbar" style="color:#fff"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app" style="background:linear-gradient(165deg,#1D2440 0%,#2B1E3A 46%,#0E1220 100%);padding:10px 12px">
+      <div style="padding:6px 4px 14px;color:#fff">
+        <div style="font-size:34px;font-weight:300;letter-spacing:1px;line-height:1.1">9:41</div>
+        <div style="font-size:11px;opacity:.7;margin-top:2px">10 月 21 日 星期三</div>
+      </div>
+      <!-- 固定浅色小组件：背景 #F2EFF8、圆角 18dp、封面 52dp、上一首 36dp / 播放 40dp / 下一首 36dp -->
+      <div style="margin:2px 0 14px;padding:10px;border-radius:18px;background:#F2EFF8;display:flex;align-items:center;gap:6px;color:#1B1B21;box-shadow:0 8px 22px rgba(0,0,0,.35)">
+        <div class="cov c2" style="width:52px;height:52px;border-radius:8px"><svg><use href="#i-note"/></svg></div>
+        <div style="flex:1;min-width:0;margin-left:4px;margin-right:4px">
+          <div style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">夜航星</div>
+          <div style="font-size:12px;color:#5F5E5A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">不才</div>
         </div>
+        <span style="width:36px;height:36px;display:grid;place-items:center;color:#1B1B21"><svg class="ic"><use href="#i-prev"/></svg></span>
+        <span style="width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#1B1B21"><svg class="ic ic-28"><use href="#i-pause"/></svg></span>
+        <span style="width:36px;height:36px;display:grid;place-items:center;color:#1B1B21"><svg class="ic"><use href="#i-next"/></svg></span>
       </div>
-      <div class="widget" style="width:56%">
-        <div class="w-cov" style="width:40px;height:40px"><svg class="ic ic-18" style="fill:rgba(255,255,255,.9)"><use href="#i-note"/></svg></div>
-        <div class="w-main"><div class="w-t" style="font-size:13px">夜曲</div><div class="w-a" style="font-size:11px">播放中</div></div>
-        <div class="w-btns"><span class="b" style="width:32px;height:32px"><svg class="ic ic-20"><use href="#i-pause"/></svg></span></div>
-      </div>
-      <div class="tile">
-        <div class="t-ic"><svg class="ic ic-22"><use href="#i-pause"/></svg></div>
-        <div><div class="t-t">夜曲</div><div class="t-s">正在播放</div></div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px;padding:6px 2px">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:5px"><span style="width:48px;height:48px;border-radius:14px;background:rgba(255,255,255,.14);display:grid;place-items:center;color:#fff"><svg class="ic"><use href="#i-gear"/></svg></span><span style="font-size:10px;color:rgba(255,255,255,.78)">设置</span></div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:5px"><span style="width:48px;height:48px;border-radius:14px;background:rgba(255,255,255,.14);display:grid;place-items:center;color:#fff"><svg class="ic"><use href="#i-palette"/></svg></span><span style="font-size:10px;color:rgba(255,255,255,.78)">相册</span></div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:5px"><span style="width:48px;height:48px;border-radius:14px;background:rgba(255,255,255,.14);display:grid;place-items:center;color:#fff"><svg class="ic"><use href="#i-search"/></svg></span><span style="font-size:10px;color:rgba(255,255,255,.78)">浏览器</span></div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:5px"><span style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#FA2D48,#FF7A8A);display:grid;place-items:center;color:#fff"><svg class="ic"><use href="#i-note"/></svg></span><span style="font-size:10px;color:rgba(255,255,255,.78)">听风</span></div>
       </div>
     </div>
-    <p class="note" style="margin-bottom:0"><b>小组件</b>：minWidth 250dp / minHeight 40dp，可横向纵向缩放；背景实色 #F2EFF8、圆角 18dp（不跟随深浅主题）；
-  封面 52×52 圆角 12（无封面用 ic_widget_music）；标题 14sp Bold #1B1B21、艺术家 12sp #5F5E5A；
-  右侧三键 = 上一首 36dp / 播放暂停 40dp / 下一首 36dp；点封面或信息区打开 App。<br>
-  <b>快捷磁贴</b>：label「音乐播放」；播放中 STATE_ACTIVE（label 换为曲名、副标题「正在播放」），暂停或未连接 STATE_INACTIVE（「已暂停」，无连接时 label 回退为应用名）；点击切换播放/暂停。</p>
   </div>
+  <p class="note"><b>规格：</b><code>widget_music.xml</code> 为横向 <code>LinearLayout</code>：封面 52dp（无封面时显示 <code>ic_widget_music</code> 占位）→ 标题 14sp 粗体 <code>#1B1B21</code> / 歌手 12sp <code>#5F5E5A</code> → 上一首 36dp → 播放·暂停 40dp → 下一首 36dp。背景 <code>widget_bg.xml</code> 为固定浅色 <code>#F2EFF8</code>、圆角 18dp——<b>不跟随深浅主题</b>。信息区由 <code>RemoteViews</code> 更新，<code>updatePeriodMillis=0</code> 只靠播放状态推送。<br><b>点击热区：</b>封面 → 播放页（OPEN_PLAYER）；标题 → 曲库（OPEN_LIBRARY）；歌手 → 歌单（OPEN_PLAYLISTS）；信息区空白 → 打开 App；三个按钮 → 上一首 / 播放暂停 / 下一首。</p>
 </figure>
 
+<!-- ② 桌面长按快捷方式 -->
+<figure class="fig" id="scr-launcher-shortcuts">
+  <div class="cap"><b>② 桌面图标长按快捷方式</b><em>res/xml/shortcuts.xml · play_all / shuffle / favorites（隐式意图，不写死包名）</em></div>
+  <div class="phone">
+    <div class="statusbar" style="color:#fff"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app" style="background:linear-gradient(165deg,#1D2440 0%,#2B1E3A 46%,#0E1220 100%)">
+      <div style="margin:26px 14px 0;background:rgba(28,28,30,.92);border:1px solid var(--glass-bd);border-radius:22px;padding:10px 6px;box-shadow:var(--sh-3);backdrop-filter:blur(18px)">
+        <div class="menu-item" style="padding:11px 14px"><span class="cat-ic" style="width:34px;height:34px;border-radius:10px"><svg class="ic ic-18"><use href="#i-play"/></svg></span><div><div style="font-size:13.5px;font-weight:600">播放全部</div><div style="font-size:10.5px;color:var(--on-surface-variant)">播放全部歌曲</div></div></div>
+        <div class="menu-item" style="padding:11px 14px"><span class="cat-ic" style="width:34px;height:34px;border-radius:10px"><svg class="ic ic-18"><use href="#i-shuffle"/></svg></span><div><div style="font-size:13.5px;font-weight:600">随机播放</div><div style="font-size:10.5px;color:var(--on-surface-variant)">随机播放全部歌曲</div></div></div>
+        <div class="menu-item" style="padding:11px 14px"><span class="cat-ic" style="width:34px;height:34px;border-radius:10px"><svg class="ic ic-18"><use href="#i-heart"/></svg></span><div><div style="font-size:13.5px;font-weight:600">我的收藏</div><div style="font-size:10.5px;color:var(--on-surface-variant)">打开我的收藏</div></div></div>
+      </div>
+      <div style="display:flex;justify-content:center;margin-top:18px"><span style="width:60px;height:60px;border-radius:16px;background:linear-gradient(135deg,#FA2D48,#FF7A8A);display:grid;place-items:center;color:#fff;box-shadow:0 10px 24px rgba(0,0,0,.4)"><svg class="ic ic-32"><use href="#i-note"/></svg></span></div>
+    </div>
+  </div>
+  <p class="note"><b>规则：</b>三个静态快捷方式（API 25+ 才读取）：<b>播放全部 / 随机播放 / 我的收藏</b>。intent 统一走 <code>com.luckylearning.windtone.SHORTCUT</code> + extra <code>shortcut</code>，由 <code>MainActivity</code> 的隐式 intent-filter 接收——<b>刻意不写 targetPackage / targetClass</b>，保证 debug 与 release 包都能正确拉起。曲库为空时点击「播放全部」只弹 Snackbar 提示，不崩。</p>
+</figure>
+
+<!-- ③ 媒体播放通知 -->
 <figure class="fig" id="scr-notif">
-  <div class="cap"><b>㉝ 媒体通知 / 锁屏</b><em>PlaybackService（Media3 默认 MediaStyle）</em></div>
+  <div class="cap"><b>③ 媒体播放通知（Media3 默认媒体通知）</b><em>PlaybackService : MediaLibraryService · onUpdateNotification → MediaStyle</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
-    <div class="app" style="padding-top:6px">
-      <div style="text-align:center;font-size:12px;color:var(--on-surface-variant);padding:10px 0 4px">锁屏 · 通知栏</div>
-      <div class="notif">
-        <div class="n-hd"><svg class="ic ic-15" style="color:var(--primary)"><use href="#i-note"/></svg><b style="font-weight:600">听风</b><span>· 正在播放</span></div>
-        <div class="n-body">
-          <div class="cov cov-48 c2" style="width:44px;height:44px"><svg><use href="#i-note"/></svg></div>
-          <div class="n-main"><div class="n-t">夜曲</div><div class="n-s">周杰伦</div></div>
+    <div class="statusbar" style="color:#fff"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app" style="background:linear-gradient(180deg,#20222B 0%,#12131A 60%)">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px 2px;color:rgba(255,255,255,.72);font-size:11px"><span>10 月 21 日 星期三</span><span>系统设置</span></div>
+      <div style="margin:10px 12px 0;border-radius:20px;background:#1C1C1E;border:1px solid rgba(255,255,255,.08);padding:10px 12px 8px;color:#F5F5F7">
+        <div style="display:flex;align-items:center;gap:6px;font-size:10.5px;color:#8E8E93"><span class="d-halo" style="width:16px;height:16px;border-radius:5px;background:#FA2D48"><svg class="ic" style="width:10px;height:10px"><use href="#i-note"/></svg></span>听风 WindTone · 媒体播放</div>
+        <div style="display:flex;align-items:center;gap:10px;margin-top:8px">
+          <div class="cov c2" style="width:44px;height:44px;border-radius:10px;flex:none"><svg><use href="#i-note"/></svg></div>
+          <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">夜航星</div><div style="font-size:11px;color:#8E8E93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">不才 · 拂晓之前</div></div>
         </div>
-        <div class="n-ctl">
-          <svg class="ic ic-22"><use href="#i-prev"/></svg>
-          <svg class="ic ic-22"><use href="#i-pause"/></svg>
-          <svg class="ic ic-22"><use href="#i-next"/></svg>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;color:#F5F5F7">
+          <span style="width:34px;height:34px;display:grid;place-items:center"><svg class="ic ic-20"><use href="#i-prev"/></svg></span>
+          <span style="width:38px;height:38px;border-radius:50%;background:#F5F5F7;color:#1D1D1F;display:grid;place-items:center"><svg class="ic ic-20"><use href="#i-pause"/></svg></span>
+          <span style="width:34px;height:34px;display:grid;place-items:center"><svg class="ic ic-20"><use href="#i-next"/></svg></span>
+        </div>
+        <div style="height:2px;border-radius:2px;background:#3A3A3C;margin-top:2px"><i style="display:block;width:38%;height:2px;border-radius:2px;background:#FA2D48"></i></div>
+      </div>
+      <div class="muted" style="font-size:10.5px;line-height:1.6;padding:14px 20px 0;color:rgba(255,255,255,.55)">通知栏与锁屏共用同一条媒体通知；车机蓝牙连接时元数据（标题 / 歌手 / 专辑 / 封面）同步到 AVRCP，实验项「车载蓝牙歌词」可把当前歌词行写进蓝牙标题。</div>
+    </div>
+  </div>
+  <p class="note"><b>实现：</b><code>PlaybackService</code> 继承 Media3 <code>MediaLibraryService</code>，媒体通知由框架默认 provider 生成（<code>MediaStyle</code>）：小图标、封面、歌名 / 歌手、上一首 / 播放暂停 / 下一首与进度。没有额外自绘通知布局；<code>onUpdateNotification</code> 在缓冲等待时保持前台。系统媒体输出、蓝牙 AVRCP、车机媒体卡片读取的都是同一个 <code>MediaSession</code>。</p>
+</figure>
+
+<!-- ④ 悬浮歌词常驻通知 -->
+<figure class="fig" id="scr-notif-overlay">
+  <div class="cap"><b>④ 悬浮歌词常驻通知</b><em>overlay/OverlayNotification.kt · 前台服务 mediaPlayback · 静默、最低优先级</em></div>
+  <div class="phone">
+    <div class="statusbar" style="color:#fff"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app" style="background:linear-gradient(180deg,#20222B 0%,#12131A 60%)">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px 2px;color:rgba(255,255,255,.72);font-size:11px"><span>10 月 21 日 星期三</span><span>系统设置</span></div>
+      <div style="margin:10px 12px 0;border-radius:20px;background:#1C1C1E;border:1px solid rgba(255,255,255,.08);padding:10px 12px 8px;color:#F5F5F7">
+        <div style="display:flex;align-items:center;gap:6px;font-size:10.5px;color:#8E8E93"><span class="d-halo" style="width:16px;height:16px;border-radius:5px;background:#FA2D48"><svg class="ic" style="width:10px;height:10px"><use href="#i-note"/></svg></span>听风 WindTone · 悬浮歌词</div>
+        <div style="margin-top:8px;font-size:13.5px;font-weight:600">悬浮歌词已开启</div>
+        <div style="font-size:11.5px;color:#8E8E93;margin-top:2px">退到桌面后显示当前歌词行</div>
+        <div style="display:flex;justify-content:flex-end;margin-top:6px"><span style="padding:6px 14px;border-radius:999px;background:rgba(255,255,255,.10);font-size:12px;font-weight:600">收起 / 展开</span></div>
+      </div>
+      <div class="muted" style="font-size:10.5px;line-height:1.6;padding:14px 20px 0;color:rgba(255,255,255,.55)">通知只在悬浮歌词开启期间存在；点「收起 / 展开」等价于屏上小圆钮（部分车机触摸被吞时，通知栏这条是稳定兜底）。点击通知正文回到 App。</div>
+    </div>
+  </div>
+  <p class="note"><b>规格：</b><code>setOngoing(true)</code>、<code>setSilent(true)</code>、<code>PRIORITY_MIN</code>、<code>FOREGROUND_SERVICE_IMMEDIATE</code>；动作按钮通过 <code>getService</code> 发 <code>ACTION_TOGGLE_COLLAPSE</code>（服务已在运行，不触发后台 FGS 超时）。前台服务类型为 <code>mediaPlayback</code>，窗口为 <code>TYPE_APPLICATION_OVERLAY</code>。</p>
+</figure>
+
+<!-- ⑤ 快捷设置磁贴 -->
+<figure class="fig" id="scr-qs-tiles">
+  <div class="cap"><b>⑤ 快捷设置磁贴（4 个 QS Tile）</b><em>tile/PlaybackTileService · NextTrackTileService · FavoriteTileService · LyricOverlayTileService</em></div>
+  <div class="phone">
+    <div class="statusbar" style="color:#fff"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app" style="background:linear-gradient(180deg,#20222B 0%,#12131A 60%);padding:10px 12px;color:#F5F5F7">
+      <div style="font-size:12px;color:rgba(255,255,255,.65);padding:2px 4px 10px">快捷设置</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div style="border-radius:20px;background:rgba(250,45,72,.26);border:1px solid rgba(250,45,72,.55);padding:12px;min-height:82px;display:flex;flex-direction:column;justify-content:space-between">
+          <span style="width:34px;height:34px;border-radius:50%;background:#FA2D48;display:grid;place-items:center;color:#fff"><svg class="ic ic-20"><use href="#i-pause"/></svg></span>
+          <div><div style="font-size:12.5px;font-weight:600">音乐播放</div><div style="font-size:10.5px;color:rgba(255,255,255,.62)">正在播放</div></div>
+        </div>
+        <div style="border-radius:20px;background:rgba(255,255,255,.10);padding:12px;min-height:82px;display:flex;flex-direction:column;justify-content:space-between">
+          <span style="width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center;color:#fff"><svg class="ic ic-20"><use href="#i-next"/></svg></span>
+          <div><div style="font-size:12.5px;font-weight:600">下一首</div><div style="font-size:10.5px;color:rgba(255,255,255,.62)">切到下一首</div></div>
+        </div>
+        <div style="border-radius:20px;background:rgba(250,45,72,.26);border:1px solid rgba(250,45,72,.55);padding:12px;min-height:82px;display:flex;flex-direction:column;justify-content:space-between">
+          <span style="width:34px;height:34px;border-radius:50%;background:#FA2D48;display:grid;place-items:center;color:#fff"><svg class="ic ic-20"><use href="#i-heart"/></svg></span>
+          <div><div style="font-size:12.5px;font-weight:600">收藏</div><div style="font-size:10.5px;color:rgba(255,255,255,.62)">已收藏</div></div>
+        </div>
+        <div style="border-radius:20px;background:rgba(255,255,255,.10);padding:12px;min-height:82px;display:flex;flex-direction:column;justify-content:space-between">
+          <span style="width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center;color:#fff"><svg class="ic ic-20"><use href="#i-lyrics"/></svg></span>
+          <div><div style="font-size:12.5px;font-weight:600">悬浮歌词</div><div style="font-size:10.5px;color:rgba(255,255,255,.62)">已关闭</div></div>
         </div>
       </div>
-      <div class="notif">
-        <div class="n-hd"><svg class="ic ic-15" style="color:var(--primary)"><use href="#i-note"/></svg><b style="font-weight:600">听风</b><span>· 已暂停</span></div>
-        <div class="n-body">
-          <div class="cov cov-48 c3" style="width:44px;height:44px"><svg><use href="#i-note"/></svg></div>
-          <div class="n-main"><div class="n-t">富士山下</div><div class="n-s">陈奕迅 · What's Going On…?</div></div>
-        </div>
-        <div class="n-ctl">
-          <svg class="ic ic-22"><use href="#i-prev"/></svg>
-          <svg class="ic ic-22"><use href="#i-play"/></svg>
-          <svg class="ic ic-22"><use href="#i-next"/></svg>
-        </div>
-      </div>
-      <div style="margin:14px 14px 0;font-size:11.5px;line-height:1.7;color:var(--on-surface-variant)">
-        通知栏样式由 Media3 默认模板生成：小图标 <b>ic_notification</b>、封面、标题（歌名）、副标题（歌手）；
-        展开后有上一首 / 播放暂停 / 下一首 + 进度条。<br><br>
-        <b>本应用不提供「把歌词显示在通知栏」的开关</b>：Media3 的通知正文只取 <code>artist</code>，
-        要显示歌词就得覆盖 <code>artist</code>，而队列抽屉与桌面小组件也读它——贴上去会让那两处显示错信息。
-        歌词的落点是<b>桌面悬浮歌词</b>（见 ㊴ 屏）与<b>播放页歌词</b>。
+      <div class="muted" style="font-size:10.5px;line-height:1.75;padding:14px 4px 0;color:rgba(255,255,255,.55)">
+        状态副标题：<br>
+        音乐播放 —— 正在播放 / 已暂停 / 未在播放 / 曲库为空<br>
+        下一首 —— 固定在任意界面切歌<br>
+        收藏 —— 已收藏 / 未收藏 / 无法收藏（无当前曲）<br>
+        悬浮歌词 —— 已开启 / 已关闭 / 需悬浮窗权限
       </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>应用没有任何自定义通知布局，全部走 MediaSessionService 默认样式；锁屏界面复用同一份媒体通知。<br>
-  <b>曾经的弯路（别重走）</b>：v1.1.0 及以前有个「通知栏 / 锁屏显示歌词」开关，做法是把当前歌词行写进 <code>mediaItem.subtitle</code>；
-  但反编译 <code>DefaultMediaNotificationProvider</code> 可见其 <code>getNotificationContentText()</code> 只有一句 <code>getfield artist</code>——
-  写进 subtitle 的歌词<strong>永远看不见</strong>，那个开关从头到尾都是失效的。v1.1.1 用自定义 provider 改过取值顺序，后来（悬浮歌词可用之后）这个功能整体移除：
-  通知栏那点宽度放歌词本来就难看，不如把精力放在悬浮字幕上。</p>
+  <p class="note"><b>说明：</b>四个磁贴均为独立 <code>TileService</code>，状态由播放状态 / 当前曲是否已收藏 / 悬浮歌词开关与权限实时回写；悬浮歌词磁贴未授权时不静默失败，副标题明确写「需悬浮窗权限」。</p>
 </figure>
 
+<!-- ⑥ 顶部 Snackbar -->
 <figure class="fig" id="scr-snack">
-  <div class="cap"><b>㉞ 顶部提示（Snackbar）</b><em>MainScreen · SnackbarHost（TopCenter + statusBarsPadding + top 6dp）</em></div>
+  <div class="cap"><b>⑥ 顶部 Snackbar（含撤销）</b><em>MainScreen.kt · SnackbarHost(TopCenter, statusBarsPadding) · MessageBus</em></div>
   <div class="phone">
-    <div class="statusbar"><span>9:41</span><span class="sb-icons" style="align-items:flex-end"><i style="width:3px;height:5px;border-radius:1px"></i><i style="width:3px;height:7px;border-radius:1px"></i><i style="width:3px;height:9px;border-radius:1px"></i><i class="sb-bat" style="margin-left:4px"></i></span></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
       <div class="topbar">
-        <div class="tb-row"><button class="ibtn" data-menu title="打开侧边抽屉"><svg class="ic"><use href="#i-menu"/></svg></button><h1 class="lib-title">本地音乐</h1><span class="pill">500 首</span><div class="sp"></div>
-          <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button><button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button></div>
+        <div class="tb-row">
+          <button class="ibtn"><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="tb-title-wrap"><h1 class="tb-title">本地音乐</h1></div>
+          <button class="ibtn"><svg class="ic"><use href="#i-search"/></svg></button>
+          <button class="ibtn"><svg class="ic"><use href="#i-sort"/></svg></button>
+          <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+        <div class="view-row"><span class="stat-text" style="margin-left:2px">共 1,284 首</span><span class="sp"></span></div>
       </div>
-      <div class="list">
-        <div class="song-row"><div class="cov cov-48 c1"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">晴天</div><div class="song-sub"><span>周杰伦</span><span class="badge badge-lrc">LRC</span></div></div><div class="song-time">4:29</div></div>
-        <div class="song-row"><div class="cov cov-48 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">夜曲</div><div class="song-sub"><span>周杰伦</span><span class="badge badge-emb">内嵌</span></div></div><div class="song-time">3:46</div></div>
-        <div class="song-row"><div class="cov cov-48 c3"><svg><use href="#i-note"/></svg></div>
-          <div class="song-main"><div class="song-title">富士山下</div><div class="song-sub"><span>陈奕迅</span><span class="badge badge-lrc">LRC</span></div></div><div class="song-time">4:19</div></div>
+      <div class="list-wrap">
+        <div class="list">
+          <div class="song-row"><div class="cov c1"><svg><use href="#i-note"/></svg></div><div class="song-main"><div class="song-title">夜航星</div><div class="song-sub">不才</div></div><span class="song-time">4:12</span></div>
+          <div class="song-row playing"><div class="cov c3"><svg><use href="#i-note"/></svg></div><div class="song-main"><div class="song-title"><span class="bars"><i></i><i></i><i></i></span>星辰大海</div><div class="song-sub">黄霄雲</div></div><span class="song-time">3:48</span></div>
+          <div class="song-row"><div class="cov c5"><svg><use href="#i-note"/></svg></div><div class="song-main"><div class="song-title">光年之外</div><div class="song-sub">G.E.M. 邓紫棋</div></div><span class="song-time">3:55</span></div>
+          <div class="song-row"><div class="cov c4"><svg><use href="#i-note"/></svg></div><div class="song-main"><div class="song-title">平凡之路</div><div class="song-sub">朴树</div></div><span class="song-time">5:01</span></div>
+        </div>
       </div>
+      <div style="position:absolute;left:0;right:0;top:4px;z-index:9;display:flex;justify-content:center"><span class="snack">已删除 3 首歌曲 <b>撤销</b></span></div>
       <div class="mini">
-        <div class="mini-track"><i style="width:56%"></i></div>
+        <div class="mini-track"><i style="width:38%"></i></div>
         <div class="mini-row">
-          <div class="cov cov-46 c2"><svg><use href="#i-note"/></svg></div>
-          <div class="mini-main"><div class="mini-title">夜曲</div><div class="mini-sub">周杰伦 · 叶惠美</div></div>
-          <button class="ibtn fav-on" title="取消收藏"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
-          <button class="ibtn"><svg class="ic"><use href="#i-pause"/></svg></button>
+          <div class="cov cov-46 c3"><svg><use href="#i-note"/></svg></div>
+          <div class="mini-main"><div class="mini-title">星辰大海</div><div class="mini-sub">黄霄雲</div></div>
+          <button class="ibtn fav-on"><svg class="ic ic-20"><use href="#i-heart"/></svg></button>
+          <button class="ibtn"><svg class="ic ic-28"><use href="#i-pause"/></svg></button>
           <button class="ibtn"><svg class="ic"><use href="#i-next"/></svg></button>
         </div>
       </div>
-      <div style="position:absolute;left:12px;right:12px;top:6px;z-index:6" class="snack">
-        <span>已加入播放队列：晴天</span><b>撤销</b>
-      </div>
     </div>
   </div>
-  <p class="note"><b>关键点：</b>Snackbar 固定出现在<b>顶部</b>（避免与底部迷你播放条 / 侧边抽屉打架），反色卡片 + 可选动作按钮。<br>
-  <b>常用提示文案</b>（走同一组件）：<br>
-  · 歌单：「已创建歌单「X」」「已删除歌单」「已加入歌单」「已导出「X」（N 首）」「无法读取 M3U 文件」<br>
-  · 删除 / 移除：「已删除「X」」「删除「X」失败：存储拒绝了该操作」「已移除「X」的 N 首歌曲」「已移除全部目录，请重新选择扫描范围」<br>
-  · 收藏 / 编辑：「已收藏「X」」「已取消收藏」「已更新歌曲信息（仅本应用内显示，不修改原文件）」<br>
-  · 扫描 / 歌词：「已重新匹配歌词文件：N 首」「所选目录里没有找到音频文件」「扫描失败，请检查权限后重试」<br>
-  · 权限：「没有读取音频的权限。可以改为「选择音乐目录」，用文件选择器授权指定文件夹。」<br>
-  · 播放：「播放失败：X，已跳到下一首」「已加入播放队列：X」<br>
-  · 统计 / 日志：「播放统计已清空（收藏保留）」「崩溃日志已清空」「崩溃日志已导出」「导出失败：X」<br>
-  · 更新：更新相关的网络错误文案见设置页说明（仓库未发布 / 访问过于频繁 / 网络不可用 / 连接超时 / 下载包不完整 / 不是有效 APK 等）。</p>
+  <p class="note"><b>位置与时长：</b>底部已被迷你条与手势区占满，Snackbar 统一出现在<b>顶部居中</b>（状态栏下方 6dp）。普通提示 <code>SnackbarDuration.Short</code>；带操作按钮（如「撤销」「重试」）用 <code>Long</code> 并等用户点按。删除类操作（删歌曲 / 删列表条目 / 批量删除）先乐观移除再给「撤销」，点「撤销」执行 <code>notice.action</code> 恢复；跨页面的一次性提示（曲库 / 播放 / 维护 / 更新检查结果）都走 <code>MessageBus</code> 这一条宿主。独立窗口（悬浮歌词）与 Service 内不发 Snackbar。</p>
 </figure>
 
   </div>
-</section>
-
   <div class="pagenav">
     <a href="04-settings.html">← 设置页</a>
-    <a href="index.html">↑ 全部屏</a>
-    <a href="06-car.html">车机版 →</a>
+    <span class="pn-mid">共 6 屏 · 对应：widget/MusicWidgetProvider.kt · tile/*TileService.kt · overlay/OverlayNotification.kt · playback/PlaybackService.kt · res/xml/shortcuts.xml · MainScreen.kt</span>
+    <a href="06-car.html">下一章：车机版 →</a>
   </div>
+</section>
 </div>
-
 <script src="ui.js"></script>
 </body>
 </html>

@@ -3,90 +3,114 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>模拟器验证 · 听风 WindTone UI</title>
+<title>模拟器验证 · 听风 WindTone UI 效果图</title>
 <script>
 (function(){
   try{
     var saved=localStorage.getItem('wt-ui-theme');
     var theme=saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     document.documentElement.setAttribute('data-theme',theme);
-  }catch(e){
-    document.documentElement.setAttribute('data-theme','dark');
-  }
+  }catch(e){ document.documentElement.setAttribute('data-theme','dark'); }
 })();
 </script>
 <link rel="stylesheet" href="ui.css">
 </head>
 <body>
 <script src="ui-sprite.js"></script>
+
 <header class="board-head">
   <div class="bh-row">
     <a class="backdocs" href="index.html">← 效果图总览</a>
-    <div class="bh-title">模拟器验证<small>对照 HTML 原型 · 用 AVD 看真机布局</small></div>
-    <span class="bh-badge">scripts/emulator.sh</span>
+    <div class="bh-title">模拟器验证<small>UI 效果图 · 与真实渲染对照（对齐 v1.3.84 · 2026-12-21）</small></div>
+    <span class="bh-badge">非屏幕页</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
-  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">抽屉与弹窗</a><a href="04-settings.html">设置页</a><a href="05-extras.html">小组件·通知</a><a href="06-car.html">车机版</a><a href="09-online.html">在线与云盘</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html" class="on">模拟器验证</a></nav>
+  <nav class="bh-nav"><a href="01-main.html">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">弹层与状态</a><a href="04-settings.html">设置页</a><a href="05-extras.html">系统集成</a><a href="06-car.html">车机版</a><a href="09-online.html">云盘·工具</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html" class="on">模拟器验证</a></nav>
 </header>
+
 <div class="wrap">
-<section class="sec">
-  <div class="sec-hd"><h2>用模拟器验证效果图</h2><span>不依赖 SDK 也能打开本页；下列命令在仓库根目录执行（Git Bash）</span></div>
-  <div class="intro" style="margin:0 0 18px">
-    <b>目标：</b>HTML 效果图是设计基准；AVD 用来核对 Compose 实机布局是否跟上。<br>
-    <b>Windows：</b>用 <code>C:\Program Files\Git\bin\bash.exe</code> 跑脚本。加 <code>--window</code> 会弹出模拟器窗口。<br>
-    <b>注意：</b>模拟器不能验证厂商 ROM 悬浮窗拦截与真实 EQ 听感——那两项仍需真机。
-  </div>
-  <div class="hub-grid">
-    <div class="hub-card">
-      <span class="hub-n">phone</span><b>手机 AVD · wt_phone</b>
-      <span>对照章节：01–05、08–10（手机框）</span>
-      <pre style="margin-top:10px;white-space:pre-wrap;font-size:12px;line-height:1.45">bash scripts/emulator.sh create wt_phone
-bash scripts/emulator.sh start wt_phone --window
-bash scripts/emulator.sh wait wt_phone
-# 安装 debug 包后点选对应页面
-bash scripts/emulator.sh shot wt_phone docs/ui/_shot-phone.png
-bash scripts/emulator.sh stop wt_phone</pre>
+
+<div class="legend">
+<b>本页作用：</b>效果图是静态 HTML，只能核对「设计意图」；真机渲染结果、密度缩放、主题跟随、车机布局仍要用模拟器 / 真机抽查。本页记录可复跑的 AVD、命令与「哪一屏去哪台设备看」。<br>
+<b>唯一真源仍是 Compose 代码：</b>效果图与真机不一致时，以真机 / 代码为准，先修文档（<code>docs/ui/</code>）——除非确认是 UI bug，则改代码并同步文档。<br>
+<b>脚本：</b><code>scripts/emulator.sh</code>（AVD 生命周期）· <code>scripts/device-test.sh</code>（设备侧测试）· 说明与坑见 <code>docs/真机验证清单.md</code>。
+</div>
+
+<section class="sec" id="verify-avds">
+  <div class="sec-hd"><h2>① 三台固定 AVD（scripts/emulator.sh）</h2><span>device / image 映射写在脚本里，不要手敲参数</span></div>
+  <div class="spec-cols">
+    <div class="spec-card">
+      <h3>AVD 对照表</h3>
+      <table>
+        <tr><th>AVD</th><th>设备档案</th><th>镜像</th><th>对应形态（FormFactor）</th></tr>
+        <tr><td><code>wt_phone</code></td><td><code>pixel_7</code></td><td><code>android-35;google_apis;x86_64</code></td><td>PHONE（抽屉；播放页跟随当前明暗主题）</td></tr>
+        <tr><td><code>wt_tablet</code></td><td><code>pixel_tablet</code></td><td><code>android-35;google_apis_tablet;x86_64</code></td><td>横屏宽 ≥ 840dp → TABLET（常驻侧栏 240dp；密度 scale 1.1）</td></tr>
+        <tr><td><code>wt_auto</code></td><td><code>automotive_1080p_landscape</code></td><td><code>android-35-ext15;android-automotive;x86_64</code></td><td>车机（<code>carHardware</code> / <code>carMode</code> → CAR；按短边 &lt; 760 或宽 &lt; 1400 落 compact / regular）</td></tr>
+      </table>
+      判定与密度表见 <a href="07-spec.html#spec-form">规范 §①</a>；车机画面见 <a href="06-car.html">第六章（1000×600 近似框）</a>。
     </div>
-    <div class="hub-card">
-      <span class="hub-n">auto</span><b>车机 AVD · wt_auto</b>
-      <span>对照章节：06-car、08 车机悬浮预设</span>
-      <pre style="margin-top:10px;white-space:pre-wrap;font-size:12px;line-height:1.45">bash scripts/emulator.sh create wt_auto
-bash scripts/emulator.sh start wt_auto --window
-bash scripts/emulator.sh wait wt_auto
-bash scripts/emulator.sh shot wt_auto docs/ui/_shot-auto.png
-bash scripts/emulator.sh stop wt_auto</pre>
+    <div class="spec-card">
+      <h3>常用命令（仓库根目录）</h3>
+<pre style="font-size:11.5px;line-height:1.7;margin:6px 0;white-space:pre-wrap"><code>bash scripts/emulator.sh list
+bash scripts/emulator.sh create phone     # 或 tablet / auto / all
+bash scripts/emulator.sh start wt_phone   # 加 --window 显示窗口
+bash scripts/emulator.sh wait wt_phone    # 阻塞到 boot 完成
+bash scripts/emulator.sh shot wt_phone out.png
+bash scripts/emulator.sh stop all</code></pre>
+      <b>注意：</b>adb 给模拟器的 serial 是端口号（<code>emulator-5554</code>）而不是 AVD 名；Windows 下 <code>.bat</code> / <code>sdkmanager</code> 的包名带 <code>;</code> 时需经 <code>cmd //c</code> 调用且不要多包一层引号（脚本已处理）。<br>
+      <b>模拟器验不了：</b>厂商 ROM 行为（如 HyperOS / DiLink 的悬浮窗拦截、电池白名单入口）与真实音频听感（EQ / 场景音效）——这两类必须真机。
     </div>
-    <div class="hub-card">
-      <span class="hub-n">tablet</span><b>平板 AVD · wt_tablet（可选）</b>
-      <span>双栏/大屏探针；HTML 以手机+车机为主</span>
-      <pre style="margin-top:10px;white-space:pre-wrap;font-size:12px;line-height:1.45">bash scripts/emulator.sh create wt_tablet
-bash scripts/emulator.sh start wt_tablet --window
-bash scripts/emulator.sh list</pre>
-    </div>
-    <a class="hub-card" href="UI清单.md">
-      <span class="hub-n">清单</span><b>打开 UI 图清单</b>
-      <span>每屏 id · 手机/车机 · 章节 · Compose 路径 · 状态</span>
-    </a>
-  </div>
-  <div class="board" style="margin-top:18px">
-    <figure class="fig wide">
-      <div class="cap"><b>建议核对顺序</b></div>
-      <div style="padding:14px 16px;font-size:13px;line-height:1.8">
-        <b>手机 wt_phone：</b>
-        <a href="01-main.html">主界面</a> →
-        <a href="02-player.html">播放页</a> →
-        <a href="04-settings.html">设置</a> →
-        <a href="09-online.html">在线与云盘</a> →
-         →
-        <a href="08-floating-lyrics.html">悬浮歌词</a><br>
-        <b>车机 wt_auto：</b>
-        <a href="06-car.html">车机版</a>（含歌手/文件夹/歌单/搜索/阿里云盘）→
-        <a href="08-floating-lyrics.html#scr-car-overlay">车机悬浮样式</a>
-      </div>
-      <p class="note">本页可在 <code>file://</code> 下直接打开。章节效果图同样支持双击 HTML 本地预览；总览页的「全部屏索引」跨章扫描需要 HTTP。</p>
-    </figure>
   </div>
 </section>
+
+<section class="sec" id="verify-map">
+  <div class="sec-hd"><h2>② 章节 ↔ 设备 ↔ 抽查重点</h2><span>每章挑 1–3 屏对照即可，不必逐屏截</span></div>
+  <div class="legend">
+    <table>
+      <tr><th>章节（链接）</th><th>在哪台看</th><th>抽查重点</th></tr>
+      <tr><td><a href="01-main.html">一、主界面（14 屏）</a></td><td>wt_phone · wt_tablet</td><td>默认落点应为「歌单」页（<code>LxFrame(LxSection.SHEETS)</code>）；抽屉分组只有在线音乐 4 项 + 更多 3 项（阿里云盘 / 扫描范围 / 设置）；平板为常驻侧栏无抽屉；本地四视图与字母索引（&gt; 4 个字母才出现）。</td></tr>
+      <tr><td><a href="02-player.html">二、播放页（7 屏）</a></td><td>wt_phone · wt_auto</td><td>手机 / 车机播放页统一读当前 <code>MaterialTheme.colorScheme</code>（<code>PlayerThemeColors</code>，不再锁 <code>PhonePlayerColors</code> 深色）；副标题次级色与遮罩对比度达标；底部三胶囊（仅手机：播放模式 / 歌词设置 / 队列）；三视图中部切换、场景芯片（车机才大号 56dp）；无歌词 / 纯色占位 / 卷帘音量手势。</td></tr>
+      <tr><td><a href="03-sheets.html">三、弹层与状态（20 屏）</a></td><td>wt_phone</td><td>首次启动 / 扫描范围 / 空态 CTA；播放设置弹层歌词分组仅 2 行（<code>OptionRow</code> 开关 + <code>ActionRow</code> 歌词设置入口），歌词设置独立弹层 <code>scr-lyric-setup</code>；AppSheet 玻璃底与高度上限；对话框按钮大小写与 error 色。</td></tr>
+      <tr><td><a href="04-settings.html">四、设置页（21 屏）</a></td><td>wt_phone · wt_tablet</td><td>主页搜索框下固定三组（常用：播放 / 歌词 / 曲库与存储；在线与设备：外观 / 在线播放；关于与维护：关于与更新 / 实验室功能），搜索命中副标题带组名；「调整顺序」仅组内上下移并带提示；搜索无命中只留一行提示；「关于」版本卡连点 5 次解锁调试；诊断页解锁前只显示提示；子页切换左右滑入方向按 <code>depth()</code>。</td></tr>
+      <tr><td><a href="05-extras.html">五、系统集成（6 屏）</a></td><td>wt_phone（桌面 / 通知栏 / 快捷设置）</td><td>桌面小组件固定浅色 <code>#F2EFF8</code>、圆角 18dp、封面 52dp，不跟随深浅主题；桌面长按快捷方式 3 项（播放全部 / 随机播放 / 我的收藏）；悬浮歌词常驻通知为静默最低优先级，带「收起 / 展开」；4 个 QS 磁贴文案随状态变化；Snackbar 顶部居中、状态栏下 6dp。</td></tr>
+      <tr><td><a href="06-car.html">六、车机版（13 屏）</a></td><td>wt_auto</td><td>左导航 96dp 图标栏（40dp 品牌圆 + 7 项，组间 1dp 分隔线，单项 ≥76dp，选中 primary 12% 底 + 3dp 指示条）；标题下 7 视图 Tab（44dp，选中粗体 + 2dp 下划线，横向可滑）；快捷卡 2 张（收藏 / 最近）；曲库行高与触控 ≥ 76dp；播放页左侧 <code>CarSideActions</code>（收藏 / 队列 / 设置）仅在 <code>sideActions</code> 布局出现、中部信息页 / 歌词 / 黑胶；场景芯片 56dp 高；顶栏居中歌名歌手。</td></tr>
+      <tr><td><a href="07-spec.html">七、颜色与尺寸规范</a></td><td>对照用</td><td>深 / 浅主题下逐角色核对：<code>background · surface · surfaceVariant · outline · primary</code>；车机 compact / regular 的 <code>spaceUnit / touchMin / mainButton</code>；玻璃底与顶栏不透明度。</td></tr>
+      <tr><td><a href="08-floating-lyrics.html">八、悬浮歌词（17 屏）</a></td><td>wt_phone · wt_auto（真机更佳）</td><td>授权后主开关开启瞬间 6 秒预览；关闭开关后下方全部消失；设置页默认只展开「正文」；外观与预设 5 张卡（手机 P1–P5，车机 8 张含 🚗）；速选面板 chip 点按即生效；调整态 60 秒自动锁定与双击锁定；车机侧钮三颗与顺序。ROM 拦截 / 通知栏行为需真机。</td></tr>
+      <tr><td><a href="09-online.html">九、云盘·工具（21 屏）</a></td><td>wt_phone</td><td>阿里云盘未登录 / 已登录两态与 ⋮ 菜单；扫码对话框各状态文案；下载管理目录行三种状态（已设置 / 未设置 / 无写权限）、已下载 / 下载中 Tab、多选与删除确认；整单下载弹层；重复清理判定口径与确认后果；日历热力格与当日摘要；收听报告 <code>近 7 天 / 近 30 天</code> 与四音源筛选；曲库统计脚注。</td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="sec" id="verify-steps">
+  <div class="sec-hd"><h2>③ 一次抽查的推荐流程</h2><span>约 10 分钟覆盖三形态</span></div>
+  <div class="legend">
+    <b>1. 起设备：</b><code>bash scripts/emulator.sh create all</code>（首次）→ 分别 <code>start</code> / <code>wait</code> <code>wt_phone</code>、<code>wt_tablet</code>、<code>wt_auto</code>。<br>
+    <b>2. 装包：</b>构建 debug APK 后 <code>adb -s &lt;serial&gt; install -r app/build/outputs/apk/debug/app-debug.apk</code>（serial 用 <code>adb devices</code> 查端口号）。<br>
+    <b>3. 系统主题：</b>先浅色后深色各截一次（<code>adb shell cmd uimode night yes|no</code>），核对 <code>07-spec.html</code> 的颜色角色与两套主题下所有页面无不可读文字。<br>
+    <b>4. 逐章对照：</b>按 ② 的表抽查；发现差异先记下「屏幕 id + 现象 + 设备 + 主题」，再判断改代码还是改文档（通常：布局 / 文案漂移 → 改文档；交互 / 数据错误 → 改代码）。<br>
+    <b>5. 同步：</b>改文档后跑 <code>node --check docs/ui/ui.js docs/ui/ui-sprite.js</code>；新增 / 删除屏幕同步 <code>README.md</code> 屏数、<code>UI清单.md</code> 与 <code>index.html</code> 卡片。<br>
+    <b>6. 截图归档（可选）：</b><code>bash scripts/emulator.sh shot wt_phone docs/ui-shots/phone-home.png</code>；截图只作记录，不入效果图目录（效果图是矢量式 HTML，不存位图）。
+  </div>
+</section>
+
+<section class="sec" id="verify-notes">
+  <div class="sec-hd"><h2>④ 已知差异与限制</h2><span>不要把效果图的近似当成实现规格</span></div>
+  <div class="legend">
+    ① <b>手机壳尺寸</b>：效果图统一 360×762 仅作视觉近似；<code>wt_phone</code>（Pixel 7）实际 412×915dp 左右，<code>UiDensity.PHONE</code> 的触控 / 行高取值才是实现规格（见 <a href="07-spec.html#spec-form">规范 §① 密度表</a>）。<br>
+    ② <b>车机框</b>：<code>06-car.html</code> 固定 1000×600 为近似；<code>wt_auto</code> 1080p 横屏落在 CAR regular 或 compact 取决于可用短边 / 宽度（<code>&lt; 760dp</code> 或 <code>&lt; 1400dp</code> → compact）。<br>
+    ③ <b>平板</b>：效果图没有单独的平板章节；横屏宽 ≥ 840dp 的布局差异（常驻侧栏 240dp、内容限宽 900dp、密度 1.1）按规范页数值实现，抽查用 <code>wt_tablet</code>。<br>
+    ④ <b>字体</b>：效果图用系统字体栈近似 <code>AppTypography</code>（<code>FontFamily.Default</code>），字重 / 行高以 `theme/Type.kt` 为准。<br>
+    ⑤ <b>不可在模拟器验证</b>：厂商 ROM 悬浮窗白名单 / 后台弹出界面 / 电池优化入口、蓝牙 AVRCP 元数据与「车载蓝牙歌词」、真实音频输出与 EQ 听感、系统媒体卡片样式差异——必须真机。<br>
+    ⑥ <b>已删除的旧页</b>：<code>flow.html</code> 不再存在；旧书签若指向 <code>flow.html</code> 请改为 <a href="07-spec.html#spec-nav">规范 §⑦ 导航与覆盖层</a>。旧 <code>index.html#scr-xxx</code> 锚点由 <code>ui.js</code> 在 HTTP 下自动跳到对应分章。
+  </div>
+</section>
+
+<div class="pagenav">
+  <a href="07-spec.html">← 颜色与尺寸</a>
+  <span class="pn-mid">验证记录与历史见 docs/真机验证清单.md · AVD 与命令见 scripts/emulator.sh</span>
+  <a href="index.html">效果图总览 →</a>
+</div>
+
 </div>
 <script src="ui.js"></script>
 </body>

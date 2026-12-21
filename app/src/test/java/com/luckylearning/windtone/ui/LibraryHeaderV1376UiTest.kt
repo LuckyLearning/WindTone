@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -49,6 +50,7 @@ class LibraryHeaderV1376UiTest {
         onQuery: (String) -> Unit = {},
         onSubmit: (String) -> Unit = {},
         onToggleDirection: () -> Unit = {},
+        onSelectView: (LibraryView) -> Unit = {},
     ) {
         compose.setContent {
             MusicPlayerTheme {
@@ -65,7 +67,7 @@ class LibraryHeaderV1376UiTest {
                     onRescan = {},
                     onRefreshLyrics = {},
                     onDeepScan = {},
-                    onSelectView = {},
+                    onSelectView = onSelectView,
                     onSubmitSearch = onSubmit,
                     onClearSearchHistory = {},
                     onOpenScanScope = {},
@@ -174,5 +176,19 @@ class LibraryHeaderV1376UiTest {
         compose.waitForIdle()
 
         assertEquals(1, toggled)
+    }
+
+    /** v1.3.84：视图切换由标题旁下拉改为常驻 chips，点击 chip 直接回调 onSelectView */
+    @Test
+    fun 视图chips点击直接切换视图且不再有标题下拉() {
+        var picked: LibraryView? = null
+        render(state(), onSelectView = { picked = it })
+
+        compose.onNodeWithContentDescription(ctx.getString(R.string.cd_switch_view)).assertDoesNotExist()
+        compose.onNodeWithTag("lib_view_chips").assertExists()
+        compose.onNodeWithTag("lib_view_chip_ALBUM").performClick()
+        compose.waitForIdle()
+
+        assertEquals(LibraryView.ALBUM, picked)
     }
 }

@@ -61,6 +61,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -651,6 +653,10 @@ fun PlayerOptionsSheet(
     overlayPresetLabel: String = "",
     /** 打开「悬浮窗样式」速选面板（FR-02） */
     onOpenOverlayStyle: () -> Unit = {},
+    /** v1.3.84：当前曲是否有可用歌词（没有时在「歌词设置」弹层里显示搜索歌词入口） */
+    hasLyrics: Boolean = true,
+    /** v1.3.84：打开独立「歌词设置」弹层（字号 / 偏移 / 导出 / 悬浮窗样式） */
+    onOpenLyricSetup: () -> Unit = {},
     /** 当前播放曲（在线曲时用于显示实际音质 / 来源 / 换源入口） */
     currentSong: Song? = null,
     /** 切换在线起始音质（`""` = 最高可用），立即生效并重载当前在线曲 */
@@ -867,32 +873,21 @@ fun PlayerOptionsSheet(
                 selected = lyricOverlay,
                 onClick = onToggleLyricOverlay,
             )
-            // v1.1.78 歌词菜单升级（FR-01，D2 拍板落点=本弹层）：开关副标题报当前预设名，
-            // 换样式走下一行的速选面板——播放中完成「开关 / 换样式」不用退出播放页。
-            OptionRow(
-                icon = AppIcons.Palette,
-                title = stringResource(R.string.po_overlay_style),
-                subtitle = run {
-                    val defaultPreset = stringResource(R.string.po_default_preset)
-                    stringResource(
-                        R.string.po_overlay_style_sub,
-                        overlayPresetLabel.ifBlank { defaultPreset },
-                    )
-                },
-                onClick = onOpenOverlayStyle,
-            )
-            LyricScaleControl(scale = lyricScale, onScale = onLyricScale)
-            LyricOffsetControl(
-                offsetMs = lyricOffsetMs,
-                onOffset = onLyricOffset,
-                onReset = onResetOffset,
-            )
-            OptionRow(
-                icon = AppIcons.Lyrics,
-                title = stringResource(R.string.po_export_lrc),
-                subtitle = stringResource(R.string.po_export_lrc_sub),
-                onClick = onExportLyrics,
-            )
+            // v1.3.84：字号 / 偏移 / 导出 / 悬浮窗样式 / 搜索歌词收进独立「歌词设置」弹层
+            // （LyricSetupSheet），这里只留入口一行，避免 70% 限高弹层里塞满歌词调音控件。
+            CompositionLocalProvider(LocalSettingsRowFlat provides true) {
+                ActionRow(
+                    title = stringResource(R.string.po_lyric_setup),
+                    subtitle = stringResource(
+                        R.string.po_lyric_setup_sub,
+                        (lyricScale * 100).roundToInt(),
+                        lyricOffsetLabel(lyricOffsetMs),
+                        stringResource(if (lyricOverlay) R.string.dr_on else R.string.dr_off),
+                    ),
+                    chevron = true,
+                    onClick = onOpenLyricSetup,
+                )
+            }
 
             Spacer(Modifier.height(28.dp))
         }
@@ -906,27 +901,6 @@ fun PlayerOptionsSheet(
  * （同包可见，不必 import）—— 与 [ResetButton] 落在 Common.kt 是同一条理由，
  * 别在第二个文件里再复制一份。
  */
-
-@Composable
-private fun LyricScaleControl(scale: Float, onScale: (Float) -> Unit) {
-    var local by remember(scale) { mutableFloatStateOf(scale) }
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.po_lyric_size), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Text(
-                "%.0f%%".format(local * 100),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        Slider(
-            value = local,
-            onValueChange = { local = it },
-            onValueChangeFinished = { onScale(local) },
-            valueRange = 0.7f..1.6f,
-        )
-    }
-}
 
 /** 歌词时间轴偏移：轻点 ±0.5s 粗调、±0.1s 细调；负值表示歌词延后，逐曲记忆 */
 @Composable

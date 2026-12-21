@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performClick
 import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.ui.theme.MusicPlayerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -154,5 +155,22 @@ class LibraryDrawerTest {
         compose.waitForIdle()
         assertTrue(rec.aliyun)
         assertTrue(rec.closed)
+    }
+
+    /** 云盘打开时在线分区不再同时高亮（与 Library 分支同一口径：!aliyunActive） */
+    @Test
+    fun aliyunActiveSuppressesLxSelection() {
+        val item = SourceMenuItem.Lx(LxSection.SHEETS)
+        assertFalse(SourceMenus.isSelected(item, LibraryView.SONGS, true, LxSection.SHEETS))
+        assertTrue(SourceMenus.isSelected(item, LibraryView.SONGS, false, LxSection.SHEETS))
+        assertFalse(SourceMenus.isSelected(item, LibraryView.SONGS, false, LxSection.SEARCH))
+        // 云盘项本身仍按 aliyunActive 选中
+        assertTrue(SourceMenus.isSelected(SourceMenuItem.Aliyun, LibraryView.SONGS, true, LxSection.SHEETS))
+        // LOCAL 同为 Lx 项，云盘态下也不高亮
+        assertFalse(
+            SourceMenus.isSelected(
+                SourceMenuItem.Lx(LxSection.LOCAL), LibraryView.SONGS, true, LxSection.LOCAL,
+            ),
+        )
     }
 }

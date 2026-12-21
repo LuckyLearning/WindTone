@@ -10,7 +10,6 @@ import com.luckylearning.windtone.data.online.source.OnlineTrack
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,7 +24,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,12 +37,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -81,9 +84,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.snapshotFlow
@@ -91,6 +92,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import com.luckylearning.windtone.overlay.ForegroundAppDetector
 import android.widget.Toast
 import androidx.compose.ui.res.pluralStringResource
@@ -120,7 +122,6 @@ import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.MotionPrefs
 import com.luckylearning.windtone.ui.theme.motionMs
-import com.luckylearning.windtone.ui.theme.PhonePlayerColors
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 import com.luckylearning.windtone.ui.theme.adaptiveFormFactor
 import com.luckylearning.windtone.ui.theme.windShadow
@@ -298,6 +299,8 @@ fun PlayerScreen(
     var showOptions by remember { mutableStateOf(false) }
     // 悬浮窗样式速选面板（v1.1.78）：从播放设置弹层的「悬浮窗样式」行打开
     var showOverlayStyle by remember { mutableStateOf(false) }
+    // v1.3.84 歌词设置独立弹层：播放选项的「歌词设置」行 / 底部「歌词设置」胶囊打开
+    var showLyricSetup by remember { mutableStateOf(false) }
     var showEq by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var showLyricsSearch by remember { mutableStateOf(false) }
@@ -503,22 +506,17 @@ fun PlayerScreen(
         keepScreenView.keepScreenOn = showLyrics
         onDispose { keepScreenView.keepScreenOn = previous }
     }
-    // 手机播放页白天黑夜都保持深色；车机继续吃当前主题，布局不动。
-    // 弹层（播放设置 / 均衡器 / 歌词搜索）留在这层外面，仍跟随系统浅色或深色。
-    PlayerThemeGate(car = layoutSpec.isCar) {
+    // v1.3.84：手机播放页不再强制深色，与主界面共用外层主题；只按背景亮度调系统栏图标色。
+    // 弹层（播放设置 / 歌词设置 / 均衡器 / 歌词搜索）仍挂在这层外面，同样跟随外层主题。
+    PlayerSystemBars(isCar = layoutSpec.isCar)
     val scheme = MaterialTheme.colorScheme
+    val darkPlayer = isDarkPlayerTheme(scheme.background)
     // 渐变每次重组都新建（1 个 List + 2 次 lerp + 1 个 Brush），按配色缓存住
-    val bgBrush = remember(scheme) {
-        Brush.verticalGradient(
-            colors = listOf(
-                lerp(scheme.background, scheme.primary, 0.32f),
-                lerp(scheme.background, scheme.primary, 0.10f),
-                scheme.background,
-            ),
-        )
+    val bgBrush = remember(scheme, darkPlayer) {
+        Brush.verticalGradient(colors = playerBgStops(scheme.background, scheme.primary, darkPlayer))
     }
     Box(Modifier.fillMaxSize()) {
-        // 手机：封面模糊铺满，再压一层暗色，保证歌词可读。
+        // 手机：封面模糊铺满，再压一层与主题同向的遮罩，保证歌词可读。
         // 车机：保持原来的不透明主题渐变，不改布局。
         // 半透明背景会把底下的歌曲列表透出来（v3.0.1），所以车机这条必须不透明。
         if (layoutSpec.isCar) {
@@ -1017,7 +1015,10 @@ fun PlayerScreen(
                                 .size(layoutSpec.mainButton)
                                 .windShadow(level = 3, shape = CircleShape)
                                 .clip(CircleShape)
-                                .background(if (layoutSpec.isCar) AppVisual.ActionGradient else Brush.linearGradient(listOf(Color.White, Color.White)))
+                                .background(
+                                    if (layoutSpec.isCar) AppVisual.ActionGradient
+                                    else Brush.linearGradient(listOf(scheme.primary, scheme.primary)),
+                                )
                                 // 规范 v2「播放键按压回弹」：主键是全页最常按的一颗，
                                 // 只靠 ripple 在渐变底上几乎看不出来。
                                 .pressScale(pressedScale = 0.94f),
@@ -1025,7 +1026,7 @@ fun PlayerScreen(
                             Icon(
                                 imageVector = if (state.isPlaying) AppIcons.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = if (state.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
-                                tint = if (layoutSpec.isCar) Color.White else Color.Black,
+                                tint = if (layoutSpec.isCar) AppVisual.Player.VinylHighlight else scheme.onPrimary,
                                 modifier = Modifier.size(layoutSpec.mainIcon),
                             )
                         }
@@ -1060,6 +1061,19 @@ fun PlayerScreen(
                 }
 
                 Spacer(Modifier.height(6.dp))
+
+                // v1.3.84：底部三胶囊（仅手机）——播放模式切换 / 歌词设置独立弹层 / 队列。
+                // 车机保持 CarSideActions 竖排，不重复加一行。
+                if (!layoutSpec.isCar) {
+                    PlayerBottomChips(
+                        playModeLabel = stringResource(R.string.po_chip_play_mode, playMode.displayName()),
+                        queueCount = state.queueSize,
+                        onMode = { onCyclePlayMode(); keepAwake() },
+                        onLyrics = { keepAwake(); showLyricSetup = true },
+                        onQueue = { keepAwake(); onShowQueue() },
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
 
                 // 状态信息（内置歌词 / 偏移 / 队列数）只在手机显示：
                 // 车机这一行要占 30dp 高度，而它能提供的信息在播放页并不是驾驶时要看的
@@ -1134,7 +1148,6 @@ fun PlayerScreen(
             }
         }
     }
-    }
 
     if (showOptions) {
         PlayerOptionsSheet(
@@ -1193,6 +1206,8 @@ fun PlayerScreen(
             // v1.1.78 歌词菜单：开关副标题报当前预设名 + 「悬浮窗样式」速选入口
             overlayPresetLabel = overlayPresetLabel(overlay.overlayPresetParams()),
             onOpenOverlayStyle = { showOptions = false; showOverlayStyle = true },
+            hasLyrics = !state.lyrics.isEmpty,
+            onOpenLyricSetup = { showOptions = false; showLyricSetup = true },
             abLoopAMs = state.abLoopAMs,
             abLoopBMs = state.abLoopBMs,
             abLoopFromLyric = state.abLoopFromLyric,
@@ -1209,6 +1224,34 @@ fun PlayerScreen(
             onApply = onApplyOverlayPreset,
             onOpenSettings = onOpenSettings,
             onDismiss = { showOverlayStyle = false },
+        )
+    }
+    if (showLyricSetup) {
+        LyricSetupSheet(
+            lyricScale = state.lyricScale,
+            onScale = onLyricScale,
+            lyricOffsetMs = state.lyricOffsetMs,
+            onOffset = onLyricOffset,
+            onResetOffset = onResetLyricOffset,
+            lyricOverlay = overlay.lyricOverlay,
+            canDrawOverlay = canDrawOverlay,
+            onToggleLyricOverlay = {
+                when {
+                    overlay.lyricOverlay -> onLyricOverlay(false)
+                    canDrawOverlay -> onLyricOverlay(true)
+                    else -> appContext.startOverlayPermissionPage()
+                }
+            },
+            overlayPresetLabel = overlayPresetLabel(overlay.overlayPresetParams()),
+            onOpenOverlayStyle = { showLyricSetup = false; showOverlayStyle = true },
+            hasLyrics = !state.lyrics.isEmpty,
+            onSearchLyrics = { showLyricSetup = false; showLyricsSearch = true },
+            onExportLyrics = {
+                showLyricSetup = false
+                lyricsExportLauncher.launch("${song?.baseName ?: appContext.getString(R.string.player_lyrics_filename_default)}.lrc")
+            },
+            onOpenSettings = { showLyricSetup = false; onOpenSettings() },
+            onDismiss = { showLyricSetup = false },
         )
     }
     if (showEq) EqSheet(onClose = { showEq = false })
@@ -1366,54 +1409,34 @@ fun PlayerScreen(
 }
 
 /**
- * 手机播放页强制深色；车机原样使用外面的主题。
- * 系统栏图标在播放页打开期间改成浅色，关掉后按外面的背景亮度还原。
+ * v1.3.84：手机播放页跟随外层主题（不再包一层 [PhonePlayerColors]），
+ * 只按当前背景亮度同步系统栏图标色（浅底深图标 / 深底浅图标），退出时按外层背景还原。
+ * 车机不处理：沿用宿主系统栏逻辑。
  */
 @Composable
-private fun PlayerThemeGate(car: Boolean, content: @Composable () -> Unit) {
-    if (car) {
-        content()
-        return
-    }
+private fun PlayerSystemBars(isCar: Boolean) {
+    if (isCar) return
     val view = LocalView.current
     val context = LocalContext.current
     val outerBackground = MaterialTheme.colorScheme.background
+    val dark = isDarkPlayerTheme(outerBackground)
     if (!view.isInEditMode) {
         SideEffect {
             val window = (context as? Activity)?.window ?: return@SideEffect
             val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = false
-            controller.isAppearanceLightNavigationBars = false
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                @Suppress("DEPRECATION")
-                window.statusBarColor = android.graphics.Color.BLACK
-                @Suppress("DEPRECATION")
-                window.navigationBarColor = android.graphics.Color.BLACK
-            }
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
         }
         DisposableEffect(outerBackground) {
             onDispose {
                 val window = (context as? Activity)?.window ?: return@onDispose
                 val controller = WindowCompat.getInsetsController(window, view)
-                val darkIcons = outerBackground.luminance() > 0.5f
-                controller.isAppearanceLightStatusBars = darkIcons
-                controller.isAppearanceLightNavigationBars = darkIcons
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                    val argb = outerBackground.toArgb()
-                    @Suppress("DEPRECATION")
-                    window.statusBarColor = argb
-                    @Suppress("DEPRECATION")
-                    window.navigationBarColor = argb
-                }
+                val lightIcons = outerBackground.luminance() > 0.5f
+                controller.isAppearanceLightStatusBars = lightIcons
+                controller.isAppearanceLightNavigationBars = lightIcons
             }
         }
     }
-    MaterialTheme(
-        colorScheme = PhonePlayerColors,
-        shapes = MaterialTheme.shapes,
-        typography = MaterialTheme.typography,
-        content = content,
-    )
 }
 
 /** 播放页背景：小图放大再模糊，跟着当前封面走；没有封面时用深色渐变。 */
@@ -1432,9 +1455,14 @@ private fun PlayerCoverBackdrop(song: Song?) {
         }
         bitmap = runCatching { CoverRepository.cover(appContext, current, 64) }.getOrNull()
     }
+    // 统一主题（v1.3.84）：遮罩与占位底都按当前主题明暗分支取色，浅色主题下不再压黑。
+    val scheme = MaterialTheme.colorScheme
+    val dark = isDarkPlayerTheme(scheme.background)
+    val scrimColor = playerScrimColor(dark, scheme.background)
+    val scrimAlphas = playerScrimAlphas(dark)
     // clipToBounds：blur(40dp) 的 RenderEffect 会把模糊边缘画到节点外，播放页下滑收起时
     // 在页顶露出一条浅色光带；裁在背景自己的边界内，光带随页面一起走。
-    Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().clipToBounds().background(scrimColor)) {
         val bmp = bitmap
         if (bmp != null) {
             val image = remember(bmp) { bmp.asImageBitmap() }
@@ -1455,7 +1483,7 @@ private fun PlayerCoverBackdrop(song: Song?) {
                 Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(AppVisual.Player.BackdropStops),
+                        Brush.verticalGradient(playerBgStops(scheme.background, scheme.primary, dark)),
                     ),
             )
         }
@@ -1463,15 +1491,84 @@ private fun PlayerCoverBackdrop(song: Song?) {
             Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.38f),
-                            Color.Black.copy(alpha = 0.55f),
-                            Color.Black.copy(alpha = 0.78f),
-                        ),
-                    ),
+                    Brush.verticalGradient(scrimAlphas.map { scrimColor.copy(alpha = it) }),
                 ),
         )
+    }
+}
+
+// ================================================================ 底部三胶囊（v1.3.84，仅手机）
+
+/**
+ * 控制行下方的三枚入口胶囊：播放模式（点按轮换）/ 歌词设置（独立弹层）/ 队列。
+ * 点击热区高 48dp、视觉胶囊 36dp；窄屏 / 大字体可横向滚动，不裁切文字。
+ */
+@Composable
+internal fun PlayerBottomChips(
+    playModeLabel: String,
+    queueCount: Int,
+    onMode: () -> Unit,
+    onLyrics: () -> Unit,
+    onQueue: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+    ) {
+        PlayerChip(
+            label = playModeLabel,
+            testTag = "player_chip_mode",
+            onClick = onMode,
+        )
+        PlayerChip(
+            label = stringResource(R.string.po_chip_lyrics),
+            testTag = "player_chip_lyrics",
+            onClick = onLyrics,
+        )
+        PlayerChip(
+            label = stringResource(R.string.po_chip_queue, queueCount),
+            testTag = "player_chip_queue",
+            onClick = onQueue,
+        )
+    }
+}
+
+@Composable
+private fun PlayerChip(
+    label: String,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .testTag(testTag)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = scheme.surfaceContainerHigh,
+            contentColor = scheme.primary,
+            modifier = Modifier.height(36.dp),
+        ) {
+            Box(
+                Modifier.padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -1666,14 +1763,14 @@ internal fun CarVinylPane(
                 for (i in 1..rings) {
                     val r = radius * (0.58f + 0.42f * i / rings)
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.05f),
+                        color = AppVisual.Player.VinylHighlight.copy(alpha = 0.05f),
                         radius = r,
                         style = ringStroke,
                     )
                 }
                 // 外沿高光：让盘面从背景里"浮"出来
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.10f),
+                    color = AppVisual.Player.VinylHighlight.copy(alpha = 0.10f),
                     radius = radius - 1.dp.toPx(),
                     style = ringStroke,
                 )
