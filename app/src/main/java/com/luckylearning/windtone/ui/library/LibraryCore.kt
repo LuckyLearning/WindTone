@@ -243,6 +243,10 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 val states = db.songStateDao().all().associateBy { it.songId }
                 db.songDao().localVisible().mapNotNull { it.toSong(states[it.id]) }
             }
+            com.luckylearning.windtone.diag.HomeLoadTrace.once(
+                "local:db-first-data",
+                "songs=${cached.size}",
+            )
             // 老版本升级上来的用户：已有扫描缓存但没有范围记录，视作「全盘」，
             // 保持原有行为；只有全新安装（无缓存）才会停在「等待选择范围」。
             // 注意必须用 scanScopeChosen 判定：用户「主动清空目录」后范围也是 UNSET，
@@ -675,6 +679,10 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
         playback.setLibrarySongs(sorted)
         refreshGroups()
         session.playlists.refreshPlaylists()
+        com.luckylearning.windtone.diag.HomeLoadTrace.once(
+            "local:library-applied",
+            "songs=${sorted.size} fromCache=$fromCache",
+        )
     }
 
 

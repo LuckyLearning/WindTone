@@ -129,6 +129,7 @@ rm -f "$PUSH_LOG" 2>/dev/null || true
 # 脚本因此退出码 1，CI 把整次发版标成 failure —— 一次纯粹的误报。
 # Contents API 走实时后端，加 `Accept: application/vnd.github.raw` 直接拿原文。
 API_URL="https://api.github.com/repos/$PUBLIC_SLUG/contents/$APP_DIR/latest.json?ref=main"
+UPDATED=0
 for attempt in 1 2 3 4 5; do
   GOT="$(curl -fsSL -H "Authorization: Bearer $TOKEN" \
           -H "Accept: application/vnd.github.raw" \
@@ -137,11 +138,26 @@ for attempt in 1 2 3 4 5; do
         | grep -o "\"version\": *\"[0-9.]*\"" | head -1 | grep -o '[0-9][0-9.]*' || true)"
   if [[ "$GOT" == "$VERSION" ]]; then
     echo "✓ 公共仓库已更新：$APP_DIR v$VERSION（Contents API 实查）"
-    exit 0
+    UPDATED=1
+    break
   fi
   echo "  远端 latest.json 仍是 ${GOT:-未知}，$((attempt * 3))s 后重查 ..."
   sleep $((attempt * 3))
 done
 
-echo "✗ 公共仓库 latest.json 未指向 v$VERSION —— 请检查 $PUBLIC_SLUG" >&2
-exit 1
+if [[ "$UPDATED" != "1" ]]; then
+  echo "✗ 公共仓库 latest.json 未指向 v$VERSION —— 请检查 $PUBLIC_SLUG" >&2
+  exit 1
+fi
+
+# 清 jsDelivr 缓存：latest.json 路径固定、内容每版都变，`@main` 分支引用默认缓存最长 12h；
+# 刚发版时应用内更新（AUTO 优先镜像）可能先读到旧清单，被误报「已是最新」（v1.3.87 实测：
+# gcore 仍返回 1.3.86，fastly 已是 1.3.87）。新版本的 APK 都在全新路径下，不会命中旧缓存。
+# 清理失败只告警，不回滚发版 —— 客户端竞速宽限窗口会等其它线路给出真实版本。
+echo "→ 清理 jsDelivr 缓存（$APP_DIR/latest.json）..."
+if curl -fsS -m 20 "https://purge.jsdelivr.net/gh/$PUBLIC_SLUG@main/$APP_DIR/latest.json" 2>/dev/null \
+    | grep -q '"status": *"finished"'; then
+  echo "✓ 已提交 jsDelivr 缓存清理"
+else
+  echo "⚠ jsDelivr 缓存清理未确认（不影响发版）"
+fi

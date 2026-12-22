@@ -2464,6 +2464,8 @@
     <string name="home_cd_search">搜索</string>
     <string name="home_cd_toggle_play">播放或暂停</string>
     <string name="home_cd_resume_open">打开播放页</string>
+    <string name="home_online_load_failed">暂时无法加载</string>
+    <string name="home_online_retry">重试</string>
     <string name="home_source_local">本地</string>
     <string name="home_source_online">在线</string>
 </resources>

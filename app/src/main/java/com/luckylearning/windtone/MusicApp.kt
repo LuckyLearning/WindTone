@@ -36,6 +36,7 @@ class MusicApp : Application() {
 
         // 阶段追踪必须在最前面：上一轮的记录要先保下来（见 BootTrace 的注释）。
         BootTrace.begin(this)
+        com.luckylearning.windtone.diag.HomeLoadTrace.anchor()
 
         // 每一步都单独兜住。
         //
@@ -101,6 +102,7 @@ class MusicApp : Application() {
             }
         }
         BootTrace.mark(this, "app:onCreate-done")
+        com.luckylearning.windtone.diag.HomeLoadTrace.mark("app:onCreate-done")
     }
 
     /**

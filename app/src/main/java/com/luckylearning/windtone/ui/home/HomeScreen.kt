@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +31,7 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.online.OnlineBoards
 import com.luckylearning.windtone.data.online.OnlineSonglists
+import com.luckylearning.windtone.diag.HomeLoadTrace
 import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.state.PlaylistInfo
@@ -72,6 +74,8 @@ internal fun HomeScreen(
     onlineDiscovery: HomeOnlineUiState = HomeOnlineUiState(),
     onOpenOnlineSheet: (OnlineSonglists.Sheet) -> Unit = {},
     onOpenOnlineBoard: (OnlineBoards.Board) -> Unit = {},
+    onRetryOnlineSheets: () -> Unit = {},
+    onRetryOnlineBoard: (OnlineBoards.Board) -> Unit = {},
     onPlaySongs: (List<Song>, Int, String) -> Unit,
     onSongLongPress: (Song) -> Unit,
     onOpenPlaylist: (PlaylistInfo) -> Unit,
@@ -84,6 +88,8 @@ internal fun HomeScreen(
     val density = adaptiveDensity()
     val recent = library.extraRecent
     val recentAdded = library.extraRecentlyAdded
+    val recentTop = remember(recent) { recent.take(5) }
+    val recentAddedTop = remember(recentAdded) { recentAdded.take(5) }
     val recentLabel = stringResource(R.string.home_section_recent)
     val recentAddedLabel = stringResource(R.string.home_section_recent_added)
     // 置顶优先；其余沿用曲库域既有排序（最近更新 / 加入顺序）
@@ -91,6 +97,24 @@ internal fun HomeScreen(
         library.playlists.sortedByDescending { it.pinnedAt }.take(4)
     }
     val bottomSpacing = density.nowPlayingBar + Spacing.l
+
+    LaunchedEffect(Unit) { HomeLoadTrace.once("home:first-compose") }
+    val hasEffectiveContent = player.current != null ||
+        library.libraryLoaded ||
+        recent.isNotEmpty() ||
+        recentAdded.isNotEmpty() ||
+        myPlaylists.isNotEmpty() ||
+        onlineDiscovery.sheets.isNotEmpty() ||
+        onlineDiscovery.boards.isNotEmpty()
+    LaunchedEffect(hasEffectiveContent) {
+        if (hasEffectiveContent) {
+            HomeLoadTrace.once(
+                "home:first-content-shown",
+                "songs=${library.songs.size} recent=${recent.size} added=${recentAdded.size} " +
+                    "sheets=${onlineDiscovery.sheets.size} boards=${onlineDiscovery.boards.size}",
+            )
+        }
+    }
 
     LazyColumn(
         state = listState,
@@ -136,7 +160,9 @@ internal fun HomeScreen(
                         modifier = Modifier.padding(horizontal = density.horizontalPadding),
                     )
 
-                    if (library.songs.isEmpty()) {
+                    // 本地数据尚未给出结论前不显示空库引导（首帧不能误报「还没有本地音乐」）；
+                    // 扫描中或装载完成且确实为空时才展示。
+                    if (library.songs.isEmpty() && (library.libraryLoaded || library.scanning)) {
                         HomeEmptyState(
                             scanning = library.scanning,
                             statusText = library.statusText,
@@ -148,7 +174,7 @@ internal fun HomeScreen(
 
                     if (recent.isNotEmpty()) {
                         HomeRecentTracks(
-                            visibleSongs = recent.take(5),
+                            visibleSongs = recentTop,
                             allSongs = recent,
                             onPlay = { songs, index -> onPlaySongs(songs, index, recentLabel) },
                             onLongPress = onSongLongPress,
@@ -158,7 +184,7 @@ internal fun HomeScreen(
 
                     if (recentAdded.isNotEmpty()) {
                         HomeRecentAdded(
-                            visibleSongs = recentAdded.take(5),
+                            visibleSongs = recentAddedTop,
                             allSongs = recentAdded,
                             onPlay = { songs, index -> onPlaySongs(songs, index, recentAddedLabel) },
                             onLongPress = onSongLongPress,
@@ -181,6 +207,8 @@ internal fun HomeScreen(
                         onBoards = onOpenOnlineBoards,
                         onOpenSheet = onOpenOnlineSheet,
                         onOpenBoard = onOpenOnlineBoard,
+                        onRetrySheets = onRetryOnlineSheets,
+                        onRetryBoard = onRetryOnlineBoard,
                     )
 
                     Spacer(Modifier.height(bottomSpacing))

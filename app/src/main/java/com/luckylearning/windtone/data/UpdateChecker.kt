@@ -11,6 +11,7 @@ import com.luckylearning.windtone.BuildConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -245,39 +246,72 @@ object UpdateChecker {
     }
 
     /**
-     * 多线并行：任一成功即取消其余；全部失败或总预算耗尽则折成 Failed。
+     * 多线并行：有新版本或官方线路给出结论立即胜出；全部失败或总预算耗尽则折成 Failed。
+     *
+     * **镜像的「已是最新」不立即定论**：jsDelivr 等 CDN 对分支引用（`@main`）有最长 12h 的
+     * 强缓存，刚发版时个别节点仍可能返回旧清单（2026-12-22 v1.3.87 实测：gcore 仍读 1.3.86，
+     * fastly 已是 1.3.87）。若按「谁先返回用谁」，旧缓存抢先就会把新版本报成「已是最新」。
+     * 因此镜像返回的 [UpdateCheckResult.UpToDate] 先记为暂定结果并启动宽限窗口：
+     * 期间其它线路给出新版本（或官方直连确认已最新）立即覆盖；都返回或宽限耗尽才用暂定结果。
+     *
+     * [probe] / [graceMs] 仅用于单测注入，生产走默认值。
      */
-    private suspend fun raceManifestCheck(
+    internal suspend fun raceManifestCheck(
         candidates: List<String>,
         current: String,
+        graceMs: Long = MIRROR_UPTODATE_GRACE_MS,
+        probe: suspend (String, ((HttpURLConnection) -> Unit)?) -> UpdateCheckResult = { url, onConnection ->
+            withContext(Dispatchers.IO) { probeManifestUrl(url, current, onConnection) }
+        },
     ): UpdateCheckResult = coroutineScope {
         val winner = CompletableDeferred<UpdateCheckResult>()
+        val tentative = AtomicReference<UpdateCheckResult.UpToDate?>(null)
+        val settled = AtomicInteger(0)
         val failures = AtomicInteger(0)
         val n = candidates.size
         val lastError = AtomicReference<Throwable?>(null)
         // HttpURLConnection 阻塞在 connect/read 时，协程 cancel 只会置标志位，连接仍占用
         // IO 线程与 socket 直到各自超时（最长 10s）。登记每个连接，胜出/取消时主动 disconnect。
         val connections = java.util.Collections.synchronizedList(mutableListOf<HttpURLConnection>())
+        // 宽限窗口：从竞速开始计时。若到点已有暂定的镜像结论且没有更好的结果，就用它。
+        val graceJob = launch {
+            delay(graceMs)
+            tentative.get()?.let { winner.complete(it) }
+        }
         val jobs = candidates.map { url ->
             launch(Dispatchers.IO) {
                 try {
-                    val result = probeManifestUrl(url, current, onConnection = { conn ->
+                    val result = probe(url) { conn ->
                         synchronized(connections) {
                             if (winner.isCompleted) conn.disconnect() else connections.add(conn)
                         }
-                    })
-                    winner.complete(result)
+                    }
+                    if (result is UpdateCheckResult.UpToDate && result.viaMirror) {
+                        // 可能是 CDN 旧缓存：暂存（同版本高低取更高者），等其它线路
+                        tentative.updateAndGet { prev ->
+                            if (prev == null || isNewer(result.latestVersion, prev.latestVersion)) result else prev
+                        }
+                        if (settled.incrementAndGet() >= n) {
+                            tentative.get()?.let { winner.complete(it) }
+                        }
+                    } else {
+                        winner.complete(result)
+                    }
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t
                     lastError.set(t)
-                    if (failures.incrementAndGet() >= n) {
-                        winner.complete(foldCheckFailure(lastError.get()))
+                    failures.incrementAndGet()
+                    if (settled.incrementAndGet() >= n) {
+                        val fallback = tentative.get()
+                        if (fallback != null) winner.complete(fallback)
+                        else winner.complete(foldCheckFailure(lastError.get()))
                     }
                 }
             }
         }
         try {
             withTimeoutOrNull(CHECK_BUDGET_MS) { winner.await() }
+                ?: tentative.get()
                 ?: foldCheckFailure(
                     lastError.get() ?: java.net.SocketTimeoutException(AppStrings.s(R.string.uc_timeout).ifEmpty { "连接更新服务器超时，请稍后重试，或点「打开发布页面」手动下载" }),
                 )
@@ -287,6 +321,7 @@ object UpdateChecker {
                 connections.forEach { runCatching { it.disconnect() } }
                 connections.clear()
             }
+            graceJob.cancel()
             jobs.forEach { it.cancel() }
         }
     }
@@ -1096,6 +1131,14 @@ object UpdateChecker {
 
     /** 检查更新的总预算（并行竞速上限） */
     private const val CHECK_BUDGET_MS = 12_000L
+
+    /**
+     * 镜像线返回「已是最新」后的宽限窗口（毫秒）。
+     *
+     * 镜像 CDN 可能缓存旧清单（最长 12h）：先到的旧结论不能立刻定论，
+     * 留一点时间等其它线路返回真实版本；窗口内拿到新版本立刻采用。
+     */
+    private const val MIRROR_UPTODATE_GRACE_MS = 2_500L
 
     /** 下载：连接 / 读取超时（大文件；失败后换下一条线路） */
     private const val DOWNLOAD_CONNECT_TIMEOUT_MS = 10_000

@@ -1,11 +1,13 @@
 package com.luckylearning.windtone.ui
 
 import android.net.Uri
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -20,6 +22,8 @@ import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.ui.home.HomeScreen
+import com.luckylearning.windtone.ui.home.TAG_RETRY_SHEETS
+import com.luckylearning.windtone.ui.home.TAG_SKELETON_SHEETS
 import com.luckylearning.windtone.ui.theme.MusicPlayerTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -60,6 +64,8 @@ class HomeScreenTest {
         var selectedPlaylist: PlaylistInfo? = null
         var openedOnlineSheet: OnlineSonglists.Sheet? = null
         var openedOnlineBoard: OnlineBoards.Board? = null
+        var retrySheets = 0
+        val retriedBoards = mutableListOf<OnlineBoards.Board>()
         var played: Triple<List<Song>, Int, String>? = null
     }
 
@@ -81,6 +87,8 @@ class HomeScreenTest {
 
     private fun normalLibrary() = LibraryUiState(
         songs = listOf(localSong),
+        libraryLoaded = true,
+        playlistsLoaded = true,
         extraRecent = listOf(historySong),
         extraRecentlyAdded = listOf(addedSong),
         playlists = listOf(
@@ -96,10 +104,11 @@ class HomeScreenTest {
         library: LibraryUiState = normalLibrary(),
         player: PlayerUiState = PlayerUiState(),
         discovery: HomeOnlineUiState = HomeOnlineUiState(),
+        carMode: Boolean = false,
     ): Recorder {
         val rec = Recorder()
         compose.setContent {
-            MusicPlayerTheme {
+            MusicPlayerTheme(carMode = carMode) {
                 HomeScreen(
                     library = library,
                     player = player,
@@ -118,6 +127,8 @@ class HomeScreenTest {
                     onlineDiscovery = discovery,
                     onOpenOnlineSheet = { rec.openedOnlineSheet = it },
                     onOpenOnlineBoard = { rec.openedOnlineBoard = it },
+                    onRetryOnlineSheets = { rec.retrySheets++ },
+                    onRetryOnlineBoard = { rec.retriedBoards += it },
                     onPlaySongs = { songs, index, origin ->
                         rec.played = Triple(songs, index, origin)
                     },
@@ -132,6 +143,18 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
         return rec
+    }
+
+    private fun loadingDiscovery(): HomeOnlineUiState {
+        val boards = HomeOnlineDiscovery.fallbackBoards()
+        return HomeOnlineUiState(
+            expectedBoards = boards,
+            boardStates = boards.associate {
+                HomeOnlineDiscovery.boardKey(it) to HomeOnlineModuleState(loading = true)
+            },
+            sheetsState = HomeOnlineModuleState(loading = true),
+            cacheReady = false,
+        )
     }
 
     @Test
@@ -171,7 +194,7 @@ class HomeScreenTest {
 
     @Test
     fun emptyLibraryShowsScanCtaWithoutAutoScan() {
-        val rec = render(library = LibraryUiState())
+        val rec = render(library = LibraryUiState(libraryLoaded = true, playlistsLoaded = true))
         compose.onNodeWithText("还没有本地音乐").assertIsDisplayed()
         compose.onNodeWithText("扫描设备中的音乐文件，建立你的音乐库。").assertIsDisplayed()
         compose.onNodeWithText("扫描本地音乐").assertIsDisplayed()
@@ -191,9 +214,9 @@ class HomeScreenTest {
     @Test
     fun noHistoryHidesRecentSectionWhileKeepingQuickEntry() {
         render(library = normalLibrary().copy(extraRecent = emptyList()))
-        // 「最近播放」只作为快捷入口出现一次，没有分区标题；「全部」只剩最近添加与我的歌单两处
+        // 「最近播放」只作为快捷入口出现一次，没有分区标题；「全部」只剩最近添加、我的歌单与在线热门歌单三处
         compose.onAllNodesWithText("最近播放").assertCountEquals(1)
-        compose.onAllNodesWithText("全部").assertCountEquals(2)
+        compose.onAllNodesWithText("全部").assertCountEquals(3)
         compose.onNodeWithText("新增曲目").assertIsDisplayed()
     }
 
@@ -265,5 +288,192 @@ class HomeScreenTest {
         compose.waitForIdle()
         assertEquals("kw:123", "${rec.openedOnlineSheet?.source}:${rec.openedOnlineSheet?.id}")
         assertEquals(board, rec.openedOnlineBoard)
+    }
+
+    @Test
+    fun coldStartBeforeLocalDataDoesNotShowEmptyCta() {
+        render(library = LibraryUiState())
+        // 本地数据尚未给出结论：不显示误导性的「还没有本地音乐」扫描引导
+        compose.onNodeWithText("还没有本地音乐").assertDoesNotExist()
+        // 首页框架与快捷入口立即显示，在线模块独立骨架
+        compose.onNodeWithText("本地音乐").assertIsDisplayed()
+        compose.onNodeWithText("我喜欢").assertIsDisplayed()
+        compose.onNodeWithTag(TAG_SKELETON_SHEETS).assertExists()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-w360dp-h1600dp-xhdpi")
+    fun cachedOnlineContentShowsImmediatelyWithoutSkeleton() {
+        val boards = HomeOnlineDiscovery.fallbackBoards()
+        val sheet = OnlineSonglists.Sheet(source = "kw", id = "1", name = "缓存歌单", playCount = "3.2万")
+        val track = OnlineTrack(sourceId = "kw", songId = "t1", title = "缓存榜单曲目", artist = "歌手")
+        render(
+            discovery = HomeOnlineUiState(
+                sheets = listOf(sheet),
+                boards = listOf(HomeOnlineDiscovery.BoardPreview(boards[0], listOf(track))),
+                expectedBoards = boards,
+                boardStates = boards.associate {
+                    HomeOnlineDiscovery.boardKey(it) to HomeOnlineModuleState()
+                },
+                cacheReady = true,
+            ),
+        )
+        compose.onNodeWithText("缓存歌单").assertExists()
+        compose.onNodeWithText("1. 缓存榜单曲目 · 歌手").assertExists()
+        compose.onNodeWithTag(TAG_SKELETON_SHEETS).assertDoesNotExist()
+        compose.onNodeWithTag(TAG_RETRY_SHEETS).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-w360dp-h1600dp-xhdpi")
+    fun onlineLoadingShowsSkeletonWhileLocalContentIsImmediate() {
+        val rec = render(discovery = loadingDiscovery())
+        // 在线请求耗时再久，本地内容与快捷入口也立即展示
+        compose.onNodeWithText("历史曲目").assertIsDisplayed()
+        compose.onNodeWithText("新增曲目").assertIsDisplayed()
+        compose.onNodeWithText("本地音乐").assertIsDisplayed()
+        compose.onNodeWithTag(TAG_SKELETON_SHEETS).assertExists()
+        val boards = HomeOnlineDiscovery.fallbackBoards()
+        compose.onNodeWithTag(
+            "home_online_skeleton_board_${HomeOnlineDiscovery.boardKey(boards[0])}",
+        ).assertExists()
+        compose.onNodeWithTag(
+            "home_online_skeleton_board_${HomeOnlineDiscovery.boardKey(boards[1])}",
+        ).assertExists()
+        assertEquals(0, rec.scans)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-w360dp-h1600dp-xhdpi")
+    fun hotSheetsFailureKeepsBoardsAndOffersScopedRetry() {
+        val boards = HomeOnlineDiscovery.fallbackBoards()
+        val track = OnlineTrack(sourceId = "kw", songId = "t1", title = "榜单仍可看", artist = "歌手")
+        val rec = render(
+            discovery = HomeOnlineUiState(
+                sheetsState = HomeOnlineModuleState(failed = true),
+                expectedBoards = boards,
+                boards = listOf(HomeOnlineDiscovery.BoardPreview(boards[0], listOf(track))),
+                boardStates = boards.associate {
+                    HomeOnlineDiscovery.boardKey(it) to HomeOnlineModuleState()
+                },
+                cacheReady = true,
+            ),
+        )
+        compose.onNodeWithText("1. 榜单仍可看 · 歌手").assertExists()
+        compose.onNodeWithTag(TAG_RETRY_SHEETS).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(TAG_RETRY_SHEETS).performClick()
+        compose.waitForIdle()
+        assertEquals("热门歌单失败不带动榜单", 1, rec.retrySheets)
+        assertEquals(0, rec.retriedBoards.size)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-w360dp-h1600dp-xhdpi")
+    fun boardFailureKeepsSheetsAndOtherBoardAndRetriesOnlyItself() {
+        val boards = HomeOnlineDiscovery.fallbackBoards()
+        val sheet = OnlineSonglists.Sheet(source = "kw", id = "1", name = "歌单仍在")
+        val track = OnlineTrack(sourceId = "kw", songId = "t1", title = "热歌仍可看", artist = "歌手")
+        val failedKey = HomeOnlineDiscovery.boardKey(boards[0])
+        val rec = render(
+            discovery = HomeOnlineUiState(
+                sheets = listOf(sheet),
+                expectedBoards = boards,
+                boards = listOf(HomeOnlineDiscovery.BoardPreview(boards[1], listOf(track))),
+                boardStates = mapOf(
+                    failedKey to HomeOnlineModuleState(failed = true),
+                    HomeOnlineDiscovery.boardKey(boards[1]) to HomeOnlineModuleState(),
+                ),
+                cacheReady = true,
+            ),
+        )
+        compose.onNodeWithText("歌单仍在").assertExists()
+        compose.onNodeWithText("热歌仍可看", substring = true).assertExists()
+        compose.onNodeWithTag("home_online_retry_$failedKey").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(boards[0]), rec.retriedBoards)
+        assertEquals(0, rec.retrySheets)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-w360dp-h1600dp-xhdpi")
+    fun offlineFailureShowsRetryButLocalHomeRemainsUsable() {
+        val boards = HomeOnlineDiscovery.fallbackBoards()
+        val rec = render(
+            discovery = HomeOnlineUiState(
+                expectedBoards = boards,
+                sheetsState = HomeOnlineModuleState(failed = true),
+                boardStates = boards.associate {
+                    HomeOnlineDiscovery.boardKey(it) to HomeOnlineModuleState(failed = true)
+                },
+                cacheReady = true,
+            ),
+        )
+        compose.onNodeWithText("历史曲目").assertIsDisplayed()
+        compose.onNodeWithText("自建列表").assertIsDisplayed()
+        compose.onNodeWithTag(TAG_RETRY_SHEETS).assertExists()
+        compose.onNodeWithTag("home_online_retry_${HomeOnlineDiscovery.boardKey(boards[0])}").assertExists()
+        compose.onNodeWithTag(TAG_SKELETON_SHEETS).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-w360dp-h1600dp-xhdpi")
+    fun onlineLoadingDoesNotBlockLocalContentWhenPlayerStateChanges() {
+        val playerState = mutableStateOf(PlayerUiState())
+        val discoveryState = mutableStateOf(loadingDiscovery())
+        compose.setContent {
+            MusicPlayerTheme {
+                HomeScreen(
+                    library = normalLibrary(),
+                    player = playerState.value,
+                    progressFlow = progressFlow,
+                    onOpenDrawer = {},
+                    onSearch = {},
+                    onOpenLocal = {},
+                    onOpenFavorites = {},
+                    onOpenRecent = {},
+                    onOpenMyLists = {},
+                    onOpenRecentAdded = {},
+                    onOpenAllPlaylists = {},
+                    onOpenOnlineSearch = {},
+                    onOpenOnlineSheets = {},
+                    onOpenOnlineBoards = {},
+                    onlineDiscovery = discoveryState.value,
+                    onPlaySongs = { _, _, _ -> },
+                    onSongLongPress = {},
+                    onOpenPlaylist = {},
+                    onOpenPlayer = {},
+                    onTogglePlay = {},
+                    onRequestScan = {},
+                    onOpenScanScope = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("历史曲目").assertIsDisplayed()
+        compose.onNodeWithTag(TAG_SKELETON_SHEETS).assertExists()
+
+        playerState.value = PlayerUiState(current = currentSong, isPlaying = true, playerExpanded = true)
+        compose.waitForIdle()
+        compose.onNodeWithText("历史曲目").assertIsDisplayed()
+        compose.onNodeWithTag(TAG_SKELETON_SHEETS).assertExists()
+
+        val sheet = OnlineSonglists.Sheet(source = "kw", id = "2", name = "加载完成歌单")
+        discoveryState.value = HomeOnlineUiState(
+            sheets = listOf(sheet),
+            expectedBoards = HomeOnlineDiscovery.fallbackBoards(),
+            cacheReady = true,
+        )
+        compose.waitForIdle()
+        compose.onNodeWithText("加载完成歌单").assertExists()
+        compose.onNodeWithTag(TAG_SKELETON_SHEETS).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-w360dp-h1600dp-xhdpi")
+    fun carModeUsesSameLoadingAndContentSections() {
+        render(discovery = loadingDiscovery(), carMode = true)
+        compose.onNodeWithText("历史曲目").assertExists()
+        compose.onNodeWithText("本地音乐").assertExists()
+        compose.onNodeWithTag(TAG_SKELETON_SHEETS).assertExists()
     }
 }

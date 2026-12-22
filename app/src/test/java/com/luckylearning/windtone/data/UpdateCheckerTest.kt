@@ -446,4 +446,78 @@ class UpdateCheckerTest {
         }.exceptionOrNull()
         assertTrue("超大响应体应抛异常避免 OOM", err is java.io.IOException)
     }
+
+    // ------------------------------------------------------------ 竞速：镜像旧缓存不能盖过新版本
+
+    private fun available(version: String): UpdateCheckResult.Available =
+        UpdateChecker.parseManifest(
+            manifest(version = version, tag = "v$version"),
+            current = "1.0.0",
+            abis = emptyList(),
+        ) as UpdateCheckResult.Available
+
+    @Test
+    fun mirrorStaleUpToDateDoesNotWinBeforeNewerLineReturns() = kotlinx.coroutines.runBlocking {
+        // 旧缓存镜像先返回「已是最新」，另一条线路稍后返回真实新版本 → 必须拿到新版本
+        val r = UpdateChecker.raceManifestCheck(
+            candidates = listOf("mirror-old", "mirror-new"),
+            current = "1.3.86",
+            graceMs = 1_000L,
+        ) { url, _ ->
+            if (url == "mirror-old") {
+                UpdateCheckResult.UpToDate("1.3.86", viaMirror = true)
+            } else {
+                kotlinx.coroutines.delay(80)
+                available("1.3.87")
+            }
+        }
+        assertTrue("其它线路的新版本必须胜出，不能被旧缓存镜像抢先定论", r is UpdateCheckResult.Available)
+        assertEquals("1.3.87", (r as UpdateCheckResult.Available).info.version)
+    }
+
+    @Test
+    fun officialUpToDateOverridesMirrorStaleUpToDate() = kotlinx.coroutines.runBlocking {
+        val r = UpdateChecker.raceManifestCheck(
+            candidates = listOf("mirror-old", "official"),
+            current = "1.3.87",
+            graceMs = 1_000L,
+        ) { url, _ ->
+            if (url == "mirror-old") {
+                UpdateCheckResult.UpToDate("1.3.86", viaMirror = true)
+            } else {
+                kotlinx.coroutines.delay(80)
+                UpdateCheckResult.UpToDate("1.3.87", viaMirror = false)
+            }
+        }
+        assertEquals(UpdateCheckResult.UpToDate("1.3.87", viaMirror = false), r)
+    }
+
+    @Test
+    fun allMirrorsStaleFallsBackToTentativeAfterGrace() = kotlinx.coroutines.runBlocking {
+        val started = System.nanoTime()
+        val r = UpdateChecker.raceManifestCheck(
+            candidates = listOf("a", "b"),
+            current = "1.3.86",
+            graceMs = 150L,
+        ) { _, _ ->
+            UpdateCheckResult.UpToDate("1.3.86", viaMirror = true)
+        }
+        assertTrue(r is UpdateCheckResult.UpToDate)
+        assertTrue((r as UpdateCheckResult.UpToDate).viaMirror)
+        // 两条线路都已返回时立即定论，不必空等宽限窗口
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 1_000)
+    }
+
+    @Test
+    fun mirrorFailurePlusStaleUpToDateStillReturnsTentative() = kotlinx.coroutines.runBlocking {
+        val r = UpdateChecker.raceManifestCheck(
+            candidates = listOf("bad", "old"),
+            current = "1.3.86",
+            graceMs = 1_000L,
+        ) { url, _ ->
+            if (url == "bad") throw java.io.IOException("boom")
+            UpdateCheckResult.UpToDate("1.3.86", viaMirror = true)
+        }
+        assertTrue("有暂定结论时失败线路不应把结果变成 Failed", r is UpdateCheckResult.UpToDate)
+    }
 }

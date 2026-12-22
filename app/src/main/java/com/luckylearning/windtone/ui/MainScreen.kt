@@ -87,6 +87,7 @@ import com.luckylearning.windtone.data.buildLibraryStats
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.online.OnlineBoards
 import com.luckylearning.windtone.data.online.OnlineSonglists
+import com.luckylearning.windtone.diag.HomeLoadTrace
 import com.luckylearning.windtone.state.GroupInfo
 import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.state.PlaylistInfo
@@ -138,6 +139,7 @@ fun MainScreen(
     val library by lib.library.collectAsStateWithLifecycle()
     val player by playerVm.player.collectAsStateWithLifecycle()
     val update by updateVm.update.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { HomeLoadTrace.once("main:first-compose") }
     // 明暗模式（v1.2.5）：设置页里改档要立刻反映到选中态，所以读同一条流，
     // 而不是像其它只写 SharedPreferences 的偏好那样用一次性快照 + 本地 state 兜。
     val themeMode by playerVm.themeMode.collectAsStateWithLifecycle()
@@ -263,7 +265,7 @@ fun MainScreen(
     var pendingBoard by remember { mutableStateOf<OnlineBoards.Board?>(null) }
     /** 本地搜索无结果 → 「去在线搜索」带过去的关键词：在线页消费后清空 */
     var pendingOnlineQuery by remember { mutableStateOf<String?>(null) }
-    /** 首页在线发现：与在线页共享同一 ViewModel，只加载一次 */
+    /** 首页在线发现：与在线页共享同一 ViewModel；缓存优先、分模块加载、冷却期内不重复请求 */
     val onlineVm: OnlineViewModel = viewModel()
     val homeOnline = onlineVm.homeOnline
     LaunchedEffect(showHome) {
@@ -799,6 +801,8 @@ fun MainScreen(
                         onOpenOnlineSheets = { navigate(LxBackStack.select(lxStack, LxSection.SHEETS)) },
                         onOpenOnlineBoards = { navigate(LxBackStack.select(lxStack, LxSection.BOARDS)) },
                         onlineDiscovery = homeOnline,
+                        onRetryOnlineSheets = onlineVm::retryHomeSheets,
+                        onRetryOnlineBoard = onlineVm::retryHomeBoard,
                         onOpenOnlineSheet = { sheet ->
                             pendingSheet = sheet
                             navigate(LxBackStack.open(lxStack, LxSection.SHEETS, LxDetail.SHEET))

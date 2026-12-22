@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         BootTrace.mark(this, BootTrace.STAGE_ACTIVITY)
+        com.luckylearning.windtone.diag.HomeLoadTrace.mark("activity:onCreate")
 
         // 桌面快捷方式（批次 9.4）与外部入口（2026-10-27）只把首次启动意图记下来，
         // 真正的执行在 MainScreen 里；重建（savedInstanceState != null）时绝不重放旧 Intent。
@@ -141,6 +142,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun enterApp() {
         BootTrace.mark(this, BootTrace.STAGE_CONTENT)
+        com.luckylearning.windtone.diag.HomeLoadTrace.mark("activity:setContent")
         setContent {
             // 四个分域 ViewModel：曲库 / 播放 / 更新 / 设置与诊断。
             // 它们都作用域在同一个 Activity 的 ViewModelStore 上，

@@ -131,8 +131,9 @@ internal class SonglistUiState(
     /** 冷启动恢复的上次浏览偏好；默认空（首次安装与测试）。 */
     saved: SheetBrowseStore.Selection = SheetBrowseStore.Selection(),
 ) {
-    /** 构造时对应偏好所属平台：只有平台没被外部改过才保留恢复的排序/分类 */
-    val restoredSource: String = saved.source.takeIf { it in OnlineSonglists.SOURCES } ?: ""
+    /** 冷启动恢复的偏好所属平台：只有平台没被外部改过才保留恢复的排序/分类 */
+    var restoredSource by mutableStateOf(saved.source.takeIf { it in OnlineSonglists.SOURCES } ?: "")
+        private set
     var source by mutableStateOf(
         saved.source.takeIf { it in OnlineSonglists.SOURCES } ?: OnlineSonglists.SOURCES.first(),
     )
@@ -195,6 +196,21 @@ internal class SonglistUiState(
     var aggregateSourceFilter by mutableStateOf("all")
     var aggregateSort by mutableStateOf(SheetResultSort.DEFAULT)
     var aggregateDedupe by mutableStateOf(true)
+
+    /**
+     * 异步读盘完成后套用上次浏览偏好（构造时先给默认值，避免主线程读
+     * SharedPreferences 阻塞首页首帧）。只在界面还停留在默认选择时调用。
+     */
+    fun applyRestored(saved: SheetBrowseStore.Selection) {
+        val src = saved.source.takeIf { it in OnlineSonglists.SOURCES } ?: return
+        restoredSource = src
+        source = src
+        tagId = saved.tagBySource[src].orEmpty()
+        sort = saved.sortBySource[src]
+            ?.let { name -> OnlineSonglists.Sort.entries.firstOrNull { it.name == name } }
+            ?.takeIf { it in OnlineSonglists.sorts(src) }
+            ?: OnlineSonglists.defaultSort(src)
+    }
 
     /**
      * 缓存键：默认排序沿用旧格式 `平台|分类`，非默认排序追一段 `|SORT`。

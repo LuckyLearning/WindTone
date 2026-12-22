@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.ui
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -9,19 +10,49 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.luckylearning.windtone.data.online.HomeOnlineDiscovery
+import com.luckylearning.windtone.data.online.OnlineBoards
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.data.online.SheetBrowseStore
+import com.luckylearning.windtone.diag.HomeLoadTrace
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 首页「在线发现」的轻量只读投影，不是第二份业务真相。 */
+/** 首页在线发现单个模块的加载状态（热门歌单 / 每个榜单各自一份）。 */
+@Immutable
+data class HomeOnlineModuleState(
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+)
+
+/**
+ * 首页「在线发现」的轻量只读投影，不是第二份业务真相。
+ *
+ * 热门歌单与各榜单独立加载、独立更新：一个模块失败不会影响其他模块，
+ * 有缓存时先展示缓存，刷新在后台进行；失败且无缓存时该模块独立显示失败状态与重试入口。
+ */
 @Immutable
 data class HomeOnlineUiState(
-    val loading: Boolean = false,
     val sheets: List<OnlineSonglists.Sheet> = emptyList(),
     val boards: List<HomeOnlineDiscovery.BoardPreview> = emptyList(),
-)
+    /** 首页固定展示的两个榜单槽位（飙升榜 / 热歌榜），首帧即可确定骨架数量 */
+    val expectedBoards: List<OnlineBoards.Board> = emptyList(),
+    val sheetsState: HomeOnlineModuleState = HomeOnlineModuleState(),
+    val boardStates: Map<String, HomeOnlineModuleState> = emptyMap(),
+    /** 磁盘缓存是否已读取完成（异步读数，期间在线模块显示骨架屏） */
+    val cacheReady: Boolean = false,
+) {
+    val hasContent: Boolean get() = sheets.isNotEmpty() || boards.isNotEmpty()
+    val loading: Boolean get() = sheetsState.loading || boardStates.values.any { it.loading }
+
+    fun boardState(board: OnlineBoards.Board): HomeOnlineModuleState =
+        boardStates[HomeOnlineDiscovery.boardKey(board)] ?: HomeOnlineModuleState()
+
+    fun previewOf(board: OnlineBoards.Board): HomeOnlineDiscovery.BoardPreview? =
+        boards.firstOrNull { HomeOnlineDiscovery.sameBoard(it.board, board) }
+}
 
 /**
  * 在线歌单浏览域 ViewModel。
@@ -32,6 +63,10 @@ data class HomeOnlineUiState(
  *
  * 页面离开组合（切分区 / 详情压栈）时状态不再跟着重建；进程被回收后由系统恢复
  * [SavedStateHandle]，再配合 `SheetBrowseStore` 回到用户上次浏览的那一档。
+ *
+ * 首页在线发现的状态与加载编排也挂在这里：沿用同一个在线域 ViewModel，
+ * 不新增全局 `HomeViewModel`。所有磁盘读取与网络请求都在 IO 线程，
+ * 构造 / 首页首帧不做任何同步 I/O，也不在首次组合时阻塞等待网络。
  */
 internal class OnlineViewModel(
     app: Application,
@@ -43,27 +78,52 @@ internal class OnlineViewModel(
     var sheetSearchHistory by mutableStateOf<List<String>>(emptyList())
         private set
 
-    /** 首页在线发现：热门歌单 + 飙升榜 / 热歌榜预览；只加载一次，不定时刷新。 */
-    var homeOnline by mutableStateOf(HomeOnlineUiState())
+    /** 首页在线发现：热门歌单 + 飙升榜 / 热歌榜预览，分模块独立加载。 */
+    var homeOnline by mutableStateOf(initialHomeOnlineState())
         private set
 
-    private var homeOnlineLoading = false
-
-    fun loadHomeOnline() {
-        if (homeOnlineLoading) return
-        homeOnlineLoading = true
-        homeOnline = homeOnline.copy(loading = true)
-        viewModelScope.launch {
-            val snapshot = withContext(Dispatchers.IO) { HomeOnlineDiscovery.load() }
-            homeOnline = HomeOnlineUiState(
-                sheets = snapshot.sheets,
-                boards = snapshot.boards,
-            )
-            homeOnlineLoading = false
-        }
-    }
+    private val homeModuleJobs = mutableMapOf<String, Job>()
+    private var homeCacheJob: Job? = null
+    private var homeRefreshJob: Job? = null
+    private var homeCacheSaveJob: Job? = null
+    private var homeCacheApplied = false
+    private var homeCacheSavedAt = 0L
+    private var homeLastAttemptAt = 0L
 
     init {
+        // 首页缓存异步读取：IO 线程读盘，读完直接填入状态（有缓存立即展示，不等待网络）。
+        homeCacheJob = viewModelScope.launch {
+            val started = SystemClock.elapsedRealtime()
+            val loaded = withContext(Dispatchers.IO) {
+                val cached = runCatching { HomeOnlineDiscovery.cachedWithTime(app) }.getOrNull()
+                val sheets = cached?.snapshot?.sheets.orEmpty().ifEmpty {
+                    runCatching { HomeOnlineDiscovery.cachedSheetsFromDiscoverCache() }
+                        .getOrDefault(emptyList())
+                }
+                val boards = cached?.snapshot?.boards.orEmpty()
+                val expected = runCatching { HomeOnlineDiscovery.resolveBoards(boards) }
+                    .getOrDefault(HomeOnlineDiscovery.fallbackBoards())
+                    .ifEmpty { HomeOnlineDiscovery.fallbackBoards() }
+                LoadedHomeCache(sheets, boards, expected, cached?.savedAtMs ?: 0L)
+            }
+            val cost = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0L)
+            HomeLoadTrace.mark(
+                "home:cache-read",
+                "cost=${cost}ms sheets=${loaded.sheets.size} boards=${loaded.boards.size}",
+            )
+            homeCacheApplied = true
+            homeCacheSavedAt = loaded.savedAtMs
+            homeOnline = HomeOnlineUiState(
+                sheets = loaded.sheets,
+                boards = loaded.boards,
+                expectedBoards = loaded.expectedBoards,
+                boardStates = loaded.expectedBoards.associate {
+                    HomeOnlineDiscovery.boardKey(it) to HomeOnlineModuleState()
+                },
+                cacheReady = true,
+            )
+        }
+
         val savedSource = saved.get<String>(KEY_SOURCE)
             ?.takeIf { it in OnlineSonglists.SOURCES }
         val selection = if (savedSource != null) {
@@ -74,7 +134,8 @@ internal class OnlineViewModel(
                 sortBySource = if (savedSort != null) mapOf(savedSource to savedSort) else emptyMap(),
             )
         } else {
-            SheetBrowseStore.load(app)
+            // 磁盘偏好异步读取，不在构造期读 SharedPreferences
+            SheetBrowseStore.Selection()
         }
         songlistState = SonglistUiState(selection)
 
@@ -85,8 +146,189 @@ internal class OnlineViewModel(
         }
 
         val restoredHistory = saved.get<ArrayList<String>>(KEY_HISTORY)
-        sheetSearchHistory = restoredHistory?.takeIf { it.isNotEmpty() }
-            ?: SheetBrowseStore.history(app)
+        sheetSearchHistory = restoredHistory?.takeIf { it.isNotEmpty() }.orEmpty()
+
+        val needSelectionFromDisk = savedSource == null
+        val needHistoryFromDisk = restoredHistory.isNullOrEmpty()
+        if (needSelectionFromDisk || needHistoryFromDisk) {
+            viewModelScope.launch {
+                val loaded = withContext(Dispatchers.IO) {
+                    val sel = if (needSelectionFromDisk) {
+                        runCatching { SheetBrowseStore.load(app) }.getOrNull()
+                    } else {
+                        null
+                    }
+                    val hist = if (needHistoryFromDisk) {
+                        runCatching { SheetBrowseStore.history(app) }.getOrDefault(emptyList())
+                    } else {
+                        null
+                    }
+                    sel to hist
+                }
+                val sel = loaded.first
+                if (sel != null && isStillDefaultSelection(songlistState)) {
+                    songlistState.applyRestored(sel)
+                }
+                val hist = loaded.second
+                if (hist != null && sheetSearchHistory.isEmpty() && hist.isNotEmpty()) {
+                    sheetSearchHistory = hist
+                }
+            }
+        }
+    }
+
+    /**
+     * 进入首页时调用：缓存已新鲜且完整则不发请求；同一次加载进行中 / 冷却期内不重复发起。
+     */
+    fun loadHomeOnline() {
+        if (homeRefreshJob?.isActive == true) return
+        val now = System.currentTimeMillis()
+        if (homeCacheApplied && isHomeCacheFreshAndComplete(now)) return
+        if (homeLastAttemptAt > 0L && now - homeLastAttemptAt < HOME_ATTEMPT_COOLDOWN_MS) return
+        homeRefreshJob = viewModelScope.launch {
+            homeCacheJob?.join()
+            val at = System.currentTimeMillis()
+            if (isHomeCacheFreshAndComplete(at)) return@launch
+            homeLastAttemptAt = at
+            refreshHomeModules()
+        }
+    }
+
+    /** 热门歌单局部重试（不影响榜单）。 */
+    fun retryHomeSheets() {
+        launchHomeSheets()
+    }
+
+    /** 单个榜单局部重试（不影响热门歌单与其他榜单）。 */
+    fun retryHomeBoard(board: OnlineBoards.Board) {
+        launchHomeBoard(board)
+    }
+
+    private suspend fun refreshHomeModules() {
+        val jobs = ArrayList<Job>()
+        launchHomeSheets()?.let { jobs += it }
+        homeOnline.expectedBoards.forEach { board ->
+            launchHomeBoard(board)?.let { jobs += it }
+        }
+        jobs.joinAll()
+    }
+
+    private fun launchHomeSheets(): Job? {
+        if (homeModuleJobs[KEY_SHEETS]?.isActive == true) return null
+        homeOnline = homeOnline.copy(
+            sheetsState = homeOnline.sheetsState.copy(loading = true, failed = false),
+        )
+        val job = viewModelScope.launch {
+            val start = SystemClock.elapsedRealtime()
+            HomeLoadTrace.requestStart("home:sheets")
+            val result = withContext(Dispatchers.IO) { HomeOnlineDiscovery.loadSheets() }
+            HomeLoadTrace.requestEnd("home:sheets", start, result != null)
+            val prev = homeOnline
+            if (!result.isNullOrEmpty()) {
+                homeOnline = prev.copy(
+                    sheets = result,
+                    sheetsState = HomeOnlineModuleState(loading = false, failed = false),
+                )
+                scheduleHomeCacheSave()
+            } else {
+                // 失败保留旧缓存；只有完全没有内容可展示时才标记失败，给出局部重试
+                homeOnline = prev.copy(
+                    sheetsState = HomeOnlineModuleState(
+                        loading = false,
+                        failed = prev.sheets.isEmpty(),
+                    ),
+                )
+            }
+        }
+        homeModuleJobs[KEY_SHEETS] = job
+        return job
+    }
+
+    private fun launchHomeBoard(board: OnlineBoards.Board): Job? {
+        val key = HomeOnlineDiscovery.boardKey(board)
+        if (homeModuleJobs[key]?.isActive == true) return null
+        setBoardState(key, HomeOnlineModuleState(loading = true, failed = false))
+        val job = viewModelScope.launch {
+            val start = SystemClock.elapsedRealtime()
+            HomeLoadTrace.requestStart("home:board:${board.name}")
+            val preview = withContext(Dispatchers.IO) { HomeOnlineDiscovery.loadBoard(board) }
+            HomeLoadTrace.requestEnd("home:board:${board.name}", start, preview != null)
+            val prev = homeOnline
+            if (preview != null) {
+                val expectedKeys = prev.expectedBoards.map(HomeOnlineDiscovery::boardKey).toSet()
+                val merged = prev.boards
+                    .filter {
+                        HomeOnlineDiscovery.sameBoard(it.board, board) ||
+                            HomeOnlineDiscovery.boardKey(it.board) in expectedKeys
+                    }
+                    .filterNot { HomeOnlineDiscovery.sameBoard(it.board, board) } + preview
+                val order = prev.expectedBoards.map(HomeOnlineDiscovery::boardKey)
+                val sorted = merged.sortedBy { item ->
+                    val idx = order.indexOf(HomeOnlineDiscovery.boardKey(item.board))
+                    if (idx < 0) Int.MAX_VALUE else idx
+                }
+                homeOnline = prev.copy(
+                    boards = sorted,
+                    boardStates = prev.boardStates + (
+                        key to HomeOnlineModuleState(loading = false, failed = false)
+                        ),
+                )
+                scheduleHomeCacheSave()
+            } else {
+                val hasPreview = prev.boards.any {
+                    HomeOnlineDiscovery.sameBoard(it.board, board)
+                }
+                homeOnline = prev.copy(
+                    boardStates = prev.boardStates + (
+                        key to HomeOnlineModuleState(loading = false, failed = !hasPreview)
+                        ),
+                )
+            }
+        }
+        homeModuleJobs[key] = job
+        return job
+    }
+
+    private fun setBoardState(key: String, state: HomeOnlineModuleState) {
+        homeOnline = homeOnline.copy(
+            boardStates = homeOnline.boardStates + (key to state),
+        )
+    }
+
+    private fun scheduleHomeCacheSave() {
+        val snapshot = HomeOnlineDiscovery.Snapshot(
+            sheets = homeOnline.sheets,
+            boards = homeOnline.boards,
+        )
+        if (snapshot.sheets.isEmpty() && snapshot.boards.isEmpty()) return
+        val now = System.currentTimeMillis()
+        homeCacheSavedAt = now
+        homeCacheSaveJob?.cancel()
+        val app = getApplication<Application>()
+        homeCacheSaveJob = viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { HomeOnlineDiscovery.save(app, snapshot, savedAtMs = now) }
+            }
+        }
+    }
+
+    private fun isHomeCacheFreshAndComplete(now: Long): Boolean {
+        if (!homeCacheApplied || homeCacheSavedAt <= 0L) return false
+        if (now - homeCacheSavedAt > HOME_CACHE_TTL_MS) return false
+        if (homeOnline.sheets.isEmpty()) return false
+        val expected = homeOnline.expectedBoards
+        if (expected.isEmpty()) return homeOnline.boards.isNotEmpty()
+        return expected.all { board ->
+            homeOnline.boards.any { HomeOnlineDiscovery.sameBoard(it.board, board) }
+        }
+    }
+
+    private fun isStillDefaultSelection(state: SonglistUiState): Boolean {
+        val first = OnlineSonglists.SOURCES.first()
+        return state.restoredSource.isEmpty() &&
+            state.source == first &&
+            state.tagId.isEmpty() &&
+            state.sort == OnlineSonglists.defaultSort(first)
     }
 
     /** 记住当前搜索词：去重置顶并持久化；同时写入 SavedStateHandle 供进程重建恢复。 */
@@ -134,6 +376,13 @@ internal class OnlineViewModel(
         saved[KEY_SEARCH_ACTIVE] = songlistState.searchActive
     }
 
+    private data class LoadedHomeCache(
+        val sheets: List<OnlineSonglists.Sheet>,
+        val boards: List<HomeOnlineDiscovery.BoardPreview>,
+        val expectedBoards: List<OnlineBoards.Board>,
+        val savedAtMs: Long,
+    )
+
     private companion object {
         const val KEY_SOURCE = "online_sheet_source"
         const val KEY_TAG = "online_sheet_tag"
@@ -141,5 +390,19 @@ internal class OnlineViewModel(
         const val KEY_QUERY = "online_sheet_query"
         const val KEY_SEARCH_ACTIVE = "online_sheet_search_active"
         const val KEY_HISTORY = "online_sheet_history"
+
+        const val KEY_SHEETS = "sheets"
+        const val HOME_CACHE_TTL_MS = 10 * 60 * 1000L
+        const val HOME_ATTEMPT_COOLDOWN_MS = 30 * 1000L
+
+        fun initialHomeOnlineState(): HomeOnlineUiState {
+            val boards = HomeOnlineDiscovery.fallbackBoards()
+            return HomeOnlineUiState(
+                expectedBoards = boards,
+                boardStates = boards.associate {
+                    HomeOnlineDiscovery.boardKey(it) to HomeOnlineModuleState()
+                },
+            )
+        }
     }
 }

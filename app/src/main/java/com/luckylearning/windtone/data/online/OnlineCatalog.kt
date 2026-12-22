@@ -77,6 +77,14 @@ object OnlineCatalog {
     @Volatile
     internal var testSnapshot: Snapshot? = null
 
+    /**
+     * 只读内存里的已探测清单，不触发任何网络请求。
+     *
+     * 首页在线发现只需要知道「飙升榜 / 热歌榜是哪家平台的哪个 id」，
+     * 拿不到就回退内置清单 —— 不能为了两个榜单名让首页等 10 个探测请求（最长 4s）。
+     */
+    fun peekCached(): Snapshot? = snapshot
+
     suspend fun load(force: Boolean = false): Snapshot = withContext(Dispatchers.IO) {
         testSnapshot?.let { return@withContext it }
         val now = System.currentTimeMillis()

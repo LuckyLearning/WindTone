@@ -213,6 +213,15 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
             )
         }
         session.core.refreshStats()
+        com.luckylearning.windtone.diag.HomeLoadTrace.once("local:recent-loaded", "count=${recent.size}")
+        com.luckylearning.windtone.diag.HomeLoadTrace.once(
+            "local:recent-added-loaded",
+            "count=${recentlyAdded.size}",
+        )
+        com.luckylearning.windtone.diag.HomeLoadTrace.once(
+            "local:playlists-loaded",
+            "count=${infos.size}",
+        )
     }
 
     /**

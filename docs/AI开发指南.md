@@ -205,7 +205,7 @@ MainActivity
 └── MusicPlayerTheme（封面主色动态取色）
     └── MainScreen
         ├── 默认落点：HomeScreen（首页 V2，ui/home/*）
-        │   ├── 继续听 / 全局搜索 / 常用入口 / 最近播放 / 最近添加 / 我的歌单 / 在线发现（三入口 + 真实热门歌单 / 飙升榜 / 热歌榜预览，由 OnlineViewModel.homeOnline 加载一次）
+        │   ├── 继续听 / 全局搜索 / 常用入口 / 最近播放 / 最近添加 / 我的歌单 / 在线发现（三入口 + 真实热门歌单 / 飙升榜 / 热歌榜预览；OnlineViewModel 初始化先读磁盘缓存立即展示，进入首页后台静默刷新一次）
         │   └── 单一 LazyColumn；状态只来自 LibraryUiState / PlayerUiState，不订阅高频 progress
         ├── 在线分区（lxStack）：搜索 / 歌单 / 排行榜 / 我的列表 / 本地音乐 / 音源管理
         ├── 首次进入：ScanSetupView（选择音乐位置）
@@ -1325,7 +1325,7 @@ WindTone-v{版本}-x86_64.apk         # 64 位 x86 模拟器 / 设备
     - 规格：宽 280dp、右缘圆角 28dp、滑入 220ms、遮罩点收起、返回键收起、抽屉盖在迷你播放条之上；选中项 = secondaryContainer 实底胶囊 + 加粗。
     - 抽屉挂在 `MainScreen` 顶层 Box、**在播放页 / 设置页这两个全屏覆盖层之前** —— 那两个页面各有自己的返回按钮，效果图里也没有汉堡入口。
     - **v1.1.14 起车机也走这一套单栏 + 抽屉**：车载两栏（`CarHomeScreen`）已下线；车机横屏走常驻侧栏（`CarNavRail`），与手机抽屉共用 `SourceMenus.groups()`。
-    - **首页 V2（2026-12-22）**：`LxBackStack.root()` = `[LxFrame(HOME)]`，手机与车机冷启动统一落 `HomeScreen`；车机不再按 `carMode` 跳过首页直接展开播放页（该分流已从 `PlaybackEngine` 初始状态移除）。抽屉 / 左导航分组为「听风（首页）→ 在线音乐（搜索 / 歌单 / 排行榜 / 我的列表）→ 更多」，选中态由 `SourceMenus.isSelected` 统一判定。原在线歌单页 `LxSection.SHEETS` 完整保留，可由抽屉与首页在线发现入口进入。首页在线发现在进入首页时通过 `HomeOnlineDiscovery` 加载一次真实热门歌单与「飙升榜 / 热歌榜」前 3 首预览（复用 `OnlineCatalog` / `OnlineSonglists` / `OnlineBoards` 与 `OnlineDiscoverCache`，不定时刷新；点击卡片复用 `pendingSheet` / `pendingBoard` 进入原详情），已取消「首页启动不联网」旧限制。
+    - **首页 V2（2026-12-22）**：`LxBackStack.root()` = `[LxFrame(HOME)]`，手机与车机冷启动统一落 `HomeScreen`；车机不再按 `carMode` 跳过首页直接展开播放页（该分流已从 `PlaybackEngine` 初始状态移除）。抽屉 / 左导航分组为「听风（首页）→ 在线音乐（搜索 / 歌单 / 排行榜 / 我的列表）→ 更多」，选中态由 `SourceMenus.isSelected` 统一判定。原在线歌单页 `LxSection.SHEETS` 完整保留，可由抽屉与首页在线发现入口进入。首页在线发现在进入首页时通过 `HomeOnlineDiscovery` 加载一次真实热门歌单与「飙升榜 / 热歌榜」前 3 首预览（复用 `OnlineCatalog` / `OnlineSonglists` / `OnlineBoards` 与 `OnlineDiscoverCache`，不定时刷新；点击卡片复用 `pendingSheet` / `pendingBoard` 进入原详情），已取消「首页启动不联网」旧限制。首页在线发现另带独立磁盘缓存 `filesDir/home_online_discover.json`（`HomeOnlineDiscovery.cached/save/merge`）：`OnlineViewModel` 初始化在 IO 线程异步读缓存（不阻塞主线程，读完立即上屏），随后进入首页 `loadHomeOnline()` 后台静默刷新；缓存新鲜且完整（10 分钟内、歌单与两个榜单齐全）或 30s 冷却期内不重复请求；歌单与各榜单为独立模块，各自维护 loading / failed 状态与骨架屏，失败保留旧缓存、仅无内容模块显示局部重试；无缓存首次加载时并行请求（`Semaphore(3)` 限并发，单请求超时 6s）；本次某区块为空时保留旧内容，避免网络抖动清空首页。分阶段耗时由 Debug 专用 `HomeLoadTrace`（`SystemClock.elapsedRealtime()` 相对进程启动毫秒、日志 tag `WindToneHomePerf`）记录，Release 不输出。
 16. **入口收敛（2026-10-17）**：同一个目的地不再挂多处入口。
     - **「设置」只有左侧抽屉一个入口**：顶栏「⋮」菜单里那一项已删（车机版左导航里的「设置」保留 —— 那是车机唯一的入口，且它本身就是左面板）。
     - **「检查更新」只在设置 → 更新**：原先抽屉与顶栏「⋮」菜单各挂一份，都已删。顶栏「⋮」菜单从此**只放就地动作**（扫描范围 / 重扫 / 导入 / 重匹配 .lrc / 深度扫描 / 收听报告），不放跳转项。
