@@ -554,6 +554,7 @@ internal fun CarNavRail(
                         ),
                         onClick = {
                             when (item) {
+                                SourceMenuItem.Home -> onSelectLx(LxSection.HOME)
                                 is SourceMenuItem.Library -> onSelect(item.view)
                                 is SourceMenuItem.Lx -> {
                                     onOpenOnline()
@@ -590,6 +591,7 @@ private fun sourceMenuSelected(
 
 @Composable
 private fun carMenuLabel(item: SourceMenuItem): String = when (item) {
+    SourceMenuItem.Home -> stringResource(R.string.home_entry)
     is SourceMenuItem.Library -> carViewLabel(item.view)
     is SourceMenuItem.Lx -> stringResource(item.section.labelRes)
     SourceMenuItem.Aliyun -> stringResource(R.string.drawer_aliyun)
@@ -598,8 +600,10 @@ private fun carMenuLabel(item: SourceMenuItem): String = when (item) {
 }
 
 private fun carMenuIcon(item: SourceMenuItem) = when (item) {
+    SourceMenuItem.Home -> AppIcons.MusicNote
     is SourceMenuItem.Library -> item.view.icon
     is SourceMenuItem.Lx -> when (item.section) {
+        LxSection.HOME -> AppIcons.MusicNote
         LxSection.SEARCH -> AppIcons.Search
         LxSection.SHEETS -> AppIcons.QueueMusic
         LxSection.BOARDS -> AppIcons.BarChart
@@ -683,116 +687,6 @@ private fun CarNavItem(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
-        }
-    }
-}
-
-/**
- * 车机首页两枚常用大卡（v1.3.84 P3）：我的收藏 / 最近播放。
- *
- * v1.3.83 曾扩到四枚（+ 离线下载 / 上次队列），但 96dp 图标栏收窄后内容区更需要让位给列表；
- * 离线和队列的回收路径：离线下 → 在线 → 我的 → 离线下载 / 下载管理；队列 → 车机播放页左侧功能列「队列」。
- * 76dp 高、横向两等分，计数为 0 时副标题改为说明文字，不显示「0 首」。
- */
-@Composable
-internal fun CarQuickCards(
-    favoriteCount: Int,
-    recentCount: Int,
-    onFavorites: () -> Unit,
-    onRecent: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = rememberCarMetrics().headerPadH, vertical = 4.dp),
-    ) {
-        // 常规字号下正好 76dp；系统大字体时允许向下撑高，不裁切两行文字
-        val cardModifier = Modifier.weight(1f)
-        CarQuickCard(
-            icon = AppIcons.Favorite,
-            title = stringResource(R.string.car_quick_favorites),
-            count = favoriteCount,
-            hint = stringResource(R.string.car_quick_favorites_hint),
-            onClick = onFavorites,
-            modifier = cardModifier,
-        )
-        CarQuickCard(
-            icon = AppIcons.History,
-            title = stringResource(R.string.car_quick_recent),
-            count = recentCount,
-            hint = stringResource(R.string.car_quick_recent_hint),
-            onClick = onRecent,
-            modifier = cardModifier,
-        )
-    }
-}
-
-@Composable
-private fun CarQuickCard(
-    icon: ImageVector,
-    title: String,
-    count: Int,
-    hint: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val shape = remember { RoundedCornerShape(16.dp) }
-    var focused by remember { mutableStateOf(false) }
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = scheme.surfaceContainerHigh,
-        modifier = modifier
-            .heightIn(min = 76.dp)
-            .clip(shape)
-            .then(if (focused) Modifier.border(2.dp, scheme.primary, shape) else Modifier)
-            .onFocusChanged { focused = it.isFocused },
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(scheme.primary.copy(alpha = 0.14f)),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = scheme.primary,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = if (count > 0) {
-                        pluralStringResource(R.plurals.lib_song_count, count, count)
-                    } else {
-                        hint
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }

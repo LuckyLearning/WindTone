@@ -152,9 +152,12 @@ internal fun OnlinePage(
      */
     requestedVirtual: Long? = null,
     onConsumeVirtual: () -> Unit = {},
-    /** 外部请求打开某张在线歌单（系统分享导入 / 深链） */
+    /** 外部请求打开某张在线歌单（系统分享导入 / 深链 / 首页热门歌单） */
     requestedSheet: OnlineSonglists.Sheet? = null,
     onConsumeRequestedSheet: () -> Unit = {},
+    /** 外部请求打开某个在线榜单（首页飙升榜等在线榜单） */
+    requestedBoard: OnlineBoards.Board? = null,
+    onConsumeRequestedBoard: () -> Unit = {},
     /** 打开设置页（整单下载缺目录时跳转） */
     onOpenSettings: (() -> Unit)? = null,
     /** 打开「下载管理」全屏页（离线下载列表顶部入口 / 下载面板入口，v1.3.77） */
@@ -978,11 +981,18 @@ internal fun OnlinePage(
         onConsumeVirtual()
     }
 
-    // 外部分享导入：解析出的歌单直接走正常详情加载（含缓存 / 元信息补全）
+    // 外部分享导入 / 首页热门歌单：直接走正常详情加载（含缓存 / 元信息补全）
     LaunchedEffect(requestedSheet) {
         val req = requestedSheet ?: return@LaunchedEffect
         loadSheet(req)
         onConsumeRequestedSheet()
+    }
+
+    // 首页在线榜单卡片：复用原榜单详情加载与返回栈
+    LaunchedEffect(requestedBoard) {
+        val req = requestedBoard ?: return@LaunchedEffect
+        loadBoard(req)
+        onConsumeRequestedBoard()
     }
 
     suspend fun reloadSubscriptions() {
@@ -1670,8 +1680,8 @@ internal fun OnlinePage(
             label = "lx-place",
         ) { target ->
             when (target.section) {
-                // 本地音乐由主界面渲染（LxSection.LOCAL 走 listArea），这里不出现
-                LxSection.LOCAL -> Unit
+                // 首页与本地音乐由主界面渲染（HOME / LOCAL 不进入在线页），这里不出现
+                LxSection.HOME, LxSection.LOCAL -> Unit
                 LxSection.ARTISTS -> ArtistSection(
                     showDetail = target.detail == LxDetail.ARTIST,
                     state = artistState,

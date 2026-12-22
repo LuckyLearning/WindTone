@@ -15,6 +15,35 @@
 })();
 </script>
 <link rel="stylesheet" href="ui.css">
+<style>
+/* 首页 V2 视觉真源结构：颜色/圆角/间距全部引用 07-spec 主题变量，不新增令牌 */
+.hv2-bar{display:flex;align-items:center;gap:8px;padding:10px 16px}
+.hv2-bar .tb-title{font-size:20px;flex:1;font-weight:700}
+.hv2-search{margin:4px 18px 12px;border-radius:16px;background:var(--c-low);border:1px solid var(--outline-variant);display:flex;align-items:center;gap:8px;padding:12px 14px;color:var(--on-surface-variant);font-size:13px}
+.hv2-search .ic{width:20px;height:20px;color:var(--on-surface-variant)}
+.hv2-label{display:flex;align-items:center;justify-content:space-between;padding:10px 18px 6px;font-size:16px;font-weight:600;color:var(--on-bg)}
+.hv2-label span{font-size:12px;font-weight:500;color:var(--primary)}
+.hv2-resume{margin:2px 18px 10px;padding:12px;border-radius:18px;background:var(--primary-container);display:flex;align-items:center;gap:12px}
+.hv2-resume .cov{width:52px;height:52px;border-radius:12px;flex:none}
+.hv2-resume .t-main{flex:1;min-width:0}
+.hv2-chips{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:4px 18px 10px}
+.hv2-qa{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;background:var(--surface);border:1px solid var(--outline-variant);font-size:13px;font-weight:500;color:var(--on-bg)}
+.hv2-qa .ic{width:22px;height:22px;color:var(--primary)}
+.hv2-hrow{display:flex;gap:10px;padding:4px 18px 10px;overflow:hidden}
+.hv2-hitem{width:112px;flex:none}
+.hv2-hitem .cov{width:112px;height:112px;border-radius:12px;margin-bottom:6px}
+.hv2-hitem b{display:block;font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hv2-hitem small{display:block;font-size:10px;color:var(--on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hv2-online{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:4px 18px 14px}
+.hv2-online .tile{padding:14px 2px}
+.hv2-mini{margin:8px 12px 10px;padding:8px 12px;border-radius:16px;background:var(--glass-bg);border:1px solid var(--glass-bd);display:flex;align-items:center;gap:10px}
+.hv2-mini .cov{width:42px;height:42px;border-radius:10px;flex:none}
+.hv2-prog{height:3px;border-radius:2px;background:var(--primary);margin-top:6px;width:72%}
+.hv2-empty{margin:4px 18px 12px;padding:26px 18px;border-radius:18px;background:var(--surface);border:1px solid var(--outline-variant);text-align:center}
+.hv2-empty .ic{width:32px;height:32px;color:var(--primary);margin-bottom:8px}
+.hv2-empty b{display:block;font-size:15px;font-weight:600}
+.hv2-empty p{font-size:12px;color:var(--on-surface-variant);line-height:1.6;margin:6px 0 14px}
+</style>
 </head>
 <body>
 <script src="ui-sprite.js"></script>
@@ -23,21 +52,171 @@
   <div class="bh-row">
     <a class="backdocs" href="index.html">← 效果图总览</a>
     <div class="bh-title">一、主界面与在线音乐<small>UI 效果图 · 设计基准（第 1 / 9 章）</small></div>
-    <span class="bh-badge"><span id="pageCount">14</span> 屏</span>
-    <span class="bh-badge">对齐 v1.3.84 · 2026-12-21</span>
+    <span class="bh-badge"><span id="pageCount">18</span> 屏</span>
+    <span class="bh-badge">对齐 v1.3.86 · 首页 V2.0 · 2026-12-22</span>
     <button class="tgl" id="themeBtn">🌙 深色主题</button>
   </div>
   <nav class="bh-nav"><a href="01-main.html" class="on">主界面</a><a href="02-player.html">播放页</a><a href="03-sheets.html">弹层与状态</a><a href="04-settings.html">设置页</a><a href="05-extras.html">系统集成</a><a href="06-car.html">车机版</a><a href="09-online.html">云盘·工具</a><a href="08-floating-lyrics.html">悬浮歌词</a><a href="07-spec.html">颜色与尺寸</a><a href="verify.html">模拟器验证</a></nav>
 </header>
 
 <div class="wrap">
+<section class="sec" id="sec-home-v2">
+  <div class="sec-hd"><h2>〇、首页 V2（手机 / 车机统一）</h2><span>ui/home/HomeScreen.kt · LxSection.HOME · LibraryDrawer.kt · MainScreen.kt</span></div>
+  <div class="board">
+
+<!-- ⓐ 首页 V2 正常态 -->
+<figure class="fig" id="scr-home-normal">
+  <div class="cap"><b>ⓐ 首页 V2 · 正常态</b><em>HomeScreen.kt · 个人听歌控制台（本地优先）</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="hv2-bar"><svg class="ic ic-20"><use href="#i-menu"/></svg><h1 class="tb-title">听风</h1><svg class="ic ic-20"><use href="#i-search"/></svg></div></div>
+      <div class="scroll">
+        <div class="hv2-search"><svg class="ic"><use href="#i-search"/></svg>搜索歌曲或歌手</div>
+        <div class="hv2-label">最近播放<span>全部</span></div>
+        <div class="hv2-hrow">
+          <div class="hv2-hitem"><div class="cov c1">歌</div><b>歌曲名</b><small>歌手</small></div>
+          <div class="hv2-hitem"><div class="cov c2">曲</div><b>歌曲名</b><small>歌手</small></div>
+          <div class="hv2-hitem"><div class="cov c3">名</div><b>歌曲名</b><small>歌手</small></div>
+        </div>
+        <div class="hv2-label">常用入口</div>
+        <div class="hv2-chips">
+          <div class="hv2-qa"><svg class="ic"><use href="#i-library"/></svg>本地音乐</div>
+          <div class="hv2-qa"><svg class="ic"><use href="#i-heart"/></svg>我喜欢</div>
+          <div class="hv2-qa"><svg class="ic"><use href="#i-history"/></svg>最近播放</div>
+          <div class="hv2-qa"><svg class="ic"><use href="#i-queue"/></svg>我的列表</div>
+        </div>
+        <div class="hv2-label">最近添加</div>
+        <div class="hv2-hrow">
+          <div class="hv2-hitem"><div class="cov c4">新</div><b>歌曲名</b><small>歌手</small></div>
+          <div class="hv2-hitem"><div class="cov c1">新</div><b>歌曲名</b><small>歌手</small></div>
+          <div class="hv2-hitem"><div class="cov c2">新</div><b>歌曲名</b><small>歌手</small></div>
+        </div>
+        <div class="hv2-label">我的歌单<span>全部</span></div>
+        <div class="hv2-hrow">
+          <div class="hv2-hitem"><div class="cov c2">列</div><b>自建列表</b><small>本地</small></div>
+          <div class="hv2-hitem"><div class="cov c3">收</div><b>收藏列表</b><small>在线</small></div>
+        </div>
+        <div class="hv2-label">在线发现</div>
+        <div class="hv2-online">
+          <div class="tile"><svg class="ic"><use href="#i-search"/></svg><b>在线搜索</b></div>
+          <div class="tile"><svg class="ic"><use href="#i-queue"/></svg><b>浏览歌单</b></div>
+          <div class="tile"><svg class="ic"><use href="#i-board"/></svg><b>排行榜</b></div>
+        </div>
+        <div class="hv2-label">热门歌单<span>全部</span></div>
+        <div class="hv2-hrow">
+          <div class="hv2-hitem"><div class="cov c1">单</div><b>歌单名</b><small>播放量</small></div>
+          <div class="hv2-hitem"><div class="cov c2">单</div><b>歌单名</b><small>播放量</small></div>
+          <div class="hv2-hitem"><div class="cov c3">单</div><b>歌单名</b><small>播放量</small></div>
+        </div>
+        <div class="hv2-label">在线榜单<span>全部</span></div>
+        <div class="hv2-hrow">
+          <div class="hv2-hitem"><div class="cov c4">榜</div><b>飙升榜</b><small>1. 歌曲名 · 歌手</small></div>
+          <div class="hv2-hitem"><div class="cov c1">榜</div><b>热歌榜</b><small>1. 歌曲名 · 歌手</small></div>
+        </div>
+      </div>
+      <div class="hv2-mini"><div class="cov c1">歌</div><div class="t-main"><div class="t-title">歌曲名</div><div class="t-sub">歌手</div></div><svg class="ic ic-20"><use href="#i-play"/></svg><svg class="ic ic-20"><use href="#i-next"/></svg></div>
+    </div>
+  </div>
+  <p class="note"><b>定位：</b>「先继续听，再访问自己的音乐，最后发现新的音乐」。单纵向 <code>LazyColumn</code>，模块按 P0→P2 顺序排列，无数据模块直接隐藏。<b>数据流：</b>继续听 ← <code>PlayerUiState.current / isPlaying</code>；最近播放 ← <code>LibraryUiState.extraRecent</code>；最近添加 ← <code>extraRecentlyAdded</code>（<code>Song.dateAdded</code> 倒序）；我的歌单 ← <code>library.playlists</code>（自建 / 收藏以 <code>origin</code> 区分）；在线发现 ← <code>OnlineViewModel.homeOnline</code> 经 <code>HomeOnlineDiscovery</code> 加载一次真实热门歌单与「飙升榜 / 热歌榜」前 3 首预览（复用 <code>OnlineCatalog</code> / <code>OnlineSonglists</code> / <code>OnlineBoards</code> 及其磁盘缓存，不定时刷新、不造播放量），点击卡片进原歌单 / 榜单详情。横滑列表只用 <code>stableKey</code> / <code>sheet.key</code> 作 key，封面用 <code>CoverArt</code> / <code>LxCover</code> 的六档确定性渐变兜底。图中「歌曲名 / 歌手 / 歌单名 / 播放量 / 自建列表」均为结构占位，真实界面不填充静态假内容。</p>
+</figure>
+
+<!-- ⓑ 无本地音乐态 -->
+<figure class="fig" id="scr-home-empty">
+  <div class="cap"><b>ⓑ 首页 V2 · 无本地音乐</b><em>首次安装 / 曲库为空 · 不自动扫描</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="hv2-bar"><svg class="ic ic-20"><use href="#i-menu"/></svg><h1 class="tb-title">听风</h1><svg class="ic ic-20"><use href="#i-search"/></svg></div></div>
+      <div class="scroll">
+        <div class="hv2-search"><svg class="ic"><use href="#i-search"/></svg>搜索歌曲或歌手</div>
+        <div class="hv2-label">常用入口</div>
+        <div class="hv2-chips">
+          <div class="hv2-qa"><svg class="ic"><use href="#i-library"/></svg>本地音乐</div>
+          <div class="hv2-qa"><svg class="ic"><use href="#i-heart"/></svg>我喜欢</div>
+          <div class="hv2-qa"><svg class="ic"><use href="#i-history"/></svg>最近播放</div>
+          <div class="hv2-qa"><svg class="ic"><use href="#i-queue"/></svg>我的列表</div>
+        </div>
+        <div class="hv2-empty"><svg class="ic"><use href="#i-note"/></svg><b>还没有本地音乐</b><p>扫描设备中的音乐文件，建立你的音乐库。</p><button class="btn">扫描本地音乐</button><p style="margin:10px 0 0"><button class="btn text">查看扫描范围</button></p></div>
+        <div class="hv2-label">在线发现</div>
+        <div class="hv2-online">
+          <div class="tile"><svg class="ic"><use href="#i-search"/></svg><b>在线搜索</b></div>
+          <div class="tile"><svg class="ic"><use href="#i-queue"/></svg><b>浏览歌单</b></div>
+          <div class="tile"><svg class="ic"><use href="#i-board"/></svg><b>排行榜</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>空态规则：</b><code>library.songs.isEmpty()</code> 且未在扫描时显示引导；主操作复用现有 <code>requestFullScan</code>（含权限申请），次操作打开扫描范围。<b>不在首页首帧自动触发扫描</b>；扫描进行中显示 <code>library.statusText</code>，不重复触发并发扫描。最近播放 / 最近添加 / 我的歌单无数据时整体隐藏，不留空壳。</p>
+</figure>
+
+<!-- ⓒ 暂停可继续态 -->
+<figure class="fig" id="scr-home-resume">
+  <div class="cap"><b>ⓒ 首页 V2 · 暂停可继续</b><em>PlayerUiState.current ≠ null 且 !isPlaying</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="hv2-bar"><svg class="ic ic-20"><use href="#i-menu"/></svg><h1 class="tb-title">听风</h1><svg class="ic ic-20"><use href="#i-search"/></svg></div></div>
+      <div class="scroll">
+        <div class="hv2-search"><svg class="ic"><use href="#i-search"/></svg>搜索歌曲或歌手</div>
+        <div class="hv2-resume"><div class="cov c1">歌</div><div class="t-main"><div class="t-title">歌曲名</div><div class="t-sub">歌手</div><div class="hv2-prog"></div></div><span class="chip pri">已暂停</span><svg class="ic ic-20"><use href="#i-play"/></svg></div>
+        <div class="hv2-label">常用入口</div>
+        <div class="hv2-chips">
+          <div class="hv2-qa"><svg class="ic"><use href="#i-library"/></svg>本地音乐</div>
+          <div class="hv2-qa"><svg class="ic"><use href="#i-heart"/></svg>我喜欢</div>
+          <div class="hv2-qa"><svg class="ic"><use href="#i-history"/></svg>最近播放</div>
+          <div class="hv2-qa"><svg class="ic"><use href="#i-queue"/></svg>我的列表</div>
+        </div>
+      </div>
+      <div class="hv2-mini"><div class="cov c1">歌</div><div class="t-main"><div class="t-title">歌曲名</div><div class="t-sub">歌手</div></div><svg class="ic ic-20"><use href="#i-play"/></svg><svg class="ic ic-20"><use href="#i-next"/></svg></div>
+    </div>
+  </div>
+  <p class="note"><b>继续听去重：</b>存在有效当前曲目时显示卡片，状态标签取真实的「正在播放 / 已暂停 / 继续播放」。点击主体打开原播放页，播放键调用 <code>playerVm.togglePlay</code>，不新增队列恢复逻辑。播放中与迷你条内容高度重复时折叠为轻量「正在播放」入口，不出现两套完整播放控制。<code>PlaybackProgress</code>（约 250ms）只在 <code>HomeResumeProgress</code> 叶子组件订阅，<code>HomeScreen</code> 根节点不订阅。</p>
+</figure>
+
+<!-- ⓓ 无在线音源态 -->
+<figure class="fig" id="scr-home-no-source">
+  <div class="cap"><b>ⓓ 首页 V2 · 无在线音源 / 无网络</b><em>本地功能完整可用 · 无阻断弹窗</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="hv2-bar"><svg class="ic ic-20"><use href="#i-menu"/></svg><h1 class="tb-title">听风</h1><svg class="ic ic-20"><use href="#i-search"/></svg></div></div>
+      <div class="scroll">
+        <div class="hv2-search"><svg class="ic"><use href="#i-search"/></svg>搜索歌曲或歌手</div>
+        <div class="hv2-label">最近播放<span>全部</span></div>
+        <div class="hv2-hrow">
+          <div class="hv2-hitem"><div class="cov c1">歌</div><b>歌曲名</b><small>歌手</small></div>
+          <div class="hv2-hitem"><div class="cov c2">曲</div><b>歌曲名</b><small>歌手</small></div>
+        </div>
+        <div class="hv2-label">常用入口</div>
+        <div class="hv2-chips">
+          <div class="hv2-qa"><svg class="ic"><use href="#i-library"/></svg>本地音乐</div>
+          <div class="hv2-qa"><svg class="ic"><use href="#i-heart"/></svg>我喜欢</div>
+          <div class="hv2-qa"><svg class="ic"><use href="#i-history"/></svg>最近播放</div>
+          <div class="hv2-qa"><svg class="ic"><use href="#i-queue"/></svg>我的列表</div>
+        </div>
+        <div class="hv2-label">在线发现</div>
+        <div class="hv2-online">
+          <div class="tile"><svg class="ic"><use href="#i-search"/></svg><b>在线搜索</b></div>
+          <div class="tile"><svg class="ic"><use href="#i-queue"/></svg><b>浏览歌单</b></div>
+          <div class="tile"><svg class="ic"><use href="#i-board"/></svg><b>排行榜</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>离线策略：</b>音源未配置 / 网络不可用时只显示三个在线入口，不显示虚构歌单、榜单或播放量；用户主动点击进入后由原在线页解释音源配置与错误态。首页无阻断对话框、不无限重试。<b>手机与车机共用本页</b>，仅通过 <code>LocalUiDensity</code> 调整间距 / 热区 / 尺寸；平板按现有双列规则排布，内容与顺序一致。</p>
+</figure>
+
+  </div>
+</section>
+
 <section class="sec" id="sec-main">
   <div class="sec-hd"><h2>一、主界面与在线音乐（手机）</h2><span>MainScreen.kt · OnlinePage.kt · OnlineSearchPane.kt · OnlineSheetPanes.kt · OnlineMinePanes.kt · OnlineBoardPanes.kt · LibraryHeader.kt · LibraryLists.kt · LibraryDrawer.kt</span></div>
   <div class="board">
 
-<!-- ① 歌单（启动默认页） -->
+<!-- ① 在线歌单（抽屉保留入口） -->
 <figure class="fig" id="scr-lx-sheets">
-  <div class="cap"><b>① 歌单页（启动默认页）</b><em>OnlinePage.kt · LxSection.SHEETS · DiscoverShortcuts + SonglistPane</em></div>
+  <div class="cap"><b>① 在线歌单页</b><em>OnlinePage.kt · LxSection.SHEETS · DiscoverShortcuts + SonglistPane</em></div>
   <div class="phone">
     <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
@@ -90,7 +269,7 @@
       </div>
     </div>
   </div>
-  <p class="note"><b>启动落点：</b>返回栈初始为 <code>[LxFrame(SHEETS)]</code>，手机与车机都先落在「歌单」页，不再是本地曲库或搜索页。顶栏只在 <code>canPop</code> 时显示返回键；手机抽屉靠<b>右滑</b>拉出，顶栏不放汉堡。标题在 <code>foldStatusIntoTitle</code> 成立时折叠音源状态（绿点 +「已加载 N 个音源」），否则下方出现 <code>SourceStatusBanner</code>。发现区 5 枚快捷方块（我的收藏 / 最近播放 / 边播边存 / 本地音乐 / 歌手）+「排行榜」行；下方是歌源 / 分类 / 排序 / 搜索过滤栏与两列自适应歌单网格，标题最多 2 行，次行「作者 · 歌数 · 播放量」。</p>
+  <p class="note"><b>导航保留：</b>首页 V2 后返回栈初始为 <code>[LxFrame(HOME)]</code>；本页作为 <code>LxSection.SHEETS</code> 完整保留，抽屉 / 在线发现入口均可进入，筛选、加载与详情不变。顶栏只在 <code>canPop</code> 时显示返回键；手机抽屉靠<b>右滑</b>拉出，顶栏不放汉堡。标题在 <code>foldStatusIntoTitle</code> 成立时折叠音源状态（绿点 +「已加载 N 个音源」），否则下方出现 <code>SourceStatusBanner</code>。发现区 5 枚快捷方块（我的收藏 / 最近播放 / 边播边存 / 本地音乐 / 歌手）+「排行榜」行；下方是歌源 / 分类 / 排序 / 搜索过滤栏与两列自适应歌单网格，标题最多 2 行，次行「作者 · 歌数 · 播放量」。</p>
 </figure>
 
 <!-- ② 搜索 -->
@@ -359,9 +538,11 @@
           <span class="d-halo"><svg class="ic"><use href="#i-note"/></svg></span>
           <span><span class="d-t">听风</span><span class="d-s">WindTone · 本地音乐</span></span>
         </div>
+        <div class="d-label">听风</div>
+        <div class="d-item on"><svg class="ic ic-22"><use href="#i-note"/></svg>首页</div>
         <div class="d-label">在线音乐</div>
         <div class="d-item"><svg class="ic ic-22"><use href="#i-search"/></svg>搜索</div>
-        <div class="d-item on"><svg class="ic ic-22"><use href="#i-library"/></svg>歌单</div>
+        <div class="d-item"><svg class="ic ic-22"><use href="#i-library"/></svg>歌单</div>
         <div class="d-item"><svg class="ic ic-22"><use href="#i-board"/></svg>排行榜</div>
         <div class="d-item"><svg class="ic ic-22"><use href="#i-heart"/></svg>我的列表</div>
         <div class="d-gap"></div>
@@ -372,7 +553,7 @@
       </nav>
     </div>
   </div>
-  <p class="note"><b>结构（<code>SourceMenus.groups()</code>）：</b>「在线音乐」= 搜索 / 歌单 / 排行榜 / 我的列表；「更多」= 阿里云盘 / 扫描范围 / 设置。末尾组之前 <code>Spacer(weight 1f)</code> 压底。<b>没有</b>底部 tab，也没有「本地音乐」「音源管理」一级项（本地音乐在「我的列表」里，音源管理在设置 → 在线播放）。视觉：宽 280dp、右缘 28dp 圆角、<code>glassBg</code>（深 94% / 浅 94%）+ 1dp 描边 + level 3 投影；选中项 primary 实底白字，图标 22dp，文字 14sp。手机通过曲库 / 在线 / 云盘三页的右滑手势（<code>DrawerSwipe.kt</code>）拉出，按 <code>progress = dx/200dp</code> 跟手，松手超过 84dp 判定打开；遮罩按 <code>progress²</code> 渐进加深。</p>
+  <p class="note"><b>结构（<code>SourceMenus.groups()</code>）：</b>「听风」= 首页（默认启动 / 选中态）；「在线音乐」= 搜索 / 歌单 / 排行榜 / 我的列表；「更多」= 阿里云盘 / 扫描范围 / 设置。手机抽屉与车机常驻侧栏共用同一份分组与选中态，末尾组之前 <code>Spacer(weight 1f)</code> 压底。<b>没有</b>底部 tab，也没有「本地音乐」「音源管理」一级项（本地音乐在首页快捷入口与「我的列表」里，音源管理在设置 → 在线播放）。视觉：宽 280dp、右缘 28dp 圆角、<code>glassBg</code>（深 94% / 浅 94%）+ 1dp 描边 + level 3 投影；选中项 primary 实底白字，图标 22dp，文字 14sp。手机通过曲库 / 在线 / 云盘三页的右滑手势（<code>DrawerSwipe.kt</code>）拉出，按 <code>progress = dx/200dp</code> 跟手，松手超过 84dp 判定打开；遮罩按 <code>progress²</code> 渐进加深。</p>
 </figure>
 
 <!-- ⑨ 本地音乐 · 歌曲 -->

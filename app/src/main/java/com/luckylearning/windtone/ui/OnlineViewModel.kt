@@ -1,17 +1,27 @@
 package com.luckylearning.windtone.ui
 
 import android.app.Application
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.luckylearning.windtone.data.online.HomeOnlineDiscovery
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.data.online.SheetBrowseStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** 首页「在线发现」的轻量只读投影，不是第二份业务真相。 */
+@Immutable
+data class HomeOnlineUiState(
+    val loading: Boolean = false,
+    val sheets: List<OnlineSonglists.Sheet> = emptyList(),
+    val boards: List<HomeOnlineDiscovery.BoardPreview> = emptyList(),
+)
 
 /**
  * 在线歌单浏览域 ViewModel。
@@ -32,6 +42,26 @@ internal class OnlineViewModel(
 
     var sheetSearchHistory by mutableStateOf<List<String>>(emptyList())
         private set
+
+    /** 首页在线发现：热门歌单 + 飙升榜 / 热歌榜预览；只加载一次，不定时刷新。 */
+    var homeOnline by mutableStateOf(HomeOnlineUiState())
+        private set
+
+    private var homeOnlineLoading = false
+
+    fun loadHomeOnline() {
+        if (homeOnlineLoading) return
+        homeOnlineLoading = true
+        homeOnline = homeOnline.copy(loading = true)
+        viewModelScope.launch {
+            val snapshot = withContext(Dispatchers.IO) { HomeOnlineDiscovery.load() }
+            homeOnline = HomeOnlineUiState(
+                sheets = snapshot.sheets,
+                boards = snapshot.boards,
+            )
+            homeOnlineLoading = false
+        }
+    }
 
     init {
         val savedSource = saved.get<String>(KEY_SOURCE)

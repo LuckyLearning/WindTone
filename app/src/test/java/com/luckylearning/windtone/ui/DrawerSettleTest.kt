@@ -10,8 +10,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import com.luckylearning.windtone.state.LibraryView
@@ -69,7 +70,7 @@ class DrawerSettleTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("听风").assertDoesNotExist()
+        compose.onNode(hasTestTag("drawer_brand") and hasText("听风")).assertDoesNotExist()
         compose.onRoot().performTouchInput {
             down(center)
             // 120px = 60dp。满开要 200dp（400px），松手判定 84dp（168px）。
@@ -83,7 +84,7 @@ class DrawerSettleTest {
         assertEquals("没滑过判定线不能开抽屉", 0, opened)
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
-        compose.onNodeWithText("听风").assertDoesNotExist()
+        compose.onNode(hasTestTag("drawer_brand") and hasText("听风")).assertDoesNotExist()
     }
 
     @Test
@@ -120,14 +121,14 @@ class DrawerSettleTest {
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
         assertTrue(open)
-        compose.onNodeWithText("听风").assertIsDisplayed()
+        compose.onNode(hasTestTag("drawer_brand") and hasText("听风")).assertIsDisplayed()
         // 滑开后再关（遮罩 / 返回都是把 open 写成 false）：收回要能看见，最后停在关上。
         compose.mainClock.autoAdvance = false
         open = false
         compose.mainClock.advanceTimeBy(32)
-        compose.onNodeWithText("听风").assertIsDisplayed()
+        compose.onNode(hasTestTag("drawer_brand") and hasText("听风")).assertIsDisplayed()
         compose.mainClock.advanceTimeBy(1_500)
-        compose.onNodeWithText("听风").assertDoesNotExist()
+        compose.onNode(hasTestTag("drawer_brand") and hasText("听风")).assertDoesNotExist()
     }
 
     @Test
@@ -148,15 +149,15 @@ class DrawerSettleTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("听风").assertDoesNotExist()
+        compose.onNode(hasTestTag("drawer_brand") and hasText("听风")).assertDoesNotExist()
         open = true
         compose.waitForIdle()
-        compose.onNodeWithText("听风").assertIsDisplayed()
+        compose.onNode(hasTestTag("drawer_brand") and hasText("听风")).assertIsDisplayed()
         compose.mainClock.autoAdvance = false
         open = false
         compose.mainClock.advanceTimeBy(32)
-        compose.onNodeWithText("听风").assertIsDisplayed()
+        compose.onNode(hasTestTag("drawer_brand") and hasText("听风")).assertIsDisplayed()
         compose.mainClock.advanceTimeBy(1_500)
-        compose.onNodeWithText("听风").assertDoesNotExist()
+        compose.onNode(hasTestTag("drawer_brand") and hasText("听风")).assertDoesNotExist()
     }
 }

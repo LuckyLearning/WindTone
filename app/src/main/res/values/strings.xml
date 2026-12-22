@@ -17,15 +17,6 @@
     <string name="tile_lyric_overlay_on">已开启</string>
     <string name="tile_lyric_overlay_off">已关闭</string>
     <string name="tile_lyric_overlay_need_permission">需悬浮窗权限</string>
-    <!-- 车机首页常用大卡（阶段四 ⑨） -->
-    <string name="car_quick_favorites">我的收藏</string>
-    <string name="car_quick_recent">最近播放</string>
-    <string name="car_quick_downloads">离线下载</string>
-    <string name="car_quick_queue">上次队列</string>
-    <string name="car_quick_favorites_hint">收藏夹</string>
-    <string name="car_quick_recent_hint">最近在听</string>
-    <string name="car_quick_downloads_hint">离线歌曲</string>
-    <string name="car_quick_queue_hint">继续上次</string>
     <!-- 行车防误触（阶段四 ⑩）：破坏性操作默认折叠在「更多操作」里 -->
     <string name="car_more_actions">更多操作</string>
 
@@ -2445,4 +2436,34 @@
     <string name="ss_kw_group_maintain">维护 排障 关于 maintain</string>
     <!-- v1.3.84 P3 车机 96dp 图标栏 + 视图 Tab + 快捷卡收敛 -->
     <string name="car_view_tabs_cd">浏览视图</string>
+    <!-- 首页 V2：个人听歌控制台（本地优先，手机 / 车机共用） -->
+    <string name="home_entry">首页</string>
+    <string name="home_drawer_group">听风</string>
+    <string name="home_search_hint">搜索歌曲或歌手</string>
+    <string name="home_resume_playing">正在播放</string>
+    <string name="home_resume_paused">已暂停</string>
+    <string name="home_resume_continue">继续播放</string>
+    <string name="home_quick_favorites">我喜欢</string>
+    <string name="home_quick_my_lists">我的列表</string>
+    <string name="home_section_recent">最近播放</string>
+    <string name="home_section_recent_added">最近添加</string>
+    <string name="home_section_my_playlists">我的歌单</string>
+    <string name="home_section_online">在线发现</string>
+    <string name="home_action_all">全部</string>
+    <string name="home_online_search">在线搜索</string>
+    <string name="home_online_sheets">浏览歌单</string>
+    <string name="home_online_boards">排行榜</string>
+    <string name="home_section_hot_sheets">热门歌单</string>
+    <string name="home_section_online_boards">在线榜单</string>
+    <string name="home_empty_title">还没有本地音乐</string>
+    <string name="home_empty_body">扫描设备中的音乐文件，建立你的音乐库。</string>
+    <string name="home_empty_scan">扫描本地音乐</string>
+    <string name="home_empty_scan_scope">查看扫描范围</string>
+    <string name="home_scanning">正在扫描本地音乐…</string>
+    <string name="home_cd_open_drawer">打开导航菜单</string>
+    <string name="home_cd_search">搜索</string>
+    <string name="home_cd_toggle_play">播放或暂停</string>
+    <string name="home_cd_resume_open">打开播放页</string>
+    <string name="home_source_local">本地</string>
+    <string name="home_source_online">在线</string>
 </resources>

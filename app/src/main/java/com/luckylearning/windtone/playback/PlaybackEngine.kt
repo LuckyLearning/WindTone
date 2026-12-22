@@ -107,8 +107,8 @@ class PlaybackEngine(
             carMode = prefs.carMode,
             foregroundLogEnabled = prefs.foregroundLogEnabled,
             debugUnlocked = prefs.debugUnlocked,
-            // 车载模式：启动直接进播放页（跳过库主页）
-            playerExpanded = prefs.carMode,
+            // 首页 V2：手机与车机冷启动统一落 HOME，不再按车载模式跳过首页直接展开播放页
+            playerExpanded = false,
             autoResume = prefs.autoResume,
             autoPlayOnBoot = prefs.autoPlayOnBoot,
         )

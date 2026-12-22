@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.R
@@ -243,6 +244,7 @@ private fun dispatchDrawerItem(
     onOpenSettings: () -> Unit,
 ) {
     when (item) {
+        SourceMenuItem.Home -> onSelectLx(LxSection.HOME)
         is SourceMenuItem.Library -> onSelectView(item.view)
         is SourceMenuItem.Lx -> {
             onOpenOnline()
@@ -256,6 +258,7 @@ private fun dispatchDrawerItem(
 
 @Composable
 private fun drawerItemLabel(item: SourceMenuItem): String = when (item) {
+    SourceMenuItem.Home -> stringResource(R.string.home_entry)
     is SourceMenuItem.Library -> item.view.displayName()
     is SourceMenuItem.Lx -> stringResource(item.section.labelRes)
     SourceMenuItem.Aliyun -> stringResource(R.string.drawer_aliyun)
@@ -264,8 +267,10 @@ private fun drawerItemLabel(item: SourceMenuItem): String = when (item) {
 }
 
 private fun drawerItemIcon(item: SourceMenuItem) = when (item) {
+    SourceMenuItem.Home -> AppIcons.MusicNote
     is SourceMenuItem.Library -> item.view.icon
     is SourceMenuItem.Lx -> when (item.section) {
+        LxSection.HOME -> AppIcons.MusicNote
         LxSection.SEARCH -> AppIcons.Search
         LxSection.SHEETS -> AppIcons.QueueMusic
         LxSection.BOARDS -> AppIcons.BarChart
@@ -311,6 +316,7 @@ private fun DrawerBrand(subtitle: String) {
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.testTag("drawer_brand"),
             )
             Text(
                 subtitle,

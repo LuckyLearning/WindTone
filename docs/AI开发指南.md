@@ -204,9 +204,13 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 MainActivity
 └── MusicPlayerTheme（封面主色动态取色）
     └── MainScreen
+        ├── 默认落点：HomeScreen（首页 V2，ui/home/*）
+        │   ├── 继续听 / 全局搜索 / 常用入口 / 最近播放 / 最近添加 / 我的歌单 / 在线发现（三入口 + 真实热门歌单 / 飙升榜 / 热歌榜预览，由 OnlineViewModel.homeOnline 加载一次）
+        │   └── 单一 LazyColumn；状态只来自 LibraryUiState / PlayerUiState，不订阅高频 progress
+        ├── 在线分区（lxStack）：搜索 / 歌单 / 排行榜 / 我的列表 / 本地音乐 / 音源管理
         ├── 首次进入：ScanSetupView（选择音乐位置）
         ├── 扫描中：ScanningState
-        └── 主界面
+        └── 本地音乐主界面
             ├── LibraryHeader（搜索框 + 视图切换 + 排序 + 字母索引）
             ├── 列表区（按当前 LibraryView 渲染）
             │   ├── SongsList / GroupListView / GroupDetail
@@ -1320,11 +1324,12 @@ WindTone-v{版本}-x86_64.apk         # 64 位 x86 模拟器 / 设备
 15. **手机版导航是「顶栏汉堡 + 侧边抽屉」（v1.1.3）**：底部五视图导航已**整体移除**（列表因此多出一条导航栏的纵向空间），五个浏览视图 + 「扫描范围 / 设置」都收进左侧抽屉（`ui/LibraryDrawer.kt`）。
     - 规格：宽 280dp、右缘圆角 28dp、滑入 220ms、遮罩点收起、返回键收起、抽屉盖在迷你播放条之上；选中项 = secondaryContainer 实底胶囊 + 加粗。
     - 抽屉挂在 `MainScreen` 顶层 Box、**在播放页 / 设置页这两个全屏覆盖层之前** —— 那两个页面各有自己的返回按钮，效果图里也没有汉堡入口。
-    - **v1.1.14 起车机也走这一套单栏 + 抽屉**：车载两栏（`CarHomeScreen`）已下线，车机上的「设置」同样从汉堡进抽屉。
+    - **v1.1.14 起车机也走这一套单栏 + 抽屉**：车载两栏（`CarHomeScreen`）已下线；车机横屏走常驻侧栏（`CarNavRail`），与手机抽屉共用 `SourceMenus.groups()`。
+    - **首页 V2（2026-12-22）**：`LxBackStack.root()` = `[LxFrame(HOME)]`，手机与车机冷启动统一落 `HomeScreen`；车机不再按 `carMode` 跳过首页直接展开播放页（该分流已从 `PlaybackEngine` 初始状态移除）。抽屉 / 左导航分组为「听风（首页）→ 在线音乐（搜索 / 歌单 / 排行榜 / 我的列表）→ 更多」，选中态由 `SourceMenus.isSelected` 统一判定。原在线歌单页 `LxSection.SHEETS` 完整保留，可由抽屉与首页在线发现入口进入。首页在线发现在进入首页时通过 `HomeOnlineDiscovery` 加载一次真实热门歌单与「飙升榜 / 热歌榜」前 3 首预览（复用 `OnlineCatalog` / `OnlineSonglists` / `OnlineBoards` 与 `OnlineDiscoverCache`，不定时刷新；点击卡片复用 `pendingSheet` / `pendingBoard` 进入原详情），已取消「首页启动不联网」旧限制。
 16. **入口收敛（2026-10-17）**：同一个目的地不再挂多处入口。
     - **「设置」只有左侧抽屉一个入口**：顶栏「⋮」菜单里那一项已删（车机版左导航里的「设置」保留 —— 那是车机唯一的入口，且它本身就是左面板）。
     - **「检查更新」只在设置 → 更新**：原先抽屉与顶栏「⋮」菜单各挂一份，都已删。顶栏「⋮」菜单从此**只放就地动作**（扫描范围 / 重扫 / 导入 / 重匹配 .lrc / 深度扫描 / 收听报告），不放跳转项。
-    - 这三处 `LibraryHeader` / `LibraryDrawer` 的 `onOpenSettings`、`onCheckUpdate` 参数已随之删除；`LibraryDrawerTest` 里有两条对照测试锁住这个口径（`showsBrandAndBothGroups` 只列 7 项、`checkUpdateIsNotInDrawer` 断言抽屉里不存在「检查更新」）。
+    - 这三处 `LibraryHeader` / `LibraryDrawer` 的 `onOpenSettings`、`onCheckUpdate` 参数已随之删除；`LibraryDrawerTest` 里有两条对照测试锁住这个口径（`unifiedMenuShowsEverySectionOnce` 列全部分组与入口、`checkUpdateIsNotInDrawer` 断言抽屉里不存在「检查更新」）。
 
 17. **文案一律走资源，不写死在 Compose 里（2026-10-24 起）；但只维护中文一份（2026-11-24 起）**。
     - **一个桶**：`res/values/strings.xml` 就是**唯一的中文文案**。`values-zh/` 已删除，

@@ -1,7 +1,11 @@
 package com.luckylearning.windtone.ui
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.luckylearning.windtone.state.LibraryView
@@ -95,17 +99,28 @@ class LibraryDrawerTest {
     @Test
     fun unifiedMenuShowsEverySectionOnce() {
         renderOpen()
-        compose.onNodeWithText("听风").assertIsDisplayed()
+        compose.onNode(hasTestTag("drawer_brand") and hasText("听风")).assertIsDisplayed()
         compose.onNodeWithText("WindTone · 本地音乐").assertIsDisplayed()
+        compose.onAllNodesWithText("听风").assertCountEquals(2)
         compose.onNodeWithText("在线音乐").assertIsDisplayed()
         compose.onNodeWithText("更多").assertIsDisplayed()
-        listOf("搜索", "歌单", "排行榜", "我的列表", "阿里云盘", "扫描范围", "设置").forEach {
+        listOf("首页", "搜索", "歌单", "排行榜", "我的列表", "阿里云盘", "扫描范围", "设置").forEach {
             compose.onNodeWithText(it).assertIsDisplayed()
         }
         // 音源管理收进设置，本地曲库视图收进「我的 → 本地音乐」。
         listOf("音源管理", "歌曲", "专辑", "歌手", "文件夹").forEach {
             compose.onNodeWithText(it).assertDoesNotExist()
         }
+    }
+
+    /** 首页是默认落点：抽屉点击「首页」回到 HOME，不叠加重复实例 */
+    @Test
+    fun tappingHomeSelectsHomeSectionAndClosesDrawer() {
+        val rec = renderOpen(lxSection = LxSection.SHEETS)
+        compose.onNodeWithText("首页").performClick()
+        compose.waitForIdle()
+        assertEquals(LxSection.HOME, rec.lx)
+        assertTrue(rec.closed)
     }
 
     /** 点分区 = 开在线页 + 收起抽屉（否则遮罩还在，用户看不到自己刚选的页） */

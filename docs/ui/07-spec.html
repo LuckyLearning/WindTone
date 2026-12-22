@@ -242,15 +242,16 @@
   <div class="spec-cols">
     <div class="spec-card">
       <h3>一级导航（无底部 Tab）</h3>
-      <b>LxSection：</b>SEARCH 搜索 / SHEETS 歌单 / BOARDS 排行榜 / MINE 我的列表 / LOCAL 本地音乐 / SOURCES 音源管理 / ARTISTS 歌手。<br>
+      <b>LxSection：</b>HOME 首页 / SEARCH 搜索 / SHEETS 歌单 / BOARDS 排行榜 / MINE 我的列表 / LOCAL 本地音乐 / SOURCES 音源管理 / ARTISTS 歌手。<br>
       <b>抽屉 / 车机侧栏显示白名单（SourceMenus.groups）：</b><br>
+      组「听风」：首页<br>
       组「在线音乐」：搜索 / 歌单 / 排行榜 / 我的列表<br>
       组「更多」：阿里云盘 / 扫描范围 / 设置<br>
       LOCAL、SOURCES、ARTISTS 不进抽屉（分别为「我的 → 本地音乐」、设置内、歌单页顶部的入口）。<br>
-      <b>默认落点：</b>App 启动 <code>lxStack = [LxFrame(SHEETS)]</code> → 歌单页。<br>
+      <b>默认落点：</b>App 启动 <code>lxStack = [LxFrame(HOME)]</code> → 首页；手机与车机统一，在线歌单页 SHEETS 完整保留为抽屉入口。<br>
       <b>手机抽屉：</b>宽 280dp，玻璃底 + 右缘 28dp 圆角，品牌区（听风 / <code>WindTone · 本地音乐</code>）→ 分组 → 选中项主色实底白字；遮罩 <code>progress²</code>；曲库 / 在线 / 云盘三页共用右侧滑动拉出（<code>DrawerSwipe</code>：位移 / 200dp，松手 &gt; 84dp 打开；车机、设置、下载管理、播放展开、已打开时禁用）。<br>
       <b>侧栏（TABLET / CAR）：</b><code>hasSideNav</code> 为真时使用常驻侧栏（平板 240dp / 车机 <code>CarNavRail</code> 96dp 图标栏，常规档 112dp）；手机曲库 / 在线顶栏在有侧栏时不显示汉堡图标，标题改用大标题。<br>
-      <b>车机图标栏（v1.3.84 P3）：</b>7 个一级入口（在线 4 + 云盘 / 扫描 / 设置）纵向「图标 + 单行标签」，组间 1dp 分隔线；单项高 ≥76dp（<code>CAR_TOUCH_TARGET</code>），选中 primary 12% 底 + 左侧 3dp 指示条，焦点 2dp 描边；整栏 <code>verticalScroll</code> 兜底大字体。内容区宽 1184dp。<br>
+      <b>车机图标栏（首页 V2）：</b>8 个一级入口（首页 + 在线 4 + 云盘 / 扫描 / 设置）纵向「图标 + 单行标签」，组间 1dp 分隔线；单项高 ≥76dp（<code>CAR_TOUCH_TARGET</code>），选中 primary 12% 底 + 左侧 3dp 指示条，焦点 2dp 描边；整栏 <code>verticalScroll</code> 兜底大字体。内容区宽 1184dp。<br>
       <b>设置首页三层分组（v1.3.84 P2）：</b><code>SettingsGroup</code> 固定三组：常用（播放 / 歌词 / 曲库与存储）/ 在线与设备（外观 / 在线播放）/ 关于与维护（关于与更新 / 实验室功能）；<code>SettingsMenuOrder.grouped(pages)</code> 按组过滤、组内沿用用户排序；搜索命中副标题「组名 · 分区/页名」。
     </div>
     <div class="spec-card">
@@ -308,7 +309,7 @@
     <b>本次重建已删除（代码中已不存在，旧稿中的相关描述一律作废）：</b>
     <table>
       <tr><th>旧稿内容</th><th>当前事实</th></tr>
-      <tr><td>底部三 Tab「发现 / 搜索 / 我的」及对应页面</td><td>不存在。一级导航为抽屉（手机）/ 常驻侧栏（平板 / 车机）；默认落歌单页（SHEETS）</td></tr>
+      <tr><td>底部三 Tab「发现 / 搜索 / 我的」及对应页面</td><td>不存在。一级导航为抽屉（手机）/ 常驻侧栏（平板 / 车机）；首页 V2 后默认落首页（HOME），原歌单页（SHEETS）保留为入口</td></tr>
       <tr><td>188px 宽车机导航、旧车机三栏布局；v1.3.83 的 208/300dp 文字导航</td><td><code>CarNavRail</code> 96dp 图标栏 / 常规 112dp（<code>CarMetrics.railWidth</code>）</td></tr>
       <tr><td>车机左下角常驻「播放页」按钮（v1.2.8 已移除）</td><td><code>SettingsScreen</code> 车机仅底部留 84dp 空白，无该按钮</td></tr>
       <tr><td>「无缝播放」「跳过片头片尾固定秒」「跳过静音」「速度与变调」</td><td>均已在代码中删除；播放设置现为续播 / 开机后台播放 / 音频焦点 / 设备挂档 / 均衡器与音效</td></tr>

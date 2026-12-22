@@ -10,8 +10,15 @@ import org.junit.Test
 class LxNavigationTest {
 
     @Test
-    fun backPopsDetailThenPreviousSectionThenStops() {
+    fun rootIsHomeOnPhoneAndCar() {
+        assertEquals(listOf(LxSection.HOME), LxBackStack.root().map { it.section })
+        assertNull(LxBackStack.back(LxBackStack.root()))
+    }
+
+    @Test
+    fun backPopsDetailThenPreviousSectionThenReturnsToHomeRoot() {
         var stack = LxBackStack.root()
+        stack = LxBackStack.select(stack, LxSection.SEARCH)
         stack = LxBackStack.openDetail(stack, LxDetail.RESULTS)
         stack = LxBackStack.select(stack, LxSection.SHEETS)
         stack = LxBackStack.openDetail(stack, LxDetail.SHEET)
@@ -26,6 +33,11 @@ class LxNavigationTest {
 
         stack = LxBackStack.back(stack)!!
         assertEquals(LxDetail.NONE, stack.last().detail)
+        assertEquals(LxSection.SEARCH, stack.last().section)
+
+        // 从搜索根帧返回落到首页（F01/F18：手机与车机统一 root）
+        stack = LxBackStack.back(stack)!!
+        assertEquals(LxSection.HOME, stack.last().section)
         assertNull(LxBackStack.back(stack))
         assertFalse(LxBackStack.canPop(stack))
     }
@@ -35,19 +47,30 @@ class LxNavigationTest {
         var stack = LxBackStack.select(LxBackStack.root(), LxSection.BOARDS)
         stack = LxBackStack.openDetail(stack, LxDetail.BOARD)
         stack = LxBackStack.select(stack, LxSection.BOARDS)
-        assertEquals(listOf(LxSection.SEARCH, LxSection.BOARDS), stack.map { it.section })
+        assertEquals(listOf(LxSection.HOME, LxSection.BOARDS), stack.map { it.section })
         assertEquals(LxDetail.NONE, stack.last().detail)
     }
 
     @Test
     fun selectingAnExistingSectionPopsBackToIt() {
-        var stack = LxBackStack.root()
+        var stack = LxBackStack.select(LxBackStack.root(), LxSection.SEARCH)
         stack = LxBackStack.openDetail(stack, LxDetail.RESULTS)
         stack = LxBackStack.select(stack, LxSection.SHEETS)
         stack = LxBackStack.select(stack, LxSection.BOARDS)
         stack = LxBackStack.select(stack, LxSection.SEARCH)
-        assertEquals(1, stack.size)
-        assertEquals(LxDetail.RESULTS, stack.single().detail)
+        assertEquals(2, stack.size)
+        assertEquals(LxSection.HOME, stack.first().section)
+        assertEquals(LxDetail.RESULTS, stack.last().detail)
+    }
+
+    @Test
+    fun selectingHomeNeverGrowsTheStack() {
+        var stack = LxBackStack.root()
+        stack = LxBackStack.select(stack, LxSection.SHEETS)
+        stack = LxBackStack.select(stack, LxSection.MINE)
+        stack = LxBackStack.select(stack, LxSection.HOME)
+        assertEquals(listOf(LxSection.HOME), stack.map { it.section })
+        assertFalse(LxBackStack.canPop(stack))
     }
 
     @Test
@@ -74,7 +97,8 @@ class LxNavigationTest {
     @Test
     fun unifiedMenuHasEverySectionOnce() {
         val expected = listOf(
-            "lx:SEARCH", "lx:SHEETS", "lx:BOARDS", "lx:MINE", "aliyun", "scan", "settings",
+            "home", "lx:SEARCH", "lx:SHEETS", "lx:BOARDS", "lx:MINE",
+            "aliyun", "scan", "settings",
         )
         assertEquals(expected, SourceMenus.ids())
         // 音源管理已收进设置，不再占一级入口。
@@ -83,6 +107,12 @@ class LxNavigationTest {
 
     @Test
     fun selectionFollowsTheActiveSection() {
+        assertTrue(
+            SourceMenus.isSelected(SourceMenuItem.Home, LibraryView.SONGS, false, LxSection.HOME),
+        )
+        assertFalse(
+            SourceMenus.isSelected(SourceMenuItem.Home, LibraryView.SONGS, false, LxSection.SHEETS),
+        )
         val search = SourceMenuItem.Lx(LxSection.SEARCH)
         assertTrue(
             SourceMenus.isSelected(search, LibraryView.SONGS, false, LxSection.SEARCH),

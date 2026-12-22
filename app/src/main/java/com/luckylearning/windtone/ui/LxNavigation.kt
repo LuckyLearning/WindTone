@@ -8,6 +8,12 @@ import com.luckylearning.windtone.R
  * 顺序就是抽屉里的顺序。页面切换方向按栈的进退判定，与这里的顺序无关。
  */
 enum class LxSection(val labelRes: Int) {
+    /**
+     * 首页 V2：个人听歌控制台（继续听 / 本地入口 / 历史 / 歌单 / 在线发现）。
+     *
+     * 手机与车机冷启动都落在这同一帧；在线歌单页 [SHEETS] 作为完整分区保留。
+     */
+    HOME(R.string.home_entry),
     SEARCH(R.string.online_tab_search),
     SHEETS(R.string.online_tab_sheets),
     BOARDS(R.string.online_tab_boards),
@@ -79,12 +85,13 @@ data class LxFrame(
  * - 抽屉点另一个分区：压一帧。点栈里已经有的分区：退回到那一帧
  *   （再点当前分区则只退出它的子页），避免「搜索→歌单→搜索→歌单」堆出一条退不完的历史。
  * - 底下那一帧的子页保留。从搜索结果进歌单再返回，回到的是搜索结果，而不是空搜索框。
- * - 只剩搜索根帧时 [back] 返回 null：这一下不再由洛雪消费，Activity 回到桌面。
+ * - 只剩首页根帧或在线根帧时 [back] 返回 null：这一下不再由洛雪消费，Activity 回到桌面。
  *   不能在这里把在线页关掉换成本地曲库 —— 那会跳过用户以为还在的这一层。
  */
 object LxBackStack {
 
-    fun root(): List<LxFrame> = listOf(LxFrame(LxSection.SEARCH))
+    /** 手机与车机冷启动统一落在首页；在线歌单页 [LxSection.SHEETS] 完整保留为抽屉入口。 */
+    fun root(): List<LxFrame> = listOf(LxFrame(LxSection.HOME))
 
     fun select(stack: List<LxFrame>, section: LxSection): List<LxFrame> {
         val base = if (stack.isEmpty()) root() else stack

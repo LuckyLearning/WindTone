@@ -13,6 +13,11 @@ import com.luckylearning.windtone.state.LibraryView
 sealed class SourceMenuItem {
     abstract val id: String
 
+    /** 首页 V2：手机与车机共用的默认落点 */
+    data object Home : SourceMenuItem() {
+        override val id: String = "home"
+    }
+
     data class Library(val view: LibraryView) : SourceMenuItem() {
         override val id: String = "view:${view.name}"
     }
@@ -56,6 +61,10 @@ object SourceMenus {
 
     fun groups(): List<SourceMenuGroup> = listOf(
         SourceMenuGroup(
+            R.string.home_drawer_group,
+            listOf(SourceMenuItem.Home),
+        ),
+        SourceMenuGroup(
             R.string.drawer_group_lx,
             sections().map { SourceMenuItem.Lx(it) },
         ),
@@ -73,8 +82,10 @@ object SourceMenus {
         aliyunActive: Boolean,
         lxSection: LxSection,
     ): Boolean = when (item) {
+        SourceMenuItem.Home ->
+            !aliyunActive && lxSection == LxSection.HOME
         is SourceMenuItem.Library ->
-            !aliyunActive && item.view == currentView
+            !aliyunActive && lxSection != LxSection.HOME && item.view == currentView
         is SourceMenuItem.Lx ->
             !aliyunActive && item.section == lxSection
         SourceMenuItem.Aliyun ->

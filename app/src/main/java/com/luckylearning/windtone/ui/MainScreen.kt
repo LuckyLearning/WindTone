@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -75,6 +77,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.ScanScope
 import com.luckylearning.windtone.data.LibraryFormatFilter
@@ -82,12 +85,14 @@ import com.luckylearning.windtone.data.applyLibraryFormatFilter
 import com.luckylearning.windtone.data.LibrarySearch
 import com.luckylearning.windtone.data.buildLibraryStats
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.data.online.OnlineBoards
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.state.GroupInfo
 import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.state.VirtualPlaylist
 import com.luckylearning.windtone.state.virtualPlaylistInfo
+import com.luckylearning.windtone.ui.home.HomeScreen
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 import com.luckylearning.windtone.ui.theme.windGlow
 
@@ -242,17 +247,28 @@ fun MainScreen(
     // 布尔与栈并存时，从本地音乐进专辑详情再返回会跳穿到别的分区 ——
     // 页面层级只有一个来源，返回才可能「从哪进回哪」。
     var lxStack by rememberSaveable(stateSaver = LxStackSaver) {
-        mutableStateOf(listOf(LxFrame(LxSection.SHEETS)))
+        mutableStateOf(LxBackStack.root())
     }
-    val topSection = lxStack.lastOrNull()?.section ?: LxSection.SEARCH
+    val topSection = lxStack.lastOrNull()?.section ?: LxSection.HOME
+    val showHome = topSection == LxSection.HOME
     val showLocalLibrary = topSection == LxSection.LOCAL
-    val showOnline = !showAliyun && !showLocalLibrary
+    val showOnline = !showHome && !showAliyun && !showLocalLibrary
+    // 首页滚动位置由根组合持有：进出详情 / 播放页 / 在线分区再返回都保留原位置
+    val homeListState = rememberLazyListState()
     /** 智能列表的待打开请求（小组件快捷方式 / 深链用）：在线页消费后清空 */
     var pendingVirtual by remember { mutableStateOf<Long?>(null) }
-    /** 外部分享链接 / 口令识别出的歌单：在线页消费后直接打开详情 */
+    /** 外部分享链接 / 口令 / 首页热门歌单：在线页消费后直接打开详情 */
     var pendingSheet by remember { mutableStateOf<OnlineSonglists.Sheet?>(null) }
+    /** 首页在线榜单卡片：在线页消费后直接打开榜单详情 */
+    var pendingBoard by remember { mutableStateOf<OnlineBoards.Board?>(null) }
     /** 本地搜索无结果 → 「去在线搜索」带过去的关键词：在线页消费后清空 */
     var pendingOnlineQuery by remember { mutableStateOf<String?>(null) }
+    /** 首页在线发现：与在线页共享同一 ViewModel，只加载一次 */
+    val onlineVm: OnlineViewModel = viewModel()
+    val homeOnline = onlineVm.homeOnline
+    LaunchedEffect(showHome) {
+        if (showHome) onlineVm.loadHomeOnline()
+    }
     // 导航方向：改栈时按「压栈 / 退栈」算好，传给在线页驱动左右滑动。
     // 必须在写 lxStack 的同一次调用里更新，动画的 targetState 变化和方向才同帧。
     var navForward by remember { mutableStateOf(true) }
@@ -533,7 +549,7 @@ fun MainScreen(
         LxBackStack.back(lxStack)?.let { navigate(it) }
     }
     BackHandler(enabled = !player.playerExpanded && showAliyun) { showAliyun = false }
-    val tabAtRoot = showOnline && !LxBackStack.canPop(lxStack)
+    val tabAtRoot = (showHome || showOnline) && !LxBackStack.canPop(lxStack)
     BackHandler(enabled = tabAtRoot && !player.playerExpanded && !drawerOpen) {
         (context as? Activity)?.moveTaskToBack(true)
     }
@@ -758,7 +774,52 @@ fun MainScreen(
                 val underlyingVisible = !player.playerExpanded || !underlyingHidden
 
                 Column(Modifier.weight(1f)) {
-                if (showOnline) {
+                if (showHome) {
+                    // 首页 V2：手机与车机共用同一个 HomeScreen，所有数据与动作复用既有分域
+                    // ViewModel 状态；在线发现由共享的 OnlineViewModel 加载一次真实数据。
+                    HomeScreen(
+                        library = library,
+                        player = player,
+                        progressFlow = playerVm.progress,
+                        listState = homeListState,
+                        onOpenDrawer = { drawerOpen = true },
+                        onSearch = { navigate(LxBackStack.open(lxStack, LxSection.SEARCH)) },
+                        onOpenLocal = {
+                            lib.closePlaylist()
+                            lib.closeGroup()
+                            lib.setView(LibraryView.SONGS)
+                            navigate(LxBackStack.open(lxStack, LxSection.LOCAL))
+                        },
+                        onOpenFavorites = { openVirtualFromOutside(VirtualPlaylist.FAVORITES) },
+                        onOpenRecent = { openVirtualFromOutside(VirtualPlaylist.RECENT) },
+                        onOpenMyLists = { navigate(LxBackStack.select(lxStack, LxSection.MINE)) },
+                        onOpenRecentAdded = { openVirtualFromOutside(VirtualPlaylist.RECENTLY_ADDED) },
+                        onOpenAllPlaylists = { navigate(LxBackStack.select(lxStack, LxSection.MINE)) },
+                        onOpenOnlineSearch = { navigate(LxBackStack.select(lxStack, LxSection.SEARCH)) },
+                        onOpenOnlineSheets = { navigate(LxBackStack.select(lxStack, LxSection.SHEETS)) },
+                        onOpenOnlineBoards = { navigate(LxBackStack.select(lxStack, LxSection.BOARDS)) },
+                        onlineDiscovery = homeOnline,
+                        onOpenOnlineSheet = { sheet ->
+                            pendingSheet = sheet
+                            navigate(LxBackStack.open(lxStack, LxSection.SHEETS, LxDetail.SHEET))
+                        },
+                        onOpenOnlineBoard = { board ->
+                            pendingBoard = board
+                            navigate(LxBackStack.open(lxStack, LxSection.BOARDS, LxDetail.BOARD))
+                        },
+                        onPlaySongs = { songs, index, origin ->
+                            playerVm.setQueueOrigin(origin)
+                            playerVm.playQueue(songs, index)
+                        },
+                        onSongLongPress = { actionSong = it },
+                        onOpenPlaylist = lib::openPlaylist,
+                        onOpenPlayer = playerVm::openPlayer,
+                        onTogglePlay = playerVm::togglePlay,
+                        onRequestScan = requestFullScan,
+                        onOpenScanScope = { showScanScope = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                } else if (showOnline) {
                     val lxPlace = lxStack.lastOrNull() ?: LxFrame(LxSection.SEARCH)
                     OnlinePage(
                         place = lxPlace,
@@ -813,6 +874,8 @@ fun MainScreen(
                         onConsumeVirtual = { pendingVirtual = null },
                         requestedSheet = pendingSheet,
                         onConsumeRequestedSheet = { pendingSheet = null },
+                        requestedBoard = pendingBoard,
+                        onConsumeRequestedBoard = { pendingBoard = null },
                         requestedQuery = pendingOnlineQuery,
                         onConsumeQuery = { pendingOnlineQuery = null },
                         onOpenSettings = { showSettings = true },
@@ -869,17 +932,6 @@ fun MainScreen(
                     // 点标题切视图：与抽屉 / 车机左导航进的是同一条路径（都是 lib.setView）
                     onSelectView = { lib.setView(it) },
                 )
-
-                // 车机首页两枚常用大卡（v1.3.84 P3）：收藏 / 最近一键直达（原四枚收敛为两枚，
-                // 离线下载走 在线 → 我的，队列走车机播放页左侧功能列）。多选态时收起，避免占掉多选操作条位置。
-                if (carMode && !library.selecting) {
-                    CarQuickCards(
-                        favoriteCount = library.favoriteUris.size,
-                        recentCount = library.extraRecent.size,
-                        onFavorites = { openVirtualFromOutside(VirtualPlaylist.FAVORITES) },
-                        onRecent = { openVirtualFromOutside(VirtualPlaylist.RECENT) },
-                    )
-                }
 
                 // 停画而不摘除：组合保留 → 收起时不重挂整页；隐藏期间 drawContent 直接
                 // 跳过 → 被播放页盖住时不产生任何绘制（车机常驻播放页的收益不丢）。
