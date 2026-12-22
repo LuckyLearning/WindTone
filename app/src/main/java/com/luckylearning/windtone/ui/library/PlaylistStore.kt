@@ -181,6 +181,23 @@ internal class PlaylistStore(private val session: LibrarySession) : PlaylistActi
         )
         // 「最近添加」：按歌曲自身 dateAdded（扫描入库时间），不查 song_state
         val recentlyAdded = recentlyAddedSongs(_library.value.songs)
+        // 歌单列表与这四个虚拟列表只依赖内存曲库、状态与关联表，不依赖下载目录 SAF 遍历。
+        // 先发一帧，避免配置了下载目录时 SAF 读取把首页「我的歌单 / 最近播放 / 最近添加」
+        // 一起拖慢；下面的完整结果仍会按同一口径覆盖，不会丢数据。
+        _library.update {
+            it.copy(
+                playlists = infos,
+                extraRecent = recent,
+                extraMostPlayed = most,
+                extraFavorites = favorites,
+                extraRecentlyAdded = recentlyAdded,
+            )
+        }
+        com.luckylearning.windtone.diag.HomeLoadTrace.once("local:recent-loaded", "count=${recent.size}")
+        com.luckylearning.windtone.diag.HomeLoadTrace.once(
+            "local:recent-added-loaded",
+            "count=${recentlyAdded.size}",
+        )
         // 「边播边存」：只读用户授权的下载目录，不写曲库、不触发扫描。
         // 目录没变过就直接复用上一轮结果，不碰 SAF（脏标记见 downloadsDirty）。
         val downloadDir = session.prefs.onlineSaveDirectoryUri

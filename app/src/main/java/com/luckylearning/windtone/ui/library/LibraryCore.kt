@@ -24,6 +24,7 @@ import com.luckylearning.windtone.data.StorageHotplugBus
 import com.luckylearning.windtone.data.SongDeleter
 import com.luckylearning.windtone.data.SortOrder
 import com.luckylearning.windtone.data.db.SongEntity
+import com.luckylearning.windtone.data.db.SongStateEntity
 import com.luckylearning.windtone.data.db.keepKnownMeta
 import com.luckylearning.windtone.data.db.toEntity
 import com.luckylearning.windtone.data.db.toSong
@@ -35,6 +36,8 @@ import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.model.SongSource
 import com.luckylearning.windtone.state.GroupInfo
 import com.luckylearning.windtone.state.LibraryView
+import com.luckylearning.windtone.state.recentSongsFromStates
+import com.luckylearning.windtone.state.recentlyAddedSongs
 import com.luckylearning.windtone.state.PlayStats
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.ui.AppStrings
@@ -239,9 +242,10 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
     /** 冷启动：先展示曲库缓存（秒开），再按已选范围后台刷新；未选范围则完全不扫描 */
     private fun loadFromCacheThenScan() {
         scope.launch {
-            val cached = withContext(Dispatchers.IO) {
-                val states = db.songStateDao().all().associateBy { it.songId }
-                db.songDao().localVisible().mapNotNull { it.toSong(states[it.id]) }
+            val (cached, states) = withContext(Dispatchers.IO) {
+                val rows = db.songStateDao().all()
+                val byId = rows.associateBy { it.songId }
+                db.songDao().localVisible().mapNotNull { it.toSong(byId[it.id]) } to rows
             }
             com.luckylearning.windtone.diag.HomeLoadTrace.once(
                 "local:db-first-data",
@@ -257,7 +261,17 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 _library.update { it.copy(scanScope = ScanScope.FULL) }
             }
             if (cached.isNotEmpty()) {
-                applyLibrary(cached, skipped = 0, fromCache = true)
+                // 首页「最近播放 / 最近添加」只依赖刚读出的本地行与状态，不必等
+                // applyLibrary 的全库排序 / 拼音索引 / 过滤 / 分组完成。先发一帧，
+                // 让首页首屏就带齐这两块，避免在线区秒开后本地区空着、过一会才冒出来。
+                _library.update {
+                    it.copy(
+                        extraRecent = recentSongsFromStates(cached, states),
+                        extraRecentlyAdded = recentlyAddedSongs(cached),
+                    )
+                }
+                com.luckylearning.windtone.diag.HomeLoadTrace.once("local:home-recent-first-frame")
+                applyLibrary(cached, skipped = 0, fromCache = true, preloadedStates = states)
                 playback.restoreQueueIfNeeded()
                 // 缓存展示后延迟少许再扫描，避免抢启动帧
                 delay(600)
@@ -596,14 +610,28 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
     }
 
     /** 应用歌曲列表：状态装载 → 信息覆盖 → 排序 → 拼音索引 → 分组 */
-    private suspend fun applyLibrary(raw: List<Song>, skipped: Int, fromCache: Boolean) {
+    private suspend fun applyLibrary(
+        raw: List<Song>,
+        skipped: Int,
+        fromCache: Boolean,
+        /** 冷启动首次读库时已取到的状态行，避免紧接着再查一遍 song_state */
+        preloadedStates: List<SongStateEntity>? = null,
+    ) {
         // 每曲状态（收藏 / 标签覆盖 / 歌词偏移）一次读全，之后同步可用；
         // 收藏键顺带从库里取全（含不在本地内存曲库里的在线曲），
         // 否则重扫落地后 `favoriteUris = favs` 会把在线收藏从红心集合里冲掉。
-        val (states, dbFavoriteKeys) = withContext(Dispatchers.IO) {
-            val stateDao = db.songStateDao()
-            stateDao.all() to stateDao.favoriteStableKeys().toSet()
+        val (states, dbFavoriteKeys) = if (preloadedStates != null) {
+            val favKeys = withContext(Dispatchers.IO) {
+                db.songStateDao().favoriteStableKeys().toSet()
+            }
+            preloadedStates to favKeys
+        } else {
+            withContext(Dispatchers.IO) {
+                val stateDao = db.songStateDao()
+                stateDao.all() to stateDao.favoriteStableKeys().toSet()
+            }
         }
+        com.luckylearning.windtone.diag.HomeLoadTrace.once("local:states-read")
         index.replaceStates(states)
         // 信息覆盖 + 排序 + 拼音索引都是纯 CPU 活（万首库上百毫秒），必须在 Default 跑：
         // 旧实现调用方是 scope.launch（Main.immediate），这几步会直接卡冷启动首帧。
@@ -626,6 +654,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             PinyinIndex.build(ordered)
             ordered
         }
+        com.luckylearning.windtone.diag.HomeLoadTrace.once("local:sorted-ready")
 
         // uri → 曲库主键索引：持久化边界全靠它把界面上的 uri 换算成 songId。
         // 留在当前线程写（index 内部是普通 Map，别和主线程的读并发）。
@@ -645,6 +674,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             searchSongs(filteredSongs, query) to filteredSongs
         }
         val letters = withContext(Dispatchers.Default) { buildLetterIndex(visible) }
+        com.luckylearning.windtone.diag.HomeLoadTrace.once("local:visible-ready")
         // 重扫完成时若用户正停在某个分组详情（例如文件夹详情），详情列表也要跟着刷新，
         // 否则列表页数字变了、点进去还是旧清单。
         val detail = if (currentGroup != null) {
@@ -674,6 +704,10 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 favoriteUris = favs,
                 // 装载给出了结论（本批结果已上界面，哪怕是空结果）——桌面入口可以动手了
                 libraryLoaded = true,
+                // 非冷启动路径（如重扫）也在这批结果落地时补上首页最近两块；
+                // 若全量歌单刷新已算出更完整的结果（含在线曲），不要回退覆盖它。
+                extraRecent = it.extraRecent.ifEmpty { recentSongsFromStates(sorted, states) },
+                extraRecentlyAdded = it.extraRecentlyAdded.ifEmpty { recentlyAddedSongs(sorted) },
             )
         }
         playback.setLibrarySongs(sorted)

@@ -14,6 +14,7 @@ import com.luckylearning.windtone.data.LibraryFormatFilter
 import com.luckylearning.windtone.data.SortOrder
 import com.luckylearning.windtone.data.UpdateInfo
 import com.luckylearning.windtone.data.buildListeningReport
+import com.luckylearning.windtone.data.db.SongStateEntity
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.lyrics.Lyrics
 import com.luckylearning.windtone.R
@@ -150,6 +151,28 @@ fun recentlyAddedSongs(songs: List<Song>, limit: Int = 100): List<Song> {
     return songs.asSequence()
         .filter { it.dateAdded > 0L }
         .sortedByDescending { it.dateAdded }
+        .take(limit)
+        .toList()
+}
+
+/**
+ * 冷启动首帧的「最近播放」快速派生：只吃已经读进内存的歌曲与状态行，
+ * 不查数据库、不等全库排序 / 拼音索引 / 歌单刷新。
+ *
+ * 按 `lastPlayedAt` 倒序还原内存里已有的曲目再取前 [limit] 条：
+ * 不在内存曲库里的在线曲由后续全量刷新补齐，先过滤再截断可避免它们占掉首帧名额。
+ */
+fun recentSongsFromStates(
+    songs: List<Song>,
+    states: List<SongStateEntity>,
+    limit: Int = 100,
+): List<Song> {
+    if (limit <= 0 || songs.isEmpty() || states.isEmpty()) return emptyList()
+    val byId = songs.associateBy { it.dbId }
+    return states.asSequence()
+        .filter { it.lastPlayedAt > 0L }
+        .sortedByDescending { it.lastPlayedAt }
+        .mapNotNull { byId[it.songId] }
         .take(limit)
         .toList()
 }

@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.state
 
 import android.net.Uri
+import com.luckylearning.windtone.data.db.SongStateEntity
 import com.luckylearning.windtone.data.model.Song
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -9,9 +10,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * A5「最近添加」纯函数：[recentlyAddedSongs]。
+ * 首页「最近添加」与冷启动首帧「最近播放」纯函数：
+ * [recentlyAddedSongs] 与 [recentSongsFromStates]。
  *
- * 钉住：按 dateAdded 倒序、丢掉 0、尊重 limit、空库不崩。
+ * 钉住：按 dateAdded / lastPlayedAt 倒序、丢掉 0、尊重 limit、空库不崩，
+ * 以及首帧最近播放只保留内存里已有的曲目。
  */
 @RunWith(RobolectricTestRunner::class)
 class RecentlyAddedSongsTest {
@@ -24,6 +27,7 @@ class RecentlyAddedSongsTest {
         album = "b",
         durationMs = 1000L,
         dateAdded = dateAdded,
+        dbId = id,
     )
 
     @Test
@@ -51,5 +55,33 @@ class RecentlyAddedSongsTest {
     fun emptyOrNonPositiveLimit() {
         assertTrue(recentlyAddedSongs(emptyList()).isEmpty())
         assertTrue(recentlyAddedSongs(listOf(song(1, "x", 9L)), limit = 0).isEmpty())
+    }
+
+    @Test
+    fun recentSongsFromStatesSortsByLastPlayedAndIgnoresUnknownIds() {
+        val a = song(1, "A", 10L)
+        val b = song(2, "B", 20L)
+        val c = song(3, "C", 30L)
+        val states = listOf(
+            SongStateEntity(songId = 1, lastPlayedAt = 300L),
+            SongStateEntity(songId = 2, lastPlayedAt = 0L),
+            SongStateEntity(songId = 3, lastPlayedAt = 500L),
+            SongStateEntity(songId = 99, lastPlayedAt = 900L), // 在线曲：不在内存曲库里
+        )
+        assertEquals(
+            listOf(c, a),
+            recentSongsFromStates(listOf(a, b, c), states),
+        )
+        assertEquals(
+            listOf("C"),
+            recentSongsFromStates(listOf(a, b, c), states, limit = 1).map { it.title },
+        )
+    }
+
+    @Test
+    fun recentSongsFromStatesHandlesEmptyInputs() {
+        assertTrue(recentSongsFromStates(emptyList(), emptyList()).isEmpty())
+        assertTrue(recentSongsFromStates(listOf(song(1, "x", 9L)), emptyList()).isEmpty())
+        assertTrue(recentSongsFromStates(listOf(song(1, "x", 9L)), listOf(), limit = 0).isEmpty())
     }
 }
