@@ -101,4 +101,32 @@ class DeviceSchemePolicyTest {
         )
         assertNull(d.applySchemeId)
     }
+
+    @Test
+    fun customUserPresetCanBeBoundWhileItExists() {
+        val d = DeviceSchemePolicy.decide(
+            mapOf("bt:MyClip" to "u_1234_abcd"), "bt:MyClip",
+            inProfile = false, currentSchemeId = "", userPresetIds = setOf("u_1234_abcd"),
+        )
+        assertEquals("u_1234_abcd", d.applySchemeId)
+        assertEquals(false, d.restoreFirst)
+    }
+
+    @Test
+    fun deletedUserPresetBindingIsIgnored() {
+        val d = DeviceSchemePolicy.decide(
+            mapOf("bt:MyClip" to "u_1234_abcd"), "bt:MyClip",
+            inProfile = false, currentSchemeId = "", userPresetIds = emptySet(),
+        )
+        assertNull(d.applySchemeId)
+    }
+
+    @Test
+    fun repeatedCallbackOnBoundUserPresetIsNoOp() {
+        val d = DeviceSchemePolicy.decide(
+            mapOf("bt:MyClip" to "u_1234_abcd"), "bt:MyClip",
+            inProfile = true, currentSchemeId = "u_1234_abcd", userPresetIds = setOf("u_1234_abcd"),
+        )
+        assertEquals(DeviceSchemePolicy.Decision(restoreFirst = false, applySchemeId = null), d)
+    }
 }

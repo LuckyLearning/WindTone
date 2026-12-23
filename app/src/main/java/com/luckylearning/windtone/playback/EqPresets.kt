@@ -105,6 +105,15 @@ object EqPresets {
         "hp_open", "耳机·开放式", "开放式大耳：低频收敛防轰头，高频提亮补空气感", Group.FEEL,
         anchors(-150, -50, 0, 200, 350),
     )
+    /**
+     * 耳夹式（开放耳 / 气传导）：不封闭耳道，低频天然泄漏、环境声直接混入，
+     * 因此既不能像入耳式那样猛抬低频，也不该像大耳那样继续削低频；
+     * 中频温和抬升抵消环境声对人的掩盖，高频补亮但收敛极高频以防刺耳。
+     */
+    val HP_CLIP = Preset(
+        "hp_clip", "耳机·耳夹", "耳夹式补偿：中频略抬保人声，高频温和补亮，低频不堆不削", Group.FEEL,
+        anchors(-50, 0, 200, 250, 200),
+    )
 
     // ---------------- 流派组 ----------------
 
@@ -144,7 +153,7 @@ object EqPresets {
     /** 界面固定展示顺序：组内按「低频 → 中频 → 高频 → 整体」排列，听感组在前 */
     val ALL: List<Preset> = listOf(
         FLAT, BASS_BOOST, TREBLE_BOOST, CLEAR, DYNAMIC, WARM, BRIGHT, TRANSPARENT,
-        HP_INEAR, HP_OPEN,
+        HP_INEAR, HP_OPEN, HP_CLIP,
         POP, ROCK, CLASSIC, JAZZ, ELECTRONIC, FOLK, HIPHOP, DANCE,
     )
 

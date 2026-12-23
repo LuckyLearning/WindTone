@@ -587,7 +587,8 @@
     <string name="device_scheme_bindings">设备绑定</string>
     <string name="device_scheme_no_bindings">未绑定任何设备</string>
     <string name="device_scheme_bound_count">已绑定 %1$d 台设备</string>
-    <string name="device_scheme_hint">为每台设备挑一条音效方案：接入时自动套用，断开时恢复挂档前的设置。车载模式不参与（它有自己的车载音效档案）。</string>
+    <string name="device_scheme_hint">为每台设备挑一条内置方案或「我的」自定义预设：接入时自动套用，断开时恢复挂档前的设置。车载模式不参与（它有自己的车载音效档案）。</string>
+    <string name="device_scheme_group_custom">我的预设（自定义）</string>
     <string name="device_scheme_unbound">不绑定</string>
     <string name="device_scheme_choose">选择音效方案</string>
     <string name="qs_title">队列快照</string>
@@ -826,7 +827,6 @@
     <string name="eq_user_presets">我的</string>
     <string name="eq_user_preset_hint">把当前曲线，以及低音、环绕、响度、混响存下来。点一下即套用。</string>
     <string name="eq_user_preset_empty">还没有自己的预设。调好曲线后，点「存为新预设」就能下次一键用上。</string>
-    <string name="eq_user_preset_save">存为新预设</string>
     <string name="eq_user_preset_rename">重命名</string>
     <string name="eq_user_preset_update">更新此预设</string>
     <string name="eq_user_preset_delete">删除</string>
@@ -854,7 +854,6 @@
     <string name="eq_user_preset_import_done_replace">已覆盖为 %1$d 个预设（跳过 %2$d）</string>
     <string name="eq_tone_bass">低音</string>
     <string name="eq_tone_treble">高音</string>
-    <string name="eq_tone_hint">低音走低音增强；高音把 4 kHz 及以上的频段调到同一增益，和下面的频段滑块是同一条曲线。</string>
     <string name="eq_tone_down">减小</string>
     <string name="eq_tone_up">增大</string>
     <string name="eq_unavailable_device">这台设备的音频系统没有向应用开放音效接口（车机上很常见）。\n均衡器 / 低音 / 混响都建不起来，请改用车辆自带的音效设置。播放本身不受影响。\n淡入淡出、音量平衡和左右声道平衡不依赖音效接口，下面可以直接用。</string>
@@ -1125,11 +1124,9 @@
     <!-- i18n batch 9: EqSheet chrome (non-SoftEq; 2026-10-31) -->
     <string name="eq_global_effects_warning">本机的播放会话不支持音效，已改挂到系统音频输出：这些调节对所有声音生效（包括导航提示音与铃音）。</string>
     <string name="eq_unavailable_detail">诊断：%1$s</string>
-    <string name="eq_section_scheme">方案</string>
-    <string name="eq_scheme_hint">一键应用完整听感；微调下方任一参数即离开方案</string>
+    <string name="eq_section_scheme">一键方案</string>
     <string name="eq_scheme_car_suffix">·车载</string>
-    <string name="eq_scheme_none">未使用方案</string>
-    <string name="eq_scheme_none_desc">从上面选一个，一键换一组完整听感；下面各段仍可单独细调。</string>
+    <string name="eq_scheme_save_custom">+ 保存自定义设置</string>
     <string name="eq_ab_compare">按住对比原声</string>
     <string name="eq_ab_bypassed">已旁路音效（原始声音）</string>
     <string name="eq_section_transition">播放过渡</string>
@@ -1138,9 +1135,7 @@
     <string name="eq_fade_duration">时长</string>
     <string name="eq_fade_seconds">%1$s 秒</string>
     <string name="eq_volume_balance_title">音量平衡</string>
-    <string name="eq_section_preset">预设</string>
     <string name="eq_preset_custom">自定义</string>
-    <string name="eq_section_bands">频段</string>
     <string name="eq_bands_hint">拖动任一频段即离开预设，进入自定义</string>
     <string name="eq_section_enhance">增强音效</string>
     <string name="eq_bass_boost">低音增强</string>
@@ -1152,6 +1147,24 @@
     <string name="eq_loudness_hint">把音量偏小的录音拉到统一响度，过大易削波，建议不超过 +600 mB。</string>
     <string name="eq_reverb">混响</string>
     <string name="eq_reverb_unavailable">本机不支持混响效果，选择会保留但不会生效。</string>
+
+    <!-- 三页调音台（Ardot 重设计，v1.3.89 基线） -->
+    <string name="eq_tab_quick">快速听感</string>
+    <string name="eq_tab_bands">频段曲线</string>
+    <string name="eq_tab_details">细节过渡</string>
+    <string name="eq_scheme_manage">我的预设 / 管理</string>
+    <string name="eq_scheme_custom_card">+ 我的自定义</string>
+    <string name="eq_scheme_custom_card_desc">存为新预设 · 可绑定设备自动挂档</string>
+    <string name="eq_quick_presets_label">常用预设 · 听感 / 流派 / 我的</string>
+    <string name="eq_next_tune_hint">切到「频段曲线」可细调 10 段或按住对比原声</string>
+    <string name="eq_bands_canvas_hint">拖动任意竖条改频段，曲线与数值同步更新</string>
+    <string name="eq_band_selected">已选 %1$s · %2$s</string>
+    <string name="eq_reset_bands">重置频段</string>
+    <string name="eq_ab_release_hint">松手恢复</string>
+    <string name="eq_ab_short">A/B</string>
+    <string name="eq_manage_title">我的预设</string>
+    <string name="eq_unavailable_title">音效暂不可用</string>
+    <string name="eq_available_info">设备不支持音效接口时，播放过渡与声道平衡仍可直接使用</string>
 
     <!-- i18n batch 10: BootDiagView 启动诊断页（2026-10-31） -->
     <string name="boot_diag_probe_ok">能看到上面的色条和这一行字，说明车机能正常显示本应用的窗口</string>

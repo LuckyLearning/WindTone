@@ -254,43 +254,51 @@
 
 <!-- ⑧ 均衡器 -->
 <figure class="fig" id="scr-eq">
-  <div class="cap"><b>⑧ 均衡器与音效</b><em>EqSheet.kt · EqSheet（需先开始播放，否则提示不可用）</em></div>
+  <div class="cap"><b>⑧ 均衡器与音效 · 快速听感</b><em>EqSheet.kt · EqSheet / EqSheetContent / EqPageTabs + EqSheetPages.kt（需先开始播放，否则提示不可用）</em></div>
   <div class="phone">
     <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
       <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-close"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:18px">均衡器与音效</h1></div></div></div>
       <div class="scroll" style="padding:8px 16px">
-        <div class="group-label" style="padding-left:0">预设</div>
-        <div class="eq-presets">
-          <span>默认</span><span class="on">流行</span><span>摇滚</span><span>古典</span>
-          <span>爵士</span><span>人声</span><span>低音</span><span>高音</span>
+        <div style="display:flex;gap:4px;background:var(--c-high);padding:4px;border-radius:12px;margin-bottom:10px">
+          <span style="flex:1;text-align:center;padding:7px 0;border-radius:9px;background:var(--primary);color:#fff;font-size:11px;font-weight:600">快速听感</span>
+          <span style="flex:1;text-align:center;padding:7px 0;font-size:11px;color:var(--on-surface-variant)">频段曲线</span>
+          <span style="flex:1;text-align:center;padding:7px 0;font-size:11px;color:var(--on-surface-variant)">细节过渡</span>
         </div>
-        <div class="card pad" style="margin:2px 0 8px"><div class="srow-t" style="font-size:12px">流行 · 强化中频人声，低频适度</div></div>
-        <div class="eq-bands">
-          <div class="band"><div class="rail"><i style="bottom:22%"></i><b style="bottom:52%"></b></div>31</div>
-          <div class="band"><div class="rail"><i style="bottom:18%"></i><b style="bottom:48%"></b></div>61</div>
-          <div class="band"><div class="rail"><i style="bottom:14%"></i><b style="bottom:44%"></b></div>125</div>
-          <div class="band"><div class="rail"><i style="bottom:16%"></i><b style="bottom:46%"></b></div>250</div>
-          <div class="band"><div class="rail"><i style="bottom:22%"></i><b style="bottom:52%"></b></div>500</div>
-          <div class="band"><div class="rail"><i style="bottom:26%"></i><b style="bottom:56%"></b></div>1k</div>
-          <div class="band"><div class="rail"><i style="bottom:28%"></i><b style="bottom:58%"></b></div>2k</div>
-          <div class="band"><div class="rail"><i style="bottom:24%"></i><b style="bottom:54%"></b></div>4k</div>
-          <div class="band"><div class="rail"><i style="bottom:20%"></i><b style="bottom:50%"></b></div>8k</div>
-          <div class="band"><div class="rail"><i style="bottom:18%"></i><b style="bottom:48%"></b></div>16k</div>
+        <div class="card pad" style="margin:0 0 10px;display:flex;align-items:center;justify-content:space-between;background:var(--primary-container)">
+          <div class="srow-t" style="font-size:11px;color:var(--primary)">耳机·耳夹 · 中频略抬保人声，高频温和补亮</div>
+          <span class="pill pri" style="flex:none;margin-left:8px">A/B</span>
         </div>
-        <div class="section-title" style="padding-left:0">增强音效</div>
-        <div class="set-card">
-          <div class="srow"><div class="srow-main"><div class="srow-t">低音增强</div><div class="slider-wrap"><div class="slider"><i style="width:30%"></i><b style="left:30%"></b></div></div></div></div>
-          <div class="srow"><div class="srow-main"><div class="srow-t">环绕声</div><div class="slider-wrap"><div class="slider"><i style="width:20%"></i><b style="left:20%"></b></div></div></div></div>
-          <div class="srow"><div class="srow-main"><div class="srow-t">响度平衡</div><div class="slider-wrap"><div class="slider"><i style="width:40%"></i><b style="left:40%"></b></div></div></div></div>
-          <div class="srow"><div class="srow-main"><div class="srow-t">混响</div><div class="slider-wrap"><div class="slider"><i style="width:15%"></i><b style="left:15%"></b></div></div></div></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+          <div class="section-title" style="padding-left:0">一键方案</div>
+          <span style="color:var(--primary);font-size:11px;font-weight:600">我的预设 / 管理</span>
         </div>
-        <div class="section-title" style="padding-left:0">播放过渡</div>
-        <div class="set-card"><div class="srow"><div class="srow-main"><div class="srow-t">淡入淡出 · 音量平衡 · 按住对比原声</div></div></div></div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
+          <div class="card pad" style="margin:0;padding:8px"><div class="srow-t" style="font-size:11px">原声</div><div class="srow-s" style="font-size:10px">全部音效归零，原汁原味</div></div>
+          <div class="card pad" style="margin:0;padding:8px"><div class="srow-t" style="font-size:11px">重低音</div><div class="srow-s" style="font-size:10px">低频冲击拉满，电音摇滚更带感</div></div>
+          <div class="card pad" style="margin:0;padding:8px"><div class="srow-t" style="font-size:11px">清澈人声</div><div class="srow-s" style="font-size:10px">中频突出，人声播客更易听清</div></div>
+          <div class="card pad" style="margin:0;padding:8px"><div class="srow-t" style="font-size:11px">现场临感</div><div class="srow-s" style="font-size:10px">适度厅堂混响 + 环绕，像坐在前排</div></div>
+          <div class="card pad" style="margin:0;padding:8px"><div class="srow-t" style="font-size:11px">沉浸环绕</div><div class="srow-s" style="font-size:10px">强环绕 + 板式混响，耳机里的空间感</div></div>
+          <div class="card pad" style="margin:0;padding:8px"><div class="srow-t" style="font-size:11px">音乐厅</div><div class="srow-s" style="font-size:10px">古典编制铺开，混响尾巴更长</div></div>
+          <div class="card pad" style="margin:0;padding:8px"><div class="srow-t" style="font-size:11px">派对电音</div><div class="srow-s" style="font-size:10px">低频与极高频同时抬，节奏更跳</div></div>
+          <div class="card pad" style="margin:0;padding:8px"><div class="srow-t" style="font-size:11px">耳机·入耳</div><div class="srow-s" style="font-size:10px">低频略抬、极高频收敛，更接近箱子听感</div></div>
+          <div class="card pad" style="margin:0;padding:8px"><div class="srow-t" style="font-size:11px">耳机·开放式</div><div class="srow-s" style="font-size:10px">低频收敛防轰头，高频提亮</div></div>
+          <div class="card pad" style="margin:0;padding:8px;border:1.5px solid var(--primary);background:var(--primary-container)"><div class="srow-t" style="font-size:11px">耳机·耳夹</div><div class="srow-s" style="font-size:10px">中频略抬保人声，高频温和补亮</div></div>
+          <div class="card pad" style="margin:0;padding:8px"><div class="srow-t" style="font-size:11px">车载驾驶 ·车载</div><div class="srow-s" style="font-size:10px">行车噪声下的补偿：人声与低音都提一档</div></div>
+          <div class="card pad" style="margin:0;padding:8px"><div class="srow-t" style="font-size:11px">+ 我的自定义</div><div class="srow-s" style="font-size:10px">存为新预设 · 可绑定设备自动挂档</div></div>
+        </div>
+        <div class="group-label" style="padding-left:0;margin-top:10px">常用预设 · 听感 / 流派 / 我的</div>
+        <div class="eq-presets" style="grid-template-columns:repeat(4,1fr)">
+          <span>原声</span><span>低音增强</span><span>人声清晰</span><span class="on">动感</span>
+        </div>
+        <div class="card pad" style="margin:2px 0 8px">
+          <div class="srow-t" style="font-size:11px">耳机·耳夹 · 中频略抬保人声，高频温和补亮</div>
+          <div class="srow-s" style="font-size:10px">切到「频段曲线」可细调 10 段或按住对比原声</div>
+        </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>三段式：</b>预设（自动换行网格 + 选中说明卡）→ 频段曲线与滑块 → 增强音效（低音 / 环绕 / 响度 / 混响）+ 播放过渡。入口两处：设置 → 播放 → 均衡器与音效；播放设置弹层 → 音效。未开始播放时提示先开始播放（部分车机可能无法创建效果器）。</p>
+  <p class="note"><b>三页调音台（Ardot 重设计）：</b>顶部固定区（标题 / ↺ 仅在偏离出厂态出现 / 总开关）+ 三页短 Tab。① <b>快速听感（默认页）</b>：当前听感状态条（右侧 A/B 按住对比原声）→「一键方案」2 列大卡（<code>SoundSchemes.ALL</code> 11 条 +「+ 我的自定义」；含「耳机·入耳 / 开放式 / 耳夹」三条耳机档案与「车载驾驶 ·车载」，选中态品牌红描边）→ 常用预设 4 芯片 → 下一步调音卡；右上「我的预设 / 管理」打开独立管理弹层，承载听感 / 流派 / 我的全部分组与存为新预设 / 重命名 / 更新 / 删除 / 导入导出。② <b>频段曲线</b>：可拖竖条曲线画布（±0.1 dB 步进，零点虚线与频率刻度，折点与数值同步）→「已选频段 + 重置频段」→ 低音 / 高音快捷（步进按钮 ≥64dp，车机 76dp）→ 按住对比原声，试听距离从旧版 3 屏缩到 0。③ <b>细节过渡</b>：增强三项（低音 / 环绕 / 响度）+ 混响分段 + 播放过渡（淡入淡出 / 音量平衡 / ReplayGain / 左右声道平衡）+ 设备可用性信息卡，统一为「标题 + 卡片」结构。方案与预设仍可叠用；手动微调即离开方案与预设进入自定义；播放过渡不受效果器可用性影响；「+ 我的自定义」保存的预设可在「音效按输出设备自动挂档」中绑定到耳夹等蓝牙设备。入口两处：设置 → 播放 → 均衡器与音效；播放设置弹层 → 音效。</p>
 </figure>
 
 <!-- ⑨ 睡眠定时 -->

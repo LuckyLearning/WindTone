@@ -66,7 +66,21 @@ class SoundSchemesTest {
     }
 
     @Test
+    fun `耳夹方案是纯曲线补偿不叠效果器`() {
+        val clip = SoundSchemes.HP_CLIP
+        assertEquals("hp_clip", clip.id)
+        assertEquals("耳机·耳夹", clip.name)
+        assertEquals(EqPresets.HP_CLIP.id, clip.eqPresetId)
+        assertEquals(0, clip.bass)
+        assertEquals(0, clip.virtual)
+        assertEquals(0, clip.loudness)
+        assertEquals("off", clip.reverbId)
+        assertFalse(clip.forCar)
+    }
+
+    @Test
     fun `方案数量足够铺开一个选择面`() {
         assertTrue("方案太少，一键包就失去意义了", SoundSchemes.ALL.size >= 8)
+        assertEquals(11, SoundSchemes.ALL.size)
     }
 }

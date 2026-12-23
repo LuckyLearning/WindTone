@@ -90,10 +90,14 @@ object SoundSchemes {
         "hp_open", "耳机·开放式", "开放式大耳补偿：低频收敛防轰头，高频提亮",
         EqPresets.HP_OPEN.id, 0, 0, 0, ReverbPresets.OFF.id,
     )
+    val HP_CLIP = Scheme(
+        "hp_clip", "耳机·耳夹", "耳夹式补偿：中频略抬保人声，高频温和补亮，低频不堆不削",
+        EqPresets.HP_CLIP.id, 0, 0, 0, ReverbPresets.OFF.id,
+    )
 
     /** 界面固定展示顺序：原声在最前，耳机档案随后，车载方案放最后（带标，不混进听感组里） */
     val ALL: List<Scheme> = listOf(
-        OFF, BASS, VOCAL, LIVE, SPACE, HALL, PARTY, HP_INEAR, HP_OPEN, CAR_DRIVE,
+        OFF, BASS, VOCAL, LIVE, SPACE, HALL, PARTY, HP_INEAR, HP_OPEN, HP_CLIP, CAR_DRIVE,
     )
 
     /** 与 [EqPresets.byId] 同一口径：未知 id / 空串返回 null */

@@ -28,6 +28,7 @@ import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.playback.DeviceSchemeMonitor
 import com.luckylearning.windtone.playback.DeviceSchemePolicy
 import com.luckylearning.windtone.playback.SoundSchemes
+import com.luckylearning.windtone.playback.UserEqPresets
 
 /**
  * 「音效按输出设备自动挂档」（竞品借鉴：Salt Player / Symfonium）。
@@ -53,6 +54,12 @@ internal fun DeviceSchemeSettingsSection() {
     var pickingKey by remember { mutableStateOf<String?>(null) }
 
     val bindings = remember(bindingsRaw) { DeviceSchemePolicy.decode(bindingsRaw) }
+    // 「我的」自定义预设同样可以作为设备挂档目标
+    val userPresets = remember { UserEqPresets.decode(prefs.eqUserPresets) }
+    fun labelFor(id: String): String =
+        SoundSchemes.byId(id)?.name
+            ?: userPresets.firstOrNull { it.id == id }?.name
+            ?: id
 
     SwitchRow(
         title = stringResource(R.string.device_scheme_enabled),
@@ -98,9 +105,8 @@ internal fun DeviceSchemeSettingsSection() {
                     connected.forEach { (key, label) ->
                         BindingRow(
                             label = label,
-                            schemeName = bindings[key].let { id ->
-                                id?.let { SoundSchemes.byId(it)?.name } ?: stringResource(R.string.device_scheme_unbound)
-                            },
+                            schemeName = bindings[key]?.let { labelFor(it) }
+                                ?: stringResource(R.string.device_scheme_unbound),
                             onClick = { pickingKey = key },
                         )
                     }
@@ -109,7 +115,7 @@ internal fun DeviceSchemeSettingsSection() {
                     bindings.filterKeys { it !in connectedKeys }.forEach { (key, schemeId) ->
                         BindingRow(
                             label = key.removePrefix("bt:"),
-                            schemeName = SoundSchemes.byId(schemeId)?.name ?: schemeId,
+                            schemeName = labelFor(schemeId),
                             onClick = null,
                             onRemove = {
                                 val next = bindings - key
@@ -142,6 +148,19 @@ internal fun DeviceSchemeSettingsSection() {
                     SoundSchemes.ALL.forEach { scheme ->
                         TextButton(onClick = { selectedId = scheme.id }) {
                             Text(scheme.name + if (selectedId == scheme.id) "  ✓" else "")
+                        }
+                    }
+                    if (userPresets.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.device_scheme_group_custom),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                        userPresets.forEach { preset ->
+                            TextButton(onClick = { selectedId = preset.id }) {
+                                Text(preset.name + if (selectedId == preset.id) "  ✓" else "")
+                            }
                         }
                     }
                 }

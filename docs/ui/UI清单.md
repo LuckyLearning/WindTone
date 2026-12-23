@@ -90,7 +90,7 @@
 | 5 | `scr-queue` | ⑤ 播放队列（底部弹层，最高 60% 屏高） | 手机 360×762 | SheetsPlayback.kt · QueueSheet → QueueSheetBody |
 | 6 | `scr-queue-empty` | ⑥ 播放队列 · 空态 | 手机 360×762 | SheetsPlayback.kt · QueueEmptyHint |
 | 7 | `scr-options` | ⑦ 播放设置弹层（播放页 Tune 打开） | 手机 360×762 | SheetsPlayback.kt · PlayerOptionsSheet |
-| 8 | `scr-eq` | ⑧ 均衡器与音效 | 手机 360×762 | EqSheet.kt · EqSheet（需先开始播放，否则提示不可用） |
+| 8 | `scr-eq` | ⑧ 均衡器与音效 · 快速听感（三页调音台默认页，另含频段曲线 / 细节过渡） | 手机 360×762 | EqSheet.kt · EqSheet / EqSheetContent / EqPageTabs；EqSheetPages.kt · EqQuickPage / EqCurvePage / EqDetailsPage / EqPresetManagerDialog（需先开始播放，否则提示不可用） |
 | 9 | `scr-sleep` | ⑨ 睡眠定时 | 手机 360×762 | SheetsPlayback.kt · SleepSheet |
 | 10 | `scr-songactions` | ⑩ 歌曲操作弹层（长按 / 行尾 ⋮） | 手机 360×762 | SheetsSong.kt · SongActionsSheet |
 | 11 | `scr-songinfo` | ⑪ 音频信息弹层 | 手机 360×762 | SheetsSong.kt · SongInfoSheet → AudioInspector |

@@ -62,18 +62,30 @@ class EqPresetsTest {
     }
 
     /**
-     * 听感 10（8 + 2 条耳机档案）/ 流派 8、合计 18 个，且 id / 名字都不重复。
+     * 听感 11（8 条基础 + 3 条耳机档案：入耳 / 开放式 / 耳夹）/ 流派 8、合计 19 个，
+     * 且 id / 名字都不重复。
      *
      * 数字写死是有意的：预设表是**用户能直接感知**的功能面，
      * 少一个多一个都该在评审时被看见，而不是被 forEach 悄悄放过。
      */
     @Test
-    fun `两组各八个预设且 id 与名字唯一`() {
-        assertEquals(10, EqPresets.group(EqPresets.Group.FEEL).size)
+    fun `两组数量固定且 id 与名字唯一`() {
+        assertEquals(11, EqPresets.group(EqPresets.Group.FEEL).size)
         assertEquals(8, EqPresets.group(EqPresets.Group.GENRE).size)
-        assertEquals(18, EqPresets.ALL.size)
+        assertEquals(19, EqPresets.ALL.size)
         assertEquals(EqPresets.ALL.size, EqPresets.ALL.map { it.id }.distinct().size)
         assertEquals(EqPresets.ALL.size, EqPresets.ALL.map { it.name }.distinct().size)
+    }
+
+    @Test
+    fun `耳夹档案不猛抬也不继续削低频中高频温和补亮`() {
+        val clip = EqPresets.HP_CLIP
+        assertEquals("hp_clip", clip.id)
+        assertEquals(EqPresets.Group.FEEL, clip.group)
+        assertTrue("耳夹低频不应猛抬：${clip.anchors[0].second}", clip.anchors[0].second in -100..0)
+        assertTrue("耳夹低频不应继续削：${clip.anchors[1].second}", clip.anchors[1].second in 0..100)
+        assertTrue("耳夹中频应温和抬升保人声", clip.anchors[2].second > 0)
+        assertTrue("耳夹高频温和补亮且不刺耳", clip.anchors[3].second > 0 && clip.anchors[4].second in 0..250)
     }
 
     /**

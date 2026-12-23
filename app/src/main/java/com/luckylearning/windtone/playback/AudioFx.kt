@@ -294,18 +294,29 @@ object AudioFx {
     fun applyForDevice(deviceKey: String) {
         val p = prefs ?: return
         if (p.carMode) return
+        val userPresets = loadUserPresets()
+        // 用户预设挂档时 p.soundSchemeId 为空、生效 id 记在 eqPresetId，
+        // 补这一段让同一台设备的重复回调仍然命中「不重复挂档」口径。
+        val currentApplied = if (p.deviceSchemeCurrent == deviceKey && UserEqPresets.isUserId(p.eqPresetId)) {
+            p.eqPresetId
+        } else {
+            activeSchemeId(p)
+        }
         val decision = DeviceSchemePolicy.decide(
             bindings = DeviceSchemePolicy.decode(p.deviceSchemeBindings),
             deviceKey = deviceKey,
             inProfile = p.deviceStash.isNotEmpty(),
-            currentSchemeId = p.soundSchemeId,
+            currentSchemeId = currentApplied,
+            userPresetIds = userPresets.map { it.id }.toSet(),
         )
         if (decision.restoreFirst) exitDeviceProfile()
-        val schemeId = decision.applySchemeId ?: run {
+        val targetId = decision.applySchemeId ?: run {
             p.deviceSchemeCurrent = ""
             return
         }
-        val scheme = SoundSchemes.byId(schemeId) ?: return
+        val scheme = SoundSchemes.byId(targetId)
+        val userPreset = if (scheme == null) userPresets.firstOrNull { it.id == targetId } else null
+        if (scheme == null && userPreset == null) return
         // 快照基线：只在进第一个会话时拍，连续换设备不会把上一次挂的方案当基线；
         // 若车载快照仍在，继承真正的基线快照而非把车载方案当成用户原设置
         if (p.deviceStash.isEmpty()) {
@@ -323,15 +334,21 @@ object AudioFx {
                 )
             }
         }
-        writeSchemeValues(p, scheme)
-        p.soundSchemeId = scheme.id
-        pushValuesToEffects(
-            true, scheme.eqPresetId, null,
-            scheme.bass, scheme.virtual, scheme.loudness, scheme.reverbId, scheme.id,
-        )
-        apply(true)
+        if (scheme != null) {
+            writeSchemeValues(p, scheme)
+            p.soundSchemeId = scheme.id
+            pushValuesToEffects(
+                true, scheme.eqPresetId, null,
+                scheme.bass, scheme.virtual, scheme.loudness, scheme.reverbId, scheme.id,
+            )
+            apply(true)
+            DiagLog.log("DEVICE_SCHEME", "挂档 $deviceKey → ${scheme.name}")
+        } else {
+            writeUserPresetValues(userPreset!!)
+            apply(true)
+            DiagLog.log("DEVICE_SCHEME", "挂档 $deviceKey → 自定义 ${userPreset.name}")
+        }
         p.deviceSchemeCurrent = deviceKey
-        DiagLog.log("DEVICE_SCHEME", "挂档 $deviceKey → ${scheme.name}")
     }
 
     /** 退出设备挂档会话：还原快照（与 [exitCarProfile] 同口径，坏快照不清现状） */
@@ -574,8 +591,15 @@ object AudioFx {
 
     /** 选中一条用户预设：曲线和增强一起套上，并打开总开关。方案选中态清掉。 */
     fun applyUserPreset(id: String) {
-        val p = prefs ?: return
         val preset = loadUserPresets().firstOrNull { it.id == id } ?: return
+        writeUserPresetValues(preset)
+        leaveSceneIfManual()
+        apply(true)
+    }
+
+    /** 用户预设值 → Prefs 与效果器（不触发场景退出，设备自动挂档复用这条口径） */
+    private fun writeUserPresetValues(preset: UserEqPresets.Preset) {
+        val p = prefs ?: return
         p.eqEnabled = true
         p.eqPresetId = preset.id
         p.eqBands = preset.bandsCsv
@@ -584,12 +608,10 @@ object AudioFx {
         p.eqLoudness = preset.loudness
         p.eqReverbId = preset.reverbId
         clearActiveSchemeId()
-        leaveSceneIfManual()
         pushValuesToEffects(
             true, preset.id, preset.bandsCsv,
             preset.bass, preset.virtualizer, preset.loudness, preset.reverbId, "",
         )
-        apply(true)
     }
 
     /**

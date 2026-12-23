@@ -5,7 +5,8 @@ import android.media.AudioDeviceInfo
 /**
  * 音效按输出设备自动挂档（竞品借鉴：Salt Player / Symfonium）——纯策略。
  *
- * 用户把某个音效方案绑定到一类输出设备（如「耳机·入耳」绑到蓝牙耳机），
+ * 用户把某个音效方案或「我的」自定义预设绑定到一类输出设备
+ * （如「耳机·耳夹」或自己调好的耳夹曲线绑到蓝牙耳机），
  * 设备接上时自动套用，拔掉回到挂档前的样子。车载模式**不参与**：
  * 它有自己的车载音效档案（`carSchemeId` + SoundStash），两套快照互不覆盖。
  *
@@ -76,12 +77,13 @@ object DeviceSchemePolicy {
      * 设备变化后的决策（[AudioFx.applyForDevice] 消费）。
      *
      * @param inProfile 当前是否已在某台设备的挂档会话中（`deviceStash` 非空）
-     * @param currentSchemeId 当前生效的方案 id（空 = 自定义）
+     * @param currentSchemeId 当前生效的方案 / 用户预设 id（空 = 自定义）
+     * @param userPresetIds 当前有效的「我的」用户预设 id 集合（允许绑定自定义设置）
      */
     data class Decision(
         /** 先把挂档前的音效还原（离开上一台设备的会话） */
         val restoreFirst: Boolean,
-        /** 要自动套用的方案 id；null = 该设备没有绑定，只还原 */
+        /** 要自动套用的方案或用户预设 id；null = 该设备没有绑定，只还原 */
         val applySchemeId: String?,
     )
 
@@ -90,13 +92,16 @@ object DeviceSchemePolicy {
         deviceKey: String,
         inProfile: Boolean,
         currentSchemeId: String,
+        userPresetIds: Set<String> = emptySet(),
     ): Decision {
         val target = bindings[deviceKey].orEmpty()
         // 同一台设备重复回调（系统常会连发 added）：已在它的会话里且方案一致 → 不动
         if (inProfile && target == currentSchemeId && target.isNotEmpty()) {
             return Decision(restoreFirst = false, applySchemeId = null)
         }
-        val known = target.takeIf { it.isNotEmpty() && SoundSchemes.byId(it) != null }
+        val known = target.takeIf {
+            it.isNotEmpty() && (SoundSchemes.byId(it) != null || it in userPresetIds)
+        }
         return Decision(restoreFirst = inProfile, applySchemeId = known)
     }
 }

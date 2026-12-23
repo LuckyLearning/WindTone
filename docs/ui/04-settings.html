@@ -159,13 +159,13 @@
           <div class="set-card">
             <div class="srow"><div class="srow-main"><div class="srow-t">音效按输出设备自动挂档</div><div class="srow-s">插上耳机或连上蓝牙设备时，自动套用为它保存的音效方案；拔掉自动还原</div></div><span class="switch"><i></i></span></div>
             <div class="srow"><div class="srow-main"><div class="srow-t">设备绑定</div><div class="srow-s">未绑定任何设备</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
-            <div class="srow"><div class="srow-main"><div class="srow-t">均衡器与音效</div><div class="srow-s">方案 / 预设 / 频段曲线 / 低音 / 环绕 / 响度 / 混响 / 淡入淡出 / 音量平衡；可用性取决于本机音频系统，车机可能只支持车辆自带的音效设置</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">均衡器与音效</div><div class="srow-s">快速听感 / 频段曲线 / 细节过渡三页调音台；11 条一键方案 + 2 列大卡 + 常用预设 + 我的预设管理，可拖竖条曲线与按住对比原声；可用性取决于本机音频系统，车机可能只支持车辆自带的音效设置</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
           </div>
         </div>
       </div>
     </div>
   </div>
-  <p class="note"><b>说明：</b>焦点策略三档对应 <code>FocusLossMode</code>（STANDARD / DUCK / KEEP_PLAYING），<code>ChoiceRow</code> 的 <code>descriptions</code> 逐档给出效果说明；状态直读 <code>AudioFocusController.mode</code>。设备绑定行在 <code>bindings.isEmpty()</code> 时显示「未绑定任何设备」，点开为绑定管理弹窗。「均衡器与音效」打开 <code>EqSheet</code>（见第三章 ⑧）。</p>
+  <p class="note"><b>说明：</b>焦点策略三档对应 <code>FocusLossMode</code>（STANDARD / DUCK / KEEP_PLAYING），<code>ChoiceRow</code> 的 <code>descriptions</code> 逐档给出效果说明；状态直读 <code>AudioFocusController.mode</code>。设备绑定行在 <code>bindings.isEmpty()</code> 时显示「未绑定任何设备」，点开为绑定管理弹窗：可为每台设备选择内置方案（含「耳机·耳夹」）或「我的预设（自定义）」分组里的用户预设，接入自动套用、断开还原，绑定的预设被删除后该绑定失效。「均衡器与音效」打开 <code>EqSheet</code>（见第三章 ⑧）。</p>
 </figure>
 
 <!-- ⑥ 歌词 -->
