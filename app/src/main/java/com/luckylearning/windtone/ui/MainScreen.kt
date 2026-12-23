@@ -1193,6 +1193,8 @@ fun MainScreen(
                     onLyricTapSeeks = playerVm::setLyricTapSeeks,
                     onAutoResume = playerVm::setAutoResume,
                     onAutoPlayOnBoot = playerVm::setAutoPlayOnBoot,
+                    onQueueEndPause = playerVm::setQueueEndPause,
+                    onMuteAutoPause = playerVm::setMuteAutoPause,
                     onClearStats = lib::clearPlayStats,
                     maintenance = maintenanceReport,
                     onRefreshMaintenance = settings::refreshMaintenanceReport,

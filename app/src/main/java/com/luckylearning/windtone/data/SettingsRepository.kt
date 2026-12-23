@@ -39,6 +39,14 @@ class SettingsRepository(val prefs: Prefs) {
         prefs.autoPlayOnBoot = enabled
     }
 
+    fun setQueueEndPause(enabled: Boolean) {
+        prefs.queueEndPause = enabled
+    }
+
+    fun setMuteAutoPause(enabled: Boolean) {
+        prefs.muteAutoPause = enabled
+    }
+
     // ---------------------------------------------------------------- 播放页歌词
 
     fun setLyricScale(scale: Float) {

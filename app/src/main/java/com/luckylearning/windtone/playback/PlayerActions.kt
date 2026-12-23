@@ -96,6 +96,12 @@ interface PlayerActions : OverlayActions {
 
     /** 开机后台起播（默认关） */
     fun setAutoPlayOnBoot(enabled: Boolean)
+
+    /** 队列播完暂停（默认关；列表循环 / 随机走过一轮也停在队尾） */
+    fun setQueueEndPause(enabled: Boolean)
+
+    /** 静音时自动暂停（默认关；媒体音量为 0 时自动暂停） */
+    fun setMuteAutoPause(enabled: Boolean)
     fun openPlayer()
     fun closePlayer()
     fun setLyricOffset(deltaMs: Int)

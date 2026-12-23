@@ -86,6 +86,8 @@ class SettingsScreenTest {
         onForegroundLogEnabled: (Boolean) -> Unit = {},
         onDebugUnlocked: (Boolean) -> Unit = {},
         onAutoResume: (Boolean) -> Unit = {},
+        onQueueEndPause: (Boolean) -> Unit = {},
+        onMuteAutoPause: (Boolean) -> Unit = {},
         onOpenStats: () -> Unit = {},
         onOpenReport: () -> Unit = {},
         onOpenPlayer: () -> Unit = {},
@@ -148,6 +150,8 @@ class SettingsScreenTest {
                     onLyricTapSeeks = {},
                     onAutoResume = onAutoResume,
                     onAutoPlayOnBoot = {},
+                    onQueueEndPause = onQueueEndPause,
+                    onMuteAutoPause = onMuteAutoPause,
                     onClearStats = {},
                     maintenance = null,
                     onRefreshMaintenance = {},
@@ -759,6 +763,30 @@ class SettingsScreenTest {
         compose.onNodeWithContentDescription("恢复默认").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(SettingsDefaults.AUTO_RESUME, autoResume)
+    }
+
+    @Test
+    fun playbackPageExposesQueueEndPauseAndMuteAutoPauseSwitches() {
+        var queueEnd: Boolean? = null
+        var muteAuto: Boolean? = null
+        render(
+            player = PlayerUiState(queueEndPause = true, muteAutoPause = true),
+            onQueueEndPause = { queueEnd = it },
+            onMuteAutoPause = { muteAuto = it },
+        )
+
+        compose.onNodeWithText("播放").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("队列播完暂停").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("静音时自动暂停").performScrollTo().assertIsDisplayed()
+
+        // 仅这两项偏离出厂默认（autoResume 默认为开且当前为开）→ 只有两枚 ↺
+        compose.onAllNodesWithContentDescription("恢复默认").assertCountEquals(2)
+        compose.onAllNodesWithContentDescription("恢复默认")[0].performScrollTo().performClick()
+        compose.onAllNodesWithContentDescription("恢复默认")[1].performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(SettingsDefaults.QUEUE_END_PAUSE, queueEnd)
+        assertEquals(SettingsDefaults.MUTE_AUTO_PAUSE, muteAuto)
     }
 
     // ================================================================ v1.1.17 曲库格式与容量

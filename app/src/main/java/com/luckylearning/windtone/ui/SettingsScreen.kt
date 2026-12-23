@@ -316,6 +316,10 @@ fun SettingsScreen(
     onAutoResume: (Boolean) -> Unit,
     /** 开机后台起播（v1.1.24） */
     onAutoPlayOnBoot: (Boolean) -> Unit,
+    /** 队列播完暂停（列表循环 / 随机走过一轮也停在队尾） */
+    onQueueEndPause: (Boolean) -> Unit = {},
+    /** 静音时自动暂停（媒体音量为 0 时自动暂停） */
+    onMuteAutoPause: (Boolean) -> Unit = {},
     onClearStats: () -> Unit,
     maintenance: DataMaintenance.Report?,
     onRefreshMaintenance: () -> Unit,
@@ -538,6 +542,8 @@ fun SettingsScreen(
                             player = player,
                             onAutoResume = onAutoResume,
                             onAutoPlayOnBoot = onAutoPlayOnBoot,
+                            onQueueEndPause = onQueueEndPause,
+                            onMuteAutoPause = onMuteAutoPause,
                         )
 
                         SettingsPage.LYRICS -> SettingsLyricsPage(

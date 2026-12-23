@@ -549,6 +549,10 @@ data class PlayerUiState(
     val autoResume: Boolean = SettingsDefaults.AUTO_RESUME,
     /** 开机后台起播（v1.1.24，默认关） */
     val autoPlayOnBoot: Boolean = SettingsDefaults.AUTO_PLAY_ON_BOOT,
+    /** 队列播完暂停（默认关；开启后列表循环 / 随机走过一轮队列也会停在队尾） */
+    val queueEndPause: Boolean = SettingsDefaults.QUEUE_END_PAUSE,
+    /** 静音时自动暂停（默认关；媒体音量为 0 时自动暂停播放） */
+    val muteAutoPause: Boolean = SettingsDefaults.MUTE_AUTO_PAUSE,
 )
 
 

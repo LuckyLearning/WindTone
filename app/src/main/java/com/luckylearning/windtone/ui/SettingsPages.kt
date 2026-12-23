@@ -388,6 +388,10 @@ internal fun SettingsPlaybackPage(
     onAutoResume: (Boolean) -> Unit,
     /** 开机后台起播（v1.1.24） */
     onAutoPlayOnBoot: (Boolean) -> Unit,
+    /** 队列播完暂停（列表循环 / 随机走过一轮也停在队尾） */
+    onQueueEndPause: (Boolean) -> Unit,
+    /** 静音时自动暂停（媒体音量为 0 时自动暂停） */
+    onMuteAutoPause: (Boolean) -> Unit,
 ) {
     var showEq by remember { mutableStateOf(false) }
 
@@ -415,6 +419,24 @@ internal fun SettingsPlaybackPage(
         onCheckedChange = onAutoPlayOnBoot,
         onReset = resetAction(player.autoPlayOnBoot != SettingsDefaults.AUTO_PLAY_ON_BOOT) {
             onAutoPlayOnBoot(SettingsDefaults.AUTO_PLAY_ON_BOOT)
+        },
+    )
+    SwitchRow(
+        title = stringResource(R.string.queue_end_pause_title),
+        subtitle = stringResource(R.string.queue_end_pause_sub),
+        checked = player.queueEndPause,
+        onCheckedChange = onQueueEndPause,
+        onReset = resetAction(player.queueEndPause != SettingsDefaults.QUEUE_END_PAUSE) {
+            onQueueEndPause(SettingsDefaults.QUEUE_END_PAUSE)
+        },
+    )
+    SwitchRow(
+        title = stringResource(R.string.mute_auto_pause_title),
+        subtitle = stringResource(R.string.mute_auto_pause_sub),
+        checked = player.muteAutoPause,
+        onCheckedChange = onMuteAutoPause,
+        onReset = resetAction(player.muteAutoPause != SettingsDefaults.MUTE_AUTO_PAUSE) {
+            onMuteAutoPause(SettingsDefaults.MUTE_AUTO_PAUSE)
         },
     )
     // 音频焦点丢失策略（竞品借鉴：Salt Player）：导航播报 / 来电时音乐怎么办。

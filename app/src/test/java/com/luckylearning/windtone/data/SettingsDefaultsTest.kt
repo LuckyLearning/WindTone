@@ -69,6 +69,8 @@ class SettingsDefaultsTest {
         // 播放
         check("autoResume", prefs.autoResume, SettingsDefaults.AUTO_RESUME)
         check("autoPlayOnBoot", prefs.autoPlayOnBoot, SettingsDefaults.AUTO_PLAY_ON_BOOT)
+        check("queueEndPause", prefs.queueEndPause, SettingsDefaults.QUEUE_END_PAUSE)
+        check("muteAutoPause", prefs.muteAutoPause, SettingsDefaults.MUTE_AUTO_PAUSE)
         check("onlineCachePrefetch", prefs.onlineCachePrefetch, SettingsDefaults.ONLINE_CACHE_PREFETCH)
         check("onlineParallelDownload", prefs.onlineParallelDownload, SettingsDefaults.ONLINE_PARALLEL_DOWNLOAD)
         check("onlineSaveToDirectory", prefs.onlineSaveToDirectory, SettingsDefaults.ONLINE_SAVE_TO_DIRECTORY)

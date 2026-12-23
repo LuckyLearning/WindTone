@@ -381,6 +381,7 @@ internal fun PlaybackEngine.snapshotPlayerState(c: MediaController) = PlayerStat
     currentSongId = c.currentMediaItem?.mediaId?.let { index.idOf(it) },
     positionMs = c.currentPosition.coerceAtLeast(0L),
     shuffle = c.shuffleModeEnabled,
-    repeatMode = c.repeatMode,
+    // 队尾守卫临时收掉循环时不把 OFF 落盘：用户选中的模式必须原样恢复
+    repeatMode = queueEndSavedRepeat ?: c.repeatMode,
     updatedAt = System.currentTimeMillis(),
 )

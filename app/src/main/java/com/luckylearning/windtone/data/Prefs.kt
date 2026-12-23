@@ -524,6 +524,30 @@ class Prefs private constructor(context: Context) {
             sp.edit().putBoolean(KEY_AUTO_PLAY_ON_BOOT, value).apply()
         }
 
+    /**
+     * 队列播完暂停（默认关）。
+     *
+     * 开启后：顺序播放到队尾自然停下；列表循环 / 随机也会在完整走过一轮队列后
+     * 停在队尾，不自动进入下一轮（下一轮需手动点播放）。单曲循环不受影响。
+     */
+    var queueEndPause: Boolean
+        get() = sp.getBoolean(KEY_QUEUE_END_PAUSE, SettingsDefaults.QUEUE_END_PAUSE)
+        set(value) {
+            sp.edit().putBoolean(KEY_QUEUE_END_PAUSE, value).apply()
+        }
+
+    /**
+     * 静音时自动暂停（默认关）。
+     *
+     * 媒体音量（STREAM_MUSIC）被调到 0 时自动暂停播放，避免静音状态下继续空转；
+     * 不自动恢复，调回音量后由用户决定是否继续播放。
+     */
+    var muteAutoPause: Boolean
+        get() = sp.getBoolean(KEY_MUTE_AUTO_PAUSE, SettingsDefaults.MUTE_AUTO_PAUSE)
+        set(value) {
+            sp.edit().putBoolean(KEY_MUTE_AUTO_PAUSE, value).apply()
+        }
+
     // ============================================================ 3. 播放页歌词
 
     /** 歌词字号缩放 */

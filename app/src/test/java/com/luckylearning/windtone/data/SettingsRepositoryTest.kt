@@ -48,6 +48,8 @@ class SettingsRepositoryTest {
     fun `布尔类设置落盘后可读回`() {
         settings.setAutoResume(false)
         settings.setAutoPlayOnBoot(true)
+        settings.setQueueEndPause(true)
+        settings.setMuteAutoPause(true)
         settings.setDynamicTheme(false)
         settings.setForegroundLogEnabled(true)
         settings.setDebugUnlocked(true)
@@ -60,6 +62,8 @@ class SettingsRepositoryTest {
 
         assert(!prefs.autoResume)
         assert(prefs.autoPlayOnBoot)
+        assert(prefs.queueEndPause)
+        assert(prefs.muteAutoPause)
         assert(!prefs.dynamicTheme)
         assert(prefs.foregroundLogEnabled)
         assert(prefs.debugUnlocked)

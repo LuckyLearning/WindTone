@@ -109,8 +109,9 @@ class QueueManager(
      * 播放模式轮换：顺序 → 列表循环 → 单曲循环 → 随机 → 顺序。
      * 接线顺序刻意保留：关随机要先于设循环、开随机要在 repeatMode 之后，否则会闪过中间态。
      */
-    fun cyclePlayMode() = act { c ->
-        val (repeatMode, shuffle) = playModeOf(c.repeatMode, c.shuffleModeEnabled).next.targets()
+    fun cyclePlayMode(repeatModeOverride: Int? = null) = act { c ->
+        val baseRepeat = repeatModeOverride ?: c.repeatMode
+        val (repeatMode, shuffle) = playModeOf(baseRepeat, c.shuffleModeEnabled).next.targets()
         if (shuffle) {
             c.repeatMode = repeatMode
             c.shuffleModeEnabled = true

@@ -31,6 +31,8 @@ internal const val KEY_QUEUE_SNAPSHOTS = "queue_snapshots"
 internal const val KEY_BT_CAR_LYRIC = "bt_car_lyric"
 internal const val KEY_AUTO_RESUME = "auto_resume_playback"
 internal const val KEY_AUTO_PLAY_ON_BOOT = "auto_play_on_boot"
+internal const val KEY_QUEUE_END_PAUSE = "queue_end_pause"
+internal const val KEY_MUTE_AUTO_PAUSE = "mute_auto_pause"
 
 // ---- 3. 播放页歌词 ----
 internal const val KEY_LYRIC_SCALE = "lyric_scale"

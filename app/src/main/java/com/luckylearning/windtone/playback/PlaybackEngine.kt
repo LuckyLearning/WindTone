@@ -111,6 +111,8 @@ class PlaybackEngine(
             playerExpanded = false,
             autoResume = prefs.autoResume,
             autoPlayOnBoot = prefs.autoPlayOnBoot,
+            queueEndPause = prefs.queueEndPause,
+            muteAutoPause = prefs.muteAutoPause,
         )
     )
     val player: StateFlow<PlayerUiState> = _player.asStateFlow()
@@ -254,18 +256,27 @@ class PlaybackEngine(
             clearAbLoopInternal()
             aliyunUrlRetried = false
             _progress.value = PlaybackProgress(0L, durationMs, 0L)
+            // 新队列起播：上一轮遗留的队尾守卫先恢复原循环模式，避免临时 OFF 污染新队列
+            val pendingSavedRepeat = queueEndSavedRepeat
+            queueEndSavedRepeat = null
+            if (pendingSavedRepeat != null && c != null && c.repeatMode == Player.REPEAT_MODE_OFF) {
+                runCatching { c.repeatMode = pendingSavedRepeat }
+            }
+            shuffleRemainingTransitions =
+                QueueEndGuardPolicy.initialShuffleRemaining(c?.mediaItemCount ?: queueSize)
             _player.update {
                 it.copy(
                     queueSize = queueSize,
                     // 显式写回：onShuffleModeEnabledChanged 只在真正变化时回调，
                     // 「本来就是随机又点一次随机」不会触发，图标会停在上一档。
-                    repeatMode = c?.repeatMode ?: Player.REPEAT_MODE_OFF,
+                    repeatMode = pendingSavedRepeat ?: c?.repeatMode ?: Player.REPEAT_MODE_OFF,
                     shuffle = c?.shuffleModeEnabled ?: false,
                 )
             }
             syncCurrentSong(force = true)
             schedulePendingWindow()
             startPositionTicker()
+            c?.let { armQueueEndIfNeeded(it) }
         }
         override fun currentLibrary(): List<Song> = librarySongs
         override fun startLibraryPlayback() = this@PlaybackEngine.playQueue(librarySongs, 0)
@@ -305,6 +316,12 @@ class PlaybackEngine(
      * 只有后者才允许跳过清 A-B 循环 / 复位标记。
      */
     private var lastTransitionMediaId: String? = null
+
+    /** 队列播完守卫：非 null 表示已把底层循环临时收成 OFF，值 = 用户原本的模式 */
+    internal var queueEndSavedRepeat: Int? = null
+
+    /** 随机模式下距离本轮队列最后一首还差几次切歌（见 [QueueEndGuardPolicy]） */
+    internal var shuffleRemainingTransitions: Int = -1
 
     /**
      * 下一次 `onMediaItemTransition` 属于「同曲替换」。
@@ -612,6 +629,8 @@ class PlaybackEngine(
                         )
                     }
                 }
+                // 队列播完暂停：恢复被临时收掉的循环模式并明确停在暂停态
+                finishQueueEndGuard(c)
             }
             _player.update { it.copy(durationMs = c.duration.coerceAtLeast(0L)) }
             _progress.update { it.copy(bufferedMs = c.bufferedPosition.coerceAtLeast(0L)) }
@@ -694,16 +713,28 @@ class PlaybackEngine(
                 }
                 if (fresh != null) applySavedTrackResume(fresh, c.currentMediaItemIndex)
                 schedulePendingWindow()
+                // 队列播完暂停：切歌时推进/判定是否到达本轮队尾
+                onQueueEndTransition(c, reason)
             }
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
+            // 队尾守卫自己把循环临时收成 OFF：界面继续显示用户原本选中的模式，也不落盘
+            if (QueueEndGuardPolicy.isTransientRepeatOff(queueEndSavedRepeat != null, repeatMode)) return
             _player.update { it.copy(repeatMode = repeatMode) }
             savePlayerState()
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             _player.update { it.copy(shuffle = shuffleModeEnabled) }
+            val c = controller
+            if (c != null) {
+                // 随机开关变化：之前按旧顺序算出的队尾位置作废；若已挂守卫先恢复再按新顺序重算
+                disarmQueueEndGuard(c)
+                shuffleRemainingTransitions =
+                    QueueEndGuardPolicy.initialShuffleRemaining(c.mediaItemCount)
+                armQueueEndIfNeeded(c)
+            }
             savePlayerState()
         }
 
@@ -929,6 +960,8 @@ class PlaybackEngine(
                 .getOrNull()
                 ?.also {
                     controller = it
+                    queueEndSavedRepeat = null
+                    shuffleRemainingTransitions = -1
                     it.addListener(playerListener)
                     _player.update { s ->
                         s.copy(
@@ -1166,19 +1199,36 @@ class PlaybackEngine(
     }
 
     override fun playQueue(queue: List<Song>, startIndex: Int) {
+        disarmQueueEndGuard()
         rememberForStats(queue)
         queueManager.playQueue(queue, startIndex)
     }
     override fun playShuffled(songs: List<Song>) {
+        disarmQueueEndGuard()
         rememberForStats(songs)
         queueManager.playShuffled(songs)
     }
     override fun togglePlay() = queueManager.togglePlay()
-    override fun next() = queueManager.next()
-    override fun previous() = queueManager.previous()
+    override fun next() {
+        disarmQueueEndGuard()
+        queueManager.next()
+    }
+    override fun previous() {
+        disarmQueueEndGuard()
+        queueManager.previous()
+    }
     override fun seekTo(ms: Long) = queueManager.seekTo(ms)
     override fun seekBy(deltaMs: Long) = queueManager.seekBy(deltaMs)
-    override fun cyclePlayMode() = queueManager.cyclePlayMode()
+    override fun cyclePlayMode() {
+        // 队尾守卫期间底层 repeatMode 被临时收成 OFF：以保存的原模式为起点轮换
+        val saved = queueEndSavedRepeat
+        if (saved != null) {
+            queueEndSavedRepeat = null
+            queueManager.cyclePlayMode(repeatModeOverride = saved)
+        } else {
+            queueManager.cyclePlayMode()
+        }
+    }
     override fun playNext(song: Song) {
         rememberForStats(listOf(song))
         queueManager.playNext(song)
@@ -1193,10 +1243,16 @@ class PlaybackEngine(
         queueManager.enqueue(songs)
     }
     override fun refreshQueue() = queueManager.refreshQueue()
-    override fun jumpToQueue(index: Int) = queueManager.jumpToQueue(index)
+    override fun jumpToQueue(index: Int) {
+        disarmQueueEndGuard()
+        queueManager.jumpToQueue(index)
+    }
     override fun removeQueueItem(index: Int) = queueManager.removeQueueItem(index)
     override fun moveQueueItem(from: Int, to: Int) = queueManager.moveQueueItem(from, to)
-    override fun clearQueue() = queueManager.clearQueue()
+    override fun clearQueue() {
+        disarmQueueEndGuard()
+        queueManager.clearQueue()
+    }
     override fun shuffleQueueOrder() = queueManager.shuffleQueueOrder()
 
     // ---------------------------------------------------------------- 多播放队列快照
@@ -1241,6 +1297,7 @@ class PlaybackEngine(
                 snapshot.index,
                 songs.map { it.dbId },
             )
+            disarmQueueEndGuard()
             queueManager.playQueue(songs, start, snapshot.positionMs)
         }
     }
@@ -1455,6 +1512,33 @@ class PlaybackEngine(
     override fun setAutoResume(enabled: Boolean) {
         settings.setAutoResume(enabled)
         _player.update { it.copy(autoResume = enabled) }
+    }
+
+    /**
+     * 队列播完暂停开关。只改偏好 + 界面状态；
+     * 若关闭时正处于「临时收掉循环」的守卫态，立即恢复原循环模式继续循环。
+     */
+    override fun setQueueEndPause(enabled: Boolean) {
+        settings.setQueueEndPause(enabled)
+        _player.update { it.copy(queueEndPause = enabled) }
+        val c = controller
+        if (c != null) {
+            if (!enabled) {
+                disarmQueueEndGuard(c)
+            } else {
+                if (c.shuffleModeEnabled) {
+                    shuffleRemainingTransitions =
+                        QueueEndGuardPolicy.initialShuffleRemaining(c.mediaItemCount)
+                }
+                armQueueEndIfNeeded(c)
+            }
+        }
+    }
+
+    /** 静音时自动暂停开关：只落盘 + 更新状态，实际检测在进度轮询里（见 startPositionTicker） */
+    override fun setMuteAutoPause(enabled: Boolean) {
+        settings.setMuteAutoPause(enabled)
+        _player.update { it.copy(muteAutoPause = enabled) }
     }
 
     // ---------------------------------------------------------------- 播放界面
@@ -1846,6 +1930,7 @@ class PlaybackEngine(
     // ---------------------------------------------------------------- 音频技术信息
 
     override fun replayRecent(song: Song) {
+        disarmQueueEndGuard()
         rememberForStats(listOf(song))
         queueManager.playSongNow(song)
     }

@@ -114,6 +114,8 @@ class SettingsSearchTest {
         assertTrue(filter("默认").any { it.titleRes == R.string.restore_all_defaults })
         // 播放 / 外观 / 曲库 / 关于 / 在线 / 实验室 低频项
         assertTrue(filter("焦点").any { it.titleRes == R.string.focus_loss_mode && it.page == SettingsPage.PLAYBACK })
+        assertTrue(filter("队列").any { it.titleRes == R.string.queue_end_pause_title && it.page == SettingsPage.PLAYBACK })
+        assertTrue(filter("静音").any { it.titleRes == R.string.mute_auto_pause_title && it.page == SettingsPage.PLAYBACK })
         assertTrue(filter("dynamic color").any { it.titleRes == R.string.material_you && it.page == SettingsPage.APPEARANCE })
         assertTrue(filter("黑名单").any { it.titleRes == R.string.scan_blocklist && it.page == SettingsPage.LIBRARY })
         assertTrue(filter("保活").any { it.titleRes == R.string.battery_optimization && it.page == SettingsPage.ABOUT })

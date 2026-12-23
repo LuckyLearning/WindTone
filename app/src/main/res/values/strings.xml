@@ -573,6 +573,10 @@
     <string name="play_in_background_after_boot">开机后台播放</string>
     <string name="after_boot_restores_the_last">开机后在后台恢复上次队列并直接播放，不打开主界面（需要系统「开机启动」权限）</string>
     <string name="when_off_boot_does_nothing">关闭时开机不做任何播放入口动作；打开后上车通电即续播，且不弹界面</string>
+    <string name="queue_end_pause_title">队列播完暂停</string>
+    <string name="queue_end_pause_sub">播完当前队列后停在队尾暂停；开启后列表循环 / 随机播放也会完整走过一轮就停，不自动进入下一轮</string>
+    <string name="mute_auto_pause_title">静音时自动暂停</string>
+    <string name="mute_auto_pause_sub">媒体音量为 0 时自动暂停播放，避免静音状态下空转；调回音量后不会自动恢复，由你决定是否继续</string>
     <string name="focus_loss_mode">音频焦点丢失时</string>
     <string name="focus_loss_mode_desc">导航播报、来电等抢走音频焦点时，音乐的应对方式</string>
     <string name="focus_loss_standard">标准</string>
@@ -1520,6 +1524,8 @@
     <string name="ss_kw_car_mode">车载 车机 car driving</string>
     <string name="ss_kw_bt_auto_car">蓝牙 自动 车机 bluetooth auto car a2dp</string>
     <string name="ss_kw_resume">续播 恢复 上次 auto resume</string>
+    <string name="ss_kw_queue_end_pause">队列 播完 暂停 列表循环 随机 一轮 queue end pause</string>
+    <string name="ss_kw_mute_auto_pause">静音 音量 媒体 暂停 mute volume pause</string>
     <string name="ss_kw_boot_bg">开机 自启 boot background</string>
     <string name="ss_kw_eq">均衡器 音效 EQ equalizer 低音 混响 ReplayGain</string>
     <string name="ss_kw_tap_lyrics">点歌词 跳转 seek</string>

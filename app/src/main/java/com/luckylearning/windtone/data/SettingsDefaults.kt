@@ -111,6 +111,12 @@ object SettingsDefaults {
     /** 开机后台自启播放：默认关（要用户明确打开，避免一上车就突然出声） */
     const val AUTO_PLAY_ON_BOOT = false
 
+    /** 队列播完暂停：默认关（保持原有循环/连续播放行为） */
+    const val QUEUE_END_PAUSE = false
+
+    /** 静音时自动暂停：默认关（保持原有静音继续播放行为） */
+    const val MUTE_AUTO_PAUSE = false
+
     const val LYRIC_OVERLAY = false
 
     /**

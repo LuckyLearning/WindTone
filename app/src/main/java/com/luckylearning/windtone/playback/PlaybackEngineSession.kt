@@ -1,5 +1,7 @@
 package com.luckylearning.windtone.playback
 
+import android.content.Context
+import android.media.AudioManager
 import com.luckylearning.windtone.data.runCatchingCancellable
 import android.os.SystemClock
 import android.util.Log
@@ -330,6 +332,25 @@ internal fun PlaybackEngine.startPositionTicker() {
             }
             val now = SystemClock.elapsedRealtime()
             val playing = c.isPlaying
+
+            // 静音时自动暂停：打开开关且正在播放时检查媒体流是否被静音（音量 0 或系统报告静音）。
+            // 只在播放中查询（关着时零开销）；暂停后不自动恢复，调回音量由用户决定继续。
+            if (playing && prefs.muteAutoPause) {
+                val audio = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                val volume = audio?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 1
+                val muted = runCatching { audio?.isStreamMute(AudioManager.STREAM_MUSIC) == true }
+                    .getOrDefault(false)
+                if (MuteAutoPausePolicy.shouldPause(
+                        enabled = true,
+                        isPlaying = playing,
+                        musicVolume = volume,
+                        streamMuted = muted,
+                    )
+                ) {
+                    AudioFocusController.cancelPendingResume("静音自动暂停")
+                    runCatching { c.pause() }
+                }
+            }
 
             // 缓冲位置：只给进度条画缓冲段用，2s 一取
             if (now - lastBufferedAt >= BUFFERED_INTERVAL_MS) {
