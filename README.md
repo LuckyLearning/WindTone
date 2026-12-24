@@ -43,7 +43,7 @@ GitHub Release 与公共分发仓库的**同一个版本目录**里都提供 2 �
 普通版只读 `assets`），每次发版同步发布；车机版可直接在应用内检查并安装车机版新包。
 
 > ⚠️ 若车机自带官方网易云音乐车机版，同包名不同签名会冲突，需先卸载官方版再装车机版。
-> 详见 [docs/车机版-比亚迪小迪.md](docs/车机版-比亚迪小迪.md)。
+> 详见 [docs/design/车机版-比亚迪小迪.md](docs/design/车机版-比亚迪小迪.md)。
 
 ---
 
@@ -55,13 +55,13 @@ GitHub Release 与公共分发仓库的**同一个版本目录**里都提供 2 �
 
 | 文档 | 内容 |
 |---|---|
-| [功能说明](https://luckylearning.github.io/WindTone/功能说明.html) | 音乐库 / 格式支持 / 歌词 / 播放 / 桌面组件 / 设置页 |
+| [功能说明](https://luckylearning.github.io/WindTone/guide/功能说明.html) | 音乐库 / 格式支持 / 歌词 / 播放 / 桌面组件 / 设置页 |
 | [界面效果图](https://luckylearning.github.io/WindTone/ui/) | 97 屏设计基准（手机 79 / 车机 18，按章分文件），改动 UI 前必读 |
-| [权限与更新](https://luckylearning.github.io/WindTone/权限与更新.html) | 权限清单、`.lrc` 获取条件、应用内更新机制、已知限制 |
-| [版本历史](https://luckylearning.github.io/WindTone/版本历史.html) | 每个版本改了什么 |
-| [AI 开发指南](https://luckylearning.github.io/WindTone/AI开发指南.html) | 项目约定、架构分层与踩坑记录 |
-| [数据库设计](https://luckylearning.github.io/WindTone/数据库设计-MusicDb.html) | MusicDb schema 与各表职责 |
-| [发版规则](https://luckylearning.github.io/WindTone/版本号发版规则.html) | 版本号规则与发版流程（一键发版 + 验证链） |
+| [权限与更新](https://luckylearning.github.io/WindTone/guide/权限与更新.html) | 权限清单、`.lrc` 获取条件、应用内更新机制、已知限制 |
+| [版本历史](https://luckylearning.github.io/WindTone/guide/版本历史.html) | 每个版本改了什么 |
+| [AI 开发指南](https://luckylearning.github.io/WindTone/guide/AI开发指南.html) | 项目约定、架构分层与踩坑记录 |
+| [数据库设计](https://luckylearning.github.io/WindTone/reference/数据库设计-MusicDb.html) | MusicDb schema 与各表职责 |
+| [发版规则](https://luckylearning.github.io/WindTone/guide/版本号发版规则.html) | 版本号规则与发版流程（一键发版 + 验证链） |
 | [功能规划（存档）](https://github.com/LuckyLearning/WindTone/blob/main/docs/archive/功能规划.md) | 各期规划与已否决的方案 |
 
 ---
@@ -99,7 +99,7 @@ WindTone/
 │  ├─ overlay/ widget/ tile/    悬浮歌词 / 桌面小部件 / 快捷磁贴
 │  └─ MusicApp.kt MainActivity.kt
 ├─ app/src/test/                251 类 / 1976 项单元测试
-├─ docs/                        文档站源目录（GitHub Pages 发布目录）
+├─ docs/                        文档站源目录（按 guide/ features/ design/ reference/ ui/ archive/ 分类，GitHub Pages 发布目录）
 ├─ scripts/                     图标生成、本地 SDK 引导、发版与推送助手
 ├─ gradle/                      Wrapper + `libs.versions.toml`（依赖与插件版本唯一来源）
 └─ .toolchain/                  本地专属：Android SDK + 签名库（已 gitignore）
@@ -158,14 +158,14 @@ Windows 下首次可先跑 `scripts\sdk-setup.bat` 把 SDK 装到 `.toolchain\an
 `docs/` 目录同时是文档源与 GitHub Pages 发布目录，由 `.github/workflows/pages.yml` 在 `main` 分支推送时自动部署。
 本地预览装好 Jekyll 后 `cd docs && jekyll serve` 即可，无需构建步骤。
 
-> 签名密钥与 CI Secrets **只放在 GitHub Secrets / 本机 gitignore 文件**，从不入库。发版与 Secrets 名称见 [docs/版本号发版规则.md](docs/版本号发版规则.md)；一次性公开预检已归档：[docs/archive/转public检查清单.md](docs/archive/转public检查清单.md)。
+> 签名密钥与 CI Secrets **只放在 GitHub Secrets / 本机 gitignore 文件**，从不入库。发版与 Secrets 名称见 [docs/guide/版本号发版规则.md](docs/guide/版本号发版规则.md)；一次性公开预检已归档：[docs/archive/转public检查清单.md](docs/archive/转public检查清单.md)。
 
 ---
 
 ## 贡献与公开协作
 
 - 协议：[MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)。
-- 约定与踩坑：[docs/AI开发指南.md](docs/AI开发指南.md)（含 git / 发版 / 测试铁律）。
+- 约定与踩坑：[docs/guide/AI开发指南.md](docs/guide/AI开发指南.md)（含 git / 发版 / 测试铁律）。
 - 转 public 前检查项（已归档）：[docs/archive/转public检查清单.md](docs/archive/转public检查清单.md)。
 - 推送本仓库请用 scripts/push.sh + 本地 .github-token（见 .github-token.example）；**不要**把 token 写进 remote URL 或提交。
 - Issue / PR 欢迎；改 UI 前请先对照 [界面效果图](https://luckylearning.github.io/WindTone/ui/)。

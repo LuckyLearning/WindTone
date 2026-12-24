@@ -17,7 +17,7 @@ import com.luckylearning.windtone.ui.AppStrings
  * Car HU troubleshooting for "why is EQ flat / why soft path not on" needs
  * phase, user-confirm Prefs, and a short curve digest in one paste — no adb.
  * Read-only; no secrets. Curve gains are the five soft centers (mB), short enough
- * to print. Docs: docs/功能-软EQ.md.
+ * to print. Docs: docs/features/功能-软EQ.md.
  *
  * i18n 第 24 批：仅用户可见说明进 `sep_*`；Prefs 键名 / 枚举名 / SoftEqSpike 等机器可读字段保持原样。
  * **不改** SoftEq 门控与滤波行为。

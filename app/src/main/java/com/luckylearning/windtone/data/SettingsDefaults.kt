@@ -459,7 +459,7 @@ object SettingsDefaults {
      *
      * 空 = 功能完全不介入（检测通道都不启动）。勾选入口在
      * 设置 → 歌词 → 桌面悬浮歌词 →「不显示悬浮窗的应用」弹窗里，
-     * 用户自己在车机上勾（设计见 docs/设计-悬浮窗按应用隐藏.md）。
+     * 用户自己在车机上勾（设计见 docs/design/设计-悬浮窗按应用隐藏.md）。
      */
     val OVERLAY_HIDDEN_APPS: Set<String> = emptySet()
 

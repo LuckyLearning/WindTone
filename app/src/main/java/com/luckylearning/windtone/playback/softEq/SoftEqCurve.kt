@@ -13,7 +13,7 @@ import kotlin.math.log10
  * remaps via log-frequency interpolation when a hard-EQ band layout was seen;
  * size-matched CSV applies as-is; otherwise falls back to flat.
  *
- * Pure JVM — no Android / Media3. Docs: docs/功能-软EQ.md.
+ * Pure JVM — no Android / Media3. Docs: docs/features/功能-软EQ.md.
  */
 object SoftEqCurve {
 

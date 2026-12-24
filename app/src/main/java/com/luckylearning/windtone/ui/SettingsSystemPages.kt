@@ -245,7 +245,7 @@ internal fun SettingsDiagnosisPage(
         )
         // ------------------------------------------------ 前台应用记录（v1.1.29）
         //
-        // 「悬浮窗按应用隐藏」的仪表盘（设计见 docs/设计-悬浮窗按应用隐藏.md）。
+        // 「悬浮窗按应用隐藏」的仪表盘（设计见 docs/design/设计-悬浮窗按应用隐藏.md）。
         // 为什么历史在这里而不是只在设置里：悬浮窗的价值全在**听风在后台**时，
         // 实时显示反而看不到 —— 正常用车，停车后打开这里回看、勾名单。
         DebugLabel(stringResource(R.string.foreground_app_history))

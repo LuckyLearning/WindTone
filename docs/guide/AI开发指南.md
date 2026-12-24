@@ -105,7 +105,7 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 | 被新实现取代的旧路径，**连同它的测试** | `OverlayCollapseHelper.handlePositions`（两钮）→ `handleColumn`（任意颗） |
 | 功能整体移除后留下的状态 / Prefs 字段 / 动作 / 文案 / 文档段落 | 移除「双语歌词」切换后清掉 `lyricBilingual`、`setLyricBilingual`、`BilingualLyrics` 与 10 条字符串 |
 | 只在注释里"作为参考"保留的代码 | 旧尺码常量——历史写进注释即可，代码不占位 |
-| 过期文档 | 进 `docs/archive/`，并在 `docs/DELETIONS.md` 记一行 |
+| 过期文档 | 进 `docs/archive/`，并在 `docs/guide/DELETIONS.md` 记一行 |
 
 #### 必须保留的（别删错）
 
@@ -119,7 +119,7 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 1. **删前全仓 grep**：`app/src`（含 test）+ `docs/`，确认零引用；注意 `R.string.xxx` 与 `getIdentifier` 两种引用方式；
 2. **连测试一起删**：留着测一个已删函数，等于留了一处必然失败的负债；
 3. **删后必须** `./gradlew compileDebugKotlin compileDebugUnitTestKotlin testDebugUnitTest` 全绿；
-4. **记账**：代码删除在版本历史写一句"删了什么"；文档删除/归档必须在 `docs/DELETIONS.md` 追加一行。
+4. **记账**：代码删除在版本历史写一句"删了什么"；文档删除/归档必须在 `docs/guide/DELETIONS.md` 追加一行。
 
 ---
 
@@ -166,7 +166,7 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 | Release APK | 推送 `v*` tag | 可 workflow_dispatch（一般用 tag） |
 | Pages | 改 `docs/**`（或本 workflow）推 main | Actions → Deploy docs → Run workflow |
 
-详情与省分钟背景见 [`spike-CI提速.md`](archive/spike-CI提速.md) §9。
+详情与省分钟背景见 [`spike-CI提速.md`](../archive/spike-CI提速.md) §9。
 
 ### 0.3 Actions 额度不足时的发版策略
 
@@ -176,13 +176,13 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 
 1. **只推代码到 `main`**：`bash scripts/push.sh origin main`（铁律 5 / §0.2：一律 `.github-token`，**禁止** GCM / Vault / `gh auth` 弹窗）。
 2. **禁止** `bash scripts/release.sh …`、禁止 `git tag` / 推 `v*`、禁止改 `appVersionName` / `appVersionCode` 冲发版。
-3. 功能继续合入 main；验证推 main 即可（不强制每项立刻发版）。若有「已合入、未出包」记进 [`待发版积压.md`](archive/待发版积压.md)；真机勾选见 [`真机验证清单.md`](真机验证清单.md) **§5**。
+3. 功能继续合入 main；验证推 main 即可（不强制每项立刻发版）。若有「已合入、未出包」记进 [`待发版积压.md`](../archive/待发版积压.md)；真机勾选见 [`guide/真机验证清单.md`](真机验证清单.md) **§5**。
 
 #### 额度恢复后
 
 > **发版不跑单测（2026-10-31）**：`scripts/release.sh` 默认跳过 `testDebugUnitTest`；单测只在功能合入时跑。`--verify` 只等云端 Release 资产（APK / mapping / latest.json），不本地测。云端 `android-release` 保留 lint Error + 签名出包，**不再**跑全量单测；`android-ci` 仍仅手动。避免「本地发版测 + Actions 再测」重复烧时间/额度。
 
-按 [`待发版积压.md`](archive/待发版积压.md) 的顺序操作：先核已有 tag 的 Release 资产（无包则 **Re-run**，勿改号），再对新合入走标准 `release.sh`（§8.3）。构建对照 [`可复现构建.md`](可复现构建.md)；CI 省时见 [`spike-CI提速.md`](archive/spike-CI提速.md)。
+按 [`待发版积压.md`](../archive/待发版积压.md) 的顺序操作：先核已有 tag 的 Release 资产（无包则 **Re-run**，勿改号），再对新合入走标准 `release.sh`（§8.3）。构建对照 [`guide/可复现构建.md`](可复现构建.md)；CI 省时见 [`spike-CI提速.md`](../archive/spike-CI提速.md)。
 
 ## 1. 产品概览
 
@@ -293,13 +293,13 @@ WindTone/                        ← 仓库根 == Gradle 根（已扁平化，�
 │       ├─ android-release.yml   打 v* tag → lint Error 门禁 + 签名包 + Release（唯一自动 CI）
 │       ├─ pages.yml             docs/** → GitHub Pages（亦可手动）
 │       └─ android-ci.yml        仅手动 workflow_dispatch（full / lint / test）→ 单测 + lint + debug 包
-├─ docs/                         项目文档（已入库；公开仓库可见；Pages 已关，不再作为发布入口）
-│   ├─ AI开发指南.md（本文）      接手必读
-│   ├─ 数据库设计-MusicDb.md     表结构 / 红线
-│   ├─ 文档盘点.md / DOC_INVENTORY.md  现行 / 已归档清单（新增或归档文档后须同步）
-│   ├─ 版本号发版规则.md          版本号规则 + 发版流程（唯一真源，含一键发版与验证链）
-│   ├─ ui/                       ⭐ 唯一视觉真源（119 屏：手机 106 / 车机 13；01–06、08–09 八个屏幕分章 + 07-spec 规范；2026-12-21 按 v1.3.84 代码同步）
-│   ├─ 设计-一体化UI-v2.md       审查结论 / 设计系统 / 组件矩阵 / 阶段路线图
+├─ docs/                         项目文档站源目录（按主题分目录，不再平铺；也是 GitHub Pages 发布目录）
+│   ├─ index.md / 404.md / _config.yml / _includes/ / _sass/   站点壳与首页
+│   ├─ guide/                    使用说明、开发指南、发版/构建/验证规范、文档盘点（10 篇）
+│   ├─ features/                 各功能落地口径与边界（44 篇「功能-*.md」）
+│   ├─ design/                   设计 / 方案 / 车机协议（12 篇）
+│   ├─ reference/                数据库设计、性能基线、竞品调研（4 篇）
+│   ├─ ui/                       ⭐ 唯一视觉真源（119 屏：手机 106 / 车机 13；01–06、08–09 八个屏幕分章 + 07-spec 规范）
 │   └─ archive/                  已替代 / 已废弃文档（一次性规划、i18n 批次、spike 等）
 ├─ scripts/
 │   ├─ push.sh                   用 .github-token 推送（GIT_ASKPASS，token 不落盘；退出码已根治 trap 污染）
@@ -598,7 +598,7 @@ engine.loadLyrics(song)
 
 文件 `music_player.db`（**勿改名**），`MusicDb`，`version = 8`，`exportSchema = true`
 （schema 快照落在 `app/schemas/com.luckylearning.windtone.data.db.MusicDb/`，**入库**）。
-详细字段表与红线见 `docs/数据库设计-MusicDb.md`，这里只给地图：
+详细字段表与红线见 `docs/reference/数据库设计-MusicDb.md`，这里只给地图：
 
 | 表 | 主键 | 用途 |
 |---|---|---|
@@ -661,7 +661,7 @@ SharedPreferences 文件 `music_player_prefs`（**勿改名**）。v4 之后只�
 | `foreground_log_enabled` | Bool | false | **前台应用记录**（v1.1.29 新增，默认关）：开着才把前台切换写进 `files/foreground_app_log.tsv`（滚动 300 条）。与名单共用检测通道，二者任一需要时才拉起检测 |
 | `dynamic_theme` | Bool | **true** | 封面主色动态主题 |
 | `eq_enabled` / `eq_preset_id` / `eq_bands` / `eq_bass` / `eq_virtual` / `eq_loudness` / `eq_reverb_id` | — | — | 音效状态（`eq_preset_id` = 内置预设 id，空串 = 自定义；`eq_reverb_id` = 混响 id，空串 = 从未选过 = 关闭。见 §6.10） |
-| `soft_eq_user_confirm` | Bool | **false** | 软 EQ 用户确认（E5）：硬 EQ `DEVICE_REJECTED` 时仅候选；为 true 才 `SOFT_ACTIVE`。硬恢复强制关软、偏好保留。见 `docs/功能-软EQ.md` |
+| `soft_eq_user_confirm` | Bool | **false** | 软 EQ 用户确认（E5）：硬 EQ `DEVICE_REJECTED` 时仅候选；为 true 才 `SOFT_ACTIVE`。硬恢复强制关软、偏好保留。见 `docs/features/功能-软EQ.md` |
 | `auto_check_update` | Bool | **true** | 启动自动检查更新（唯一联网开关） |
 | `last_update_check_at` | Long | 0 | 自动检查限频时间戳 |
 | `update_download_route` | String | `AUTO` | 下载线路（自动/直连/镜像） |
@@ -1085,7 +1085,7 @@ export JAVA_HOME="${WINDTONE_JDK:-$JAVA_HOME}"  # 需指向非 GraalVM 的 JDK 2
 
 ### 8.3 发版流程（标准动作）
 
-> ⚠️ **先查 Actions 额度**。耗尽时**不要**跑本节命令（会打 tag、烧空额度且无 APK）——只 `push.sh` 推代码，恢复后按 [`待发版积压.md`](archive/待发版积压.md) 补发。细则见 **§0.3**。
+> ⚠️ **先查 Actions 额度**。耗尽时**不要**跑本节命令（会打 tag、烧空额度且无 APK）——只 `push.sh` 推代码，恢复后按 [`待发版积压.md`](../archive/待发版积压.md) 补发。细则见 **§0.3**。
 
 ```bash
 # 方式 A：用脚本一把梭（推荐）
@@ -1115,7 +1115,7 @@ bash scripts/release.sh patch --dry      # 先看它要干什么
 > bash scripts/release.sh patch --verify > build/release.log 2>&1 &
 > ```
 > 事后想单独补跑：`bash scripts/verify-release.sh vX.Y.Z`（CI 已知跑完加 `--skip-ci`）。
-> 三个脚本的完整说明见 `docs/版本号发版规则.md` 第三节（发版流程）。
+> 三个脚本的完整说明见 `docs/guide/版本号发版规则.md` 第三节（发版流程）。
 
 > **单测在改版本号之前跑**（2026-10-14 调整）。反过来的话，单测一失败就把仓库留在
 > 「版本号已改但没提交」的脏状态，下次重跑会让 `versionCode` 再 +1（已实际踩出过 code 6）。
@@ -1316,7 +1316,7 @@ WindTone-v{版本}-byd-iot-arm64-v8a.apk      # 比亚迪车机版（包名 com.
 9. **项目文档写 `docs/`**（已入库、公开仓库可见；**不要放密钥 / token / 本地私有路径**）。Pages 已关，docs 只作仓库内文档与版本依据。
 10. **敏感值绝不硬编码**：token、口令一律走「本地 gitignore 文件 + CI Secrets」。
 11. **版本号只在用户主动要求发版时才改**：日常功能开发不动 `appVersionName` / `appVersionCode`；只有当用户明确说「发个版本」/「release」时才用 `scripts/release.sh` 改版本号、打 tag、触发 CI。
-12. **改 UI 先改视觉真源（硬约定）**：**`docs/ui/` 是唯一视觉真源**（119 屏 / 8 个屏幕分章文件 + 1 个规范页 `07-spec.html`；统一规范在其 §七·C）。「改哪屏只读哪一章」，先改对应 HTML 并预览确认，再改 Compose 代码、出包核对。早期 `ui-v2/index.html` 已于 2026-12-09 移入 `docs/archive/ui-v2/`，**不再是真源**。设计系统与组件矩阵见 `docs/设计-一体化UI-v2.md`。改代码时：**形态判定只认 `LocalUiFormFactor` / `LocalUiDensity`**（由 `MusicPlayerTheme` 根部注入），禁止再写 `screenWidthDp >= 840` 之类的局部判据；间距 / 圆角 / 图标 / 海拔 / 时长一律引用 `ui/theme/Tokens.kt`，字阶走 `AppTypography`，密度尺寸查 `ui/theme/Density.kt`；新增底部弹层一律用 `AppSheet`（统一玻璃底 + 70% 限高），弹窗限高用 `DialogMaxHeight`。
+12. **改 UI 先改视觉真源（硬约定）**：**`docs/ui/` 是唯一视觉真源**（119 屏 / 8 个屏幕分章文件 + 1 个规范页 `07-spec.html`；统一规范在其 §七·C）。「改哪屏只读哪一章」，先改对应 HTML 并预览确认，再改 Compose 代码、出包核对。早期 `ui-v2/index.html` 已于 2026-12-09 移入 `docs/archive/ui-v2/`，**不再是真源**。设计系统与组件矩阵见 `docs/design/设计-一体化UI-v2.md`。改代码时：**形态判定只认 `LocalUiFormFactor` / `LocalUiDensity`**（由 `MusicPlayerTheme` 根部注入），禁止再写 `screenWidthDp >= 840` 之类的局部判据；间距 / 圆角 / 图标 / 海拔 / 时长一律引用 `ui/theme/Tokens.kt`，字阶走 `AppTypography`，密度尺寸查 `ui/theme/Density.kt`；新增底部弹层一律用 `AppSheet`（统一玻璃底 + 70% 限高），弹窗限高用 `DialogMaxHeight`。
 13. **设置页是「一主六子」结构（v1.1.3 二次重构）**：主页面**只放六张二级分类入口卡**（`CategoryRow`，一屏放下）；外观 / 播放 / 歌词 / 音乐库 / 更新 / 关于与诊断各成一个子页。
     - v1.0.7 起曾是「主页面平铺外观 / 播放 / 歌词三组 + 三条子页入口」，**v1.1.3 把三组也下沉成子页** —— 起因是桌面悬浮歌词的五个外观选项加入后「歌词」一组独占两屏，主页又开始长回去。
     - 子页是 `SettingsScreen` 内部的 `SettingsPage` 枚举状态（**7 项**，`pagePositions` 数组长度必须同步），**不新建 Activity、不引导航库**；子页里返回键先回主页面。
@@ -1392,7 +1392,7 @@ WindTone-v{版本}-byd-iot-arm64-v8a.apk      # 比亚迪车机版（包名 com.
 5. 编译一次让 KSP 导出 `app/schemas/.../n+1.json`（**schema 文件入库**）—— 它是当前结构的权威快照，
    排障 / 写 DDL / 核对索引时对照它。
 6. 跑 `./gradlew testDebugUnitTest`（`LibraryDbTest` 会验证新结构下 DAO 与 CASCADE 仍正常）。
-7. 同步 `docs/数据库设计-MusicDb.md` 的 §二 与版本历史。
+7. 同步 `docs/reference/数据库设计-MusicDb.md` 的 §二 与版本历史。
 
 ### 11.3 加一个浏览视图
 
@@ -1416,7 +1416,7 @@ bash scripts/release.sh minor            # 或 patch / major / 具体版本号�
 **执行前还需确认**：Secrets 里的 keystore 是当前在用的那一套。
 
 > ⚠️ 脚本会阻塞等 CI 约 10~20 分钟，建议后台跑并落日志：`... --verify > build/release.log 2>&1 &`。
-> 失败时先看清**卡在哪一步**再决定补救（`docs/版本号发版规则.md` 第三节 3.4 有对照表）——
+> 失败时先看清**卡在哪一步**再决定补救（`docs/guide/版本号发版规则.md` 第三节 3.4 有对照表）——
 > **版本号改过之后不要无脑重跑**，会把 `versionCode` 再 +1。
 
 ### 11.5 换签名密钥
@@ -1869,7 +1869,7 @@ Box(Modifier.fillMaxSize().padding(bottom = bottomSafe))
 
 第 2 条是产品决定：车机两栏（`CarHomeScreen`）与平板双栏一起下线，统一单栏 + 抽屉导航。
 `CarHomeScreen.kt` 文件保留但**不再被调用**（注释里写明了），后续要恢复必须先看
-`docs/版本历史.md` 的 v1.1.13 / v1.1.14 两条 —— `LayoutContractTest.noTwoPaneLayout`
+`docs/guide/版本历史.md` 的 v1.1.13 / v1.1.14 两条 —— `LayoutContractTest.noTwoPaneLayout`
 会禁止 `MainScreen` 里再出现 `VerticalDivider(` 或 `CarHomeScreen(`。
 
 **教训**：横屏大屏的布局问题，手机上永远测不到；而「insets 为 0」这种平台差异，
@@ -1943,7 +1943,7 @@ Box(Modifier.fillMaxSize().padding(bottom = bottomSafe))
 ### 11.15 按应用隐藏悬浮窗 + 前台应用记录（v1.1.29，免 adb 检测前台）
 
 需求来源：车机上打开 360 影像时悬浮歌词挡画面；且用户**没有 adb**，需要应用自己感知「谁在前台」。
-设计全文见 `docs/设计-悬浮窗按应用隐藏.md`。四件套都在 `overlay/`：
+设计全文见 `docs/design/设计-悬浮窗按应用隐藏.md`。四件套都在 `overlay/`：
 
 ```
 ForegroundAppService.kt   无障碍服务：TYPE_WINDOW_STATE_CHANGED → ForegroundAppState.report(pkg)
@@ -2423,9 +2423,9 @@ alues-zh（oot_diag_*）。纯 View，用 getString。
 
 核对：`ReplayGainReader` + `ReplayGainTags`（ID3 / FLAC / Ogg / MP4 iTunNORM / APEv2 / R128）已由 **v1.2.14** 接入 `TrackVolume`（标签优先，无标签回落 RMS）；**v1.2.29** N6 曲目/专辑模式。本轮：**规划文档对齐** + `ReplayGainTagsTest` 补 APEv2 用例。性能铁律：音量平衡可关；标签解析只走既有 IO `analyzeScope`，不堵切歌热路径；无新常驻线程、无大缓存；无标签回落与现网一致。不改 SoftEq / 播放内核行为。
 
-- 文档：`docs/功能-ReplayGain模式.md`、`docs/archive/规划-下一步.md`
-- **2026-11-01 规划盘点**：本机可审写码队列已空；下一项以真机 §5 / E6 为主（仅上车）；详见 `功能-规划盘点收口.md`。
-- **2026-11-01 本机暂停点**：暂缓项（C4/D4/B3 等）评估后停写码；等真机 §5；见 `功能-本机暂停点.md` / 规划 §8。
+- 文档：`docs/features/功能-ReplayGain模式.md`、`docs/archive/规划-下一步.md`
+- **2026-11-01 规划盘点**：本机可审写码队列已空；下一项以真机 §5 / E6 为主（仅上车）；详见 `features/功能-规划盘点收口.md`。
+- **2026-11-01 本机暂停点**：暂缓项（C4/D4/B3 等）评估后停写码；等真机 §5；见 `features/功能-本机暂停点.md` / 规划 §8。
 - 下一项产品建议：**i18n 可选残余**（OnlinePlaylistRules / BootStatus / AppShortcut）
 
 ### i18n 第 28 批（2026-11-01）

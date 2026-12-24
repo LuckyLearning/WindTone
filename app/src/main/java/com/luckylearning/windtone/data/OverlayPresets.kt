@@ -1,7 +1,7 @@
 package com.luckylearning.windtone.data
 
 /**
- * 悬浮歌词「样式预设」（v1.1.78，方案见 docs/设计-悬浮歌词预设化.md v2.1）。
+ * 悬浮歌词「样式预设」（v1.1.78，方案见 docs/design/设计-悬浮歌词预设化.md v2.1）。
  *
  * ## 为什么是「快照」而不是新渲染引擎
  *

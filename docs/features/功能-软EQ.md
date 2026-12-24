@@ -31,7 +31,7 @@
 | `soft_eq_user_confirm` | Bool | **false** | `Prefs.softEqUserConfirm` | 用户确认走软路径。仅 `DEVICE_REJECTED` 候选时为 true 才 `SOFT_ACTIVE`；硬恢复关软、**偏好保留** |
 
 写入路径：EqSheet 确认开关 → `SoftEqPath.setUserConfirmSoft` → Prefs + `SoftEqGate`。  
-`AudioFx.init` → `SoftEqPath.bindPrefs` 读回。键表亦见 `docs/AI开发指南.md` §5.2。
+`AudioFx.init` → `SoftEqPath.bindPrefs` 读回。键表亦见 `docs/guide/AI开发指南.md` §5.2。
 
 ## 门控策略（SoftEqGate）
 
@@ -123,4 +123,4 @@ gradlew.bat :app:testDebugUnitTest --tests com.luckylearning.windtone.ui.SoftEqC
 
 ## 发版
 
-代码已合入并随 **≥ v1.2.37** 用户包出；默认关。**E6 真机 A/B** 见 `真机验证清单.md` §5 R-03～R-05；通过前不对外承诺默认开启。
+代码已合入并随 **≥ v1.2.37** 用户包出；默认关。**E6 真机 A/B** 见 `guide/真机验证清单.md` §5 R-03～R-05；通过前不对外承诺默认开启。

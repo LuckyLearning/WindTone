@@ -30,7 +30,7 @@ parent: 开发文档
 | 工作树 token 字面量 | ✅ | 已跟踪文件仅有 **示例/文档** 中的 `ghp_` / `github_pat_` 前缀说明，无真实 PAT |
 | 私钥 / `BEGIN PRIVATE KEY` | ✅ | 已跟踪内容未发现 |
 | 根 README 去「源码私有」口径 | ✅ | 改为「源码公开；APK 仍在 Release 仓」+ 贡献指引 |
-| `docs/权限与更新.md` / `UpdateChecker` 注释 | ✅ | 更新链路说明改为与 public 兼容 |
+| `docs/guide/权限与更新.md` / `UpdateChecker` 注释 | ✅ | 更新链路说明改为与 public 兼容 |
 | 本机绝对路径外泄 | ✅ | 文档/脚本中的 `stu_l` / `E:\workspace\...` 等改为 `WINDTONE_JDK` 或「存在才回退」 |
 | `.github-token.example` | ✅ | 修正「docs 目录 gitignore」过时表述 |
 | 本清单 | ✅ | `docs/转public检查清单.md` |

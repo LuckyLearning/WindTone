@@ -9,7 +9,7 @@ title: 功能 · i18n 播放 A-B / 逐句 Toast + AliyunAuth 错误句（第 22 
 - `res/values/strings.xml` = 英文兜底
 - `res/values-zh/strings.xml` = 中文
 
-与第 1–21 批同一套约定。详见 `docs/AI开发指南.md` § i18n 第 22 批。
+与第 1–21 批同一套约定。详见 `docs/guide/AI开发指南.md` § i18n 第 22 批。
 
 ## 覆盖范围
 

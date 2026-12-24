@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ===================================================================
 #  对本机构建产物（APK / AAB）算 SHA-256，便于与 CI Step Summary 或
-#  另一台机器对照。详见 docs/可复现构建.md
+#  另一台机器对照。详见 docs/guide/可复现构建.md
 #
 #  用法：
 #    bash scripts/hash-apk.sh

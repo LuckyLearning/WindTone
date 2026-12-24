@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 当前前台应用的包名（v1.1.29，设计见 docs/设计-悬浮窗按应用隐藏.md）。
+ * 当前前台应用的包名（v1.1.29，设计见 docs/design/设计-悬浮窗按应用隐藏.md）。
  *
  * 唯一的「喂料」来源是 `LyricOverlayService` 里的 UsageStats 轮询（1.5s）。
  * v1.3.51 起无障碍服务已移除；360 全景隐藏另走 [PanoStateReader]，与前台包名无关。

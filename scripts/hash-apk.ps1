@@ -1,4 +1,4 @@
-# 对本机构建产物（APK / AAB）算 SHA-256。详见 docs/可复现构建.md
+# 对本机构建产物（APK / AAB）算 SHA-256。详见 docs/guide/可复现构建.md
 # 用法：
 #   .\scripts\hash-apk.ps1
 #   .\scripts\hash-apk.ps1 app\build\outputs\apk\release\xxx.apk

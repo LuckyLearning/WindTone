@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * Wiring: PlaybackService -> DefaultRenderersFactory.buildAudioSink ->
  * DefaultAudioSink.setAudioProcessors (soft EQ before stereo balance).
  *
- * Docs: docs/功能-软EQ.md; spike: docs/spike-软EQ.md.
+ * Docs: docs/features/功能-软EQ.md; spike: docs/spike-软EQ.md.
  */
 /** 自身消费 Media3 UnstableApi；勿标 @UnstableApi，否则 UI 调用方会触发 lint UnsafeOptInUsageError。 */
 @androidx.annotation.OptIn(UnstableApi::class)

@@ -21,7 +21,7 @@ import java.io.File
  * 为什么用源码扫描而不是渲染测试：`MainScreen` 依赖四个构造器私有的 ViewModel，
  * 在单测里没法拼出真身；而这条规则的坏处是**结构性**的（写了就必然 0 宽），
  * 扫一眼源码就能可靠拦住，比造一堆假 VM 更划算。
- * （真实渲染结果在模拟器上按 1920×1080 / 240dpi 复现并验证过，见 docs/AI开发指南.md §13。）
+ * （真实渲染结果在模拟器上按 1920×1080 / 240dpi 复现并验证过，见 docs/guide/AI开发指南.md §13。）
  */
 class LayoutContractTest {
 
@@ -70,7 +70,7 @@ class LayoutContractTest {
     fun noTwoPaneLayout() {
         val source = sourceFile("src/main/java/com/luckylearning/windtone/ui/MainScreen.kt").readText()
         assertFalse(
-            "MainScreen 又出现 VerticalDivider —— 恢复双栏前先读 docs/版本历史.md 的 v1.1.13/v1.1.14 两条",
+            "MainScreen 又出现 VerticalDivider —— 恢复双栏前先读 docs/guide/版本历史.md 的 v1.1.13/v1.1.14 两条",
             source.contains("VerticalDivider("),
         )
         assertFalse(

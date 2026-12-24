@@ -9,7 +9,7 @@ title: 功能 · i18n 诊断 Probe 扫尾（第 25 批）
 - `res/values/strings.xml` = 英文兜底
 - `res/values-zh/strings.xml` = 中文
 
-与第 1–24 批同一套约定。详见 `docs/AI开发指南.md` § i18n 第 25 批。
+与第 1–24 批同一套约定。详见 `docs/guide/AI开发指南.md` § i18n 第 25 批。
 
 ## 覆盖范围
 

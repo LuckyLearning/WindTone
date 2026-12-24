@@ -1,7 +1,7 @@
 package com.luckylearning.windtone.playback.softEq
 
 /**
- * Soft-EQ force-auto override. Docs: `docs/功能-软EQ.md` / `docs/spike-软EQ.md`.
+ * Soft-EQ force-auto override. Docs: `docs/features/功能-软EQ.md` / `docs/spike-软EQ.md`.
  *
  * E1 hung SoftEqPath.processor into PlaybackService; runtime switch is
  * SoftEqPath.setEnabled (default off).

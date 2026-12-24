@@ -21,7 +21,7 @@
 3. **引擎** `PlaybackEngine.sleepAfterSongs(count)`：读队列与进度 → 纯函数 → `SleepTimer.start`；失败路径 `sleepEndOfSong()`。
 4. **接口** `PlayerActions.sleepAfterSongs`；`SleepSheet` 增加「再播 N 首」分区；`PlayerScreen` / `MainScreenParts` 接线。
 5. **单测** `SleepTimerTest` 增补边界：N=1、N=3、超过队尾、越界、空队列、count≤0、时长 0、clamp。
-6. **文档**：本页 + `功能说明.md` 睡眠定时一条补「再播 N 首」；发版时写入 `版本历史.md`。
+6. **文档**：本页 + `guide/功能说明.md` 睡眠定时一条补「再播 N 首」；发版时写入 `guide/版本历史.md`。
 
 ## 怎么验
 

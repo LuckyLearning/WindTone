@@ -9,7 +9,7 @@ title: 功能 · i18n 诊断包外壳 + SoftEq/默认音乐 Probe（第 24 批�
 - `res/values/strings.xml` = 英文兜底
 - `res/values-zh/strings.xml` = 中文
 
-与第 1–23 批同一套约定。详见 `docs/AI开发指南.md` § i18n 第 24 批。
+与第 1–23 批同一套约定。详见 `docs/guide/AI开发指南.md` § i18n 第 24 批。
 
 ## 覆盖范围
 

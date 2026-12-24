@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase
 /**
  * 应用数据库（v9）。
  *
- * 九张表分三类（详见 docs/数据库设计-MusicDb.md）：
+ * 九张表分三类（详见 docs/reference/数据库设计-MusicDb.md）：
  *  - **曲库**：[SongEntity]、[FolderEntity] —— 扫描得来的数据，可由重扫重建；
  *  - **用户数据**：[SongStateEntity]、[PlaylistEntity]、[PlaylistSongEntity]、
  *    [QueueSongEntity]、[PlayerStateEntity]、[SearchHistoryEntity]、[ListenLogEntity]
@@ -19,7 +19,7 @@ import androidx.room.RoomDatabase
  * 因此 `fallbackToDestructiveMigration()` 是唯一的版本兜底：结构对不上就整库重建，
  * 曲库由重扫恢复，歌单 / 收藏 / 统计会丢。
  *
- * 改 schema 时：version +1 → 同步更新 docs/数据库设计-MusicDb.md → 重新导出 schema 快照。
+ * 改 schema 时：version +1 → 同步更新 docs/reference/数据库设计-MusicDb.md → 重新导出 schema 快照。
  * 若日后需要保住用户数据，再补 `addMigrations(...)` 即可（Room 会优先走迁移而非兜底）。
  */
 @Database(

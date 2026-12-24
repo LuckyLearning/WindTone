@@ -20,7 +20,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
- * 前台应用检测的「可用性探测 + 轮询」（v1.1.29，设计见 docs/设计-悬浮窗按应用隐藏.md）。
+ * 前台应用检测的「可用性探测 + 轮询」（v1.1.29，设计见 docs/design/设计-悬浮窗按应用隐藏.md）。
  *
  * v1.3.51 起只剩下 UsageStats 一条通道：原来的无障碍服务（事件即时、常驻）已整体移除，
  * 360 全景隐藏改由 [PanoStateReader] 读系统属性承担（零权限）。本对象现在负责：

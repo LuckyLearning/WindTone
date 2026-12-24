@@ -36,8 +36,8 @@ exclude:
   - "*.bak-*"
   - "*.tmp"
   - "spike-*"
-  - "DOC_INVENTORY.md"
-  - "DELETIONS.md"
+  - "guide/DOC_INVENTORY.md"
+  - "guide/DELETIONS.md"
 
 # ---- just-the-docs ----
 search_enabled: true

@@ -1732,7 +1732,7 @@
     <string name="dmp_unknown">未知</string>
     <string name="dmp_note1">说明：本段只证明「有资格被列为音乐应用」。是否已被设为默认音乐由车机设置决定，</string>
     <string name="dmp_note2">      没有可查询的标准接口；若前三项都是「已声明」，列表里仍看不到本应用，</string>
-    <string name="dmp_note3">      说明该车机用的是自带白名单（见 docs/竞品调研-车机音乐应用.md）。</string>
+    <string name="dmp_note3">      说明该车机用的是自带白名单（见 docs/reference/竞品调研-车机音乐应用.md）。</string>
 
     <!-- i18n 第 25 批：MemoryProbe (mp_*) -->
     <string name="mp_sec">[内存]</string>

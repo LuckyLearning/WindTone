@@ -14,7 +14,7 @@ import com.luckylearning.windtone.playback.AudioFx
  * 3. [SESSION_PENDING] / [NONE] -> not a candidate; soft stays off.
  *
  * Pure decisions only — [SoftEqPath] applies [Snapshot.softShouldEnable] to the
- * Media3 processor. Docs: docs/功能-软EQ.md.
+ * Media3 processor. Docs: docs/features/功能-软EQ.md.
  */
 object SoftEqGate {
 

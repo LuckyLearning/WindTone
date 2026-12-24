@@ -205,7 +205,7 @@ object AppIcons {
     /**
      * 右箭头：只用在「点开会进入另一个界面」的行上（设置页的子页入口、
      * 打开弹层/弹窗的行）。就地执行动作或就地展开的行不加，避免满屏箭头。
-     * 规范见 docs/ui/index.html 与 docs/AI开发指南.md。
+     * 规范见 docs/ui/index.html 与 docs/guide/AI开发指南.md。
      */
     val ChevronRight: ImageVector by lazy {
         build("ChevronRight", "M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z")

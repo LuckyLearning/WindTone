@@ -22,10 +22,10 @@ Android 原生本地音乐播放器。**数据全部留在本机**，只在你�
 ## 从这里开始
 
 <div class="cards">
-<a class="card" href="功能说明.html"><b>功能说明</b><span>音乐库、歌词、播放、桌面组件与设置页的完整说明</span></a>
+<a class="card" href="guide/功能说明.html"><b>功能说明</b><span>音乐库、歌词、播放、桌面组件与设置页的完整说明</span></a>
 <a class="card" href="ui/"><b>界面效果图</b><span>唯一视觉真源 · 119 屏（手机 106 / 车机 13）+ 规范页；见 ui/README.md</span></a>
-<a class="card" href="权限与更新.html"><b>权限与更新</b><span>申请哪些权限、什么时候申请；应用内更新怎么工作</span></a>
-<a class="card" href="版本历史.html"><b>版本历史</b><span>从 1.0.0 到现在，每个版本改了什么</span></a>
+<a class="card" href="guide/权限与更新.html"><b>权限与更新</b><span>申请哪些权限、什么时候申请；应用内更新怎么工作</span></a>
+<a class="card" href="guide/版本历史.html"><b>版本历史</b><span>从 1.0.0 到现在，每个版本改了什么</span></a>
 <a class="card" href="https://github.com/LuckyLearning/WindTone"><b>源码仓库</b><span>已公开 · MITNC-1.0 · Issues / PR 欢迎</span></a>
 <a class="card" href="https://github.com/LuckyLearning/WindTone/blob/main/LICENSE"><b>LICENSE</b><span>MIT + NO CLAUDE License（MITNC-1.0）</span></a>
 </div>
@@ -84,30 +84,30 @@ Android 原生本地音乐播放器。**数据全部留在本机**，只在你�
 
 ### 面向使用者
 
-- [功能说明](功能说明.html) —— 音乐库 / 格式支持 / 歌词 / 播放 / 桌面组件 / 设置页
+- [功能说明](guide/功能说明.html) —— 音乐库 / 格式支持 / 歌词 / 播放 / 桌面组件 / 设置页
 - [界面效果图](ui/) —— 设计基准（Design Source of Truth）
-- [权限与更新](权限与更新.html) —— 权限清单、`.lrc` 获取条件、应用内更新机制、已知限制
-- [版本历史](版本历史.html)
+- [权限与更新](guide/权限与更新.html) —— 权限清单、`.lrc` 获取条件、应用内更新机制、已知限制
+- [版本历史](guide/版本历史.html)
 - [源码 / 贡献](https://github.com/LuckyLearning/WindTone) · [LICENSE MITNC-1.0](https://github.com/LuckyLearning/WindTone/blob/main/LICENSE)
 
 ### 面向开发者 / 维护者
 
-- [AI 开发指南](AI开发指南.html) —— 项目约定、架构、踩坑记录（维护工作量最大的一份）
-- [数据库设计 MusicDb](数据库设计-MusicDb.html)
-- [发版规则（版本号 + 发版流程）](版本号发版规则.html)
-- [可复现构建](可复现构建.html)
-- [文档盘点（现行 / 归档）](DOC_INVENTORY.html) —— 哪些文档还现行、哪些已过期归档
+- [AI 开发指南](guide/AI开发指南.html) —— 项目约定、架构、踩坑记录（维护工作量最大的一份）
+- [数据库设计 MusicDb](reference/数据库设计-MusicDb.html)
+- [发版规则（版本号 + 发版流程）](guide/版本号发版规则.html)
+- [可复现构建](guide/可复现构建.html)
+- [文档盘点（现行 / 归档）](guide/DOC_INVENTORY.html) —— 哪些文档还现行、哪些已过期归档
 - [文档归档](archive/) —— 已替代 / 已废弃文档（i18n 批次、spike、旧 UI v2、阶段规划 / 体检、v2.0 自主开发报告等）
-- [真机验证清单](真机验证清单.html) —— 维护者发版前勾选；含车机 / 手机专项，非面向最终用户
-- [设计 · 悬浮歌词预设化](设计-悬浮歌词预设化.html) · [车载模式](设计-车载模式.html) · [悬浮窗按应用隐藏](设计-悬浮窗按应用隐藏.html)
+- [真机验证清单](guide/真机验证清单.html) —— 维护者发版前勾选；含车机 / 手机专项，非面向最终用户
+- [设计 · 悬浮歌词预设化](design/设计-悬浮歌词预设化.html) · [车载模式](design/设计-车载模式.html) · [悬浮窗按应用隐藏](design/设计-悬浮窗按应用隐藏.html)
 - [数据层重构规划](archive/数据层重构规划.md) · [联网播放架构评审](archive/架构评审-联网播放可行性.md)
 - [重构 · 架构收口 v1.3.35](archive/重构-架构收口-v1.3.35.md) —— 状态流拆分 / DataStore 移除 / 元数据入 Room / 在线错误语义 / Capability 裁剪 / OkHttp 收敛
-- [性能基线 · 基准测试](性能基线-基准测试.html) —— `:benchmark` 模块怎么跑、怎么读
-- [文档盘点](DOC_INVENTORY.html) · [删除/归档记录](DELETIONS.html)
+- [性能基线 · 基准测试](reference/性能基线-基准测试.html) —— `:benchmark` 模块怎么跑、怎么读
+- [文档盘点](guide/DOC_INVENTORY.html) · [删除/归档记录](guide/DELETIONS.html)
 
 ### 功能规划
 
 - 排期以对话 Canvas「WindTone 可用规划（现行）」为准。
-- 历史分期规划已移入 [archive/](archive/)（见 [DELETIONS](DELETIONS.html)），不再作排期源。
+- 历史分期规划已移入 [archive/](archive/)（见 [DELETIONS](guide/DELETIONS.html)），不再作排期源。
 
 <!-- 最后部署核验: 2026-10-31 Pages Source=GitHub Actions -->

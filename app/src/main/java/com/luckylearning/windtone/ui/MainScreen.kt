@@ -159,7 +159,7 @@ fun MainScreen(
     //
     // 开关一拨**立刻**生效：以前 `requestedOrientation` 只在 MainActivity.onCreate 里读一次，
     // 用户在设置里打开车载模式后界面毫无变化（除了几个要等 5 秒才出现的细节），
-    // 看起来就像「这个开关没用」——这是本轮重设计的起点，见 docs/设计-车载模式.md。
+    // 看起来就像「这个开关没用」——这是本轮重设计的起点，见 docs/design/设计-车载模式.md。
     // 这里直接改 Activity 的方向；Activity 声明了 configChanges，不会重建、不会打断播放。
     val carMode = player.carMode
     val activity = remember(context) { context.findActivity() }
