@@ -12,7 +12,7 @@
 #   5. 应用自身的版本号（versionName / versionCode）**不在本文件**，仍定义在
 #      app/build.gradle.kts 顶部 —— 发版脚本与 CI 依赖那里的固定文本格式做解析。
 #
-# 新增一个依赖的完整步骤（详见 docs/AI开发指南.md §11.8）：
+# 新增一个依赖的完整步骤（详见 docs/guide/AI开发指南.md §8 常见任务手册）：
 #   [versions] 加版本（若已有同类库可复用）→ [libraries] 加坐标 → build.gradle.kts 引用。
 #
 
