@@ -19,7 +19,7 @@ plugins {
  * 搬到 TOML 会连带改掉整条发版链路。第三方依赖版本在 catalog 里，产品版本在这里。
  */
 val appVersionName = "1.3.92"
-val appVersionCode = 265
+val appVersionCode = 266
 
 /**
  * ABI 分包开关。
