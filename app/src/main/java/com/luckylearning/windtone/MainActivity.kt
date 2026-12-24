@@ -126,6 +126,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // 车机版：回到前台时重新向小迪注册（autovoice 可能晚于本应用启动或被重启）
+        runCatching { com.luckylearning.windtone.voice.BydVoiceBridge.register(this) }
         // Android 12–15 后台唤醒进程时可能暂缓拉起悬浮窗前台服务；进入前台界面时立即补齐。
         runCatching {
             if (Prefs(applicationContext).lyricOverlay && LyricOverlayBridge.canDraw(applicationContext)) {

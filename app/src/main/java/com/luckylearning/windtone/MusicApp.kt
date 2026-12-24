@@ -103,6 +103,8 @@ class MusicApp : Application() {
         }
         BootTrace.mark(this, "app:onCreate-done")
         com.luckylearning.windtone.diag.HomeLoadTrace.mark("app:onCreate-done")
+        // 车机版：启动即向小迪注册一次「可控制音乐应用」（普通包内部直接返回，不做任何事）
+        step("byd-voice") { com.luckylearning.windtone.voice.BydVoiceBridge.register(this) }
     }
 
     /**

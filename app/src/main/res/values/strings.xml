@@ -1966,6 +1966,7 @@
     <string name="upd_new_version">发现新版本 v%1$s，可在「设置 → 更新」中升级</string>
     <string name="upd_latest_mirror">已是最新版本（v%1$s）· 经镜像线路检查，刚发布的版本可能有延迟</string>
     <string name="upd_latest">已是最新版本（v%1$s）</string>
+    <string name="upd_car_manual">车机版请手动安装新的车机包更新</string>
     <string name="upd_switched_route">已切换线路：%1$s，重新下载…</string>
     <string name="upd_route_fail_switch">线路失败，切换线路 %1$d/%2$d…</string>
     <string name="upd_install_fail">无法启动安装器：%1$s</string>
@@ -2487,4 +2488,14 @@
     <string name="home_online_retry">重试</string>
     <string name="home_source_local">本地</string>
     <string name="home_source_online">在线</string>
+    <!-- 车机语音（比亚迪小迪）调试区：仅 -PbydIot=true 车机版显示 -->
+    <string name="car_voice_debug_title">车机语音调试</string>
+    <string name="car_voice_debug_pkg">当前包名：%1$s（车机版已伪装为网易云车机版白名单包名）</string>
+    <string name="car_voice_debug_input_label">模拟点歌</string>
+    <string name="car_voice_debug_placeholder">歌名-歌手，如：稻香-周杰伦</string>
+    <string name="car_voice_simulate">模拟点歌</string>
+    <string name="car_voice_reregister">重新注册</string>
+    <string name="car_voice_refresh">刷新</string>
+    <string name="car_voice_clear_logs">清空</string>
+    <string name="car_voice_logs_empty">暂无语音日志；点「模拟点歌」或对着小迪说一句后刷新</string>
 </resources>

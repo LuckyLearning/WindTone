@@ -26,6 +26,12 @@ interface PlayerActions : OverlayActions {
     /** 随机播放一整批歌（先切成「随机 + 列表循环」再起播），见 [PlaybackEngine.playShuffled] */
     fun playShuffled(songs: List<Song>)
     fun togglePlay()
+
+    /** 明确播放（车机语音 `MEDIA_PLAY` / 「继续播放」；空队列时由调度方回退到后台恢复起播） */
+    fun play()
+
+    /** 明确暂停（车机语音 `MEDIA_PAUSE`；同时取消焦点 / 静音等待续播） */
+    fun pause()
     fun next()
     fun previous()
     fun seekTo(ms: Long)

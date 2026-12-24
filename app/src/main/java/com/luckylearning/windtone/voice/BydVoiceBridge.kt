@@ -1,0 +1,345 @@
+package com.luckylearning.windtone.voice
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import com.luckylearning.windtone.BuildConfig
+import com.luckylearning.windtone.MainActivity
+import com.luckylearning.windtone.MusicApp
+import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.diag.DiagLog
+import com.luckylearning.windtone.playback.PlaybackService
+import com.luckylearning.windtone.ui.loadFavorites
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 车机语音调试日志（内存环形缓冲，最多 40 条）。
+ *
+ * 车机上通常没法连 adb 看 logcat，调试面板（设置 → 播放 → 车机语音）读这里：
+ * 每条记录「收到 / 参数 / 解析 / 执行 / 未找到 / 注册 / 状态」中的一环，
+ * 对着小迪说一句后看哪一环断了即可定位问题。同时关键环节也会写入 [DiagLog]，
+ * 随「诊断包」一起带走。
+ */
+object VoiceDebugLog {
+    private const val MAX = 40
+    private val fmt = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue() = SimpleDateFormat("HH:mm:ss", Locale.US)
+    }
+    private val lines = ArrayDeque<String>()
+
+    @Synchronized
+    fun append(tag: String, msg: String) {
+        val stamp = fmt.get()?.format(Date()).orEmpty()
+        lines.addLast("$stamp [$tag] $msg")
+        while (lines.size > MAX) lines.removeFirst()
+    }
+
+    @Synchronized
+    fun snapshot(): List<String> = lines.toList()
+
+    @Synchronized
+    fun clear() {
+        lines.clear()
+    }
+}
+
+/**
+ * 车机语音（比亚迪小迪 / 酷我协议）的运行期桥接：
+ *
+ *  - 收广播 → 解析 → 转交 [PlaybackService] 执行（复用唯一 ExoPlayer，不新建播放器/服务）；
+ *  - 向小迪注册本应用（`FUNCTION_UPDATE`）与同步当前播放状态（`NOTIFY_AUTOVOICE_CURRENT_STATE`）；
+ *  - 调试面板用的模拟点歌 / 日志读取 / 手动重新注册。
+ *
+ * 所有对外方法都吞掉异常并写日志：语音是「锦上添花」的入口，不能因为它把播放服务弄崩。
+ */
+object BydVoiceBridge {
+
+    /** 发给 PlaybackService 的内部 action（见 [PlaybackService.onStartCommand]） */
+    const val ACTION_BYD_VOICE = "com.luckylearning.windtone.action.BYD_VOICE"
+
+    const val EXTRA_TYPE = "windtone.voice.type"
+    const val EXTRA_KEYWORD = "windtone.voice.keyword"
+    const val EXTRA_ARTIST = "windtone.voice.artist"
+    const val EXTRA_RAW_ACTION = "windtone.voice.action"
+
+    private const val PKG_AUTOVOICE = "com.byd.autovoice"
+    private const val ACTION_FUNCTION_UPDATE = "com.byd.action.FUNCTION_UPDATE"
+    private const val ACTION_NOTIFY_STATE = "com.byd.action.NOTIFY_AUTOVOICE_CURRENT_STATE"
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    @Volatile
+    private var executorRef: BydVoiceExecutor<Song>? = null
+
+    @Volatile
+    private var lastReportKey: String? = null
+
+    // ------------------------------------------------------------ 接收与分发
+
+    /**
+     * 广播接收器 / 中转 Activity 的统一入口。
+     *
+     * 解析后优先 `startService(PlaybackService)` 把指令交给服务（与开机后台起播同一条链路：
+     * 播放器只在服务里创建）；服务启动失败（后台限制等）时退化为直接执行。
+     */
+    fun onVoiceIntentReceived(context: Context, action: String?, extras: Bundle?) {
+        val app = context.applicationContext
+        val map = extrasToMap(extras)
+        VoiceDebugLog.append("收到", "action=${action ?: "(无)"}")
+        if (map.isNotEmpty()) VoiceDebugLog.append("参数", BydVoiceProtocol.summarizeExtras(map))
+        DiagLog.log("VOICE", "收到 action=${action ?: "(无)"}")
+
+        register(app)
+
+        val command = BydVoiceProtocol.parse(action, map)
+        if (command == null) {
+            VoiceDebugLog.append("忽略", "未识别或缺少可执行参数")
+            return
+        }
+        VoiceDebugLog.append("解析", describe(command))
+        val serviceIntent = serviceIntent(app, command)
+        val started = runCatching { app.startService(serviceIntent) }.onFailure {
+            VoiceDebugLog.append("转服务失败", it.message ?: it.javaClass.simpleName)
+        }.isSuccess
+        if (!started) {
+            // 直接执行兜底：引擎仍会通过 MediaController 拉起 PlaybackService
+            executeCommand(app, command)
+        }
+    }
+
+    /** 由 [PlaybackService.onStartCommand] 调用：在服务进程内执行已经解析好的指令。 */
+    fun executeServiceIntent(context: Context, intent: Intent) {
+        val command = commandFromIntent(intent)
+        if (command == null) {
+            VoiceDebugLog.append("忽略", "服务收到的语音指令缺少有效类型")
+            return
+        }
+        executeCommand(context.applicationContext, command)
+    }
+
+    private fun executeCommand(app: Context, command: VoiceCommand) {
+        scope.launch {
+            runCatching {
+                val musicApp = app as? MusicApp ?: return@runCatching
+                executorFor(musicApp).execute(command)
+            }.onFailure {
+                VoiceDebugLog.append("执行失败", it.message ?: it.javaClass.simpleName)
+                DiagLog.log("VOICE", "执行失败 ${it.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun executorFor(app: MusicApp): BydVoiceExecutor<Song> {
+        executorRef?.let { return it }
+        synchronized(this) {
+            executorRef?.let { return it }
+            val container = app.container
+            val engine = container.playback
+            val created = BydVoiceExecutor(
+                actions = object : BydVoiceActions<Song> {
+                    override fun playQueue(queue: List<Song>, startIndex: Int) = engine.playQueue(queue, startIndex)
+                    override fun playShuffled(songs: List<Song>) = engine.playShuffled(songs)
+                    override fun play() {
+                        if (hasQueue(app)) engine.play() else engine.startPlaybackInBackground()
+                    }
+                    override fun pause() = engine.pause()
+                    override fun togglePlay() {
+                        if (hasQueue(app)) engine.togglePlay() else engine.startPlaybackInBackground()
+                    }
+                    override fun next() = engine.next()
+                    override fun previous() = engine.previous()
+                    override fun openApp() = launchMainUi(app)
+                },
+                corpus = { container.playbackStore.loadVisibleSongs() },
+                favorites = { loadFavorites(container.db) },
+                titleOf = { it.title },
+                artistOf = { it.artistOrUnknown },
+                onLog = { msg ->
+                    VoiceDebugLog.append("执行", msg)
+                    DiagLog.log("VOICE", msg)
+                },
+                onNotFound = { name -> showToast(app, "没有找到「$name」") },
+            )
+            executorRef = created
+            return created
+        }
+    }
+
+    private fun hasQueue(app: MusicApp): Boolean {
+        val engine = app.container.playback
+        val count = engine.controller?.mediaItemCount ?: 0
+        return count > 0 || engine.player.value.current != null
+    }
+
+    private fun serviceIntent(context: Context, command: VoiceCommand): Intent =
+        Intent(context, PlaybackService::class.java).apply {
+            action = ACTION_BYD_VOICE
+            putExtra(EXTRA_TYPE, command.type.name)
+            command.keyword?.let { putExtra(EXTRA_KEYWORD, it) }
+            command.artist?.let { putExtra(EXTRA_ARTIST, it) }
+            command.action?.let { putExtra(EXTRA_RAW_ACTION, it) }
+        }
+
+    private fun commandFromIntent(intent: Intent): VoiceCommand? {
+        val type = runCatching { VoiceCommandType.valueOf(intent.getStringExtra(EXTRA_TYPE).orEmpty()) }
+            .getOrNull() ?: return null
+        return VoiceCommand(
+            type = type,
+            keyword = intent.getStringExtra(EXTRA_KEYWORD),
+            artist = intent.getStringExtra(EXTRA_ARTIST),
+            action = intent.getStringExtra(EXTRA_RAW_ACTION),
+        )
+    }
+
+    // ------------------------------------------------------------ 向小迪注册 / 状态上报
+
+    /**
+     * 向小迪（`com.byd.autovoice`）声明「我是可控制音乐应用」。
+     *
+     * 仅车机版（`BuildConfig.BYD_IOT`）发送；`EXTRA_SERVICE_NAME` 指向本应用唯一的播放服务，
+     * 便于车机把媒体控制命令送回来。
+     */
+    fun register(context: Context) {
+        if (!BuildConfig.BYD_IOT) return
+        runCatching {
+            val app = context.applicationContext
+            val intent = Intent(ACTION_FUNCTION_UPDATE).setPackage(PKG_AUTOVOICE).apply {
+                putExtra("EXTRA_PACKAGE_NAME", app.packageName)
+                putExtra("EXTRA_APPLICATION_TYPE", "MUSIC")
+                putExtra("ISCONTROL", "true")
+                putExtra("EXTRA_SERVICE_NAME", "${app.packageName}/${PlaybackService::class.java.name}")
+            }
+            app.sendBroadcast(intent)
+            VoiceDebugLog.append("注册", "已向小迪注册：${app.packageName}")
+        }.onFailure {
+            VoiceDebugLog.append("注册失败", it.message ?: it.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * 把当前曲目 / 播放态同步给车机界面。
+     *
+     * 字段名与参考实现一致（`EXTRA_PALY_STATE` 是车机侧约定的拼写，不能「修正」）。
+     * 仅车机版发送；相同 (播放态, 歌名, 歌手) 不重复发，避免状态回调风暴。
+     */
+    fun reportState(context: Context, playing: Boolean, title: String?, artist: String?) {
+        if (!BuildConfig.BYD_IOT) return
+        val t = title?.trim().orEmpty()
+        if (t.isEmpty()) return
+        val a = artist?.trim().orEmpty()
+        val key = "${if (playing) 1 else 0}|$t|$a"
+        if (key == lastReportKey) return
+        lastReportKey = key
+        runCatching {
+            val app = context.applicationContext
+            val intent = Intent(ACTION_NOTIFY_STATE).setPackage(PKG_AUTOVOICE).apply {
+                putExtra("EXTRA_PACKAGE_NAME", app.packageName)
+                putExtra("EXTRA_PALY_STATE", if (playing) 1 else 0)
+                putExtra("EXTRA_PROGRAM_NAME", t)
+                putExtra("EXTRA_PROGRAM_TAGS", a)
+                putExtra("EXTRA_APPLICATION_TYPE", 1)
+            }
+            app.sendBroadcast(intent)
+            VoiceDebugLog.append("状态", "playing=$playing 歌名=$t 歌手=$a")
+        }
+    }
+
+    /** 服务销毁时清掉状态去重缓存，下次服务重建后同曲同态仍会重新上报。 */
+    fun onServiceDestroyed() {
+        lastReportKey = null
+    }
+
+    // ------------------------------------------------------------ 调试面板
+
+    /**
+     * 发一条与真实车机同构的点歌广播（`com.byd.action.AUTOVOICE_SEARCH`）。
+     *
+     * 输入支持「歌名-歌手」或「歌名 歌手」两种写法；只发给自己这个包，
+     * 完整走「接收器 → 解析 → 服务 → 播放器」链路，用来在车上自检。
+     */
+    fun sendTestSearch(context: Context, raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        var name = text
+        var artist = ""
+        val dash = text.indexOf('-')
+        if (dash > 0 && dash < text.length - 1) {
+            name = text.substring(0, dash).trim()
+            artist = text.substring(dash + 1).trim()
+        } else {
+            val parts = text.split(Regex("\\s+")).filter { it.isNotBlank() }
+            if (parts.size >= 2) {
+                name = parts.first()
+                artist = parts.drop(1).joinToString(" ")
+            }
+        }
+        runCatching {
+            val app = context.applicationContext
+            val intent = Intent(BydVoiceProtocol.ACTION_BYD_SEARCH).setPackage(app.packageName).apply {
+                putExtra(BydVoiceProtocol.EXTRA_BYD_KEYWORDS, name)
+                if (artist.isNotEmpty()) putExtra(BydVoiceProtocol.EXTRA_BYD_ARTIST, artist)
+            }
+            app.sendBroadcast(intent)
+            VoiceDebugLog.append("自检", "已发出测试广播：$name${if (artist.isEmpty()) "" else " / $artist"}")
+        }.onFailure {
+            VoiceDebugLog.append("自检失败", it.message ?: it.javaClass.simpleName)
+        }
+    }
+
+    fun recentLogs(): List<String> = VoiceDebugLog.snapshot()
+
+    fun clearLogs() = VoiceDebugLog.clear()
+
+    fun isCarBuild(): Boolean = BuildConfig.BYD_IOT
+
+    // ------------------------------------------------------------ 工具
+
+    private fun launchMainUi(context: Context) {
+        runCatching {
+            context.startActivity(
+                Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                },
+            )
+            VoiceDebugLog.append("打开", "已拉起主界面")
+        }.onFailure {
+            VoiceDebugLog.append("打开失败", it.message ?: it.javaClass.simpleName)
+        }
+    }
+
+    private fun showToast(context: Context, text: String) {
+        runCatching {
+            Handler(Looper.getMainLooper()).post {
+                runCatching { Toast.makeText(context.applicationContext, text, Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extrasToMap(extras: Bundle?): Map<String, Any?> {
+        if (extras == null) return emptyMap()
+        val out = LinkedHashMap<String, Any?>()
+        for (key in extras.keySet()) {
+            // Bundle.get 在 API 33 标记 deprecated，但这里是「不知道类型、原样取任意 extra」，
+            // typed getter 做不到；语音广播的 extras 也不含可反序列化对象。
+            out[key] = runCatching { extras.get(key) }.getOrNull()
+        }
+        return out
+    }
+
+    private fun describe(command: VoiceCommand): String = buildString {
+        append("type=").append(command.type.name)
+        command.keyword?.takeIf { it.isNotEmpty() }?.let { append(" 关键词=").append(it) }
+        command.artist?.takeIf { it.isNotEmpty() }?.let { append(" 歌手=").append(it) }
+        command.action?.let { append(" action=").append(it) }
+    }
+}

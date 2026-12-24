@@ -74,6 +74,22 @@ class QueueManager(
         if (c.isPlaying) c.pause() else c.play()
     }
 
+    /**
+     * 明确播放（车机语音 `MEDIA_PLAY` / 「继续播放」）。
+     * 队列为空时与 [togglePlay] 同口径：尝试从当前曲库起播，不在这里抛异常或静默清队列。
+     */
+    fun play() = act { c ->
+        if (c.mediaItemCount == 0) {
+            val list = host.currentLibrary()
+            if (list.isNotEmpty()) host.startLibraryPlayback()
+            return@act
+        }
+        c.play()
+    }
+
+    /** 明确暂停（车机语音 `MEDIA_PAUSE`）。 */
+    fun pause() = act { it.pause() }
+
     fun next() = act { it.seekToNextMediaItem() }
 
     /**

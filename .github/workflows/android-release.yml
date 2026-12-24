@@ -177,6 +177,53 @@ jobs:
           # 2026-11-16 起不再归档/发布 mapping（混淆映射含代码结构，不对外分发）。
           # 本地构建仍会生成 app/build/outputs/mapping/release/mapping.txt，仅供内部崩溃还原。
 
+      # 车机版（-PbydIot=true）：包名伪装为车机白名单里的 com.netease.cloudmusic.iot，
+      # 供比亚迪小迪识别并接收语音指令；产物名带 byd-iot 便于与普通包区分。
+      # 放进独立目录 dist-byd：只随 GitHub Release 分发，**不进公共分发仓库**，
+      # 避免 latest.json 的同 ABI 资产与普通包混淆（车机版应用内更新已在代码里关闭）。
+      - name: 构建车机版 Release 包（比亚迪小迪）
+        env:
+          WINDTONE_KEYSTORE: ${{ steps.ks.outputs.path }}
+          WINDTONE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          WINDTONE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          WINDTONE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          BAIDU_APP_KEY: ${{ secrets.BAIDU_APP_KEY }}
+          BAIDU_SECRET_KEY: ${{ secrets.BAIDU_SECRET_KEY }}
+        run: ./gradlew assembleRelease -PabiSplits=true -PbydIot=true --stacktrace
+
+      - name: 收集车机版产物并计算校验值
+        env:
+          VERSION: ${{ steps.ver.outputs.name }}
+        run: |
+          mkdir -p dist-byd
+          shopt -s nullglob
+          SRCS=(app/build/outputs/apk/release/*-byd-iot-*.apk)
+          if [ ${#SRCS[@]} -eq 0 ]; then
+            echo "::error::未找到车机版 Release APK 产物"
+            exit 1
+          fi
+          for f in "${SRCS[@]}"; do cp "$f" dist-byd/; done
+          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+            if ! ls dist-byd/*-"$abi".apk >/dev/null 2>&1; then
+              echo "::error::车机版缺少 $abi 安装包，请检查 -PbydIot=true 与 splits.abi 配置"
+              exit 1
+            fi
+          done
+          {
+            echo
+            echo "### 车机版产物（byd-iot，比亚迪小迪语音适配）"
+            echo
+            echo "| 文件 | 大小 | SHA-256 |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for f in dist-byd/*.apk; do
+            n=$(basename "$f")
+            b=$(stat -c%s "$f")
+            s=$(sha256sum "$f" | cut -d' ' -f1)
+            echo "| \`$n\` | $b 字节 | \`$s\` |" >> "$GITHUB_STEP_SUMMARY"
+            echo "$n  $b  $s"
+          done
+
       # ⚠️ 这一步只是「归档」，**Release 不依赖它**（下面同一个 job 直接用 dist/*.apk 发布）。
       # 2026-10-30 事故：账号的 artifact 存储配额被历史产物占满（100+ 个、约 540MB），
       # upload-artifact 报 "Artifact storage quota has been hit" 直接把这个 job 拖红，
@@ -217,6 +264,7 @@ jobs:
           name: 听风 WindTone ${{ github.ref_name }}
           files: |
             dist/*.apk
+            dist-byd/*.apk
           body_path: ${{ steps.notes.outputs.path }}
           fail_on_unmatched_files: true
 

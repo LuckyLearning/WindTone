@@ -378,6 +378,83 @@
         </service>
 
         <!--
+          车机语音（比亚迪小迪 / 酷我车机协议）：部分车型只认 Activity 启动（startActivity）
+          而不发广播，用这个透明无界面的中转 Activity 兜底；处理完立即 finish()，不显示界面。
+          与下面的 BydVoiceReceiver 共用同一套解析与执行（BydVoiceProtocol / BydVoiceBridge）。
+        -->
+        <activity
+            android:name=".voice.BydVoiceRelayActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity="${applicationId}.voicerelay"
+            android:theme="@style/Theme.VoiceRelay">
+            <intent-filter>
+                <action android:name="cn.kuwo.kwmusicauto.action.STARTAPP" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.SEARCH_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC_BY_TYPE" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_ALBUM" />
+                <action android:name="cn.kuwo.kwmusicauto.action.SEARCH_AND_PLAY_MUSIC_BY_SONGLISTID" />
+                <action android:name="cn.kuwo.kwmusicauto.action.OPEN_FAVORITE_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.vip.PLAY_ALL_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC_INDEX" />
+                <action android:name="cn.kuwo.kwmusicauto.action.JUMP" />
+                <action android:name="cn.kuwo.kwmusicauto.action.RANDOM_PLAY_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PAGE_OPERATION" />
+                <action android:name="cn.kuwo.music.car.actions" />
+                <action android:name="com.byd.action.AUTOVOICE_SEARCH" />
+                <action android:name="com.byd.action.AUTOVOICE_SEARCH_PLUS" />
+                <action android:name="com.byd.action.AUTOVOICE_PLAY_RANDOM" />
+                <action android:name="com.byd.action.AUTOVOICE_PLAY_FAVORITE" />
+                <action android:name="com.byd.action.AUTOVOICE_PLAY_LATELY" />
+                <action android:name="com.byd.action.AUTOVOICE_PLAY_DOWNLOAD" />
+                <action android:name="com.byd.action.AUTOVOICE_RECOMMEND" />
+                <action android:name="com.byd.action.AUTOVOICE_JUMP_TO" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          车机语音广播接收器：监听比亚迪小迪原生 `com.byd.action.AUTOVOICE_*` 与
+          酷我车机协议 `cn.kuwo.kwmusicauto.action.*`（实测 DiLink 主要走酷我这条）。
+
+          exported=true 是功能必需：广播由车机上的小迪 / 酷我系统应用发出，本应用无法
+          预知 / 收窄发送方。接收器只做「解析 + 转交 PlaybackService」，不直接持有播放器；
+          播放仍落在唯一的 ExoPlayer 上，权限面仅是本地音乐播放控制。
+          动作清单必须与 BydVoiceProtocol.ALL_ACTIONS / 中转 Activity 保持一致。
+        -->
+        <receiver
+            android:name=".voice.BydVoiceReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="cn.kuwo.kwmusicauto.action.SEARCH_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.SEARCH_AND_PLAY_MUSIC_BY_SONGLISTID" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC_BY_TYPE" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_ALBUM" />
+                <action android:name="cn.kuwo.kwmusicauto.action.OPEN_FAVORITE_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.vip.PLAY_ALL_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC_INDEX" />
+                <action android:name="cn.kuwo.kwmusicauto.action.STARTAPP" />
+                <action android:name="cn.kuwo.kwmusicauto.action.RANDOM_PLAY_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PAGE_OPERATION" />
+                <action android:name="cn.kuwo.kwmusicauto.action.JUMP" />
+                <action android:name="cn.kuwo.kwmusicauto.action.MEDIA_BUTTON" />
+                <action android:name="cn.kuwo.music.car.actions" />
+                <action android:name="com.byd.action.AUTOVOICE_SEARCH" />
+                <action android:name="com.byd.action.AUTOVOICE_SEARCH_PLUS" />
+                <action android:name="com.byd.action.AUTOVOICE_PLAY_RANDOM" />
+                <action android:name="com.byd.action.AUTOVOICE_PLAY_FAVORITE" />
+                <action android:name="com.byd.action.AUTOVOICE_PLAY_LATELY" />
+                <action android:name="com.byd.action.AUTOVOICE_PLAY_DOWNLOAD" />
+                <action android:name="com.byd.action.AUTOVOICE_RECOMMEND" />
+                <action android:name="com.byd.action.AUTOVOICE_JUMP_TO" />
+            </intent-filter>
+        </receiver>
+
+        <!--
           应用内更新下载的 APK 放在 cacheDir/updates/，通过 FileProvider 交给系统安装器。
           以 ${applicationId} 作为 authority，保证 debug（.debug 后缀）与 release 互不冲突。
         -->

@@ -75,6 +75,23 @@ val swRenderBuild = (findProperty("swRender") as String?)?.toBoolean() == true
 val probeBuild = (findProperty("probe") as String?).orEmpty()
 
 /**
+ * 比亚迪车机版（小迪语音适配）：
+ *   ./gradlew assembleDebug   -PbydIot=true
+ *   ./gradlew assembleRelease -PabiSplits=true -PbydIot=true
+ *
+ * 开启后：
+ *  - applicationId 伪装成车机白名单里的网易云车机版包名 `com.netease.cloudmusic.iot`
+ *    （小迪默认音乐列表按白名单包名识别第三方播放器），debug 也不加 `.debug` 后缀，
+ *    否则包名对不上白名单；产物文件名追加 `byd-iot` 以便与普通包区分；
+ *  - BuildConfig.BYD_IOT = true，用于开启向小迪注册 / 状态上报 / 调试面板，并关闭
+ *    应用内更新（通用发版资产是另一个包名，不能覆盖车机版）。
+ *
+ * 默认 false —— 普通手机包完全不受影响，现有发版链路与资产名不变。
+ */
+val bydIotBuild = (findProperty("bydIot") as String?)?.toBoolean() == true
+val bydIotApplicationId = "com.netease.cloudmusic.iot"
+
+/**
  * Room schema 导出目录。
  *
  * 手写 Migration 的 DDL 必须与 Room 运行时期望的结构**完全一致**，
@@ -138,7 +155,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.luckylearning.windtone"
+        applicationId = if (bydIotBuild) bydIotApplicationId else "com.luckylearning.windtone"
         minSdk = 24
         targetSdk = 35
         versionCode = appVersionCode
@@ -177,6 +194,8 @@ android {
 
         // 启动诊断页（见文件顶部 diagBuild 的说明），默认关闭
         buildConfigField("boolean", "BOOT_DIAG", diagBuild.toString())
+        // 车机版标记（见文件顶部 bydIotBuild 的说明），默认 false
+        buildConfigField("boolean", "BYD_IOT", bydIotBuild.toString())
         // 半屏对照（见文件顶部 probeBuild 的说明），空串 = 正常构建
         buildConfigField("String", "PROBE", "\"$probeBuild\"")
         // 硬件加速开关由构建参数决定（见 swRenderBuild），供 A/B 对照
@@ -205,7 +224,8 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
-            applicationIdSuffix = ".debug"
+            // 车机版必须保持伪装包名精确等于白名单包名，不能追加 .debug
+            if (!bydIotBuild) applicationIdSuffix = ".debug"
         }
 
         /**
@@ -305,6 +325,8 @@ android {
  *
  *  - 不分包：`WindTone-v<版本>.apk`（debug 追加 `-debug`）
  *  - 分包：  `WindTone-v<版本>-<abi>.apk`；universal 包为 `WindTone-v<版本>-universal.apk`
+ *  - 车机版（`-PbydIot=true`）在版本号后追加 `byd-iot`：
+ *    `WindTone-v<版本>-byd-iot.apk` / `WindTone-v<版本>-byd-iot-<abi>.apk` / `...-byd-iot-debug.apk`
  *
  * 命名必须与 GitHub Releases 里的资产名一致 —— 应用内更新（UpdateChecker）在
  * Atom 通道下拿不到资产列表，只能按这套规则推导下载地址。
@@ -317,14 +339,20 @@ androidComponents {
             val abi = impl.filters
                 .firstOrNull { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }
                 ?.identifier
-            impl.outputFileName.set(
-                when {
-                    abi != null -> "WindTone-v$appVersionName-$abi$suffix.apk"
-                    // 分包开启时，没有 ABI 过滤的那个产物就是 universal 包
-                    abiSplitsEnabled -> "WindTone-v$appVersionName-universal$suffix.apk"
-                    else -> "WindTone-v$appVersionName$suffix.apk"
-                }
-            )
+            val flavorTag = if (bydIotBuild) "byd-iot" else null
+            val extra = when {
+                abi != null -> abi
+                abiSplitsEnabled -> "universal"
+                else -> null
+            }
+            val parts = buildList {
+                add("WindTone")
+                add("v$appVersionName")
+                flavorTag?.let(::add)
+                extra?.let(::add)
+            }
+            val debugSuffix = suffix.trimStart('-').takeIf { it.isNotEmpty() }?.let { "-$it" }.orEmpty()
+            impl.outputFileName.set(parts.joinToString("-") + debugSuffix + ".apk")
         }
     }
 }

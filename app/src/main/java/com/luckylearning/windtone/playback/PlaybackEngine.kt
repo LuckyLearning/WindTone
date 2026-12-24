@@ -1209,6 +1209,14 @@ class PlaybackEngine(
         queueManager.playShuffled(songs)
     }
     override fun togglePlay() = queueManager.togglePlay()
+
+    override fun play() = queueManager.play()
+
+    override fun pause() {
+        // 语音 / 车机下发暂停与手动暂停同口径：取消焦点等待与静音自动续播，避免之后被自动拉起
+        AudioFocusController.cancelPendingResume("语音暂停")
+        queueManager.pause()
+    }
     override fun next() {
         disarmQueueEndGuard()
         queueManager.next()

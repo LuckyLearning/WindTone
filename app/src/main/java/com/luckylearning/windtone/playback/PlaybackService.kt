@@ -33,7 +33,9 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.lyrics.LockScreenLyricPublisher
 import com.luckylearning.windtone.data.CrashLog
 import com.luckylearning.windtone.data.Prefs
+import com.luckylearning.windtone.BuildConfig
 import com.luckylearning.windtone.diag.DiagLog
+import com.luckylearning.windtone.voice.BydVoiceBridge
 import com.luckylearning.windtone.data.online.OnlineResolver
 import com.luckylearning.windtone.data.online.OnlineTrackStore
 import com.luckylearning.windtone.data.online.ResolvedUrl
@@ -190,11 +192,13 @@ class PlaybackService : MediaLibraryService() {
                 // 音频焦点丢失策略（DUCK / KEEP_PLAYING 档）：起播要焦点、停播归还。
                 AudioFocusController.onIsPlayingChanged(isPlaying)
                 pushWidget()
+                reportVoiceState(player)
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 sceneLoadControl.updateFromMediaItem(mediaItem)
                 pushWidget()
+                reportVoiceState(player)
                 // 锁屏歌词或封面回填用 replaceMediaItem 改元数据，也会走到这里。
                 // 那不是切歌，收藏态没变，不必再查一次库。
                 if (!LockScreenLyricPublisher.isUpdating && mediaItem?.mediaId != lastFavMediaId) {
@@ -205,6 +209,7 @@ class PlaybackService : MediaLibraryService() {
 
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
                 pushWidget()
+                reportVoiceState(player)
             }
         })
 
@@ -569,6 +574,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        BydVoiceBridge.onServiceDestroyed()
         favoriteWatch?.cancel()
         runCatching { (application as com.luckylearning.windtone.MusicApp).container.playback.flushPendingListen() }
         AudioFx.release()
@@ -604,12 +610,31 @@ class PlaybackService : MediaLibraryService() {
      * 交给服务做，链路与「用户在界面上点播放」完全一致，出问题也只在同一处。
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == BydVoiceBridge.ACTION_BYD_VOICE) {
+            runCatching { BydVoiceBridge.executeServiceIntent(this, intent) }
+                .onFailure { Log.w(TAG, "车机语音指令执行失败", it) }
+        }
         if (intent?.action == ACTION_AUTOPLAY) {
             runCatching {
                 (application as MusicApp).container.playback.startPlaybackInBackground()
             }.onFailure { Log.w(TAG, "开机后台播放启动失败", it) }
         }
         return super.onStartCommand(intent, flags, startId)
+    }
+
+    /**
+     * 把当前曲目 / 播放态同步给车机界面（仅车机版）。
+     * 除 MediaSession 自带的状态外，比亚迪小迪还会读 `NOTIFY_AUTOVOICE_CURRENT_STATE`。
+     */
+    private fun reportVoiceState(player: Player) {
+        if (!BuildConfig.BYD_IOT) return
+        val md = player.currentMediaItem?.mediaMetadata
+        BydVoiceBridge.reportState(
+            context = this,
+            playing = player.isPlaying,
+            title = md?.title?.toString(),
+            artist = md?.artist?.toString(),
+        )
     }
 
     companion object {

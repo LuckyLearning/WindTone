@@ -2,6 +2,7 @@ package com.luckylearning.windtone.ui
 
 import androidx.compose.ui.res.stringResource
 import com.luckylearning.windtone.R
+import com.luckylearning.windtone.voice.BydVoiceBridge
 
 import android.content.Context
 import com.luckylearning.windtone.data.DataMaintenance
@@ -471,7 +472,94 @@ internal fun SettingsPlaybackPage(
     )
 
 
+    // 车机语音调试：仅车机版（-PbydIot=true）显示，普通包没有这个入口
+    BydVoiceDebugSection()
+
     if (showEq) EqSheet(onClose = { showEq = false })
+}
+
+/**
+ * 车机语音（小迪）调试区（仅 `BuildConfig.BYD_IOT` 构建渲染）。
+ *
+ * 车机上没法接 logcat，这里提供一个自检面板（参考公开的洛雪音乐车机版做法）：
+ *  - 显示当前伪装包名，确认装的是车机包；
+ *  - 「模拟点歌」发一条与真实车机同构的 `AUTOVOICE_SEARCH` 广播（只发给自己），
+ *    走完整「接收器 → 解析 → 服务 → 播放器」链路；
+ *  - 「重新注册」重发 `FUNCTION_UPDATE`；
+ *  - 日志区按环节（收到 / 参数 / 解析 / 执行 / 未找到 / 状态）定位断在哪一步。
+ */
+@Composable
+private fun BydVoiceDebugSection() {
+    if (!BuildConfig.BYD_IOT) return
+    val context = LocalContext.current
+    var input by rememberSaveable { mutableStateOf("") }
+    var logs by remember { mutableStateOf(BydVoiceBridge.recentLogs()) }
+
+    SectionTitle(stringResource(R.string.car_voice_debug_title))
+    Text(
+        text = stringResource(R.string.car_voice_debug_pkg, context.packageName),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+    )
+    OutlinedTextField(
+        value = input,
+        onValueChange = { input = it },
+        singleLine = true,
+        label = { Text(stringResource(R.string.car_voice_debug_input_label)) },
+        placeholder = { Text(stringResource(R.string.car_voice_debug_placeholder)) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TextButton(onClick = {
+            BydVoiceBridge.sendTestSearch(context, input)
+            logs = BydVoiceBridge.recentLogs()
+        }) { Text(stringResource(R.string.car_voice_simulate)) }
+        TextButton(onClick = {
+            BydVoiceBridge.register(context)
+            logs = BydVoiceBridge.recentLogs()
+        }) { Text(stringResource(R.string.car_voice_reregister)) }
+        TextButton(onClick = { logs = BydVoiceBridge.recentLogs() }) {
+            Text(stringResource(R.string.car_voice_refresh))
+        }
+        TextButton(onClick = {
+            BydVoiceBridge.clearLogs()
+            logs = BydVoiceBridge.recentLogs()
+        }) { Text(stringResource(R.string.car_voice_clear_logs)) }
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Column(Modifier.padding(8.dp)) {
+            if (logs.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.car_voice_logs_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                logs.forEach { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
 }
 
 
