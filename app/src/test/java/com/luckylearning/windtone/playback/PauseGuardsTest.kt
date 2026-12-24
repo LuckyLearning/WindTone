@@ -50,13 +50,4 @@ class PauseGuardsTest {
         assertFalse(QueueEndGuardPolicy.isTransientRepeatOff(armed = true, incomingRepeatMode = Player.REPEAT_MODE_ALL))
     }
 
-    @Test
-    fun `静音自动暂停只在开关开且播放中媒体流静音时触发`() {
-        assertTrue(MuteAutoPausePolicy.shouldPause(true, true, musicVolume = 0, streamMuted = false))
-        assertTrue(MuteAutoPausePolicy.shouldPause(true, true, musicVolume = 5, streamMuted = true))
-        // 开关关 / 未播放 / 有音量且未静音 都不触发
-        assertFalse(MuteAutoPausePolicy.shouldPause(false, true, 0, true))
-        assertFalse(MuteAutoPausePolicy.shouldPause(true, false, 0, true))
-        assertFalse(MuteAutoPausePolicy.shouldPause(true, true, 1, false))
-    }
 }

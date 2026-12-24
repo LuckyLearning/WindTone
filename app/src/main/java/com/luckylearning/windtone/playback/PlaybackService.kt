@@ -245,13 +245,18 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
+        // 静音时自动暂停 / 恢复音量后自动继续：只挂在服务端唯一 ExoPlayer 上，
+        // 应用内、通知栏、蓝牙耳机、Android Auto、磁贴 / 小部件 / 悬浮窗的控制最终都走同一个 Player。
+        MuteAutoPauseController.attach(this, player, scope)
         pushWidget()
     }
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
         // Media3 1.4.1 在 playWhenReady=false 时会退出前台。target 35 起，退到后台
-        // 且没有前台服务的应用无法再次取得音频焦点。仅保留已经开始播放的这次等待。
-        val waiting = session === mediaSession && AudioFocusController.isResumePending
+        // 且没有前台服务的应用无法再次取得音频焦点。仅保留已经开始播放的这次等待
+        // （焦点归还续播 / 静音解除后续播）——否则后台调回音量时可能因拿不到前台而无法自动恢复。
+        val waiting = session === mediaSession &&
+            (AudioFocusController.isResumePending || MuteAutoPauseController.isAwaitingUnmute)
         if (waiting && !startInForegroundRequired) DiagLog.log("FOCUS", "等待续播，保留前台播放服务")
         super.onUpdateNotification(session, startInForegroundRequired || waiting)
     }
@@ -267,6 +272,18 @@ class PlaybackService : MediaLibraryService() {
      */
     private inner class LibraryCallback : MediaLibrarySession.Callback {
 
+        @Suppress("OVERRIDE_DEPRECATION")
+        override fun onPlayerCommandRequest(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            playerCommand: Int,
+        ): Int {
+            // 记录指令执行前状态：通知栏 / 蓝牙 / Android Auto 的播放与暂停共用
+            // COMMAND_PLAY_PAUSE，静音等待期间需要区分「点播放记录意图」与「点暂停取消恢复」。
+            MuteAutoPauseController.onMediaCommandRequested(playerCommand)
+            return SessionResult.RESULT_SUCCESS
+        }
+
         override fun onPlayerInteractionFinished(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -277,6 +294,8 @@ class PlaybackService : MediaLibraryService() {
                 playerCommands.contains(Player.COMMAND_STOP)
             ) {
                 AudioFocusController.cancelPendingResume("媒体控制指令")
+                // 静音自动暂停同样要识别外部暂停 / 停止指令，避免手动取消播放后意外自动恢复。
+                MuteAutoPauseController.onMediaCommandFinished(playerCommands)
             }
         }
 
@@ -555,6 +574,7 @@ class PlaybackService : MediaLibraryService() {
         AudioFx.release()
         TrackVolume.release()
         AudioFocusController.release()
+        MuteAutoPauseController.release()
         runCatching { CachePrefetcher.cancel() }
         // 先停边播边存的补齐线程：它正拿着 SimpleCache 的文件句柄
         runCatching { OnlineSongSaver.cancelAll() }

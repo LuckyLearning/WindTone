@@ -148,7 +148,7 @@
             <div class="srow"><div class="srow-main"><div class="srow-t">打开应用继续上次播放</div><div class="srow-s">从上次的进度接着播；关闭后只恢复队列与进度，停在暂停态</div></div><span class="switch on"><i></i></span></div>
             <div class="srow"><div class="srow-main"><div class="srow-t">开机后台播放</div><div class="srow-s">关闭时开机不做任何播放入口动作；打开后上车通电即续播，且不弹界面</div></div><span class="switch"><i></i></span></div>
             <div class="srow"><div class="srow-main"><div class="srow-t">队列播完暂停</div><div class="srow-s">播完当前队列后停在队尾暂停；开启后列表循环 / 随机播放也会完整走过一轮就停，不自动进入下一轮</div></div><span class="switch"><i></i></span></div>
-            <div class="srow"><div class="srow-main"><div class="srow-t">静音时自动暂停</div><div class="srow-s">媒体音量为 0 时自动暂停播放，避免静音状态下空转；调回音量后不会自动恢复，由你决定是否继续</div></div><span class="switch"><i></i></span></div>
+            <div class="srow"><div class="srow-main"><div class="srow-t">静音时自动暂停</div><div class="srow-s">媒体音量为 0 时自动暂停，调回音量后自动继续播放；静音期间点播放会在恢复音量后起播。用户手动暂停后不再自动恢复</div></div><span class="switch"><i></i></span></div>
             <div class="srow" style="display:block">
               <div class="srow-t">音频焦点丢失时</div>
               <div class="srow-s">导航播报、来电等抢走音频焦点时，音乐的应对方式</div>
@@ -167,7 +167,7 @@
       </div>
     </div>
   </div>
-  <p class="note"><b>说明：</b>焦点策略三档对应 <code>FocusLossMode</code>（STANDARD / DUCK / KEEP_PLAYING），<code>ChoiceRow</code> 的 <code>descriptions</code> 逐档给出效果说明；状态直读 <code>AudioFocusController.mode</code>。「队列播完暂停」「静音时自动暂停」默认关，持久化键为 <code>queue_end_pause</code> / <code>mute_auto_pause</code>；队尾守卫只临时收起底层循环模式，不覆盖界面显示与落盘值，播完暂停后恢复原播放模式；静音判定读 <code>STREAM_MUSIC</code> 音量与静音态，只暂停一次、不自动续播。设备绑定行在 <code>bindings.isEmpty()</code> 时显示「未绑定任何设备」，点开为绑定管理弹窗：可为每台设备选择内置方案（含「耳机·耳夹」）或「我的预设（自定义）」分组里的用户预设，接入自动套用、断开还原，绑定的预设被删除后该绑定失效。「均衡器与音效」打开 <code>EqSheet</code>（见第三章 ⑧）。</p>
+  <p class="note"><b>说明：</b>焦点策略三档对应 <code>FocusLossMode</code>（STANDARD / DUCK / KEEP_PLAYING），<code>ChoiceRow</code> 的 <code>descriptions</code> 逐档给出效果说明；状态直读 <code>AudioFocusController.mode</code>。「队列播完暂停」「静音时自动暂停」默认关，持久化键为 <code>queue_end_pause</code> / <code>mute_auto_pause</code>；队尾守卫只临时收起底层循环模式，不覆盖界面显示与落盘值，播完暂停后恢复原播放模式。静音自动暂停由服务层 <code>MuteAutoPauseController</code> 挂在现有 <code>ExoPlayer</code> 上：400ms 协程轮询 <code>STREAM_MUSIC</code> 音量与静音态，只在播放中或等待解除静音时运行；自动暂停后音量恢复自动续播，静音期间收到播放指令只记播放意图、等音量恢复再播；应用内 / 通知栏 / 蓝牙 / Android Auto / 磁贴 / 小部件 / 悬浮窗的暂停或停止指令统一取消自动恢复标记，手动暂停即停止监听；关闭开关、队列结束、服务销毁时清理协程与状态。设备绑定行在 <code>bindings.isEmpty()</code> 时显示「未绑定任何设备」，点开为绑定管理弹窗：可为每台设备选择内置方案（含「耳机·耳夹」）或「我的预设（自定义）」分组里的用户预设，接入自动套用、断开还原，绑定的预设被删除后该绑定失效。「均衡器与音效」打开 <code>EqSheet</code>（见第三章 ⑧）。</p>
 </figure>
 
 <!-- ⑥ 歌词 -->

@@ -1535,10 +1535,16 @@ class PlaybackEngine(
         }
     }
 
-    /** 静音时自动暂停开关：只落盘 + 更新状态，实际检测在进度轮询里（见 startPositionTicker） */
+    /**
+     * 静音时自动暂停开关：落盘 + 更新状态 + 立即通知服务层监听器。
+     *
+     * 服务未启动时控制器里没有 watcher，下次 [PlaybackService.onCreate] 会从偏好读取初始值；
+     * 正在播放时切换开关由 [MuteAutoPauseController] 当场启停轮询并清理状态。
+     */
     override fun setMuteAutoPause(enabled: Boolean) {
         settings.setMuteAutoPause(enabled)
         _player.update { it.copy(muteAutoPause = enabled) }
+        MuteAutoPauseController.setEnabled(enabled)
     }
 
     // ---------------------------------------------------------------- 播放界面

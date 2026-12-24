@@ -576,7 +576,7 @@
     <string name="queue_end_pause_title">队列播完暂停</string>
     <string name="queue_end_pause_sub">播完当前队列后停在队尾暂停；开启后列表循环 / 随机播放也会完整走过一轮就停，不自动进入下一轮</string>
     <string name="mute_auto_pause_title">静音时自动暂停</string>
-    <string name="mute_auto_pause_sub">媒体音量为 0 时自动暂停播放，避免静音状态下空转；调回音量后不会自动恢复，由你决定是否继续</string>
+    <string name="mute_auto_pause_sub">媒体音量为 0 时自动暂停，调回音量后自动继续播放；静音期间点播放会在恢复音量后起播。用户手动暂停后不再自动恢复</string>
     <string name="focus_loss_mode">音频焦点丢失时</string>
     <string name="focus_loss_mode_desc">导航播报、来电等抢走音频焦点时，音乐的应对方式</string>
     <string name="focus_loss_standard">标准</string>

@@ -539,8 +539,10 @@ class Prefs private constructor(context: Context) {
     /**
      * 静音时自动暂停（默认关）。
      *
-     * 媒体音量（STREAM_MUSIC）被调到 0 时自动暂停播放，避免静音状态下继续空转；
-     * 不自动恢复，调回音量后由用户决定是否继续播放。
+     * 媒体音量（STREAM_MUSIC）被调到 0 时自动暂停播放；调回音量后若此前是本功能自动暂停、
+     * 且用户没有取消播放意图，则自动继续播放。静音期间主动点播放会记录播放意图，
+     * 音量恢复后起播；用户手动暂停会取消自动恢复标记。监听由服务层
+     * [com.luckylearning.windtone.playback.MuteAutoPauseController] 负责。
      */
     var muteAutoPause: Boolean
         get() = sp.getBoolean(KEY_MUTE_AUTO_PAUSE, SettingsDefaults.MUTE_AUTO_PAUSE)

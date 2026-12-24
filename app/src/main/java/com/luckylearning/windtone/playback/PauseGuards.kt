@@ -52,19 +52,6 @@ object QueueEndGuardPolicy {
         armed && incomingRepeatMode == Player.REPEAT_MODE_OFF
 }
 
-/**
- * 「静音时自动暂停」的纯决策：仅在开关开启、正在播放、媒体流被静音（音量为 0
- * 或系统报告流静音）时触发暂停。只暂停，不自动恢复。
- */
-object MuteAutoPausePolicy {
-    fun shouldPause(
-        enabled: Boolean,
-        isPlaying: Boolean,
-        musicVolume: Int,
-        streamMuted: Boolean,
-    ): Boolean = enabled && isPlaying && (musicVolume <= 0 || streamMuted)
-}
-
 // ================================================================ 引擎侧接线
 
 /**
