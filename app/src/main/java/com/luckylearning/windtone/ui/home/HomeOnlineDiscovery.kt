@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -39,19 +37,20 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.HomeOnlineDiscovery
 import com.luckylearning.windtone.data.online.OnlineBoards
 import com.luckylearning.windtone.data.online.OnlineSonglists
-import com.luckylearning.windtone.ui.AppIcons
 import com.luckylearning.windtone.ui.HomeOnlineModuleState
 import com.luckylearning.windtone.ui.HomeOnlineUiState
 import com.luckylearning.windtone.ui.LxCover
 import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.AppTypography
-import com.luckylearning.windtone.ui.theme.IconSize
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.Spacing
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 
 /**
- * 在线发现：三个既有在线入口 + 真实热门歌单 / 飙升榜等在线榜单预览。
+ * 在线发现：真实热门歌单 / 飙升榜等在线内容预览。
+ *
+ * 不再放「在线搜索 / 浏览歌单 / 排行榜」快捷按钮：搜索由顶栏图标进入，
+ * 歌单与排行榜由各自分区标题右侧的「全部」进入，同页同一功能只保留一个入口。
  *
  * 内容全部来自 [HomeOnlineDiscovery]（复用现有目录、歌单与榜单接口及其缓存），
  * 不造歌单名、榜单名次或播放量。热门歌单与每个榜单独立管理加载状态：
@@ -62,7 +61,6 @@ import com.luckylearning.windtone.ui.theme.adaptiveDensity
 @Composable
 internal fun HomeOnlineDiscovery(
     discovery: HomeOnlineUiState,
-    onSearch: () -> Unit,
     onSheets: () -> Unit,
     onBoards: () -> Unit,
     onOpenSheet: (OnlineSonglists.Sheet) -> Unit,
@@ -71,27 +69,12 @@ internal fun HomeOnlineDiscovery(
     onRetryBoard: (OnlineBoards.Board) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val density = adaptiveDensity()
     val allLabel = stringResource(R.string.home_action_all)
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.m),
         modifier = modifier.fillMaxWidth(),
     ) {
         HomeSectionHeader(title = stringResource(R.string.home_section_online))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.horizontalPadding),
-        ) {
-            listOf(
-                OnlineEntry(stringResource(R.string.home_online_search), AppIcons.Search, onSearch),
-                OnlineEntry(stringResource(R.string.home_online_sheets), AppIcons.QueueMusic, onSheets),
-                OnlineEntry(stringResource(R.string.home_online_boards), AppIcons.BarChart, onBoards),
-            ).forEach { item ->
-                HomeOnlineEntry(item = item, modifier = Modifier.weight(1f))
-            }
-        }
 
         HomeHotSheetsSection(
             sheets = discovery.sheets,
@@ -124,47 +107,6 @@ internal fun HomeOnlineDiscovery(
                 onRetryBoard = onRetryBoard,
             )
         }
-    }
-}
-
-private data class OnlineEntry(
-    val label: String,
-    val icon: ImageVector,
-    val onClick: () -> Unit,
-)
-
-@Composable
-private fun HomeOnlineEntry(
-    item: OnlineEntry,
-    modifier: Modifier = Modifier,
-) {
-    val density = adaptiveDensity()
-    val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(Radius.m)
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
-            .heightIn(min = density.touchMin + Spacing.m)
-            .background(scheme.surfaceContainerLow, shape)
-            .border(1.dp, scheme.outlineVariant, shape)
-            .pressScale()
-            .clickable(role = Role.Button, onClick = item.onClick)
-            .padding(horizontal = Spacing.xs, vertical = Spacing.m),
-    ) {
-        Icon(
-            imageVector = item.icon,
-            contentDescription = null,
-            tint = scheme.onSurfaceVariant,
-            modifier = Modifier.size(IconSize.m),
-        )
-        Spacer(Modifier.height(Spacing.xs))
-        Text(
-            text = item.label,
-            style = AppTypography.labelLarge,
-            color = scheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

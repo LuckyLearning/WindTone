@@ -476,10 +476,10 @@ internal fun CarViewTabs(
 /** 车机 v3 左导航宽度：设计稿 188px × (1707dp/1000px) ≈ 320dp，占屏宽约 19% */
 
 /**
- * 车机左常驻图标栏（v1.3.84 P3）：品牌圆标 + 7 个一级入口（在线 4 + 云盘 / 扫描 / 设置）。
+ * 车机左常驻图标栏（v1.3.84 P3）：品牌圆标 + 6 个一级入口（在线 4 + 扫描 / 设置）。
  *
  * 由 208dp 文字行收窄为 96dp 图标栏（常规档 112dp）：内容区多出 112dp，且短屏 656dp
- * 下 7 项一屏可见；组标题不渲染文字，用 1dp 分隔线表达分组。选中项 primary 淡底 +
+ * 下全部入口一屏可见；组标题不渲染文字，用 1dp 分隔线表达分组。选中项 primary 淡底 +
  * 左侧 3dp 指示条，焦点环为 2dp primary 边框。
  */
 @Composable
@@ -487,9 +487,8 @@ internal fun CarNavRail(
     current: LibraryView,
     onSelect: (LibraryView) -> Unit,
     onOpenSettings: () -> Unit,
-    /** 阿里云盘页是否打开（v1.1.84：车机没有抽屉，云盘入口必须常驻在左导航里） */
+    /** 阿里云盘页是否打开（从设置 → 实验室进入，打开时左导航其余项不高亮） */
     aliyunActive: Boolean = false,
-    onOpenAliyun: () -> Unit = {},
     /** 扫描范围（v1.3.0：与手机抽屉对齐 —— 车机此前没有这个入口，只能进设置里找） */
     onOpenScanScope: () -> Unit = {},
     /** 洛雪源页是否打开 */
@@ -560,7 +559,6 @@ internal fun CarNavRail(
                                     onOpenOnline()
                                     onSelectLx(item.section)
                                 }
-                                SourceMenuItem.Aliyun -> onOpenAliyun()
                                 SourceMenuItem.ScanScope -> onOpenScanScope()
                                 SourceMenuItem.Settings -> onOpenSettings()
                             }
@@ -594,7 +592,6 @@ private fun carMenuLabel(item: SourceMenuItem): String = when (item) {
     SourceMenuItem.Home -> stringResource(R.string.home_entry)
     is SourceMenuItem.Library -> carViewLabel(item.view)
     is SourceMenuItem.Lx -> stringResource(item.section.labelRes)
-    SourceMenuItem.Aliyun -> stringResource(R.string.drawer_aliyun)
     SourceMenuItem.ScanScope -> stringResource(R.string.drawer_scan_scope)
     SourceMenuItem.Settings -> stringResource(R.string.drawer_settings)
 }
@@ -613,7 +610,6 @@ private fun carMenuIcon(item: SourceMenuItem) = when (item) {
         LxSection.LOCAL -> AppIcons.MusicNote
         LxSection.ARTISTS -> AppIcons.Person
     }
-    SourceMenuItem.Aliyun -> AppIcons.Cloud
     SourceMenuItem.ScanScope -> AppIcons.Folder
     SourceMenuItem.Settings -> AppIcons.Tune
 }

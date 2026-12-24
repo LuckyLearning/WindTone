@@ -1412,6 +1412,12 @@ internal fun SheetDetailPane(
     onOpenSimilar: ((OnlineSonglists.Sheet) -> Unit)? = null,
     lastCheckedAt: Long = 0L,
     lastSyncAt: Long = 0L,
+    /** 当前歌单所属平台的可用音源（ownerId → 名称）；空 = 还没导入任何音源 */
+    sourceOptions: List<Pair<String, String>> = emptyList(),
+    /** 该平台当前手选的音源 ownerId；null = 自动（按音源顺序） */
+    selectedSourceOwner: String? = null,
+    /** 就地切换当前平台使用的音源 */
+    onChooseSource: ((ownerId: String?) -> Unit)? = null,
     /** 顶栏「更多」菜单共享的工具状态（搜索 / 多选 / 排序 / 分组） */
     toolState: OnlineListToolState? = null,
 ) {
@@ -1539,6 +1545,14 @@ internal fun SheetDetailPane(
                         onOpenDownload = onOpenDownload,
                         offlineCount = offlineCount,
                     )
+                    if (onChooseSource != null || sourceOptions.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        InlineSourcePicker(
+                            options = sourceOptions,
+                            selected = selectedSourceOwner,
+                            onChoose = { ownerId -> onChooseSource?.invoke(ownerId) },
+                        )
+                    }
                     if (offlineSnapshot) {
                         Spacer(Modifier.height(6.dp))
                         Text(

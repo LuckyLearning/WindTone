@@ -208,6 +208,23 @@ class OnlineResolverTest {
     }
 
     @Test
+    fun `切换音源后清空备忘录让列表音质标签按新音源重算`() {
+        val hi = FakeSource(ownerId = "hi", qualities = listOf(Quality.FLAC, Quality.Q320))
+        val lo = FakeSource(ownerId = "lo", qualities = listOf(Quality.Q320))
+        OnlineSourceRegistry.register(hi)
+        OnlineSourceRegistry.register(lo)
+        val t = track(qualities = listOf(Quality.FLAC, Quality.Q320))
+        assertEquals(Quality.FLAC, OnlineResolver.displayQuality(t))
+
+        val before = OnlineUrlMemo.revision.intValue
+        OnlineSourceRegistry.setPreferred(mapOf("kw" to "lo"))
+        // 即使备忘录原本为空，clear() 也必须推进 revision，否则列表行的 remember(stableKey, revision) 不会重算
+        OnlineUrlMemo.clear()
+        assertTrue(OnlineUrlMemo.revision.intValue > before)
+        assertEquals(Quality.Q320, OnlineResolver.displayQuality(t))
+    }
+
+    @Test
     fun `畸形 http 前缀不能通过校验且取消异常原样抛出`() = runBlocking {
         val malformed = FakeSource(
             available = setOf(Quality.FLAC, Quality.Q320),

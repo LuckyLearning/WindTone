@@ -26,13 +26,20 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,9 +52,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -230,6 +243,10 @@ internal fun SearchBody(
     onFavorite: (OnlineTrack) -> Unit,
     /** 搜索结果里的单曲下载；复用整单下载面板 */
     onDownload: ((OnlineTrack) -> Unit)? = null,
+    /** 单平台筛选时该平台可用的音源；「全部 / 本地」混排多平台时不传 */
+    sourceOptions: List<Pair<String, String>>? = null,
+    selectedSourceOwner: String? = null,
+    onChooseSource: ((String?) -> Unit)? = null,
 ) {
     // 本地命中与在线结果同屏；「本地」chip 时只有这一段。
     // 全库过滤在 Default 线程做（万首库是几十毫秒的活），放 remember 里会卡主线程组合；
@@ -254,8 +271,15 @@ internal fun SearchBody(
         else -> results.filter { it.source == selectedSource }
     }
     val visibleLocal = if (showLocal) localHits else emptyList()
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val submit = {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        onSearch()
+    }
     Column(Modifier.fillMaxSize()) {
-        // 搜索区做成一张卡：输入框与按钮同属一个容器，避免两个控件各自为政
+        // 一体式搜索栏：左侧图标 + 无边框输入 + 清除 + 主色胶囊按钮，整体只用一张卡承接
         Surface(
             shape = RoundedCornerShape(Radius.l),
             color = glassContainerColor(),
@@ -266,25 +290,81 @@ internal fun SearchBody(
                 .windShadow(level = 2, shape = RoundedCornerShape(Radius.l)),
         ) {
             Row(
-                Modifier.padding(8.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedTextField(
-                    value = keyword,
-                    onValueChange = onKeyword,
-                    placeholder = { Text(stringResource(R.string.online_search_hint)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(Radius.m),
-                    modifier = Modifier.weight(1f),
+                Icon(
+                    imageVector = AppIcons.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
                 )
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = onSearch,
-                    enabled = !searching,
-                    shape = RoundedCornerShape(Radius.l),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
-                    Text(if (searching) stringResource(R.string.online_searching) else stringResource(R.string.online_search))
+                    if (keyword.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.online_search_hint),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = keyword,
+                        onValueChange = onKeyword,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { submit() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (keyword.isNotEmpty()) {
+                    IconButton(
+                        onClick = { onKeyword("") },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.common_clear),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(2.dp))
+                }
+                Button(
+                    onClick = submit,
+                    enabled = !searching,
+                    shape = RoundedCornerShape(Radius.pill),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                    modifier = Modifier.height(40.dp),
+                ) {
+                    if (searching) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = LocalContentColor.current,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = if (searching) {
+                            stringResource(R.string.online_searching)
+                        } else {
+                            stringResource(R.string.online_search)
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             }
         }
@@ -304,20 +384,37 @@ internal fun SearchBody(
             onSelect = onSelectSource,
             modifier = Modifier.padding(horizontal = 12.dp),
         )
+        // 只看某一个平台时，可在当前页直接切换这个平台用哪份音源；
+        // 「全部」混排多家平台，「本地」不涉及在线取址，都不显示。
+        if (sourceOptions != null && (onChooseSource != null || sourceOptions.isNotEmpty())) {
+            InlineSourcePicker(
+                options = sourceOptions,
+                selected = selectedSourceOwner,
+                onChoose = { ownerId -> onChooseSource?.invoke(ownerId) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 // 搜索是「等一屏结果」，用骨架保持列表的形状，结果回来时不会整页跳一下
                 searching -> LxListSkeleton(rows = 6)
-                !searched -> LxEmptyPane(title = stringResource(R.string.online_idle_hint))
+                !searched -> SearchEmptyState(
+                    title = stringResource(R.string.online_search_empty_title),
+                    hint = stringResource(R.string.online_search_empty_hint),
+                )
                 visibleGroups.all { it.tracks.isEmpty() } && visibleLocal.isEmpty() -> {
                     val errors = visibleGroups.mapNotNull { it.error }
                     if (errors.isNotEmpty() && errors.size == visibleGroups.size) {
-                        LxEmptyPane(
+                        SearchEmptyState(
                             title = stringResource(R.string.online_all_sources_failed),
                             hint = errors.joinToString("\n"),
+                            icon = AppIcons.Info,
                         )
                     } else {
-                        LxEmptyPane(title = stringResource(R.string.online_no_result))
+                        SearchEmptyState(
+                            title = stringResource(R.string.online_no_result),
+                            icon = AppIcons.MusicNote,
+                        )
                     }
                 }
                 else -> LazyColumn(
@@ -415,13 +512,27 @@ internal fun SearchHistoryRow(
     onDelete: (String) -> Unit,
     onClear: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(Radius.m))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = AppIcons.History,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(Modifier.width(6.dp))
             Text(
                 stringResource(R.string.online_search_history),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.width(8.dp))
             Text(
@@ -433,32 +544,38 @@ internal fun SearchHistoryRow(
             TextButton(
                 onClick = onClear,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.heightIn(min = 32.dp),
             ) {
-                Text(stringResource(R.string.common_clear), style = MaterialTheme.typography.labelSmall)
+                Text(
+                    stringResource(R.string.common_clear),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             history.forEach { query ->
                 // 整块只有「点按 = 重搜」一个动作；删除改成更费力的长按（删了还能撤销），
                 // 不在词尾挂 ×：小标签里 × 的点击区紧贴文字，点词十有八九变成误删。
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.s))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .combinedClickable(
                             onClick = { onPick(query) },
                             onLongClick = { onDelete(query) },
                         )
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         query,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 200.dp),
@@ -480,25 +597,86 @@ internal fun SourceFilterRow(
     modifier: Modifier = Modifier,
 ) {
     val options = listOf("all", "local") + sourceIds
-    LazyRow(
-        state = rememberSmoothLazyListState(nestedPrefetchItemCount = 8),
+    Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(options, contentType = { "source" }) { id ->
-            LxFilterChip(
-                selected = selected == id,
-                onClick = { onSelect(id) },
-                label = {
-                    Text(
-                        when (id) {
-                            "all" -> stringResource(R.string.online_filter_all)
-                            "local" -> stringResource(R.string.source_local)
-                            else -> sourceNames[id]?.removeSuffix("音乐") ?: id
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                },
+        Text(
+            text = stringResource(R.string.online_search_platforms),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, end = 8.dp),
+        )
+        LazyRow(
+            state = rememberSmoothLazyListState(nestedPrefetchItemCount = 8),
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            contentPadding = PaddingValues(end = 4.dp),
+        ) {
+            items(options, contentType = { "source" }) { id ->
+                LxFilterChip(
+                    selected = selected == id,
+                    onClick = { onSelect(id) },
+                    label = {
+                        Text(
+                            when (id) {
+                                "all" -> stringResource(R.string.online_filter_all)
+                                "local" -> stringResource(R.string.source_local)
+                                else -> sourceNames[id]?.removeSuffix("音乐") ?: id
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** 搜索页专用空态：圆形图标徽章 + 标题 + 说明，比通用空态更聚焦。 */
+@Composable
+private fun SearchEmptyState(
+    title: String,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    icon: ImageVector = AppIcons.Search,
+) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .padding(horizontal = 36.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(68.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        if (!hint.isNullOrBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
         }
     }

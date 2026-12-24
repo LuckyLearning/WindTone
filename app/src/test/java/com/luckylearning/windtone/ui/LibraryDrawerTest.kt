@@ -45,7 +45,6 @@ class LibraryDrawerTest {
         var closed = false
         var scanScope = false
         var settings = false
-        var aliyun = false
         var online = false
         var lx: LxSection? = null
     }
@@ -63,7 +62,6 @@ class LibraryDrawerTest {
                     onSelectView = {},
                     onOpenScanScope = { rec.scanScope = true },
                     onOpenSettings = { rec.settings = true },
-                    onOpenAliyun = { rec.aliyun = true },
                     onOpenOnline = { rec.online = true },
                     onSelectLx = { rec.lx = it },
                     lxSection = lxSection,
@@ -104,11 +102,11 @@ class LibraryDrawerTest {
         compose.onAllNodesWithText("听风").assertCountEquals(2)
         compose.onNodeWithText("在线音乐").assertIsDisplayed()
         compose.onNodeWithText("更多").assertIsDisplayed()
-        listOf("首页", "搜索", "歌单", "排行榜", "我的列表", "阿里云盘", "扫描范围", "设置").forEach {
+        listOf("首页", "搜索", "歌单", "排行榜", "我的列表", "扫描范围", "设置").forEach {
             compose.onNodeWithText(it).assertIsDisplayed()
         }
-        // 音源管理收进设置，本地曲库视图收进「我的 → 本地音乐」。
-        listOf("音源管理", "歌曲", "专辑", "歌手", "文件夹").forEach {
+        // 音源管理收进设置、阿里云盘收进设置 → 实验室，本地曲库视图收进「我的 → 本地音乐」。
+        listOf("音源管理", "阿里云盘", "歌曲", "专辑", "歌手", "文件夹").forEach {
             compose.onNodeWithText(it).assertDoesNotExist()
         }
     }
@@ -163,15 +161,6 @@ class LibraryDrawerTest {
         assertTrue(rec.settings)
     }
 
-    @Test
-    fun tappingAliyunFiresItsCallbackAndCloses() {
-        val rec = renderOpen(aliyunActive = true)
-        compose.onNodeWithText("阿里云盘").performClick()
-        compose.waitForIdle()
-        assertTrue(rec.aliyun)
-        assertTrue(rec.closed)
-    }
-
     /** 云盘打开时在线分区不再同时高亮（与 Library 分支同一口径：!aliyunActive） */
     @Test
     fun aliyunActiveSuppressesLxSelection() {
@@ -179,8 +168,12 @@ class LibraryDrawerTest {
         assertFalse(SourceMenus.isSelected(item, LibraryView.SONGS, true, LxSection.SHEETS))
         assertTrue(SourceMenus.isSelected(item, LibraryView.SONGS, false, LxSection.SHEETS))
         assertFalse(SourceMenus.isSelected(item, LibraryView.SONGS, false, LxSection.SEARCH))
-        // 云盘项本身仍按 aliyunActive 选中
-        assertTrue(SourceMenus.isSelected(SourceMenuItem.Aliyun, LibraryView.SONGS, true, LxSection.SHEETS))
+        // 云盘已不在抽屉，打开云盘页时所有抽屉项都不高亮
+        listOf(
+            SourceMenuItem.Home,
+            SourceMenuItem.Lx(LxSection.SEARCH),
+            SourceMenuItem.Lx(LxSection.SHEETS),
+        ).forEach { assertFalse(SourceMenus.isSelected(it, LibraryView.SONGS, true, LxSection.SHEETS)) }
         // LOCAL 同为 Lx 项，云盘态下也不高亮
         assertFalse(
             SourceMenus.isSelected(

@@ -136,23 +136,23 @@ internal fun NameScanDialog(
 /**
  * 调起本机阿里云盘 App。
  *
- * 先按包名拉起（`com.alicloud.databox`），失败再退回 `aliyunpan://` scheme ——
- * 双保险（App 未装则走系统浏览器）。
+ * 优先用 PackageManager 解析启动入口（阿里云盘各版本启动 Activity 会变，写死类名容易失效），
+ * 再退 `aliyunpan://` scheme；都不行才提示未安装。
+ * `com.alicloud.databox` 的包查询在 AndroidManifest.xml 的 `<queries>` 中声明，
+ * 否则 Android 11+ 包可见性会让 `getLaunchIntentForPackage` 返回 null。
  */
 internal fun openAliyunPan(context: Context) {
-    val byPackage = Intent().apply {
-        setClassName("com.alicloud.databox", "com.alicloud.databox.main.MainActivity")
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val launch = context.packageManager
+        .getLaunchIntentForPackage(ALIYUN_PAN_PACKAGE)
+        ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val scheme = Intent(Intent.ACTION_VIEW, Uri.parse("aliyunpan://"))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val started = listOfNotNull(launch, scheme).any { intent ->
+        runCatching { context.startActivity(intent) }.isSuccess
     }
-    val started = runCatching { context.startActivity(byPackage) }.isSuccess ||
-        runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse("aliyunpan://")).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                },
-            )
-        }.isSuccess
     if (!started) {
         android.widget.Toast.makeText(context, context.getString(R.string.aliyun_toast_app_missing), android.widget.Toast.LENGTH_SHORT).show()
     }
 }
+
+private const val ALIYUN_PAN_PACKAGE = "com.alicloud.databox"

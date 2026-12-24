@@ -52,7 +52,7 @@ class AliyunPanPageTest {
         compose.waitForIdle()
     }
 
-    /** 未登录：hero 引导 + 两个授权入口，一个都不能少 */
+    /** 未登录：hero 引导 + 两个授权入口；「打开阿里云盘 App」不参与授权，不在这一页出现 */
     @Test
     fun notLoggedInShowsHeroAndAuthEntries() {
         render()
@@ -60,7 +60,7 @@ class AliyunPanPageTest {
         compose.onNodeWithText(s(R.string.aliyun_connect_title)).assertIsDisplayed()
         compose.onNodeWithText(s(R.string.aliyun_scan_auth)).assertIsDisplayed()
         compose.onNodeWithText(s(R.string.aliyun_paste_token)).assertIsDisplayed()
-        compose.onNodeWithText(s(R.string.aliyun_open_app)).assertIsDisplayed()
+        compose.onNodeWithText(s(R.string.aliyun_open_app)).assertDoesNotExist()
     }
 
     /** 「手动粘贴令牌」入口存在即可 — 弹层不在 Robolectric 里打开 */

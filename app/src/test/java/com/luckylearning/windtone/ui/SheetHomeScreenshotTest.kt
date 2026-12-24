@@ -75,7 +75,7 @@ class SheetHomeScreenshotTest {
             collapsed = false
             compose.waitForIdle()
             listOf("歌单", "工作").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
-            listOf("已加载 6 个音源", "我的收藏", "排行榜", "网易云", "全平台聚合", "Lofi").forEach {
+            listOf("已加载 6 个平台", "我的收藏", "排行榜", "网易云", "全平台聚合", "Lofi").forEach {
                 compose.onNodeWithText(it, substring = true).assertIsDisplayed()
             }
             save(File(out, "sheet-home-${suffix(night)}-rest.png"))
@@ -83,7 +83,7 @@ class SheetHomeScreenshotTest {
             collapsed = true
             compose.waitForIdle()
             compose.onNodeWithText("歌单").assertIsDisplayed()
-            listOf("已加载 6 个音源", "Lofi").forEach {
+            listOf("已加载 6 个平台", "Lofi").forEach {
                 compose.onNodeWithText(it, substring = true).assertIsDisplayed()
             }
             assertOffScreen("排行榜")

@@ -163,6 +163,12 @@ interface PlayerActions : OverlayActions {
      */
     fun setOnlineQuality(qualityId: String)
 
+    /**
+     * 切换某平台音源脚本后重载当前在线曲：按当前音质偏好重新取址并原地替换，
+     * 保持进度与播放状态；取不到时继续播原链接，不打断播放。
+     */
+    fun reloadOnlineSource()
+
     /** 「刚听过」区点歌：马上播放这一首（尽量复用队列里的位置，否则插到当前曲之后切过去） */
     fun replayRecent(song: Song)
 

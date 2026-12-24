@@ -42,7 +42,6 @@ import com.luckylearning.windtone.ui.theme.adaptiveDensity
 internal fun HomeMyPlaylists(
     playlists: List<PlaylistInfo>,
     onOpenPlaylist: (PlaylistInfo) -> Unit,
-    onShowAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = adaptiveDensity()
@@ -53,10 +52,9 @@ internal fun HomeMyPlaylists(
     val onlineSource = stringResource(R.string.home_source_online)
 
     Column(modifier = modifier.fillMaxWidth()) {
+        // 不再挂「全部」：上方快捷方块「我的列表」是进入完整列表的唯一入口
         HomeSectionHeader(
             title = stringResource(R.string.home_section_my_playlists),
-            allLabel = stringResource(R.string.home_action_all),
-            onAll = onShowAll,
         )
         LazyRow(
             contentPadding = PaddingValues(

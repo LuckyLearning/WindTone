@@ -162,6 +162,7 @@
     <string name="set_lab_title">实验室功能</string>
     <string name="set_lab_desc">这里放还没有定型的功能：先跑一段时间，确认稳定、不会误伤日常使用之后，再移到正式位置。它们依然是正式实现，只是入口先放在这里。</string>
     <string name="set_lab_online_title">在线播放</string>
+    <string name="set_lab_aliyun_subtitle">连接阿里云盘，浏览网盘目录、云盘列表与播放</string>
     <string name="set_lab_menu_order_title">调整菜单顺序</string>
     <string name="set_lab_menu_order_subtitle">拖动不顺手时用上移 / 下移排列主页分类卡</string>
     <string name="set_tag_experimental">实验</string>
@@ -536,7 +537,7 @@
     <string name="stats_cleanup_filters_under">统计 · 清理 · 过滤 &lt; %1$s 秒</string>
     <string name="stats_cleanup_short_audio">统计 · 清理 · 短音频过滤</string>
     <string name="version_check_for_updates_privacy">版本信息 · 检查更新 · 隐私说明</string>
-    <string name="online_playback_reorder_menu_experimental">在线播放 · 调整菜单顺序（实验性功能，稳定后再移出）</string>
+    <string name="online_playback_reorder_menu_experimental">阿里云盘 · 调整菜单顺序 · 车载蓝牙歌词（实验性功能，稳定后再移出）</string>
     <string name="theme">主题</string>
     <string name="theme_follows_cover_colors">主题跟随封面取色</string>
     <string name="extracts_the_dominant_color_from">从当前歌曲封面提取主色，驱动整个界面的配色</string>
@@ -941,7 +942,7 @@
     <string name="lib_lists_action_scan_scope">扫描范围设置</string>
     <string name="lib_lists_action_clear_search">清除搜索</string>
     <string name="lib_lists_action_search_online">去在线搜索</string>
-    <string name="lib_lists_search_online_footer">在在线音源中搜索「%1$s」</string>
+    <string name="lib_lists_search_online_footer">在在线平台中搜索「%1$s」</string>
     <string name="lib_album_grid_toggle">网格视图</string>
     <string name="lib_album_list_toggle">列表视图</string>
     <string name="lib_lists_action_clear_format">清除格式筛选</string>
@@ -1396,6 +1397,7 @@
     <string name="aqr_scan_tips">识别不到时：①调高屏幕亮度、离 20~30cm 再扫；②或截屏后用阿里云盘「扫一扫」选「相册」识别这张截图（截图是全分辨率，最稳）；③点「换一张」再试。
 二维码过期会自动换新码；应用对网盘只读，不会上传、修改或删除任何文件</string>
     <string name="aqr_cd_qr">阿里云盘扫码授权二维码</string>
+    <string name="aqr_open_app">打开阿里云盘 App 扫一扫</string>
     <string name="aliyun_refresh_token_field">Refresh Token</string>
 
     <!-- i18n 第 20 批：设置·歌词前台识别行 + SettingsViewModel 维护 Toast -->
@@ -2083,25 +2085,41 @@
     <!-- 在线音源模块（洛雪协议）：本应用只提供中文文案，不再维护英文副本 -->
     <string name="online_manage_sources">音源管理</string>
     <string name="online_search_hint">搜索歌曲或歌手</string>
+    <string name="online_search_empty_title">想听什么？</string>
+    <string name="online_search_empty_hint">输入歌名或歌手，本地曲库和在线平台一起搜。</string>
+    <string name="online_search_platforms">平台</string>
     <string name="online_search">搜索</string>
     <string name="online_searching">搜索中…</string>
-    <string name="online_loaded_sources">已加载 %1$d 个音源</string>
+    <string name="online_loaded_sources">已加载 %1$d 个平台</string>
     <string name="online_no_result">没有找到歌曲</string>
-    <string name="online_import_failed">导入失败：请提供 .js 脚本地址或至少 200 字符的脚本内容</string>
-    <string name="online_source_loaded">已加载 %1$d 个音源</string>
+    <string name="online_source_loaded">已加载 %1$d 个音源 · %2$d 个平台</string>
     <string name="online_source_errors">部分音源加载失败：%1$s</string>
     <string name="online_source_url_hint">粘贴 .js 脚本地址，或直接粘贴脚本内容</string>
-    <string name="online_import_url">从网址导入</string>
-    <string name="online_import_code">从内容导入</string>
+    <string name="online_import_title">导入音源</string>
+    <string name="online_import_hint">粘贴 .js 音源链接或完整脚本内容，自动识别</string>
+    <string name="online_import_placeholder">https://… 或粘贴 .js 脚本内容</string>
+    <string name="online_import_action">导入</string>
+    <string name="online_import_action_url">导入链接</string>
+    <string name="online_import_action_code">导入脚本</string>
+    <string name="online_import_paste">粘贴</string>
+    <string name="online_import_clear">清空</string>
+    <string name="online_import_busy">正在导入…</string>
+    <string name="online_import_pasted_code">已粘贴脚本内容（%1$s）</string>
+    <string name="online_import_clipboard_empty">剪贴板为空，请先复制音源链接或脚本</string>
+    <string name="online_import_error_network">下载失败，请检查链接和网络后重试</string>
+    <string name="online_import_error_invalid">内容不是有效的 .js 音源脚本，请检查链接是否为脚本原始地址或粘贴完整脚本</string>
+    <string name="online_import_default_name">未命名音源</string>
+    <string name="online_source_imported">已导入音源「%1$s」</string>
+    <string name="online_source_load_failed">加载失败</string>
     <string name="online_reload">重新加载</string>
     <string name="online_source_enabled">已启用</string>
     <string name="online_source_disabled">已停用</string>
     <string name="online_idle_hint">在内置目录里搜索，点任意一首即从那里开始连续播放整个结果列表。</string>
-    <string name="online_no_script_hint">尚未加载音源脚本，现在还播不了。请从左侧「音源管理」导入。</string>
+    <string name="online_no_script_hint">尚未导入音源，现在还播不了。请到「音源管理」导入。</string>
     <string name="online_sources_loading">正在加载音源…</string>
     <string name="online_open_sources">打开音源管理</string>
     <string name="online_open_menu">打开菜单</string>
-    <string name="online_all_sources_failed">所有音源都失败了，请检查网络。</string>
+    <string name="online_all_sources_failed">所有平台都失败了，请检查网络。</string>
     <string name="online_load_more">加载更多</string>
     <string name="online_more_no_more">没有更多了</string>
     <string name="online_search_history">搜索历史</string>
@@ -2119,31 +2137,36 @@
     <string name="online_quality_subtitle">在线播放的起始音质</string>
     <string name="online_quality_auto">最高可用</string>
     <string name="online_quality_downgraded">%1$s（已降级）</string>
-    <string name="online_switching_source">当前音源播不了，正在换源重试…</string>
-    <string name="online_switched_source">已换源播放：%1$s（%2$s）</string>
-    <string name="online_no_alternate">没有找到其它可用音源</string>
+    <string name="online_switching_source">当前平台播不了，正在换平台重试…</string>
+    <string name="online_switched_source">已换平台播放：%1$s（%2$s）</string>
+    <string name="online_no_alternate">没有找到其它可用平台</string>
     <string name="online_switched_quality">已切换音质：%1$s</string>
     <string name="online_quality_set">在线音质已设为 %1$s</string>
     <string name="online_quality_switch_failed">新音质暂时取不到，继续播放原链接</string>
     <string name="po_online_quality">在线音质</string>
     <string name="po_online_quality_sub">实际 %1$s · %2$s｜起始档位：%3$s</string>
     <string name="po_online_quality_pending">正在取址｜起始档位：%1$s</string>
-    <string name="po_switch_source">换个源重播</string>
-    <string name="po_switch_source_sub">当前音源播不了时，去其它平台再找一遍</string>
+    <string name="po_switch_source">换个平台重播</string>
+    <string name="po_switch_source_sub">当前平台播不了时，去其它平台再找一遍</string>
     <string name="resume_continue_from">已从 %1$s 继续播放</string>
     <string name="resume_from_start">从头播放</string>
-    <string name="online_source_pick_title">音源选择</string>
-    <string name="online_scripts_title">已导入脚本</string>
-    <string name="online_source_pick_hint">同一个平台导入了多份脚本时，用哪份由这里决定；第一份取不到地址会自动换下一份。</string>
+    <string name="online_source_pick_title">平台音源</string>
+    <string name="online_scripts_title">已导入音源</string>
+    <string name="online_source_pick_hint">同一个平台导入了多个音源时，该平台用哪个音源由这里决定；前一个取不到播放地址会自动换下一个。</string>
     <string name="online_source_auto">自动（按顺序）</string>
+    <string name="online_source_auto_with">自动 · %1$s</string>
+    <string name="online_source_none">未导入音源</string>
+    <string name="online_source_switched">已切换音源：%1$s</string>
+    <string name="online_sheet_source_label">音源</string>
+    <string name="online_sheet_source_switch">切换音源</string>
     <string name="info_group_online">在线</string>
     <string name="info_field_source">来源</string>
     <string name="info_field_quality">音质</string>
     <string name="info_field_status">状态</string>
     <string name="online_status_streaming">在线播放</string>
-    <string name="online_play_no_source">还没加载音源脚本，播不了。请从左侧「音源管理」导入后再试。</string>
+    <string name="online_play_no_source">尚未导入音源，播不了。请到「音源管理」导入后再试。</string>
     <string name="online_play_no_url">取不到播放地址：音源暂时不可用，已暂停。可在「音源管理」里重新加载，或换一首。</string>
-    <string name="online_need_source_toast">未加载音源脚本，无法播放。请先在左侧「音源管理」里导入音源。</string>
+    <string name="online_need_source_toast">尚未导入音源，无法播放。请先在「音源管理」里导入。</string>
     <string name="online_tab_search">搜索</string>
     <string name="online_tab_sheets">歌单</string>
     <string name="online_tab_boards">排行榜</string>
@@ -2237,7 +2260,7 @@
     <!-- 融合播放器：底部三 tab -->
     <string name="mine_local_music">本地音乐</string>
     <string name="source_local">本地</string>
-    <string name="settings_online_subtitle">音源、音质与下载目录</string>
+    <string name="settings_online_subtitle">平台、音源、音质与下载目录</string>
     <string name="online_auto_update_title">订阅歌单自动检查更新</string>
     <string name="online_auto_update_sub">定期检查已订阅歌单的新增与移除曲目，仅生成待确认预览，不会自动转存或删除本地列表</string>
     <string name="online_auto_update_wifi_title">仅 Wi-Fi 自动更新</string>
@@ -2468,7 +2491,6 @@
     <!-- 首页 V2：个人听歌控制台（本地优先，手机 / 车机共用） -->
     <string name="home_entry">首页</string>
     <string name="home_drawer_group">听风</string>
-    <string name="home_search_hint">搜索歌曲或歌手</string>
     <string name="home_quick_favorites">我喜欢</string>
     <string name="home_quick_my_lists">我的列表</string>
     <string name="home_section_recent">最近播放</string>
@@ -2476,9 +2498,6 @@
     <string name="home_section_my_playlists">我的歌单</string>
     <string name="home_section_online">在线发现</string>
     <string name="home_action_all">全部</string>
-    <string name="home_online_search">在线搜索</string>
-    <string name="home_online_sheets">浏览歌单</string>
-    <string name="home_online_boards">排行榜</string>
     <string name="home_section_hot_sheets">热门歌单</string>
     <string name="home_section_online_boards">在线榜单</string>
     <string name="home_empty_title">还没有本地音乐</string>

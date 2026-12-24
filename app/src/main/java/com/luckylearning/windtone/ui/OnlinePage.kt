@@ -66,6 +66,8 @@ import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.SearchHistoryStore
 import com.luckylearning.windtone.data.online.BuiltInSearch
 import com.luckylearning.windtone.data.online.OnlineCatalog
+import com.luckylearning.windtone.data.online.OnlineKeys
+import com.luckylearning.windtone.data.online.OnlineUrlMemo
 import com.luckylearning.windtone.data.online.OnlineBoards
 import com.luckylearning.windtone.data.online.OnlineLibrary
 import com.luckylearning.windtone.data.online.OnlineLists
@@ -180,6 +182,8 @@ internal fun OnlinePage(
     onPlayNextAll: (List<Song>) -> Unit = {},
     /** 批量追加到播放队列尾部 */
     onEnqueueAll: (List<Song>) -> Unit = {},
+    /** 切换音源后，如果正在播的在线曲正好属于该平台，则立刻按新音源重取直链 */
+    onReloadOnlineSource: () -> Unit = {},
     /** 当前播放曲目的 stableKey，用于详情「定位当前」与行内当前播放标识 */
     currentKey: String? = null,
     /** 当前是否在播放：与 [currentKey] 一起决定行内三柱是跳动还是冻结 */
@@ -622,6 +626,26 @@ internal fun OnlinePage(
                 return@launch
             }
             onPlay(songs, index.coerceIn(0, songs.size - 1), origin)
+        }
+    }
+
+    /** 切换某个平台使用的音源：写选择 → 刷新候选 / 音质标签 → 提示 → 当前曲同平台时重取直链 */
+    fun chooseSourceFor(platform: String, ownerId: String?) {
+        if (platform.isBlank()) return
+        scope.launch {
+            LxSourceManager.chooseSource(context, platform, ownerId)
+            // 直链备忘录里存的是旧音源取到的 URL / 实际音质 / 出力脚本名；换了音源必须作废，
+            // 否则已播过的歌会继续用旧音源地址，列表音质标签也仍按旧源缓存显示。
+            OnlineUrlMemo.clear()
+            choiceRevision++
+            report = LxSourceManager.report
+            val label = ownerId?.let { id ->
+                OnlineSourceRegistry.sourcesFor(platform).firstOrNull { it.ownerId == id }?.providerLabel
+            } ?: AppStrings.s(R.string.online_source_auto)
+            postNotice(AppStrings.s(R.string.online_source_switched, label))
+            if (OnlineKeys.parse(currentKey.orEmpty())?.sourceId == platform) {
+                onReloadOnlineSource()
+            }
         }
     }
 
@@ -1676,7 +1700,8 @@ internal fun OnlinePage(
     // 仍用下面的横幅：那几态要整行文案或点进去管理，塞不进标题旁边。
     // 详情页标题是歌单 / 榜单 / 歌手名，往往很长，数量继续留在横幅，避免和左右按钮挤在一起。
     val foldStatusIntoTitle = !sideNav &&
-        place.detail == LxDetail.NONE &&
+        // 搜索页进入结果态后仍把状态收在标题旁，否则搜索一下状态就从标题行跳到搜索框上方
+        (place.detail == LxDetail.NONE || place.section == LxSection.SEARCH) &&
         place.section != LxSection.SOURCES &&
         sourcesReady &&
         report.sources.isNotEmpty() &&
@@ -1841,6 +1866,16 @@ internal fun OnlinePage(
                     offlineKeys = offlineKeys,
                     currentKey = currentKey,
                     toolState = listToolState,
+                    sourceOptions = remember(report, choiceRevision, artistState.open?.source) {
+                        OnlineSourceRegistry.sourcesFor(artistState.open?.source.orEmpty())
+                            .map { it.ownerId to it.providerLabel }
+                    },
+                    selectedSourceOwner = remember(report, choiceRevision, artistState.open?.source) {
+                        OnlineSourceRegistry.preferredFor(artistState.open?.source.orEmpty())
+                    },
+                    onChooseSource = { ownerId ->
+                        artistState.open?.source?.takeIf { it.isNotBlank() }?.let { chooseSourceFor(it, ownerId) }
+                    },
                 )
                 LxSection.SOURCES -> {
                     val choices = remember(report, choiceRevision) { platformChoices() }
@@ -1849,11 +1884,7 @@ internal fun OnlinePage(
                         report = report,
                         choices = choices,
                         onChooseSource = { platform, ownerId ->
-                            scope.launch {
-                                LxSourceManager.chooseSource(context, platform, ownerId)
-                                choiceRevision++
-                                report = LxSourceManager.report
-                            }
+                            chooseSourceFor(platform, ownerId)
                         },
                         onMove = { script, delta ->
                             scope.launch {
@@ -1866,34 +1897,51 @@ internal fun OnlinePage(
                                     withContext(Dispatchers.IO) { store.save(list) }
                                     scripts = store.all()
                                     report = LxSourceManager.reload(context)
+                                    // 顺序变了，候选列表与详情页「自动」的首选脚本也要跟着刷新
+                                    choiceRevision++
                                 }
                             }
                         },
                         onImport = { text, isUrl ->
-                            scope.launch {
-                                val imported = withContext(Dispatchers.IO) {
-                                    val code = if (isUrl) downloadScript(text) else text
-                                    if (code.isNullOrBlank() || code.length < 200) return@withContext null
-                                    val (name, version) = LxScript.parseMeta(code)
-                                    val script = LxScript(
-                                        id = "custom:" + UUID.randomUUID().toString(),
-                                        name = name.ifBlank { text.takeLast(40) },
-                                        code = code,
-                                        version = version,
-                                        addedAt = System.currentTimeMillis(),
-                                    )
-                                    store.upsert(script)
-                                    script
-                                }
-                                if (imported == null) {
-                                    postNotice(AppStrings.s(R.string.online_import_failed))
-                                } else {
-                                    report = LxSourceManager.reload(context)
-                                    scripts = store.all()
-                                    choiceRevision++
-                                    postNotice(AppStrings.s(R.string.online_source_loaded, report.sources.size))
+                            val trimmed = text.trim()
+                            val fallbackName = if (isUrl) {
+                                trimmed.substringAfterLast('/').substringBefore('?').removeSuffix(".js").take(40)
+                            } else {
+                                AppStrings.s(R.string.online_import_default_name)
+                            }
+                            val outcome = withContext(Dispatchers.IO) {
+                                val code = (if (isUrl) downloadScript(trimmed) else trimmed)?.trim()
+                                val head = code?.trimStart().orEmpty()
+                                when {
+                                    code.isNullOrBlank() ->
+                                        ImportOutcome.Failure(AppStrings.s(R.string.online_import_error_network))
+                                    code.length < 200 ||
+                                        head.startsWith("<!DOCTYPE", ignoreCase = true) ||
+                                        head.startsWith("<html", ignoreCase = true) ->
+                                        ImportOutcome.Failure(AppStrings.s(R.string.online_import_error_invalid))
+                                    else -> {
+                                        val (name, version) = LxScript.parseMeta(code)
+                                        val script = LxScript(
+                                            id = "custom:" + UUID.randomUUID().toString(),
+                                            name = name.ifBlank {
+                                                fallbackName.ifBlank { AppStrings.s(R.string.online_import_default_name) }
+                                            },
+                                            code = code,
+                                            version = version,
+                                            addedAt = System.currentTimeMillis(),
+                                        )
+                                        store.upsert(script)
+                                        ImportOutcome.Success(script.name)
+                                    }
                                 }
                             }
+                            if (outcome is ImportOutcome.Success) {
+                                report = LxSourceManager.reload(context)
+                                scripts = store.all()
+                                choiceRevision++
+                                postNotice(AppStrings.s(R.string.online_source_imported, outcome.name))
+                            }
+                            outcome
                         },
                         onToggle = { script ->
                             scope.launch {
@@ -2068,6 +2116,14 @@ internal fun OnlinePage(
                                 onBatchDownload = { chosen -> startBatchDownload(sheet, chosen) },
                                 onBatchRemoveOffline = { chosen -> removeOfflineTracks(chosen) },
                                 onReplace = { track -> openReplaceDialog(track) },
+                                sourceOptions = remember(report, choiceRevision, sheet.source) {
+                                    OnlineSourceRegistry.sourcesFor(sheet.source)
+                                        .map { it.ownerId to it.providerLabel }
+                                },
+                                selectedSourceOwner = remember(report, choiceRevision, sheet.source) {
+                                    OnlineSourceRegistry.preferredFor(sheet.source)
+                                },
+                                onChooseSource = { ownerId -> chooseSourceFor(sheet.source, ownerId) },
                                 toolState = listToolState,
                                 similarSheets = sheetSimilar,
                                 similarLoading = sheetSimilarLoading,
@@ -2273,6 +2329,16 @@ internal fun OnlinePage(
                                 },
                                 onBatchRemoveOffline = { chosen -> removeOfflineTracks(chosen) },
                                 toolState = listToolState,
+                                sourceOptions = remember(report, choiceRevision, board?.source) {
+                                    OnlineSourceRegistry.sourcesFor(board?.source.orEmpty())
+                                        .map { it.ownerId to it.providerLabel }
+                                },
+                                selectedSourceOwner = remember(report, choiceRevision, board?.source) {
+                                    OnlineSourceRegistry.preferredFor(board?.source.orEmpty())
+                                },
+                                onChooseSource = { ownerId ->
+                                    board?.source?.takeIf { it.isNotBlank() }?.let { chooseSourceFor(it, ownerId) }
+                                },
                             )
                         },
                     )
@@ -2341,6 +2407,24 @@ internal fun OnlinePage(
                     onPlay = { tracks, index -> playTracks(tracks, index, "搜索「${keyword}」") },
                     onFavorite = { toggleFavorite(it) },
                     onDownload = { startSingleDownload(it) },
+                    sourceOptions = remember(report, choiceRevision, selectedSource) {
+                        when (selectedSource) {
+                            "all", "local" -> null
+                            else -> OnlineSourceRegistry.sourcesFor(selectedSource)
+                                .map { it.ownerId to it.providerLabel }
+                        }
+                    },
+                    selectedSourceOwner = remember(report, choiceRevision, selectedSource) {
+                        when (selectedSource) {
+                            "all", "local" -> null
+                            else -> OnlineSourceRegistry.preferredFor(selectedSource)
+                        }
+                    },
+                    onChooseSource = if (selectedSource == "all" || selectedSource == "local") {
+                        null
+                    } else {
+                        { ownerId -> chooseSourceFor(selectedSource, ownerId) }
+                    },
                 )
             }
         }

@@ -82,9 +82,8 @@ internal fun LibraryDrawer(
     onOpenSettings: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    /** 阿里云盘页是否打开（v1.1.75：云盘页升为一级入口，与曲库视图互斥显示） */
+    /** 阿里云盘页是否打开（从设置 → 实验室进入，打开时抽屉内其余项不高亮） */
     aliyunActive: Boolean = false,
-    onOpenAliyun: () -> Unit = {},
     onOpenOnline: () -> Unit = {},
     /** 洛雪当前分区，用来高亮左侧「搜索 / 歌单 / 排行榜 / 音源管理」 */
     lxSection: LxSection = LxSection.SEARCH,
@@ -155,7 +154,6 @@ internal fun LibraryDrawer(
                     onOpenSettings = onOpenSettings,
                     onClose = onClose,
                     aliyunActive = aliyunActive,
-                    onOpenAliyun = onOpenAliyun,
                     onOpenOnline = onOpenOnline,
                     lxSection = lxSection,
                     onSelectLx = onSelectLx,
@@ -173,7 +171,6 @@ private fun DrawerPanel(
     onOpenSettings: () -> Unit,
     onClose: () -> Unit,
     aliyunActive: Boolean,
-    onOpenAliyun: () -> Unit,
     onOpenOnline: () -> Unit,
     lxSection: LxSection,
     onSelectLx: (LxSection) -> Unit,
@@ -219,7 +216,6 @@ private fun DrawerPanel(
                             dispatchDrawerItem(
                                 item = item,
                                 onSelectView = onSelectView,
-                                onOpenAliyun = onOpenAliyun,
                                 onOpenOnline = onOpenOnline,
                                 onSelectLx = onSelectLx,
                                 onOpenScanScope = onOpenScanScope,
@@ -237,7 +233,6 @@ private fun DrawerPanel(
 private fun dispatchDrawerItem(
     item: SourceMenuItem,
     onSelectView: (LibraryView) -> Unit,
-    onOpenAliyun: () -> Unit,
     onOpenOnline: () -> Unit,
     onSelectLx: (LxSection) -> Unit,
     onOpenScanScope: () -> Unit,
@@ -250,7 +245,6 @@ private fun dispatchDrawerItem(
             onOpenOnline()
             onSelectLx(item.section)
         }
-        SourceMenuItem.Aliyun -> onOpenAliyun()
         SourceMenuItem.ScanScope -> onOpenScanScope()
         SourceMenuItem.Settings -> onOpenSettings()
     }
@@ -261,7 +255,6 @@ private fun drawerItemLabel(item: SourceMenuItem): String = when (item) {
     SourceMenuItem.Home -> stringResource(R.string.home_entry)
     is SourceMenuItem.Library -> item.view.displayName()
     is SourceMenuItem.Lx -> stringResource(item.section.labelRes)
-    SourceMenuItem.Aliyun -> stringResource(R.string.drawer_aliyun)
     SourceMenuItem.ScanScope -> stringResource(R.string.drawer_scan_scope)
     SourceMenuItem.Settings -> stringResource(R.string.drawer_settings)
 }
@@ -281,7 +274,6 @@ private fun drawerItemIcon(item: SourceMenuItem) = when (item) {
         LxSection.LOCAL -> AppIcons.MusicNote
         LxSection.ARTISTS -> AppIcons.Person
     }
-    SourceMenuItem.Aliyun -> AppIcons.Cloud
     SourceMenuItem.ScanScope -> AppIcons.Folder
     SourceMenuItem.Settings -> AppIcons.Tune
 }

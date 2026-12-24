@@ -130,6 +130,10 @@ internal fun ArtistSection(
     currentKey: String? = null,
     /** 顶栏「更多」菜单共享的工具状态 */
     toolState: OnlineListToolState? = null,
+    /** 当前歌手所属平台可用的音源（首项由「自动（按顺序）」表达） */
+    sourceOptions: List<Pair<String, String>> = emptyList(),
+    selectedSourceOwner: String? = null,
+    onChooseSource: ((String?) -> Unit)? = null,
     gateway: ArtistGateway = ArtistGateway(),
 ) {
     LaunchedEffect(state.source, state.region, state.gender, state.submittedQuery, state.reloadTick) {
@@ -206,6 +210,9 @@ internal fun ArtistSection(
                     offlineKeys = offlineKeys,
                     currentKey = currentKey,
                     toolState = toolState,
+                    sourceOptions = sourceOptions,
+                    selectedSourceOwner = selectedSourceOwner,
+                    onChooseSource = onChooseSource,
                     gateway = gateway,
                 )
             }
@@ -550,6 +557,9 @@ private fun ArtistDetailPane(
     offlineKeys: Set<String> = emptySet(),
     currentKey: String? = null,
     toolState: OnlineListToolState? = null,
+    sourceOptions: List<Pair<String, String>> = emptyList(),
+    selectedSourceOwner: String? = null,
+    onChooseSource: ((String?) -> Unit)? = null,
     gateway: ArtistGateway,
 ) {
     val showAlbums = OnlineArtists.supportsAlbums(artist.source)
@@ -801,6 +811,14 @@ private fun ArtistDetailPane(
                                     }
                                 }
                                 // 列表工具已收进顶栏「更多」菜单，卡片内不再留工具行。
+                                if (onChooseSource != null || sourceOptions.isNotEmpty()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    InlineSourcePicker(
+                                        options = sourceOptions,
+                                        selected = selectedSourceOwner,
+                                        onChoose = { ownerId -> onChooseSource?.invoke(ownerId) },
+                                    )
+                                }
                             }
                         }
                     },
@@ -901,6 +919,14 @@ private fun ArtistDetailPane(
                                 }
                             }
                             // 列表工具已收进顶栏「更多」菜单，卡片内不再留工具行。
+                            if (onChooseSource != null || sourceOptions.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                InlineSourcePicker(
+                                    options = sourceOptions,
+                                    selected = selectedSourceOwner,
+                                    onChoose = { ownerId -> onChooseSource?.invoke(ownerId) },
+                                )
+                            }
                         }
                     }
                 },

@@ -62,8 +62,6 @@ internal fun HomeScreen(
     onOpenRecent: () -> Unit,
     onOpenMyLists: () -> Unit,
     onOpenRecentAdded: () -> Unit,
-    onOpenAllPlaylists: () -> Unit,
-    onOpenOnlineSearch: () -> Unit,
     onOpenOnlineSheets: () -> Unit,
     onOpenOnlineBoards: () -> Unit,
     onlineDiscovery: HomeOnlineUiState = HomeOnlineUiState(),
@@ -127,11 +125,6 @@ internal fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(Spacing.l),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    HomeSearchEntry(
-                        onClick = onSearch,
-                        modifier = Modifier.padding(horizontal = density.horizontalPadding, vertical = Spacing.s),
-                    )
-
                     HomeQuickActions(
                         onLocal = onOpenLocal,
                         onFavorites = onOpenFavorites,
@@ -158,7 +151,6 @@ internal fun HomeScreen(
                             allSongs = recent,
                             onPlay = { songs, index -> onPlaySongs(songs, index, recentLabel) },
                             onLongPress = onSongLongPress,
-                            onShowAll = onOpenRecent,
                         )
                     }
 
@@ -176,13 +168,11 @@ internal fun HomeScreen(
                         HomeMyPlaylists(
                             playlists = myPlaylists,
                             onOpenPlaylist = onOpenPlaylist,
-                            onShowAll = onOpenAllPlaylists,
                         )
                     }
 
                     HomeOnlineDiscovery(
                         discovery = onlineDiscovery,
-                        onSearch = onOpenOnlineSearch,
                         onSheets = onOpenOnlineSheets,
                         onBoards = onOpenOnlineBoards,
                         onOpenSheet = onOpenOnlineSheet,

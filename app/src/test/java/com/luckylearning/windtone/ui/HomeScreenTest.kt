@@ -108,8 +108,6 @@ class HomeScreenTest {
                     onOpenRecent = { rec.recent++ },
                     onOpenMyLists = { rec.myLists++ },
                     onOpenRecentAdded = {},
-                    onOpenAllPlaylists = { rec.myLists++ },
-                    onOpenOnlineSearch = { rec.searches++ },
                     onOpenOnlineSheets = { rec.sheets++ },
                     onOpenOnlineBoards = { rec.boards++ },
                     onlineDiscovery = discovery,
@@ -147,7 +145,9 @@ class HomeScreenTest {
     fun normalStateShowsRealSectionsAndFiresExistingNavigation() {
         val rec = render()
         compose.onNodeWithText("听风").assertIsDisplayed()
-        compose.onNodeWithText("搜索歌曲或歌手").assertIsDisplayed()
+        // 首页不再内嵌搜索输入框，只保留顶栏搜索图标作为入口
+        compose.onNodeWithText("搜索歌曲或歌手").assertDoesNotExist()
+        compose.onNodeWithContentDescription("搜索").assertIsDisplayed()
         listOf("本地音乐", "我喜欢", "我的列表").forEach {
             compose.onNodeWithText(it).assertIsDisplayed()
         }
@@ -159,19 +159,13 @@ class HomeScreenTest {
         compose.onNodeWithText("收藏的列表").assertIsDisplayed()
         compose.onNodeWithText("在线发现").assertExists()
 
-        compose.onNodeWithText("搜索歌曲或歌手").performClick()
+        compose.onNodeWithContentDescription("搜索").performClick()
         compose.waitForIdle()
         assertEquals("搜索入口回调", 1, rec.searches)
-        compose.onNodeWithText("浏览歌单").performScrollTo().performClick()
-        compose.waitForIdle()
-        assertEquals("在线歌单入口回调", 1, rec.sheets)
-        compose.onNodeWithText("排行榜").performScrollTo().performClick()
         compose.onNodeWithText("自建列表").performScrollTo().performClick()
         compose.onNodeWithText("历史曲目").performScrollTo().performClick()
         compose.waitForIdle()
 
-        assertEquals(1, rec.sheets)
-        assertEquals(1, rec.boards)
         assertEquals(10L, rec.selectedPlaylist?.id)
         assertEquals(listOf(historySong), rec.played?.first)
         assertEquals(0, rec.played?.second)
@@ -200,9 +194,9 @@ class HomeScreenTest {
     @Test
     fun noHistoryHidesRecentSectionWhileKeepingQuickEntry() {
         render(library = normalLibrary().copy(extraRecent = emptyList()))
-        // 「最近播放」只作为快捷入口出现一次，没有分区标题；「全部」只剩最近添加、我的歌单与在线热门歌单三处
+        // 「最近播放」只作为快捷入口出现一次，没有分区标题；「全部」只剩最近添加与在线热门歌单两处
         compose.onAllNodesWithText("最近播放").assertCountEquals(1)
-        compose.onAllNodesWithText("全部").assertCountEquals(3)
+        compose.onAllNodesWithText("全部").assertCountEquals(2)
         compose.onNodeWithText("新增曲目").assertIsDisplayed()
     }
 
@@ -218,12 +212,14 @@ class HomeScreenTest {
     }
 
     @Test
-    fun onlineDiscoveryOnlyShowsEntriesWithoutFakeCatalog() {
+    fun onlineDiscoveryWithoutCatalogShowsNoDuplicateEntriesOrFakeData() {
         render(library = normalLibrary().copy(extraRecent = emptyList(), extraRecentlyAdded = emptyList()))
-        compose.onNodeWithText("在线搜索").assertIsDisplayed()
-        compose.onNodeWithText("浏览歌单").assertIsDisplayed()
-        compose.onNodeWithText("排行榜").assertIsDisplayed()
-        // 无在线数据时只显示入口，不虚构歌单 / 榜单 / 播放量
+        // 同页同功能只保留一个入口：搜索走顶栏图标，歌单 / 榜单走内容区「全部」。
+        // 在线搜索 / 浏览歌单 / 排行榜 三个与顶栏或分区「全部」重复的快捷按钮已移除。
+        listOf("在线搜索", "浏览歌单", "排行榜").forEach {
+            compose.onNodeWithText(it).assertDoesNotExist()
+        }
+        // 无在线数据时也不虚构歌单 / 榜单 / 播放量
         listOf("飙升榜", "热歌榜", "新歌榜", "QQ音乐", "华语流行精选").forEach {
             compose.onNodeWithText(it).assertDoesNotExist()
         }
@@ -265,6 +261,15 @@ class HomeScreenTest {
         compose.waitForIdle()
         assertEquals("kw:123", "${rec.openedOnlineSheet?.source}:${rec.openedOnlineSheet?.id}")
         assertEquals(board, rec.openedOnlineBoard)
+
+        // 内容区「全部」是进入歌单页 / 排行榜页的唯一入口（与之前被移除的快捷按钮功能相同）
+        val allButtons = compose.onAllNodesWithText("全部")
+        // 顺序：热门歌单、在线榜单（最近播放 / 我的列表走顶部快捷方块，分区不再重复「全部」）
+        allButtons[0].performScrollTo().performClick()
+        compose.onAllNodesWithText("全部")[1].performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, rec.sheets)
+        assertEquals(1, rec.boards)
     }
 
     @Test
@@ -407,8 +412,6 @@ class HomeScreenTest {
                     onOpenRecent = {},
                     onOpenMyLists = {},
                     onOpenRecentAdded = {},
-                    onOpenAllPlaylists = {},
-                    onOpenOnlineSearch = {},
                     onOpenOnlineSheets = {},
                     onOpenOnlineBoards = {},
                     onlineDiscovery = discoveryState.value,

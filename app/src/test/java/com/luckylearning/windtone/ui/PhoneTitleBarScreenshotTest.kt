@@ -55,7 +55,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * 手机顶栏：标题和「已加载 N 个音源」跟返回 / 菜单同一行。
+ * 手机顶栏：标题和「已加载 N 个平台」跟返回 / 菜单同一行。
  *
  * 画在应用自己的 Surface 里，白天 / 黑夜的文字色跟真机一致。
  * 360dp 是普通手机里偏窄的一档，左右都有按钮时最容易把标题挤掉。
@@ -272,7 +272,7 @@ class PhoneTitleBarScreenshotTest {
     }
 }
 
-private const val countLabel = "已加载 6 个音源"
+private const val countLabel = "已加载 6 个平台"
 
 private val titles = listOf(
     "搜索",
@@ -440,7 +440,7 @@ private fun SourcesSlice() {
         ),
         onChooseSource = { _, _ -> },
         onMove = { _, _ -> },
-        onImport = { _, _ -> },
+        onImport = { _, _ -> ImportOutcome.Success("示例源") },
         onToggle = {},
         onDelete = {},
         onReload = {},

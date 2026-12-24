@@ -252,8 +252,9 @@ fun MainScreen(
         mutableStateOf(LxBackStack.root())
     }
     val topSection = lxStack.lastOrNull()?.section ?: LxSection.HOME
-    val showHome = topSection == LxSection.HOME
-    val showLocalLibrary = topSection == LxSection.LOCAL
+    // 云盘页优先于首页 / 本地曲库：从设置 → 实验室打开时，即使当前停在首页也能立刻展示
+    val showHome = !showAliyun && topSection == LxSection.HOME
+    val showLocalLibrary = !showAliyun && topSection == LxSection.LOCAL
     val showOnline = !showHome && !showAliyun && !showLocalLibrary
     // 首页滚动位置由根组合持有：进出详情 / 播放页 / 在线分区再返回都保留原位置
     val homeListState = rememberLazyListState()
@@ -720,10 +721,11 @@ fun MainScreen(
                     navigate(LxBackStack.open(lxStack, LxSection.LOCAL))
                 },
                 onOpenSettings = { settingsEntryPage = SettingsPage.ROOT; drawerOpen = false; showSettings = true },
-                onOpenAliyun = { showAliyun = true },
                 onOpenOnline = { navigate(LxBackStack.select(lxStack, LxSection.SHEETS)) },
                 onSelectLx = { section ->
                     // 分区切换统一走 navigate：抽屉 / 车机左导航与发现页快捷入口同一路径。
+                    // 云盘页打开时切换分区也要退出云盘，否则点了菜单界面看起来没反应。
+                    showAliyun = false
                     navigate(LxBackStack.select(lxStack, section))
                 },
                 onOpenScanScope = { showScanScope = true },
@@ -794,8 +796,6 @@ fun MainScreen(
                         onOpenRecent = { openVirtualFromOutside(VirtualPlaylist.RECENT) },
                         onOpenMyLists = { navigate(LxBackStack.select(lxStack, LxSection.MINE)) },
                         onOpenRecentAdded = { openVirtualFromOutside(VirtualPlaylist.RECENTLY_ADDED) },
-                        onOpenAllPlaylists = { navigate(LxBackStack.select(lxStack, LxSection.MINE)) },
-                        onOpenOnlineSearch = { navigate(LxBackStack.select(lxStack, LxSection.SEARCH)) },
                         onOpenOnlineSheets = { navigate(LxBackStack.select(lxStack, LxSection.SHEETS)) },
                         onOpenOnlineBoards = { navigate(LxBackStack.select(lxStack, LxSection.BOARDS)) },
                         onlineDiscovery = homeOnline,
@@ -856,6 +856,7 @@ fun MainScreen(
                         onPlayNext = { playerVm.playNext(it) },
                         onPlayNextAll = { playerVm.playNextAll(it) },
                         onEnqueueAll = { playerVm.enqueue(it) },
+                        onReloadOnlineSource = playerVm::reloadOnlineSource,
                         currentKey = player.current?.stableKey,
                         isPlaying = player.isPlaying,
                         onOpenDrawer = { drawerOpen = true },
@@ -1121,6 +1122,12 @@ fun MainScreen(
                         showSettings = false
                         crashLogText = null
                         showDownloadManager = true
+                    },
+                    // 云盘唯一入口：设置 → 实验室功能；关掉设置层后展示云盘页
+                    onOpenAliyun = {
+                        showSettings = false
+                        crashLogText = null
+                        showAliyun = true
                     },
                     onDynamicTheme = { dynamicThemeOn = it; playerVm.setDynamicTheme(it) },
                     onMaterialYou = { materialYouOn = it; playerVm.setMaterialYou(it) },

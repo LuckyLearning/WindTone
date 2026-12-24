@@ -93,6 +93,7 @@ class SettingsScreenTest {
         onOpenStats: () -> Unit = {},
         onOpenReport: () -> Unit = {},
         onOpenPlayer: () -> Unit = {},
+        onOpenAliyun: () -> Unit = {},
     ) {
         compose.setContent {
             MusicPlayerTheme {
@@ -108,6 +109,7 @@ class SettingsScreenTest {
                     crashLogCount = 0,
                     crashLogText = null,
                     onClose = {},
+                    onOpenAliyun = onOpenAliyun,
                     onDynamicTheme = {},
                     onThemeMode = onThemeMode,
                     onCarMode = onCarMode,
@@ -340,6 +342,19 @@ class SettingsScreenTest {
             compose.waitForIdle()
             compose.onNodeWithText("常用").performScrollTo().assertIsDisplayed()
         }
+    }
+
+    /** 阿里云盘不再占抽屉 / 车机一级入口，唯一入口在设置 → 实验室功能。 */
+    @Test
+    fun labPageHostsAliyunEntryAndFiresCallback() {
+        var opened = false
+        render(onOpenAliyun = { opened = true })
+        compose.onNodeWithText("实验室功能").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("阿里云盘").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("阿里云盘").performClick()
+        compose.waitForIdle()
+        assertTrue("点阿里云盘应触发打开回调", opened)
     }
 
     /** v1.3.84 P2：搜索命中副标题带组名，点击仍直达原页面。 */

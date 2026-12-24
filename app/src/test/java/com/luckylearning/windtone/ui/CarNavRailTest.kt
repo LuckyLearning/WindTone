@@ -51,7 +51,6 @@ class CarNavRailTest {
     private fun render(
         current: LibraryView = LibraryView.SONGS,
         aliyunActive: Boolean = false,
-        onOpenAliyun: () -> Unit = {},
         onSelect: (LibraryView) -> Unit = {},
         onOpenSettings: () -> Unit = {},
         onOpenScanScope: () -> Unit = {},
@@ -66,7 +65,6 @@ class CarNavRailTest {
                     onSelect = onSelect,
                     onOpenSettings = onOpenSettings,
                     aliyunActive = aliyunActive,
-                    onOpenAliyun = onOpenAliyun,
                     onOpenScanScope = onOpenScanScope,
                     onlineActive = onlineActive,
                     lxSection = lxSection,
@@ -78,26 +76,18 @@ class CarNavRailTest {
     }
 
     @Test
-    fun `96dp图标栏渲染七个一级入口且本地视图不进栏`() {
+    fun `96dp图标栏渲染六个一级入口且本地视图不进栏`() {
         render()
-        listOf("搜索", "歌单", "排行榜", "我的列表", aliyunLabel, scanLabel, settingsLabel).forEach {
+        listOf("搜索", "歌单", "排行榜", "我的列表", scanLabel, settingsLabel).forEach {
             compose.onNodeWithText(it).assertIsDisplayed()
         }
         compose.onNodeWithText(viewLabel(LibraryView.SONGS)).assertDoesNotExist()
         compose.onNodeWithText("音源管理").assertDoesNotExist()
+        // 阿里云盘收进设置 → 实验室，不再占左导航一级入口
+        compose.onNodeWithText(aliyunLabel).assertDoesNotExist()
         compose.onNodeWithTag("car_nav_rail").assertWidthIsEqualTo(96.dp)
         // 触控目标：单项高度 ≥ 76dp
         compose.onNodeWithText("搜索").assertHeightIsAtLeast(76.dp)
-    }
-
-    @Test
-    fun `云盘入口可点击`() {
-        var opened = false
-        render(aliyunActive = true, onOpenAliyun = { opened = true })
-        compose.onNodeWithText(aliyunLabel).assertIsDisplayed()
-        compose.onNodeWithText(aliyunLabel).performClick()
-        compose.waitForIdle()
-        assertTrue("点云盘应打开阿里云盘页", opened)
     }
 
     @Test
@@ -117,7 +107,6 @@ class CarNavRailTest {
         render(onlineActive = true, lxSection = LxSection.SEARCH)
         compose.onNodeWithText("搜索").assertIsSelected()
         compose.onNodeWithText("歌单").assertIsNotSelected()
-        compose.onNodeWithText(aliyunLabel).assertIsNotSelected()
         compose.onNodeWithText(settingsLabel).assertIsNotSelected()
     }
 

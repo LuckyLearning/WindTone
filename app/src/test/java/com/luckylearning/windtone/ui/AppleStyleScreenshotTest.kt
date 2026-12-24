@@ -96,7 +96,6 @@ class AppleStyleScreenshotTest {
                             onSelectView = {},
                             onOpenScanScope = {},
                             onOpenSettings = {},
-                            onOpenAliyun = {},
                             onOpenOnline = {},
                             onSelectLx = {},
                             lxSection = LxSection.SHEETS,
@@ -136,8 +135,10 @@ class AppleStyleScreenshotTest {
                 .forEach { compose.onNodeWithText(it, substring = true).assertExists() }
             page = 0
             compose.waitForIdle()
-            listOf("搜索", "歌单", "排行榜", "我的列表", "阿里云盘", "扫描范围", "设置")
+            listOf("搜索", "歌单", "排行榜", "我的列表", "扫描范围", "设置")
                 .forEach { compose.onNodeWithText(it, substring = true).assertExists() }
+            // 阿里云盘已收进设置 → 实验室，不再出现在抽屉
+            compose.onNodeWithText("阿里云盘", substring = true).assertDoesNotExist()
             page = 2
             compose.waitForIdle()
             // 歌单详情头部两行：第一行「播放全部 + 随机播放」，第二行「更新 / 取消收进 / 订阅 / 下载」。
@@ -588,7 +589,7 @@ private fun SourcesPage() {
             ),
             onChooseSource = { _, _ -> },
             onMove = { _, _ -> },
-            onImport = { _, _ -> },
+            onImport = { _, _ -> ImportOutcome.Success("示例源") },
             onToggle = {},
             onDelete = {},
             onReload = {},

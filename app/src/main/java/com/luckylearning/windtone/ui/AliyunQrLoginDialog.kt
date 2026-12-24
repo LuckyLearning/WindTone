@@ -163,6 +163,7 @@ internal fun AliyunQrLoginDialog(
                 waitedSeconds = waitedSeconds,
                 pollFailures = pollFailures,
                 pollError = pollError,
+                onOpenApp = { openAliyunPan(context) },
                 onOpenWebTool = {
                     runCatching {
                         context.startActivity(
@@ -199,6 +200,7 @@ private fun QrLoginContent(
     waitedSeconds: Int,
     pollFailures: Int,
     pollError: String?,
+    onOpenApp: () -> Unit,
     onOpenWebTool: () -> Unit,
 ) {
     Column(
@@ -268,6 +270,14 @@ private fun QrLoginContent(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                // 单机时二维码就在本机屏幕上：先截屏，再点这里打开阿里云盘 App，
+                // 到「扫一扫 → 相册」识别截图。按钮只在扫码弹层出现，不占未登录页主流程。
+                TextButton(
+                    onClick = onOpenApp,
+                    modifier = Modifier.padding(top = 2.dp),
+                ) {
+                    Text(stringResource(R.string.aqr_open_app))
+                }
             }
         }
     }

@@ -91,15 +91,13 @@ internal fun HomeRecentTracks(
     allSongs: List<Song>,
     onPlay: (List<Song>, Int) -> Unit,
     onLongPress: (Song) -> Unit,
-    onShowAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = adaptiveDensity()
     Column(modifier = modifier.fillMaxWidth()) {
+        // 不再挂「全部」：上方快捷方块「最近播放」是进入完整列表的唯一入口
         HomeSectionHeader(
             title = stringResource(R.string.home_section_recent),
-            allLabel = stringResource(R.string.home_action_all),
-            onAll = onShowAll,
         )
         HomeHorizontalSongs(
             visibleSongs = visibleSongs,

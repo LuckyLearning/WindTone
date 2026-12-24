@@ -26,10 +26,6 @@ sealed class SourceMenuItem {
         override val id: String = "lx:${section.name}"
     }
 
-    data object Aliyun : SourceMenuItem() {
-        override val id: String = "aliyun"
-    }
-
     data object ScanScope : SourceMenuItem() {
         override val id: String = "scan"
     }
@@ -70,7 +66,7 @@ object SourceMenus {
         ),
         SourceMenuGroup(
             R.string.drawer_group_more,
-            listOf(SourceMenuItem.Aliyun, SourceMenuItem.ScanScope, SourceMenuItem.Settings),
+            listOf(SourceMenuItem.ScanScope, SourceMenuItem.Settings),
         )
     )
 
@@ -88,8 +84,6 @@ object SourceMenus {
             !aliyunActive && lxSection != LxSection.HOME && item.view == currentView
         is SourceMenuItem.Lx ->
             !aliyunActive && item.section == lxSection
-        SourceMenuItem.Aliyun ->
-            aliyunActive
         SourceMenuItem.ScanScope, SourceMenuItem.Settings -> false
     }
 

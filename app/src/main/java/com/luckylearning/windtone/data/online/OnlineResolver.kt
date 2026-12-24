@@ -79,8 +79,9 @@ object OnlineUrlMemo {
 
     @Synchronized
     fun clear() {
-        if (map.isEmpty()) return
         map.clear()
+        // 即使表原本是空的也要 +1：列表行的音质标签用 remember(stableKey, revision) 缓存，
+        // 换音源后需要这个计数变化才会按新音源重新计算（新会话里表本来就是空的）。
         revision.intValue++
     }
 }

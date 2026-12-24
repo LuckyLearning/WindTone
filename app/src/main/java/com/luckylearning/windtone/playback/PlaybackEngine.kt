@@ -2066,6 +2066,14 @@ class PlaybackEngine(
         }
     }
 
+    override fun reloadOnlineSource() {
+        val mediaId = controller?.currentMediaItem?.mediaId ?: _player.value.current?.stableKey ?: return
+        if (!OnlineKeys.isOnlineKey(mediaId)) return
+        scope.launch {
+            runCatching { reloadCurrentOnlineAtQuality(mediaId, prefs.onlineQuality) }
+        }
+    }
+
     override fun setOnlineQuality(qualityId: String) {
         val normalized = qualityId.takeIf { it in QUALITY_IDS } ?: ""
         prefs.onlineQuality = normalized

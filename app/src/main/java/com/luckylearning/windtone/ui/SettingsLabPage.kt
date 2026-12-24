@@ -21,15 +21,17 @@ import com.luckylearning.windtone.lyrics.LockScreenLyricPublisher
  * 设置子页：实验室功能（v1.1.80 新增）。
  *
  * 口径（用户）：**还没定型的功能先放进来跑一段时间**，确认可用、不会误伤老用户之后，
- * 再升成主页分类卡或并进对应分类。首批收纳：
- *  - 在线播放（缓存上限 / 收听报告仍在打磨，且依赖云盘接口的稳定性）
+ * 再升成主页分类卡或并进对应分类。当前收纳：
+ *  - 阿里云盘（网盘播放尚未定型，入口收进实验室，不再占抽屉 / 车机一级入口）
  *  - 调整菜单顺序（纯个性化排序，用得少）
+ *  - 车载蓝牙歌词（AVRCP 标题歌词实验项）
  *
  * 与正式分类的区别只体现在文案上，不搞另一套交互 —— 用户不该为了「实验」多学一遍。
  */
 @Composable
 internal fun SettingsLabPage(
     onOpenMenuOrder: () -> Unit,
+    onOpenAliyun: () -> Unit,
 ) {
     SectionTitle(stringResource(R.string.set_lab_title))
     Text(
@@ -41,6 +43,13 @@ internal fun SettingsLabPage(
 
     // 「在线播放」已于 2026-11-25 提升为设置主页的一级卡（在线能力是常用项），
     // 不再从实验室进 —— 这里只留真正的实验项。
+    ActionRow(
+        title = stringResource(R.string.drawer_aliyun),
+        subtitle = stringResource(R.string.set_lab_aliyun_subtitle),
+        onClick = onOpenAliyun,
+        trailing = stringResource(R.string.set_tag_experimental),
+        chevron = true,
+    )
     ActionRow(
         title = stringResource(R.string.set_lab_menu_order_title),
         subtitle = stringResource(R.string.set_lab_menu_order_subtitle),

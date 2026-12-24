@@ -120,7 +120,7 @@ class OnlinePageNavTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("从网址导入").assertIsDisplayed()
+        compose.onNodeWithText("导入音源").assertIsDisplayed()
         compose.onNodeWithText("搜索歌曲或歌手").assertDoesNotExist()
     }
 }

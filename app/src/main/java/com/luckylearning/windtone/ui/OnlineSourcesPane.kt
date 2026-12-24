@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,12 +14,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,36 +37,51 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.BuiltInSearch
-import com.luckylearning.windtone.data.online.source.OnlineSourceRegistry
 import com.luckylearning.windtone.data.online.script.LxLoadReport
 import com.luckylearning.windtone.data.online.script.LxScript
 import com.luckylearning.windtone.data.online.script.LxScriptSource
+import com.luckylearning.windtone.data.online.source.OnlineSourceRegistry
+import com.luckylearning.windtone.ui.theme.Radius
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
-import java.util.concurrent.TimeUnit
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+
+/** 超过这个长度的输入视为整份脚本文本，不再塞进输入框（脚本常 600KB，直接渲染会卡顿）。 */
+private const val MAX_INLINE_CODE = 4000
+
+/** 导入音源的结果：成功带音源名用于提示，失败带可直接显示给用户的原因。 */
+internal sealed interface ImportOutcome {
+    data class Success(val name: String) : ImportOutcome
+    data class Failure(val message: String) : ImportOutcome
+}
 
 /**
- * 音源管理：导入 / 启停 / 排序 / 「某平台用哪份脚本」。
+ * 音源管理：导入 / 启停 / 排序 / 「某个平台用哪份音源脚本」。
  *
- * 为什么要有「排序」和「平台选择」两套东西：
- *  - **排序**决定默认顺序（自动模式下第一个能取到地址的脚本胜出）；
- *  - **平台选择**是洛雪里「音源」那个下拉的手动覆盖 —— 同一个平台装了两份脚本、
- *    其中一份对某类歌（比如无损）更全时，用户可以在不改顺序的前提下只给这个平台换人。
+ * 术语（与界面一致）：
+ *  - **平台**：酷我 / 酷狗 / QQ / 网易云 / 咪咕，歌单和歌曲的归属；
+ *  - **音源**：用户从 JS 导入的脚本（如 fish_music、幻音音源），一个脚本可以同时给多个平台供链。
+ *
+ * 为什么要有「排序」和「平台音源」两套东西：
+ *  - **排序**决定同一平台的默认顺序（自动模式下第一个能取到地址的音源胜出）；
+ *  - **平台音源**是手动覆盖 —— 同一个平台装了两份音源、其中一份对某类歌（比如无损）
+ *    更全时，用户可以在不改顺序的前提下只给这个平台换一份。
  * 两者叠加后的实际顺序由 `OnlineSourceRegistry.candidates` 给出，与本页展示一致。
  */
 @Composable
@@ -66,12 +91,70 @@ internal fun SourceManagerPage(
     choices: List<PlatformChoice>,
     onChooseSource: (platform: String, ownerId: String?) -> Unit,
     onMove: (LxScript, Int) -> Unit,
-    onImport: (String, Boolean) -> Unit,
+    onImport: suspend (text: String, isUrl: Boolean) -> ImportOutcome,
     onToggle: (LxScript) -> Unit,
     onDelete: (LxScript) -> Unit,
     onReload: () -> Unit,
 ) {
     var text by remember { mutableStateOf("") }
+    var pastedCode by remember { mutableStateOf<String?>(null) }
+    var importing by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
+    val clipboardEmptyMsg = stringResource(R.string.online_import_clipboard_empty)
+    val networkErrMsg = stringResource(R.string.online_import_error_network)
+
+    val pasted = pastedCode
+    val draft = pasted ?: text.trim()
+    val isUrl = pasted == null && looksLikeUrl(text)
+
+    fun clearDraft() {
+        text = ""
+        pastedCode = null
+        error = null
+    }
+
+    fun pasteFromClipboard() {
+        val clip = clipboard.getText()?.text?.trim().orEmpty()
+        if (clip.isEmpty()) {
+            error = clipboardEmptyMsg
+            return
+        }
+        error = null
+        if (clip.length > MAX_INLINE_CODE && !looksLikeUrl(clip)) {
+            pastedCode = clip
+            text = ""
+        } else {
+            pastedCode = null
+            text = clip
+        }
+    }
+
+    fun submit() {
+        val input = pasted ?: text.trim()
+        if (importing || input.isBlank()) return
+        importing = true
+        error = null
+        scope.launch {
+            val outcome = try {
+                onImport(input, isUrl)
+            } catch (t: Throwable) {
+                ImportOutcome.Failure(t.message ?: networkErrMsg)
+            }
+            when (outcome) {
+                is ImportOutcome.Success -> {
+                    text = ""
+                    pastedCode = null
+                }
+                is ImportOutcome.Failure -> error = outcome.message
+            }
+            importing = false
+        }
+    }
+
+    val loadedByOwner = OnlineSourceRegistry.all.groupBy { it.ownerId }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -84,9 +167,9 @@ internal fun SourceManagerPage(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        stringResource(R.string.online_source_loaded, report.sources.size),
+                        stringResource(R.string.online_source_loaded, report.scripts, report.sources.size),
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -112,29 +195,152 @@ internal fun SourceManagerPage(
             }
         }
 
-        // 导入：输入框与两个入口合在一张卡里
+        // 导入音源：一个输入框自动识别链接 / 脚本文本，粘贴与导入分开，导入中锁定输入
+        LxSectionTitle(stringResource(R.string.online_import_title))
         LxCard(contentPadding = PaddingValues(14.dp)) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text(stringResource(R.string.online_source_url_hint)) },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                shape = RoundedCornerShape(Radius.m),
+            Text(
+                stringResource(R.string.online_import_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    onClick = { onImport(text, true) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            Spacer(Modifier.height(8.dp))
+            if (pasted != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Radius.s))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.online_import_url))
+                    Icon(
+                        Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(
+                            R.string.online_import_pasted_code,
+                            "${(pasted.length / 1024).coerceAtLeast(1)} KB",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TextButton(
+                        enabled = !importing,
+                        onClick = { clearDraft() },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text(stringResource(R.string.online_import_clear), style = MaterialTheme.typography.labelSmall)
+                    }
                 }
+            } else {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { value ->
+                        if (!importing) {
+                            error = null
+                            if (value.length > MAX_INLINE_CODE && !looksLikeUrl(value)) {
+                                // 整份脚本直接折叠成一条摘要，避免输入框逐帧排版几十万字符
+                                pastedCode = value
+                                text = ""
+                            } else {
+                                text = value
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.online_import_placeholder),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        )
+                    },
+                    enabled = !importing,
+                    minLines = if (isUrl) 1 else 2,
+                    maxLines = if (isUrl) 1 else 5,
+                    shape = RoundedCornerShape(Radius.m),
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    trailingIcon = if (text.isNotEmpty() && !importing) {
+                        {
+                            IconButton(onClick = { clearDraft() }, modifier = Modifier.size(36.dp)) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.online_import_clear),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
+            error?.let { message ->
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 TextButton(
-                    onClick = { onImport(text, false) },
+                    onClick = { pasteFromClipboard() },
+                    enabled = !importing,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Text(stringResource(R.string.online_import_code))
+                    Text(stringResource(R.string.online_import_paste))
+                }
+                Button(
+                    onClick = { submit() },
+                    enabled = draft.isNotBlank() && !importing,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(Radius.m),
+                    contentPadding = PaddingValues(vertical = 10.dp),
+                ) {
+                    if (importing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.online_import_busy))
+                    } else {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        val actionRes = when {
+                            draft.isBlank() -> R.string.online_import_action
+                            isUrl -> R.string.online_import_action_url
+                            else -> R.string.online_import_action_code
+                        }
+                        Text(stringResource(actionRes))
+                    }
                 }
             }
         }
@@ -169,65 +375,97 @@ internal fun SourceManagerPage(
         } else {
             LxCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
                 scripts.forEachIndexed { index, script ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (script.enabled) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                ),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                script.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                    val failed = report.errors.any { it.startsWith("${script.name}:") }
+                    val platforms = loadedByOwner[script.id]
+                        .orEmpty()
+                        .map { shortPlatformName(it.id) }
+                        .distinct()
+                    val statusText = when {
+                        failed -> stringResource(R.string.online_source_load_failed)
+                        script.enabled -> stringResource(R.string.online_source_enabled)
+                        else -> stringResource(R.string.online_source_disabled)
+                    }
+                    val version = script.version.trim().takeIf { it.isNotEmpty() }
+                        ?.let { if (it.startsWith("v", ignoreCase = true)) it else "v$it" }
+                    val subtitle = listOfNotNull(
+                        platforms.takeIf { it.isNotEmpty() }?.joinToString(" / "),
+                        statusText,
+                        version,
+                    ).joinToString(" · ")
+                    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Box(
+                                Modifier
+                                    .padding(top = 6.dp)
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            failed -> MaterialTheme.colorScheme.error
+                                            script.enabled -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                        },
+                                    ),
                             )
-                            Text(
-                                if (script.enabled) stringResource(R.string.online_source_enabled)
-                                else stringResource(R.string.online_source_disabled),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    script.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (failed) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
+                        // 操作单独占一行，名称与支持平台 / 版本 / 状态不再被按钮挤到截断。
                         // 顺序即优先级（自动模式下先试上面的）；只有停用的脚本也不影响顺序语义
-                        TextButton(
-                            enabled = index > 0,
-                            onClick = { onMove(script, -1) },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(stringResource(R.string.move_up), style = MaterialTheme.typography.labelSmall)
-                        }
-                        TextButton(
-                            enabled = index < scripts.lastIndex,
-                            onClick = { onMove(script, 1) },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                        ) {
-                            Text(stringResource(R.string.move_down), style = MaterialTheme.typography.labelSmall)
-                        }
-                        TextButton(
-                            onClick = { onToggle(script) },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                if (script.enabled) stringResource(R.string.off)
-                                else stringResource(R.string.on),
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                        IconButton(onClick = { onDelete(script) }, modifier = Modifier.size(38.dp)) {
-                            Icon(
-                                Icons.Filled.Delete,
-                                stringResource(R.string.delete),
-                                modifier = Modifier.size(20.dp),
-                            )
+                            TextButton(
+                                enabled = index > 0,
+                                onClick = { onMove(script, -1) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(stringResource(R.string.move_up), style = MaterialTheme.typography.labelSmall)
+                            }
+                            TextButton(
+                                enabled = index < scripts.lastIndex,
+                                onClick = { onMove(script, 1) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(stringResource(R.string.move_down), style = MaterialTheme.typography.labelSmall)
+                            }
+                            TextButton(
+                                onClick = { onToggle(script) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    if (script.enabled) stringResource(R.string.off)
+                                    else stringResource(R.string.on),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                            IconButton(onClick = { onDelete(script) }, modifier = Modifier.size(38.dp)) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    stringResource(R.string.delete),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
                     if (index != scripts.lastIndex) {
@@ -246,10 +484,10 @@ internal fun SourceManagerPage(
 }
 
 /**
- * 「某个平台用哪份脚本」的一行。
+ * 「某个平台用哪份音源」的一行。
  *
- * 只有一个候选时不摆下拉（选择没有意义，摆出来反而让人以为还有别的）；
- * 多个候选时点开是「自动 / 各脚本」，与洛雪的音源下拉同义。
+ * 只有一个候选时直接显示音源名（没有可选性，不再摆一个禁用下拉让人误以为能点）；
+ * 多个候选时点开是「自动 / 各音源」，即跨平台用的音源切换入口。
  */
 @Composable
 internal fun PlatformSourceRow(
@@ -264,25 +502,128 @@ internal fun PlatformSourceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(choice.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (choice.options.size > 1) {
+            Box {
+                TextButton(
+                    onClick = { expanded = true },
+                ) { Text(selectedLabel) }
+                AppMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.online_source_auto)) },
+                        onClick = {
+                            expanded = false
+                            onChoose(choice.platform, null)
+                        },
+                    )
+                    choice.options.forEach { (ownerId, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                expanded = false
+                                onChoose(choice.platform, ownerId)
+                            },
+                        )
+                    }
+                }
+            }
+        } else {
+            Text(
+                choice.options.firstOrNull()?.second.orEmpty(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .widthIn(max = 170.dp)
+                    .padding(end = 10.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 详情页（歌单 / 榜单等）里就地切换当前平台音源的胶囊。
+ *
+ * 不弹整页：点开就是「自动 + 各音源」，选完立刻生效并回写当前音源名；
+ * 选项为空（还没导入任何音源）时只显示「未导入音源」的静态胶囊。
+ */
+@Composable
+internal fun InlineSourcePicker(
+    options: List<Pair<String, String>>,
+    selected: String?,
+    onChoose: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    // 手选的脚本若已停用 / 删除（如刚在管理页操作完但还没重载），按注册表同样的口径回落到自动
+    val active = selected?.takeIf { owner -> options.any { it.first == owner } }
+    val effective = options.firstOrNull { it.first == active }?.second ?: options.firstOrNull()?.second
+    val label = when {
+        options.isEmpty() -> stringResource(R.string.online_source_none)
+        active == null -> stringResource(R.string.online_source_auto_with, effective.orEmpty())
+        else -> effective.orEmpty()
+    }
+    Row(
+        modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.online_sheet_source_label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(8.dp))
         Box {
-            TextButton(
-                enabled = choice.options.size > 1,
-                onClick = { expanded = true },
-            ) { Text(selectedLabel) }
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(Radius.pill))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(enabled = options.isNotEmpty()) { expanded = true }
+                    .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (options.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 220.dp),
+                )
+                if (options.isNotEmpty()) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.online_sheet_source_switch),
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             AppMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.online_source_auto)) },
+                    trailingIcon = {
+                        if (active == null) {
+                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    },
                     onClick = {
                         expanded = false
-                        onChoose(choice.platform, null)
+                        onChoose(null)
                     },
                 )
-                choice.options.forEach { (ownerId, label) ->
+                options.forEach { (ownerId, name) ->
                     DropdownMenuItem(
-                        text = { Text(label) },
+                        text = { Text(name) },
+                        trailingIcon = {
+                            if (active == ownerId) {
+                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                        },
                         onClick = {
                             expanded = false
-                            onChoose(choice.platform, ownerId)
+                            onChoose(ownerId)
                         },
                     )
                 }
@@ -291,14 +632,14 @@ internal fun PlatformSourceRow(
     }
 }
 
-/** 音源管理里「某个平台用哪份脚本」的一行 */
+/** 音源管理里「某个平台用哪份音源」的一行 */
 internal data class PlatformChoice(
     val platform: String,
     /** 平台显示名（酷我音乐 / QQ 音乐 …） */
     val title: String,
     /** 用户手选的 ownerId；null = 自动（按脚本顺序） */
     val selected: String?,
-    /** ownerId → 脚本名 */
+    /** ownerId → 音源名 */
     val options: List<Pair<String, String>>,
 )
 
@@ -321,6 +662,24 @@ internal fun platformChoices(): List<PlatformChoice> =
 /** 平台名：内置搜索认识的四家用它的表，其余（wy / xm）用脚本源的中文名 */
 internal fun platformTitle(id: String): String =
     BuiltInSearch.SOURCE_NAMES[id] ?: LxScriptSource.DISPLAY_NAMES[id] ?: id
+
+/** 平台短名，用于音源行的「支持平台」摘要 */
+internal fun shortPlatformName(id: String): String = when (id) {
+    "kw" -> "酷我"
+    "kg" -> "酷狗"
+    "tx" -> "QQ"
+    "wy" -> "网易云"
+    "mg" -> "咪咕"
+    "qs" -> "汽水"
+    else -> platformTitle(id)
+}
+
+/** 输入是否为单个链接（没有换行和空白），用于自动切换导入方式 */
+internal fun looksLikeUrl(raw: String): Boolean {
+    val t = raw.trim()
+    if (t.isEmpty() || t.any { it.isWhitespace() }) return false
+    return t.startsWith("http://", ignoreCase = true) || t.startsWith("https://", ignoreCase = true)
+}
 
 internal suspend fun downloadScript(url: String): String? = withContext(Dispatchers.IO) {
     runCatching {

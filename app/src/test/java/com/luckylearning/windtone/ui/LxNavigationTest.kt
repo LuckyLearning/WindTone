@@ -98,11 +98,12 @@ class LxNavigationTest {
     fun unifiedMenuHasEverySectionOnce() {
         val expected = listOf(
             "home", "lx:SEARCH", "lx:SHEETS", "lx:BOARDS", "lx:MINE",
-            "aliyun", "scan", "settings",
+            "scan", "settings",
         )
         assertEquals(expected, SourceMenus.ids())
-        // 音源管理已收进设置，不再占一级入口。
+        // 音源管理、阿里云盘已收进设置，不再占一级入口。
         assertFalse(expected.contains("lx:SOURCES"))
+        assertFalse(expected.contains("aliyun"))
     }
 
     @Test
@@ -120,11 +121,9 @@ class LxNavigationTest {
         assertFalse(
             SourceMenus.isSelected(search, LibraryView.SONGS, false, LxSection.BOARDS),
         )
-        assertTrue(
-            SourceMenus.isSelected(SourceMenuItem.Aliyun, LibraryView.SONGS, true, LxSection.SEARCH),
-        )
+        // 云盘打开时在线分区不高亮，抽屉里也不再有任何选中项
         assertFalse(
-            SourceMenus.isSelected(SourceMenuItem.Aliyun, LibraryView.SONGS, false, LxSection.SEARCH),
+            SourceMenus.isSelected(search, LibraryView.SONGS, true, LxSection.SEARCH),
         )
     }
 

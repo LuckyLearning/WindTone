@@ -42,7 +42,6 @@ import kotlinx.coroutines.flow.StateFlow
 data class AdaptiveNavActions(
     val onSelectView: (LibraryView) -> Unit,
     val onOpenSettings: () -> Unit,
-    val onOpenAliyun: () -> Unit,
     /** 洛雪源页（在线音乐 → 洛雪音源） */
     val onOpenOnline: () -> Unit = {},
     /** 洛雪分区：搜索 / 歌单 / 排行榜 / 音源管理。抽屉和车机左导航共用。 */
@@ -66,7 +65,6 @@ fun AdaptiveNavRail(
         onSelect = actions.onSelectView,
         onOpenSettings = actions.onOpenSettings,
         aliyunActive = aliyunActive,
-        onOpenAliyun = actions.onOpenAliyun,
         onOpenScanScope = actions.onOpenScanScope,
         onlineActive = onlineActive,
         onOpenOnline = actions.onOpenOnline,
@@ -94,7 +92,6 @@ fun AdaptiveNavDrawer(
         onOpenSettings = actions.onOpenSettings,
         onClose = actions.onClose,
         aliyunActive = aliyunActive,
-        onOpenAliyun = actions.onOpenAliyun,
         onOpenOnline = actions.onOpenOnline,
         lxSection = lxSection,
         onSelectLx = actions.onSelectLx,

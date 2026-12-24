@@ -18,8 +18,8 @@ plugins {
  * `.github/release-notes` 渲染器都用 `grep` 按这个固定文本格式解析它们，
  * 搬到 TOML 会连带改掉整条发版链路。第三方依赖版本在 catalog 里，产品版本在这里。
  */
-val appVersionName = "1.3.93"
-val appVersionCode = 267
+val appVersionName = "1.3.94"
+val appVersionCode = 268
 
 /**
  * ABI 分包开关。
@@ -389,6 +389,8 @@ dependencies {
 
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
+    // 显式拉到 1.1.0：Compose BOM 带的 1.0.1 里 libandroidx.graphics.path.so 未按 16KB 页对齐
+    implementation(libs.androidx.graphics.path)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)

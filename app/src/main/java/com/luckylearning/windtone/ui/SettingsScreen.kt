@@ -227,6 +227,8 @@ fun SettingsScreen(
     onOpenSources: () -> Unit = {},
     /** 打开下载管理（v1.3.77 起设置页「在线与下载」顶部有入口） */
     onOpenDownloads: () -> Unit = {},
+    /** 打开阿里云盘（实验室功能里的唯一入口；关闭设置层后展示云盘页） */
+    onOpenAliyun: () -> Unit = {},
     onDynamicTheme: (Boolean) -> Unit,
     /** Material You 跟随壁纸取色开关 */
     onMaterialYou: (Boolean) -> Unit = {},
@@ -681,9 +683,10 @@ fun SettingsScreen(
                             onDebugUnlocked = onDebugUnlocked,
                         )
 
-                        // v1.1.80：实验室功能（在线播放 / 调整菜单顺序先收在这里）
+                        // v1.1.80：实验室功能（调整菜单顺序 / 车载蓝牙歌词 / 阿里云盘）
                         SettingsPage.LAB -> SettingsLabPage(
                             onOpenMenuOrder = { page = SettingsPage.MENU_ORDER },
+                            onOpenAliyun = onOpenAliyun,
                         )
 
                         SettingsPage.UPDATE -> SettingsUpdatePage(

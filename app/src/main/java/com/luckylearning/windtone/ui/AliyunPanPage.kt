@@ -574,7 +574,6 @@ internal fun AliyunPanPage(
                     progress = progress,
                     onScan = { showQrLogin = true },
                     onPasteToken = { showPasteToken = true },
-                    onOpenApp = { openAliyunPan(context) },
                 )
             } else {
                 LoggedInBody(
@@ -762,8 +761,9 @@ private fun NotLoggedInBody(
     progress: String,
     onScan: () -> Unit,
     onPasteToken: () -> Unit,
-    onOpenApp: () -> Unit,
 ) {
+    // 不在这里放「打开阿里云盘 App」：打开 App 本身不会产生授权，容易让人误以为是授权入口。
+    // 它只在扫码弹层里作为「去 App 扫一扫」的辅助动作出现。
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -839,7 +839,6 @@ private fun NotLoggedInBody(
             )
         }
         Spacer(Modifier.height(6.dp))
-        TextButton(onClick = onOpenApp) { Text(stringResource(R.string.aliyun_open_app)) }
 
         Text(
             if (auth.hasClientCredentials()) {
