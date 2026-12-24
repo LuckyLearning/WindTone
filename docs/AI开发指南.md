@@ -132,12 +132,19 @@ LibraryViewModel   PlayerViewModel    UpdateViewModel    SettingsViewModel
 
 | 动作 | 正确做法 |
 | --- | --- |
-| `git fetch` / `git pull` / `git push` / 推 tag | **`bash scripts/push.sh`**（推送）；拉取同等用同一套 `GIT_ASKPASS` + `.github-token`。详见根目录 **`.github-token.example`** |
+| 推送代码 / 分支 / tag | **`bash scripts/push.sh [remote] [branch]`**（默认 `origin` + 当前分支） |
+| 拉取 / 同步远端 | **`bash scripts/pull.sh [remote] [branch]`**（fetch --prune + ff-only；分叉时停手不改） |
+| 发版 | **`bash scripts/release.sh …`**（改号 → 提交 → tag → 内部调用 `push.sh` → 推后 REST 实查；`--verify` 接验证链） |
+| 发布公共分发仓库 | **`bash scripts/publish-release-repo.sh`**（本地读 `.github-token`；CI 读 `RELEASE_REPO_TOKEN`，优先级更高） |
 | 查 Release / Actions / 删 tag / verify | `Authorization: Bearer $TOKEN`，TOKEN 只从 `.github-token` 用下面的 `grep` 抽出 |
-| 发版 | `bash scripts/release.sh …`（内部已走 `push.sh`） |
+
+四个 git/GitHub 脚本（`push.sh` / `pull.sh` / `release.sh` / `publish-release-repo.sh`）全部通过
+临时 `GIT_ASKPASS` 传递 `.github-token`，并临时清空 `credential.helper`，Token 不进 remote URL / git config / 命令行。
+详见根目录 **`.github-token.example`**。
 
 #### 禁止
 
+- **裸跑 `git push` / `git pull` / `git fetch`**（2026-12-24 实测：本机 GCM 会弹「选哪个账号」并永久挂起，4 分钟无输出；必须用上面的脚本）
 - 弹 Vault / 账号确认卡 / 浏览器 `gh auth login` / `gh auth refresh` / 让用户一次次点授权
 - 把 token 写进 remote URL、`git config`、commit、聊天、日志摘要
 - 整文件 `cat .github-token` 当 token（文件可能含注释）——**必须** `grep -oE '(ghp_|github_pat_)[A-Za-z0-9_]+' .github-token | head -1`
@@ -296,11 +303,12 @@ WindTone/                        ← 仓库根 == Gradle 根（已扁平化，�
 │   └─ archive/                  已替代 / 已废弃文档（一次性规划、i18n 批次、spike 等）
 ├─ scripts/
 │   ├─ push.sh                   用 .github-token 推送（GIT_ASKPASS，token 不落盘；退出码已根治 trap 污染）
+│   ├─ pull.sh                   用 .github-token 拉取（fetch --prune + ff-only；同一套 GIT_ASKPASS）
 │   ├─ release.sh                改版本号 → 提交 → 打 tag → 推送 + 推后查证（--verify 接着跑验证链；默认不跑本地单测）
 │   ├─ device-test.sh            真机仪器测试：组装/安装 debug+androidTest → 逐类 am instrument → 汇总（绕过 MIUI 安装弹窗、锁屏提示）
 │   ├─ verify-release.sh         ★ 四步验证链：tag → workflow → 2 资产（普通 + 车机 arm64-v8a）→ latest.json → 验签（--skip-ci 跳过轮询）
 │   ├─ verify_apk.py             ★ 下 arm64-v8a 包验签名证书 + 包内版本串（无 apksigner，自解析 Signing Block）
-│   ├─ publish-release-repo.sh   CI 用：把产物发到公共仓库 LuckyLearning/Release（普通增量提交，只改目标软件目录 + README）
+│   ├─ publish-release-repo.sh   把产物发到公共仓库 LuckyLearning/Release（本地读 .github-token / CI 读 RELEASE_REPO_TOKEN；普通增量提交，只改目标软件目录 + README）
 │   ├─ render-release-notes.sh   渲染发版说明（每版 v{版本}.md 优先；兜底模板仅 --allow-template 时用）
 │   ├─ gen-release-manifest.py   生成公共仓库 latest.json / README 版本行
 │   ├─ sdk-setup.bat             Windows 本地 SDK 引导

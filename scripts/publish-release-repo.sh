@@ -16,7 +16,8 @@
 #      v1.1.29/ …
 #
 #  由 .github/workflows/android-release.yml（APP_DIR=WindTone）在打 tag 时调用；
-#  本地也能手动跑（需要环境变量 RELEASE_REPO_TOKEN）。
+#  本地也能手动跑：优先用环境变量 RELEASE_REPO_TOKEN（CI Secrets），未设置时
+#  自动读取仓库根目录 .github-token（与 push.sh / pull.sh / release.sh 同一 Token）。
 #  AnyLyric 已独立到 https://github.com/LuckyLearning/anylyric，用它自己仓库里的脚本发布。
 #
 #  ⚠️ 公共仓库采用**普通增量提交**（绝不 force push / 孤立提交）：每次只改
@@ -27,7 +28,8 @@
 #
 #  用法：
 #    VERSION=1.1.30 CODE=40 NOTES_PATH=/tmp/body.md DIST_DIR=dist MIN_SDK=24 \
-#    RELEASE_REPO_TOKEN=github_pat_xxx bash scripts/publish-release-repo.sh
+#    bash scripts/publish-release-repo.sh          # 本地：Token 取 .github-token
+#    # CI：由 workflow 注入 RELEASE_REPO_TOKEN，优先于 .github-token
 # ===================================================================
 set -euo pipefail
 
@@ -42,9 +44,12 @@ APP_DIR="${APP_DIR:-WindTone}"
 MIN_SDK="${MIN_SDK:-24}"
 KEEP="${KEEP:-5}"
 TOKEN="${RELEASE_REPO_TOKEN:-}"
+if [[ -z "$TOKEN" && -f "$ROOT/.github-token" ]]; then
+  TOKEN="$(grep -oE '(ghp_|github_pat_)[A-Za-z0-9_]+' "$ROOT/.github-token" | head -1)"
+fi
 
 if [[ -z "$TOKEN" ]]; then
-  echo "缺少 RELEASE_REPO_TOKEN —— 跳过公共仓库发布" >&2
+  echo "缺少 RELEASE_REPO_TOKEN 且 $ROOT/.github-token 中无合法 Token —— 跳过公共仓库发布" >&2
   exit 1
 fi
 if ! ls "$DIST_DIR"/*.apk >/dev/null 2>&1; then
@@ -54,6 +59,12 @@ fi
 
 WORK="$(mktemp -d)"
 AP="$(mktemp)"
+# Git Bash 的 mktemp 可能返回混合斜杠盘符路径（C:\...\Temp/tmp.xxx），
+# 沙箱 safe-delete 会拒删 → 统一用 cygpath 归一成 /c/...（同 push.sh）。
+if command -v cygpath >/dev/null 2>&1; then
+  WORK="$(cygpath -u "$WORK")"
+  AP="$(cygpath -u "$AP")"
+fi
 cleanup() { rm -rf "$WORK" 2>/dev/null || true; rm -f "$AP" 2>/dev/null || true; }
 trap cleanup EXIT
 
