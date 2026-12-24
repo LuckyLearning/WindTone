@@ -138,6 +138,9 @@ object VirtualPlaylist {
     // 号段留空不再复用：历史持久化 / 外部跳转里若还留着旧 id，宁可查不到也不撞到别的列表。
     /** 「边播边存」——下载目录里的音频（虚拟列表，不写曲库） */
     const val DOWNLOADS = -7L
+
+    /** 「不喜欢的歌曲」——只读管理列表，只允许取消标记或取消标记并播放，不能在此新增标记 */
+    const val DISLIKED = -8L
 }
 
 /**
@@ -555,6 +558,8 @@ data class PlayerUiState(
     val muteAutoPause: Boolean = SettingsDefaults.MUTE_AUTO_PAUSE,
     /** 起播新队列时采用的默认播放方式（设置页可改，不随播放页手动切换而变） */
     val defaultPlayMode: PlayMode = SettingsDefaults.DEFAULT_PLAY_MODE,
+    /** 播放时自动跳过不喜欢的歌曲（默认开；关闭后仍保留标记） */
+    val skipDisliked: Boolean = SettingsDefaults.SKIP_DISLIKED,
 )
 
 

@@ -66,7 +66,7 @@ class HomeOnlineDiscoveryTest {
         val original = HomeOnlineDiscovery.gateway
         try {
             HomeOnlineDiscovery.gateway = object : HomeOnlineDiscovery.Gateway {
-                override suspend fun loadSheets(): List<OnlineSonglists.Sheet> {
+                override suspend fun loadSheets(source: String): List<OnlineSonglists.Sheet> {
                     throw java.io.IOException("sheets down")
                 }
 
@@ -94,7 +94,7 @@ class HomeOnlineDiscoveryTest {
         val original = HomeOnlineDiscovery.gateway
         try {
             HomeOnlineDiscovery.gateway = object : HomeOnlineDiscovery.Gateway {
-                override suspend fun loadSheets(): List<OnlineSonglists.Sheet> =
+                override suspend fun loadSheets(source: String): List<OnlineSonglists.Sheet> =
                     listOf(OnlineSonglists.Sheet(source = "kw", id = "s1", name = "真实热门歌单"))
 
                 override suspend fun loadBoard(board: OnlineBoards.Board): List<OnlineTrack> {

@@ -3,6 +3,8 @@ package com.luckylearning.windtone.data.online
 import com.luckylearning.windtone.data.runCatchingCancellable
 import android.content.Context
 import android.util.Log
+import com.luckylearning.windtone.data.Prefs
+import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.online.script.readBodyCapped
 import com.luckylearning.windtone.data.online.source.OnlineTrack
@@ -70,18 +72,23 @@ object OnlineLyrics {
     /**
      * 取一首在线歌的歌词。非在线歌一律返回 null（由 [com.luckylearning.windtone.data.LyricsLoader]
      * 走原有的侧车 / 内嵌链路）。
+     *
+     * 取词顺序对齐「歌词默认获取平台」设置：脚本 lyric → 默认平台（跨平台按歌名 + 歌手检索后取词）
+     * → 歌曲所属平台。缓存键带上平台，切换默认平台后不会命中旧平台的结果。
      */
     suspend fun fetch(context: Context, song: Song): Lyrics? {
         if (!song.isOnline) return null
-        val key = song.stableKey
-        synchronized(cache) { cache[key] }?.let { return it }
+        val preferred = runCatching { Prefs(context).lyricFetchSource }
+            .getOrDefault(SettingsDefaults.LYRIC_FETCH_SOURCE)
+        val cacheKey = song.stableKey + "|" + preferred
+        synchronized(cache) { cache[cacheKey] }?.let { return it }
 
-        val track = trackOfWithRetry(context, key) ?: return null
-        val text = fetchTextWithRetry(track) ?: return null
+        val track = trackOfWithRetry(context, song.stableKey) ?: return null
+        val text = fetchTextWithRetry(track, preferred) ?: return null
         val lyrics = parse(text)
         if (lyrics.lines.isEmpty()) return null
 
-        synchronized(cache) { cache[key] = lyrics }
+        synchronized(cache) { cache[cacheKey] = lyrics }
         return lyrics
     }
 
@@ -102,24 +109,24 @@ object OnlineLyrics {
      * 旧实现只取一次，于是 UI 停在「无歌词」，直到用户切走再切回。
      * 成功结果仍会进 [cache]，重试不会把失败也缓存住。
      */
-    private suspend fun fetchTextWithRetry(track: OnlineTrack): String? {
+    private suspend fun fetchTextWithRetry(track: OnlineTrack, preferred: String?): String? {
         withTimeoutOrNull(TIMEOUT_MS) {
-            runCatchingCancellable { fetchText(track) }.getOrNull()
+            runCatchingCancellable { fetchText(track, preferred) }.getOrNull()
         }?.takeIf { it.isNotBlank() }?.let { return it }
         delay(RETRY_DELAY_MS)
         return withTimeoutOrNull(TIMEOUT_MS) {
-            runCatchingCancellable { fetchText(track) }.getOrNull()
+            runCatchingCancellable { fetchText(track, preferred) }.getOrNull()
         }?.takeIf { it.isNotBlank() }
     }
 
     /**
      * 给「搜索歌词」用：按任意搜索结果取歌词正文，不要求这首歌已经在曲库里。
      *
-     * 内部与自动取词走同一条分派（脚本 lyric → 内置四家），只多了 IO 线程包裹；
+     * 候选本身就是用户从某个平台挑的，所以只走该候选自己的平台，不再跨平台替换。
      * 失败/超时返回 null，由界面提示换一个候选。
      */
     suspend fun fetchTextFor(track: OnlineTrack): String? = withContext(Dispatchers.IO) {
-        fetchTextWithRetry(track)?.takeIf { it.isNotBlank() }
+        fetchTextWithRetry(track, preferred = null)?.takeIf { it.isNotBlank() }
     }
 
 
@@ -133,19 +140,86 @@ object OnlineLyrics {
      * [com.luckylearning.windtone.data.online.OnlineResolver.lyric] 立即返回 null，
      * 不产生任何网络请求，所以这条前置检查是零成本的。
      */
-    private suspend fun fetchText(track: OnlineTrack): String? {
+    private suspend fun fetchText(track: OnlineTrack, preferred: String?): String? {
         // 脚本只有声明 lyric 能力时才会真执行；给它 1.5s 预算，
         // 慢/卡不能把后面的内置接口一起拖过总超时（首次无词的另一条来路）。
         withTimeoutOrNull(SCRIPT_TIMEOUT_MS) { OnlineResolver.lyric(track) }
             ?.takeIf { it.isNotBlank() }?.let { return it }
-        return when (track.sourceId) {
-            "kw" -> getKw(track.songId)
-            "kg" -> getKg(track)
-            "tx" -> getTx(track.songId)
-            "mg" -> getMg(track)
-            "wy" -> getWy(track)
-            else -> null
+        // 默认平台优先：与歌曲所属平台不同时，按歌名 + 歌手在该平台检索一首可靠的匹配曲目再取词；
+        // 取不到（没搜到 / 同名不匹配 / 该平台无词）就回退到歌曲所属平台。
+        val preferredSource = preferred?.takeIf {
+            it != track.sourceId && it in BuiltInSearch.SOURCES
         }
+        if (preferredSource != null) {
+            fetchFromPlatform(track, preferredSource)?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        return fetchFromOwnSource(track)
+    }
+
+    /** 在指定平台按歌名 + 歌手检索候选，挑出最可靠的一首再走该平台自己的歌词接口 */
+    private suspend fun fetchFromPlatform(track: OnlineTrack, source: String): String? {
+        val keyword = listOf(track.title, track.artist)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
+        if (keyword.isEmpty()) return null
+        val candidates = runCatchingCancellable {
+            BuiltInSearch.search(keyword, sources = listOf(source), limit = 5, retries = 1)
+        }.getOrNull().orEmpty().flatMap { it.tracks }
+        val best = pickBestCandidate(track, candidates) ?: return null
+        return fetchFromOwnSource(best)
+    }
+
+    /**
+     * 跨平台歌词匹配：只接受**歌名对得上**的候选，避免把同名不同歌 / 翻唱版的歌词套上去。
+     *
+     * 归一化只做「转小写 + 只保留字母数字（含中文）」，忽略空格与标点；
+     * 歌名完全相等给最高分；包含关系必须同时有歌手重合才算数（如「晴天 (Live)」vs「晴天」）。
+     * 双方都有歌手信息而完全不重合时直接淘汰（不同歌手的同名曲不套词）。
+     */
+    internal fun pickBestCandidate(track: OnlineTrack, candidates: List<OnlineTrack>): OnlineTrack? {
+        if (candidates.isEmpty()) return null
+        val wantTitle = normalizeKey(track.title)
+        if (wantTitle.isEmpty()) return null
+        val wantArtists = artistsOf(track.artist)
+        return candidates.mapNotNull { c ->
+            val title = normalizeKey(c.title)
+            if (title.isEmpty()) return@mapNotNull null
+            val titleScore = when {
+                title == wantTitle -> 30
+                title.contains(wantTitle) || wantTitle.contains(title) -> 10
+                else -> return@mapNotNull null
+            }
+            val candArtists = artistsOf(c.artist)
+            // 双方都有歌手信息时，必须至少有一位歌手对得上；一方缺失时不强求
+            val shared = if (wantArtists.isEmpty() || candArtists.isEmpty()) 0 else {
+                wantArtists.count { w -> candArtists.any { it == w || it.contains(w) || w.contains(it) } }
+            }
+            val mismatch = wantArtists.isNotEmpty() && candArtists.isNotEmpty() && shared == 0
+            if (mismatch) return@mapNotNull null
+            // 只是包含关系（带 Live / 伴奏等后缀）时，还必须有歌手重合
+            if (titleScore < 30 && shared == 0) return@mapNotNull null
+            (titleScore + shared) to c
+        }.maxByOrNull { it.first }?.second
+    }
+
+    private fun normalizeKey(raw: String): String =
+        raw.lowercase().filter { it.isLetterOrDigit() }
+
+    private fun artistsOf(raw: String): Set<String> =
+        raw.lowercase().split('、', '/', ',', '，', '&', ';', '；', ' ')
+            .map { it.filter { ch -> ch.isLetterOrDigit() } }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+    /** 只走曲目所属平台自己的歌词接口 */
+    private fun fetchFromOwnSource(track: OnlineTrack): String? = when (track.sourceId) {
+        "kw" -> getKw(track.songId)
+        "kg" -> getKg(track)
+        "tx" -> getTx(track.songId)
+        "mg" -> getMg(track)
+        "wy" -> getWy(track)
+        else -> null
     }
 
     /** 原始文本 → [Lyrics]。纯文本（无时间轴）也算有效，只是不能跟唱 */

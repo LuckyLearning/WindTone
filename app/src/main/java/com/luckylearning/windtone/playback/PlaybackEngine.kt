@@ -24,6 +24,7 @@ import com.luckylearning.windtone.data.PlayerPane
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.QUALITY_IDS
 import com.luckylearning.windtone.data.SettingsDefaults
+import com.luckylearning.windtone.data.CurrentSongDislikeUseCase
 import com.luckylearning.windtone.data.SettingsRepository
 import com.luckylearning.windtone.data.SongIndex
 import com.luckylearning.windtone.data.ThemeMode
@@ -82,6 +83,7 @@ class PlaybackEngine(
     internal val lyricsLoader: LyricsLoader,
     internal val index: SongIndex,
     internal val messages: MessageBus,
+    internal val dislikes: CurrentSongDislikeUseCase,
 ) : PlayerActions {
 
     private val btAutoCarMonitor = BtAutoCarMonitor(
@@ -115,6 +117,7 @@ class PlaybackEngine(
             queueEndPause = prefs.queueEndPause,
             muteAutoPause = prefs.muteAutoPause,
             defaultPlayMode = prefs.defaultPlayMode,
+            skipDisliked = prefs.skipDisliked,
         )
     )
     val player: StateFlow<PlayerUiState> = _player.asStateFlow()
@@ -242,6 +245,16 @@ class PlaybackEngine(
         host = QueueHostImpl(),
     )
 
+    /**
+     * 「不喜欢」状态查询与自动跳过的统一控制器。
+     * 所有播放入口与外部媒体控制都经 MediaController 汇聚，因此只需在此处拦截。
+     */
+    internal val dislikeSkip: DislikeSkipController =
+        DislikeSkipController(this, dislikes, messages)
+
+    /** 当前歌曲的不喜欢状态（独立 StateFlow；与高频 progress 完全分离）。 */
+    val dislikeState: StateFlow<CurrentDislikeState> get() = dislikeSkip.state
+
     /** [QueueManager.QueueHost] 的引擎实现：把状态同步 / 落库 / 提示交回引擎自身。 */
     private inner class QueueHostImpl : QueueManager.QueueHost {
         override fun knownQueue(): List<Song> = currentQueue
@@ -276,6 +289,7 @@ class PlaybackEngine(
                 )
             }
             syncCurrentSong(force = true)
+            dislikeSkip.invalidate(DislikeInvalidateReason.QUEUE_CHANGED)
             schedulePendingWindow()
             startPositionTicker()
             c?.let { armQueueEndIfNeeded(it) }
@@ -443,6 +457,7 @@ class PlaybackEngine(
     private var lastOverlayStyleDark = false
 
     init {
+        dislikeSkip.start()
         connection.onDisconnected = {
             controller = null
             stopPositionTicker()
@@ -719,6 +734,8 @@ class PlaybackEngine(
                 // 队列播完暂停：切歌时推进/判定是否到达本轮队尾
                 onQueueEndTransition(c, reason)
             }
+            // 不喜欢自动跳过：统一在此拦截所有来源的切歌（同曲替换不算切歌）
+            dislikeSkip.onTransition(c, sameItem)
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
@@ -991,6 +1008,7 @@ class PlaybackEngine(
      * 会让恢复永久失效：界面看起来只是「没恢复」，没有任何报错（详见 [restoreQueue]）。
      */
     override fun restoreQueueIfNeeded() {
+        dislikeSkip.invalidate(DislikeInvalidateReason.QUEUE_CHANGED)
         if (queueRestored || queueRestoreRunning) return
         queueRestoreRunning = true
         scope.launch {
@@ -1202,11 +1220,13 @@ class PlaybackEngine(
     }
 
     override fun playQueue(queue: List<Song>, startIndex: Int) {
+        dislikeSkip.invalidate(DislikeInvalidateReason.QUEUE_CHANGED)
         disarmQueueEndGuard()
         rememberForStats(queue)
         queueManager.playQueue(queue, startIndex)
     }
     override fun playShuffled(songs: List<Song>) {
+        dislikeSkip.invalidate(DislikeInvalidateReason.QUEUE_CHANGED)
         disarmQueueEndGuard()
         rememberForStats(songs)
         queueManager.playShuffled(songs)
@@ -1221,10 +1241,13 @@ class PlaybackEngine(
         queueManager.pause()
     }
     override fun next() {
+        // 用户最新显式切歌优先于在途自动跳过任务
+        dislikeSkip.invalidate(DislikeInvalidateReason.USER_ACTION)
         disarmQueueEndGuard()
         queueManager.next()
     }
     override fun previous() {
+        dislikeSkip.invalidate(DislikeInvalidateReason.USER_ACTION)
         disarmQueueEndGuard()
         queueManager.previous()
     }
@@ -1232,6 +1255,7 @@ class PlaybackEngine(
     override fun seekBy(deltaMs: Long) = queueManager.seekBy(deltaMs)
     override fun cyclePlayMode() {
         // 队尾守卫期间底层 repeatMode 被临时收成 OFF：以保存的原模式为起点轮换
+        dislikeSkip.invalidate(DislikeInvalidateReason.USER_ACTION)
         val saved = queueEndSavedRepeat
         if (saved != null) {
             queueEndSavedRepeat = null
@@ -1241,30 +1265,44 @@ class PlaybackEngine(
         }
     }
     override fun playNext(song: Song) {
+        dislikeSkip.invalidate(DislikeInvalidateReason.QUEUE_CHANGED)
         rememberForStats(listOf(song))
         queueManager.playNext(song)
     }
     override fun playNextAll(songs: List<Song>) {
         if (songs.isEmpty()) return
+        dislikeSkip.invalidate(DislikeInvalidateReason.QUEUE_CHANGED)
         rememberForStats(songs)
         queueManager.playNextAll(songs)
     }
     override fun enqueue(songs: List<Song>) {
+        dislikeSkip.invalidate(DislikeInvalidateReason.QUEUE_CHANGED)
         rememberForStats(songs)
         queueManager.enqueue(songs)
     }
     override fun refreshQueue() = queueManager.refreshQueue()
     override fun jumpToQueue(index: Int) {
+        dislikeSkip.invalidate(DislikeInvalidateReason.USER_ACTION)
         disarmQueueEndGuard()
         queueManager.jumpToQueue(index)
     }
-    override fun removeQueueItem(index: Int) = queueManager.removeQueueItem(index)
-    override fun moveQueueItem(from: Int, to: Int) = queueManager.moveQueueItem(from, to)
+    override fun removeQueueItem(index: Int) {
+        dislikeSkip.invalidate(DislikeInvalidateReason.QUEUE_CHANGED)
+        queueManager.removeQueueItem(index)
+    }
+    override fun moveQueueItem(from: Int, to: Int) {
+        dislikeSkip.invalidate(DislikeInvalidateReason.QUEUE_CHANGED)
+        queueManager.moveQueueItem(from, to)
+    }
     override fun clearQueue() {
+        dislikeSkip.invalidate(DislikeInvalidateReason.QUEUE_CHANGED)
         disarmQueueEndGuard()
         queueManager.clearQueue()
     }
-    override fun shuffleQueueOrder() = queueManager.shuffleQueueOrder()
+    override fun shuffleQueueOrder() {
+        dislikeSkip.invalidate(DislikeInvalidateReason.QUEUE_CHANGED)
+        queueManager.shuffleQueueOrder()
+    }
 
     // ---------------------------------------------------------------- 多播放队列快照
 
@@ -1296,6 +1334,7 @@ class PlaybackEngine(
      * 都跟手动播一张歌单一致，不新增第二条起播通道。
      */
     override fun restoreQueueSnapshot(name: String) {
+        dislikeSkip.invalidate(DislikeInvalidateReason.QUEUE_CHANGED)
         val snapshot = QueueSnapshots.decode(prefs.queueSnapshots).firstOrNull { it.name == name } ?: return
         scope.launch {
             val songs = withContext(Dispatchers.IO) { store.loadSongsByIds(snapshot.songIds) }
@@ -1597,6 +1636,14 @@ class PlaybackEngine(
         shuffleRemainingTransitions = QueueEndGuardPolicy.initialShuffleRemaining(c.mediaItemCount)
         armQueueEndIfNeeded(c)
         savePlayerState()
+    }
+
+    override fun setSkipDisliked(enabled: Boolean) {
+        settings.setSkipDisliked(enabled)
+        _player.update { it.copy(skipDisliked = enabled) }
+        if (!enabled) {
+            dislikeSkip.invalidate(DislikeInvalidateReason.USER_ACTION)
+        }
     }
 
     // ---------------------------------------------------------------- 播放界面

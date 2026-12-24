@@ -6,9 +6,9 @@ nav_order: 12
 parent: 开发文档
 ---
 
-# WindTone 数据库开发文档（MusicDb · v9）
+# WindTone 数据库开发文档（MusicDb · v10）
 
-> 更新：2026-12-15 · 对应代码：`data/db/`（`MusicDb` version **9**）· `data/Prefs.kt`
+> 更新：2026-12-24 · 对应代码：`data/db/`（`MusicDb` version **10**）· `data/Prefs.kt`
 > 回答的问题：**现在哪些数据存在哪、为什么这么分、怎么迁、改的时候别碰什么。**
 
 ---
@@ -29,7 +29,7 @@ parent: 开发文档
 
 ---
 
-## 二、Room v9 结构（11 表 / 9 DAO）
+## 二、Room v10 结构（12 表 / 10 DAO）
 
 文件 `music_player.db`（**勿改名**），`exportSchema = true`，schema 快照在
 `app/schemas/com.luckylearning.windtone.data.db.MusicDb/`（**入库**，改表后必须跟着提交）。
@@ -120,6 +120,19 @@ parent: 开发文档
 `query`（主键）、`usedAt`、`hits`；索引 `usedAt`。条数由 `LibraryViewModel.SEARCH_HISTORY_LIMIT` 控制（10）。
 写入用「INSERT OR IGNORE + UPDATE」两步而不是内联 upsert——老系统 SQLite 不认识 `ON CONFLICT DO UPDATE`。
 
+### 2.6.1 不喜欢歌曲 `disliked_songs`（v10 新增）
+
+不依赖曲库行（**不设 `songId` 外键**）：文件移动 / 删除 / 重扫不丢标记，本地曲与在线曲统一按「规范化歌名 + 规范化歌手」识别。
+
+| 列 | 说明 |
+|---|---|
+| `normalizedTitle` / `normalizedArtist` | **复合主键**（同时是唯一索引）。规范化在 `data/DislikeIdentity.kt`：Trim + Unicode NFC + 全角/半角空格归一 + 英文大小写折叠 + 连续空白折叠；保留版本后缀；`artist` 为空 / `<unknown>` / `未知歌手` 时身份返回 null，不写入 |
+| `displayTitle` / `displayArtist` | 管理列表展示用原始文案 |
+| `dislikedAt` | 标记时间（毫秒），管理列表按它倒序分页 |
+
+DAO `DislikedSongDao`：`isDisliked`（`SELECT EXISTS(... WHERE normalizedTitle = ? AND normalizedArtist = ?)`，走复合主键）、`mark`（`INSERT OR REPLACE`）、`unmark`、`page(limit, offset)`（`ORDER BY dislikedAt DESC, normalizedTitle ASC, normalizedArtist ASC`）、`count`、`clear`。
+读写收口：`DislikeRepository`（有界 LRU 192 + single-flight + 写代次否决在途回填）→ `CurrentSongDislikeUseCase`（仅当前播放歌曲可标记 / 取消，管理列表只可取消）。
+
 ### 2.7 版本历史
 
 | 版本 | 变更 |
@@ -132,7 +145,8 @@ parent: 开发文档
 | v6 | `listen_log` 加 `source` 列、主键改复合 `(hourEpoch, source)`——收听报告按本地 / 洛雪 / 云盘分类型查看 |
 | v7 | `playlists` 加 `origin` 列——统一播放器：自建与平台收进的列表合并为一份，靠来源角标区分 |
 | v8 | `songs` 加 `genre` / `year` / `albumArtist` / `discNumber` 列 |
-| **v9** | **（当前版本）`playlists` 加简介 / 标签 / 分组 / 自定义封面 / 置顶 / 最近同步字段；新增 `subscriptions` 与 `subscription_tracks` 两张订阅表** |
+| v9 | `playlists` 加简介 / 标签 / 分组 / 自定义封面 / 置顶 / 最近同步字段；新增 `subscriptions` 与 `subscription_tracks` 两张订阅表 |
+| **v10** | **（当前版本）新增 `disliked_songs`（复合主键 `normalizedTitle + normalizedArtist`）——「不喜欢」标记独立于曲库行** |
 
 **不保留任何迁移路径**（2026-10-14 产品口径：**不做跨版本兼容，软件重新手动安装**）：
 代码里**没有** `Migrations.kt`、**没有** `PrefsRoomMigration.kt`，`MusicDb` 只挂 `fallbackToDestructiveMigration()`。
@@ -178,7 +192,9 @@ DAO：`ListenLogDao`（`since` / `sinceBySource` / `add` / `prune` / `clear`）�
 | 扫描 | `scanScope`* / `scanScopeChosen` / `deepScan` / `minSongDurationSec` |
 | 展示 | `sort` / `libraryView` / `dynamicTheme` |
 | 播放 | `focusLossMode` / `autoResume` / `autoPlayOnBoot` / `eq*` 六项 / `carMode` |
-| 歌词 | `lyricScale` / `lyricWordByWord` / `notifyLyrics` / `lyricOverlay` / `lyricOverlayX` / `lyricOverlayY` |
+| 歌词 | `lyricScale` / `lyricWordByWord` / `notifyLyrics` / `lyricOverlay` / `lyricOverlayX` / `lyricOverlayY` / `lyric_fetch_source`（歌词默认平台，默认 `kw`） |
+| 不喜欢 | `skip_disliked`（播放时自动跳过不喜欢的歌曲，默认开） |
+| 在线 | `online_discover_source`（在线歌单 / 排行榜默认平台，默认 `kw`） |
 | 权限/更新 | `autoCheckUpdate` / `lastUpdateCheckAt` / `updateDownloadRoute`（`permissionAsked` 已于 2026-10-15 清理，从未被读取） |
 
 \* 键名见 `Prefs.kt` 的 `KEY_*` 常量，**不要在多处硬编码字符串**。

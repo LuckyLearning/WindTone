@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.data.online
 
+import com.luckylearning.windtone.data.online.source.OnlineTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -97,5 +98,70 @@ class OnlineLyricsTest {
         assertNull(OnlineLyrics.validLyricUrl("file:///sdcard/a.lrc"))
         assertNull(OnlineLyrics.validLyricUrl(""))
         assertEquals("https://music.migu.cn/a.lrc", OnlineLyrics.validLyricUrl("https://music.migu.cn/a.lrc"))
+    }
+
+    // ---------------------------------------------------------------- 跨平台歌词匹配
+
+    private fun track(source: String, id: String, title: String, artist: String) =
+        OnlineTrack(sourceId = source, songId = id, title = title, artist = artist)
+
+    private fun assertPicked(expectedId: String?, want: OnlineTrack, candidates: List<OnlineTrack>) {
+        assertEquals(expectedId, OnlineLyrics.pickBestCandidate(want, candidates)?.songId)
+    }
+
+    /** 歌名完全相同优先于包含关系；歌手重合的加分，不能把翻唱版挑上去 */
+    @Test
+    fun prefersExactTitleAndSharedArtist() {
+        val want = track("tx", "w", "晴天", "周杰伦")
+        assertPicked(
+            "kw-1",
+            want,
+            listOf(
+                track("kw", "kw-live", "晴天 (Live)", "周杰伦"),
+                track("kw", "kw-2", "晴天", "翻唱歌手"),
+                track("kw", "kw-1", "晴天", "周杰伦"),
+            ),
+        )
+    }
+
+    /** 歌名只有包含关系时必须有歌手重合，避免把同名不同歌的歌词套上去 */
+    @Test
+    fun requiresSharedArtistWhenTitleOnlyContains() {
+        val want = track("tx", "w", "夜曲", "周杰伦")
+        assertPicked(
+            "kw-1",
+            want,
+            listOf(
+                track("kw", "kw-1", "夜曲 (伴奏)", "周杰伦"),
+                track("kw", "kw-2", "夜曲", "其他歌手"),
+            ),
+        )
+        // 歌手完全不沾边、歌名也不完全相等 → 宁可不取
+        assertPicked(null, want, listOf(track("kw", "kw-x", "夜曲 (伴奏)", "其他歌手")))
+    }
+
+    /** 忽略空格、大小写与标点；英文歌名跨平台写法不同也能匹配 */
+    @Test
+    fun normalizesCasePunctuationAndSpaces() {
+        val want = track("tx", "w", "Love Story", "Taylor Swift")
+        assertPicked(
+            "kw-1",
+            want,
+            listOf(track("kw", "kw-1", "love story!", "Taylor Swift")),
+        )
+        // 歌手用顿号 / 斜杠分隔时视为同一组歌手
+        val duo = track("tx", "w2", "珊瑚海", "周杰伦/梁心颐")
+        assertPicked(
+            "kw-2",
+            duo,
+            listOf(track("kw", "kw-2", "珊瑚海", "周杰伦、梁心颐")),
+        )
+    }
+
+    @Test
+    fun returnsNullWhenNoCandidateMatchesTitle() {
+        val want = track("tx", "w", "稻香", "周杰伦")
+        assertPicked(null, want, listOf(track("kw", "kw-1", "七里香", "周杰伦")))
+        assertNull(OnlineLyrics.pickBestCandidate(want, emptyList()))
     }
 }

@@ -60,6 +60,7 @@
             <div class="p-now-artist">朴树 · 猎户星座</div>
           </div>
           <button class="ibtn"><svg class="ic ic-22" style="fill:#FA2D48"><use href="#i-heart"/></svg></button>
+          <button class="ibtn"><svg class="ic ic-22"><use href="#i-thumb"/></svg></button>
         </div>
         <div class="p-progress"><i style="width:38%"></i><b style="left:38%"></b></div>
         <div class="p-times"><span>2:04</span><span>5:03</span></div>
@@ -82,7 +83,7 @@
       </div>
     </div>
   </div>
-  <p class="note"><b>三页横排：</b><code>PlayerPane { INFO(0), ART(1), LYRICS(2) }</code>，默认 <code>SettingsDefaults.PLAYER_PANE = 1</code>（图片页），页码由引擎落盘记忆。左右滑翻页，首尾页再向外滑切歌。<b>图片页：</b>封面边长 <code>minOf(maxWidth, maxHeight - 预留) coerceAtLeast(96dp)</code>，上限 320dp（车机 420dp），圆角 24dp，呼吸缩放 1→1.025 + 径向光晕；下方显示当前句（18sp SemiBold）+ 翻译（13sp）。<b>控制行三段式：</b>左槽播放模式（非顺序时用 primary，顺序为 <code>onSurfaceVariant</code>）→ 上一首 / 主键 66dp 白底黑图标（<code>windShadow</code> level 3，按压缩放 0.94）/ 下一首 → 右槽队列。<b>底部三胶囊（仅手机，v1.3.84 P1）：</b>控制行下为「播放模式：xxx / 歌词设置 / 队列 · N」三枚 36dp 高、48dp 触控高的胶囊，点击分别切模式、打开 <code>LyricSetupSheet</code>、打开队列。状态行保留；<b>统一主题：</b>手机与车机播放页都读当前 <code>MaterialTheme.colorScheme</code>（不再锁 <code>PhonePlayerColors</code> 深色）：背景渐变 <code>playerBgStops</code>（深色混比 0.32/0.10、浅色 0.10/0.04），封面遮罩 <code>playerScrimAlphas</code>（深色 0.38/0.55/0.78 黑；浅色 0.58/0.74/0.88 背景色），系统栏明暗由 <code>PlayerSystemBars</code> 同步（退出还原外层）。</p>
+  <p class="note"><b>三页横排：</b><code>PlayerPane { INFO(0), ART(1), LYRICS(2) }</code>，默认 <code>SettingsDefaults.PLAYER_PANE = 1</code>（图片页），页码由引擎落盘记忆。左右滑翻页，首尾页再向外滑切歌。<b>图片页：</b>封面边长 <code>minOf(maxWidth, maxHeight - 预留) coerceAtLeast(96dp)</code>，上限 320dp（车机 420dp），圆角 24dp，呼吸缩放 1→1.025 + 径向光晕；下方显示当前句（18sp SemiBold）+ 翻译（13sp）。<b>歌名行：</b>收藏红心后新增「不喜欢」按钮（<code>AppIcons.ThumbDown</code>，<code>PlayerScreen</code> 的 <code>onToggleDisliked</code>；仅当前曲目可标记，已标记时 <code>primary</code> 着色，查询中禁用；车机顶栏同样在收藏后放置）。<b>控制行三段式：</b>左槽播放模式（非顺序时用 primary，顺序为 <code>onSurfaceVariant</code>）→ 上一首 / 主键 66dp 白底黑图标（<code>windShadow</code> level 3，按压缩放 0.94）/ 下一首 → 右槽队列。<b>底部三胶囊（仅手机，v1.3.84 P1）：</b>控制行下为「播放模式：xxx / 歌词设置 / 队列 · N」三枚 36dp 高、48dp 触控高的胶囊，点击分别切模式、打开 <code>LyricSetupSheet</code>、打开队列。状态行保留；<b>统一主题：</b>手机与车机播放页都读当前 <code>MaterialTheme.colorScheme</code>（不再锁 <code>PhonePlayerColors</code> 深色）：背景渐变 <code>playerBgStops</code>（深色混比 0.32/0.10、浅色 0.10/0.04），封面遮罩 <code>playerScrimAlphas</code>（深色 0.38/0.55/0.78 黑；浅色 0.58/0.74/0.88 背景色），系统栏明暗由 <code>PlayerSystemBars</code> 同步（退出还原外层）。</p>
 </figure>
 
 <!-- ② 歌词页 -->

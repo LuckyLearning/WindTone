@@ -6,13 +6,15 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 /**
- * 应用数据库（v9）。
+ * 应用数据库（v10）。
  *
- * 九张表分三类（详见 docs/reference/数据库设计-MusicDb.md）：
+ * 十二张表分三类（详见 docs/reference/数据库设计-MusicDb.md）：
  *  - **曲库**：[SongEntity]、[FolderEntity] —— 扫描得来的数据，可由重扫重建；
- *  - **用户数据**：[SongStateEntity]、[PlaylistEntity]、[PlaylistSongEntity]、
+ *  - **用户数据**：[SongStateEntity]、[DislikedSongEntity]、[PlaylistEntity]、
+ *    [PlaylistSongEntity]、[SubscriptionEntity]、[SubscriptionTrackEntity]、
  *    [QueueSongEntity]、[PlayerStateEntity]、[SearchHistoryEntity]、[ListenLogEntity]
- *    —— 不可再生，删歌时随外键级联清理（收听日志无外键，见实体注释）；
+ *    —— 不可再生；其中 [DislikedSongEntity] 与 [ListenLogEntity] 无外键，
+ *    按规范化歌名 + 歌手独立存在，不随单曲文件删除而清除；
  *  - 派生缓存（封面）不入库，放 `cacheDir/covers`。
  *
  * ⚠️ **本版不保留任何历史迁移路径**（产品口径：不做跨版本兼容，安装即全新）。
@@ -27,6 +29,7 @@ import androidx.room.RoomDatabase
         SongEntity::class,
         FolderEntity::class,
         SongStateEntity::class,
+        DislikedSongEntity::class,
         PlaylistEntity::class,
         PlaylistSongEntity::class,
         SubscriptionEntity::class,
@@ -36,7 +39,7 @@ import androidx.room.RoomDatabase
         SearchHistoryEntity::class,
         ListenLogEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class MusicDb : RoomDatabase() {
@@ -44,6 +47,7 @@ abstract class MusicDb : RoomDatabase() {
     abstract fun songDao(): SongDao
     abstract fun folderDao(): FolderDao
     abstract fun songStateDao(): SongStateDao
+    abstract fun dislikedSongDao(): DislikedSongDao
     abstract fun playlistDao(): PlaylistDao
     abstract fun subscriptionDao(): SubscriptionDao
     abstract fun queueDao(): QueueDao

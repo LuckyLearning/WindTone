@@ -33,23 +33,20 @@ import com.luckylearning.windtone.data.online.OnlineBoards
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.diag.HomeLoadTrace
 import com.luckylearning.windtone.state.LibraryUiState
-import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.state.PlaylistInfo
-import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.ui.HomeOnlineUiState
 import com.luckylearning.windtone.ui.theme.AppTypography
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.Spacing
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * 首页 V2：个人听歌控制台（先继续听，再访问自己的音乐，最后发现新的音乐）。
  *
  * 严格约束：
  * - 单一纵向 [LazyColumn]，无嵌套纵向滚动；由调用方持有 [LazyListState] 以在页面切换后保留滚动位置；
- * - 本组件**不订阅**高频 [PlaybackProgress]，只在 [HomeResumeCard] 的叶子组件内订阅；
- * - 不访问 DAO / 文件 / 网络，也不创建 ViewModel：状态来自 [LibraryUiState]、[PlayerUiState]
+ * - 当前播放曲目统一由底部 `NowPlayingBar` 呈现，本页不再重复放置续播卡片，也不订阅高频播放进度；
+ * - 不访问 DAO / 文件 / 网络，也不创建 ViewModel：状态来自 [LibraryUiState]
  *   与在线域传入的 [HomeOnlineUiState] 投影；
  * - 手机与车机共用同一实现，仅通过 [adaptiveDensity] 调整尺寸与热区；平板内容宽度受 `contentMaxWidth` 约束。
  */
@@ -57,8 +54,6 @@ import kotlinx.coroutines.flow.StateFlow
 @Composable
 internal fun HomeScreen(
     library: LibraryUiState,
-    player: PlayerUiState,
-    progressFlow: StateFlow<PlaybackProgress>,
     listState: LazyListState = rememberLazyListState(),
     onOpenDrawer: () -> Unit,
     onSearch: () -> Unit,
@@ -79,8 +74,6 @@ internal fun HomeScreen(
     onPlaySongs: (List<Song>, Int, String) -> Unit,
     onSongLongPress: (Song) -> Unit,
     onOpenPlaylist: (PlaylistInfo) -> Unit,
-    onOpenPlayer: () -> Unit,
-    onTogglePlay: () -> Unit,
     onRequestScan: () -> Unit,
     onOpenScanScope: () -> Unit,
     modifier: Modifier = Modifier,
@@ -99,8 +92,7 @@ internal fun HomeScreen(
     val bottomSpacing = density.nowPlayingBar + Spacing.l
 
     LaunchedEffect(Unit) { HomeLoadTrace.once("home:first-compose") }
-    val hasEffectiveContent = player.current != null ||
-        library.libraryLoaded ||
+    val hasEffectiveContent = library.libraryLoaded ||
         recent.isNotEmpty() ||
         recentAdded.isNotEmpty() ||
         myPlaylists.isNotEmpty() ||
@@ -139,18 +131,6 @@ internal fun HomeScreen(
                         onClick = onSearch,
                         modifier = Modifier.padding(horizontal = density.horizontalPadding, vertical = Spacing.s),
                     )
-
-                    // 只在播放域存在有效当前曲目时显示；无队列不显示假「上次播放」
-                    player.current?.let { song ->
-                        HomeResumeCard(
-                            song = song,
-                            isPlaying = player.isPlaying,
-                            progressFlow = progressFlow,
-                            onOpenPlayer = onOpenPlayer,
-                            onTogglePlay = onTogglePlay,
-                            modifier = Modifier.padding(horizontal = density.horizontalPadding),
-                        )
-                    }
 
                     HomeQuickActions(
                         onLocal = onOpenLocal,

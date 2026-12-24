@@ -323,6 +323,8 @@ fun SettingsScreen(
     onMuteAutoPause: (Boolean) -> Unit = {},
     /** 起播新队列时的默认播放方式 */
     onDefaultPlayMode: (PlayMode) -> Unit = {},
+    /** 播放时自动跳过不喜欢的歌曲（默认开） */
+    onSkipDisliked: (Boolean) -> Unit = {},
     onClearStats: () -> Unit,
     maintenance: DataMaintenance.Report?,
     onRefreshMaintenance: () -> Unit,
@@ -548,6 +550,7 @@ fun SettingsScreen(
                             onQueueEndPause = onQueueEndPause,
                             onMuteAutoPause = onMuteAutoPause,
                             onDefaultPlayMode = onDefaultPlayMode,
+                            onSkipDisliked = onSkipDisliked,
                         )
 
                         SettingsPage.LYRICS -> SettingsLyricsPage(

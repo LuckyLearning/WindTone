@@ -23,14 +23,24 @@ object LyricsSearch {
         val key: String get() = track.stableKey
     }
 
-    /** 多源并发搜索；单源失败不影响其它源。每源取少量，够用户选即可。 */
+    /**
+     * 多源并发搜索；单源失败不影响其它源。每源取少量，够用户选即可。
+     *
+     * @param preferredSource 「歌词默认获取平台」：该平台的结果排在列表最前，其余平台按默认顺序跟随。
+     */
     suspend fun search(
         keyword: String,
         limitPerSource: Int = 8,
+        preferredSource: String? = null,
     ): List<Candidate> = withContext(Dispatchers.IO) {
         val q = keyword.trim()
         if (q.length < 1) return@withContext emptyList()
-        BuiltInSearch.search(q, limit = limitPerSource)
+        val sources = if (preferredSource != null && preferredSource in BuiltInSearch.SOURCES) {
+            listOf(preferredSource) + BuiltInSearch.SOURCES.filter { it != preferredSource }
+        } else {
+            BuiltInSearch.SOURCES
+        }
+        BuiltInSearch.search(q, sources = sources, limit = limitPerSource)
             .flatMap { result ->
                 val label = BuiltInSearch.SOURCE_NAMES[result.source] ?: result.source
                 result.tracks.map { Candidate(it, label) }

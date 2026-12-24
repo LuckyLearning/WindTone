@@ -19,13 +19,11 @@
 /* 首页 V2 视觉真源结构：颜色/圆角/间距全部引用 07-spec 主题变量，不新增令牌 */
 .hv2-bar{display:flex;align-items:center;gap:8px;padding:10px 16px}
 .hv2-bar .tb-title{font-size:20px;flex:1;font-weight:700}
+.home-topbar{border-bottom:0}
 .hv2-search{margin:4px 18px 12px;border-radius:16px;background:var(--c-low);border:1px solid var(--outline-variant);display:flex;align-items:center;gap:8px;padding:12px 14px;color:var(--on-surface-variant);font-size:13px}
 .hv2-search .ic{width:20px;height:20px;color:var(--on-surface-variant)}
 .hv2-label{display:flex;align-items:center;justify-content:space-between;padding:10px 18px 6px;font-size:16px;font-weight:600;color:var(--on-bg)}
 .hv2-label span{font-size:12px;font-weight:500;color:var(--primary)}
-.hv2-resume{margin:2px 18px 10px;padding:12px;border-radius:18px;background:var(--primary-container);display:flex;align-items:center;gap:12px}
-.hv2-resume .cov{width:52px;height:52px;border-radius:12px;flex:none}
-.hv2-resume .t-main{flex:1;min-width:0}
 .hv2-chips{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:4px 18px 10px}
 .hv2-qa{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;background:var(--surface);border:1px solid var(--outline-variant);font-size:13px;font-weight:500;color:var(--on-bg)}
 .hv2-qa .ic{width:22px;height:22px;color:var(--primary)}
@@ -38,7 +36,6 @@
 .hv2-online .tile{padding:14px 2px}
 .hv2-mini{margin:8px 12px 10px;padding:8px 12px;border-radius:16px;background:var(--glass-bg);border:1px solid var(--glass-bd);display:flex;align-items:center;gap:10px}
 .hv2-mini .cov{width:42px;height:42px;border-radius:10px;flex:none}
-.hv2-prog{height:3px;border-radius:2px;background:var(--primary);margin-top:6px;width:72%}
 .hv2-empty{margin:4px 18px 12px;padding:26px 18px;border-radius:18px;background:var(--surface);border:1px solid var(--outline-variant);text-align:center}
 .hv2-empty .ic{width:32px;height:32px;color:var(--primary);margin-bottom:8px}
 .hv2-empty b{display:block;font-size:15px;font-weight:600}
@@ -70,7 +67,7 @@
   <div class="phone">
     <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="topbar"><div class="hv2-bar"><svg class="ic ic-20"><use href="#i-menu"/></svg><h1 class="tb-title">听风</h1><svg class="ic ic-20"><use href="#i-search"/></svg></div></div>
+      <div class="topbar home-topbar"><div class="hv2-bar"><svg class="ic ic-20"><use href="#i-menu"/></svg><h1 class="tb-title">听风</h1><svg class="ic ic-20"><use href="#i-search"/></svg></div></div>
       <div class="scroll">
         <div class="hv2-search"><svg class="ic"><use href="#i-search"/></svg>搜索歌曲或歌手</div>
         <div class="hv2-label">最近播放<span>全部</span></div>
@@ -118,7 +115,7 @@
       <div class="hv2-mini"><div class="cov c1">歌</div><div class="t-main"><div class="t-title">歌曲名</div><div class="t-sub">歌手</div></div><svg class="ic ic-20"><use href="#i-play"/></svg><svg class="ic ic-20"><use href="#i-next"/></svg></div>
     </div>
   </div>
-  <p class="note"><b>定位：</b>「先继续听，再访问自己的音乐，最后发现新的音乐」。单纵向 <code>LazyColumn</code>，模块按 P0→P2 顺序排列，无数据模块直接隐藏。<b>数据流：</b>继续听 ← <code>PlayerUiState.current / isPlaying</code>；最近播放 ← <code>LibraryUiState.extraRecent</code>；最近添加 ← <code>extraRecentlyAdded</code>（<code>Song.dateAdded</code> 倒序）；我的歌单 ← <code>library.playlists</code>（自建 / 收藏以 <code>origin</code> 区分）；在线发现 ← <code>OnlineViewModel.homeOnline</code> 经 <code>HomeOnlineDiscovery</code> 加载一次真实热门歌单与「飙升榜 / 热歌榜」前 3 首预览（复用 <code>OnlineCatalog</code> / <code>OnlineSonglists</code> / <code>OnlineBoards</code> 及其磁盘缓存，不定时刷新、不造播放量）；<code>HomeOnlineDiscovery</code> 另存磁盘快照 <code>home_online_discover.json</code>，启动异步读缓存立即展示、进入首页后台静默刷新（新鲜完整缓存 10 分钟内不重复请求），热门歌单与各榜单独立骨架屏与局部重试，失败保留旧缓存。点击卡片进原歌单 / 榜单详情。横滑列表只用 <code>stableKey</code> / <code>sheet.key</code> 作 key，封面用 <code>CoverArt</code> / <code>LxCover</code> 的六档确定性渐变兜底。图中「歌曲名 / 歌手 / 歌单名 / 播放量 / 自建列表」均为结构占位，真实界面不填充静态假内容。</p>
+  <p class="note"><b>定位：</b>「先访问自己的音乐，再发现新的音乐；当前播放统一由底部播放条承载」。单纵向 <code>LazyColumn</code>，模块按 P0→P2 顺序排列，无数据模块直接隐藏。<b>数据流：</b>最近播放 ← <code>LibraryUiState.extraRecent</code>；最近添加 ← <code>extraRecentlyAdded</code>（<code>Song.dateAdded</code> 倒序）；我的歌单 ← <code>library.playlists</code>（自建 / 收藏以 <code>origin</code> 区分）；在线发现 ← <code>OnlineViewModel.homeOnline</code> 经 <code>HomeOnlineDiscovery</code> 加载一次真实热门歌单与「飙升榜 / 热歌榜」前 3 首预览（复用 <code>OnlineCatalog</code> / <code>OnlineSonglists</code> / <code>OnlineBoards</code> 及其磁盘缓存，不定时刷新、不造播放量）；<code>HomeOnlineDiscovery</code> 另存磁盘快照 <code>home_online_discover.json</code>，启动异步读缓存立即展示、进入首页后台静默刷新（新鲜完整缓存 10 分钟内不重复请求），热门歌单与各榜单独立骨架屏与局部重试，失败保留旧缓存。点击卡片进原歌单 / 榜单详情。横滑列表只用 <code>stableKey</code> / <code>sheet.key</code> 作 key，封面用 <code>CoverArt</code> / <code>LxCover</code> 的六档确定性渐变兜底。图中「歌曲名 / 歌手 / 歌单名 / 播放量 / 自建列表」均为结构占位，真实界面不填充静态假内容。</p>
 </figure>
 
 <!-- ⓑ 无本地音乐态 -->
@@ -127,7 +124,7 @@
   <div class="phone">
     <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="topbar"><div class="hv2-bar"><svg class="ic ic-20"><use href="#i-menu"/></svg><h1 class="tb-title">听风</h1><svg class="ic ic-20"><use href="#i-search"/></svg></div></div>
+      <div class="topbar home-topbar"><div class="hv2-bar"><svg class="ic ic-20"><use href="#i-menu"/></svg><h1 class="tb-title">听风</h1><svg class="ic ic-20"><use href="#i-search"/></svg></div></div>
       <div class="scroll">
         <div class="hv2-search"><svg class="ic"><use href="#i-search"/></svg>搜索歌曲或歌手</div>
         <div class="hv2-label">常用入口</div>
@@ -150,16 +147,15 @@
   <p class="note"><b>空态规则：</b><code>library.songs.isEmpty()</code> 且未在扫描时显示引导；主操作复用现有 <code>requestFullScan</code>（含权限申请），次操作打开扫描范围。<b>不在首页首帧自动触发扫描</b>；扫描进行中显示 <code>library.statusText</code>，不重复触发并发扫描。最近播放 / 最近添加 / 我的歌单无数据时整体隐藏，不留空壳。</p>
 </figure>
 
-<!-- ⓒ 暂停可继续态 -->
+<!-- ⓒ 播放中 / 暂停态：续播信息只在底部迷你条 -->
 <figure class="fig" id="scr-home-resume">
-  <div class="cap"><b>ⓒ 首页 V2 · 暂停可继续</b><em>PlayerUiState.current ≠ null 且 !isPlaying</em></div>
+  <div class="cap"><b>ⓒ 首页 V2 · 播放中 / 暂停</b><em>当前曲目统一由底部 NowPlayingBar 呈现</em></div>
   <div class="phone">
     <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="topbar"><div class="hv2-bar"><svg class="ic ic-20"><use href="#i-menu"/></svg><h1 class="tb-title">听风</h1><svg class="ic ic-20"><use href="#i-search"/></svg></div></div>
+      <div class="topbar home-topbar"><div class="hv2-bar"><svg class="ic ic-20"><use href="#i-menu"/></svg><h1 class="tb-title">听风</h1><svg class="ic ic-20"><use href="#i-search"/></svg></div></div>
       <div class="scroll">
         <div class="hv2-search"><svg class="ic"><use href="#i-search"/></svg>搜索歌曲或歌手</div>
-        <div class="hv2-resume"><div class="cov c1">歌</div><div class="t-main"><div class="t-title">歌曲名</div><div class="t-sub">歌手</div><div class="hv2-prog"></div></div><span class="chip pri">已暂停</span><svg class="ic ic-20"><use href="#i-play"/></svg></div>
         <div class="hv2-label">常用入口</div>
         <div class="hv2-chips">
           <div class="hv2-qa"><svg class="ic"><use href="#i-library"/></svg>本地音乐</div>
@@ -171,7 +167,7 @@
       <div class="hv2-mini"><div class="cov c1">歌</div><div class="t-main"><div class="t-title">歌曲名</div><div class="t-sub">歌手</div></div><svg class="ic ic-20"><use href="#i-play"/></svg><svg class="ic ic-20"><use href="#i-next"/></svg></div>
     </div>
   </div>
-  <p class="note"><b>继续听去重：</b>存在有效当前曲目时显示卡片，状态标签取真实的「正在播放 / 已暂停 / 继续播放」。点击主体打开原播放页，播放键调用 <code>playerVm.togglePlay</code>，不新增队列恢复逻辑。播放中与迷你条内容高度重复时折叠为轻量「正在播放」入口，不出现两套完整播放控制。<code>PlaybackProgress</code>（约 250ms）只在 <code>HomeResumeProgress</code> 叶子组件订阅，<code>HomeScreen</code> 根节点不订阅。</p>
+  <p class="note"><b>续播信息不重复：</b>首页不放置顶部「继续听」卡片；当前曲目、播放进度、收藏、播放/暂停、下一首与展开播放页全部由底部 <code>NowPlayingBar</code> 承载。<code>HomeScreen</code> 不接收 <code>PlayerUiState</code> / <code>PlaybackProgress</code>，也不订阅高频播放进度。顶栏只保留玻璃底色，无描边或分隔线。</p>
 </figure>
 
 <!-- ⓓ 无在线音源态 -->
@@ -180,7 +176,7 @@
   <div class="phone">
     <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
     <div class="app">
-      <div class="topbar"><div class="hv2-bar"><svg class="ic ic-20"><use href="#i-menu"/></svg><h1 class="tb-title">听风</h1><svg class="ic ic-20"><use href="#i-search"/></svg></div></div>
+      <div class="topbar home-topbar"><div class="hv2-bar"><svg class="ic ic-20"><use href="#i-menu"/></svg><h1 class="tb-title">听风</h1><svg class="ic ic-20"><use href="#i-search"/></svg></div></div>
       <div class="scroll">
         <div class="hv2-search"><svg class="ic"><use href="#i-search"/></svg>搜索歌曲或歌手</div>
         <div class="hv2-label">最近播放<span>全部</span></div>
@@ -374,6 +370,7 @@
           <div class="lrow" style="margin:0 0 8px"><div class="cov cov-46 c4"><svg><use href="#i-download"/></svg></div><div class="lrow-main"><div class="lrow-t">边播边存</div></div><span class="count-pill">18 首</span></div>
           <div class="lrow" style="margin:0 0 8px"><div class="cov cov-46 c5"><svg><use href="#i-star"/></svg></div><div class="lrow-main"><div class="lrow-t">最近添加</div></div><span class="count-pill">30 首</span></div>
           <div class="lrow" style="margin:0 0 8px"><div class="cov cov-46 c6"><svg><use href="#i-board"/></svg></div><div class="lrow-main"><div class="lrow-t">最常播放</div></div><span class="count-pill">30 首</span></div>
+          <div class="lrow" style="margin:0 0 8px"><div class="cov cov-46 c3"><svg><use href="#i-thumb"/></svg></div><div class="lrow-main"><div class="lrow-t">不喜欢的歌曲</div><div class="lrow-s">管理列表 · 只可恢复</div></div><span class="count-pill">3 首</span></div>
           <div class="lrow" style="margin:0 0 10px;padding:12px"><svg class="ic ic-22" style="color:var(--primary)"><use href="#i-library"/></svg><div class="lrow-main"><div class="lrow-t">本地音乐</div></div><svg class="ic ic-16 chev"><use href="#i-chevron"/></svg></div>
           <div class="chips tight" style="padding-left:2px">
             <span class="chip on">全部</span><span class="chip">自建</span><span class="chip">收藏</span>
@@ -387,7 +384,30 @@
       </div>
     </div>
   </div>
-  <p class="note"><b>内容顺序：</b>虚拟列表（<code>recallVirtuals</code>：最近添加 / 最常播放 等，旧的「从未播放 / 很久没听」已删除）→「本地音乐」入口卡 → 真实列表区。<code>realLists.size ≥ 6</code> 才出现搜索框（<code>sub_search_hint</code>）；下方「全部 / 自建 / 收藏」来源筛选 + 排序（置顶优先 / 按名称 / 最近同步）；有文件夹时再多一行文件夹 chips。分「我创建的」「从平台收进」两节；多选后可移动到分组。点击真实列表走主界面全屏 <code>PlaylistDetail</code> 覆盖层。</p>
+  <p class="note"><b>内容顺序：</b>虚拟列表（<code>recallVirtuals</code>：最近添加 / 最常播放 / 不喜欢的歌曲 <code>VirtualPlaylist.DISLIKED = -8L</code> 等，旧的「从未播放 / 很久没听」已删除；「不喜欢的歌曲」只读 + 恢复，不提供新增标记入口，按标记时间倒序分页 50 条/页）→「本地音乐」入口卡 → 真实列表区。<code>realLists.size ≥ 6</code> 才出现搜索框（<code>sub_search_hint</code>）；下方「全部 / 自建 / 收藏」来源筛选 + 排序（置顶优先 / 按名称 / 最近同步）；有文件夹时再多一行文件夹 chips。分「我创建的」「从平台收进」两节；多选后可移动到分组。点击真实列表走主界面全屏 <code>PlaylistDetail</code> 覆盖层。</p>
+</figure>
+
+<!-- ④b 不喜欢的歌曲（管理列表） -->
+<figure class="fig" id="scr-disliked-list">
+  <div class="cap"><b>④b 不喜欢的歌曲（管理列表：只读 + 恢复）</b><em>DislikeListPane.kt · DislikedSongsPane</em></div>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><i class="sb-bat"></i></span></div>
+    <div class="app">
+      <div class="topbar"><div class="tb-row"><button class="ibtn"><svg class="ic"><use href="#i-back"/></svg></button><div class="tb-title-wrap"><h1 class="tb-title" style="font-size:22px">不喜欢的歌曲</h1></div></div></div>
+      <div class="scroll">
+        <div class="set-list">
+          <div class="set-card">
+            <div class="srow" style="display:block">
+              <div class="srow-t">夜曲</div>
+              <div class="srow-s">周杰伦 · 标记于 2026-12-24 21:05</div>
+              <div class="row-actions" style="display:flex;gap:8px;margin-top:8px"><span class="chip outline">取消不喜欢</span><span class="chip outline">取消不喜欢并播放</span></div>
+            </div>
+          </div>
+          <p class="note">空态：标题「还没有不喜欢的歌曲」+ 说明「播放时遇到不想再听的歌曲，可以在播放页中标记不喜欢。」；行按标记时间倒序分页（每页 50 条），「取消不喜欢」仅移除标记，「取消不喜欢并播放」先恢复标记再播放（优先本机曲库同名同歌手，否则按默认在线平台搜索）。本页无任何新增标记入口。</p>
+        </div>
+      </div>
+    </div>
+  </div>
 </figure>
 
 <!-- ⑤ 歌手 -->

@@ -44,6 +44,8 @@ import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.formatByteSize
 import com.luckylearning.windtone.data.treeDisplayName
+import com.luckylearning.windtone.data.online.BuiltInSearch
+import com.luckylearning.windtone.data.online.OnlineDiscoverConfig
 import com.luckylearning.windtone.data.online.source.Quality
 import com.luckylearning.windtone.playback.OnlineMediaCache
 
@@ -120,6 +122,29 @@ internal fun SettingsOnlinePage(
             prefs.onlineQuality = SettingsDefaults.ONLINE_QUALITY
         }) { Text(stringResource(R.string.default_label)) }
     }
+
+    // 在线歌单 / 排行榜默认平台：首页热门歌单与榜单槽位、歌单页与榜单页的初始平台。
+    // 选择后立即广播给在线域 ViewModel 重新加载；页内仍可临时切换查看其他平台。
+    val discoverPlatforms = remember { BuiltInSearch.SOURCES }
+    var discoverSource by remember { mutableStateOf(prefs.onlineDiscoverSource) }
+    ChoiceRow(
+        title = stringResource(R.string.online_discover_source_title),
+        subtitle = stringResource(R.string.online_discover_source_sub),
+        options = discoverPlatforms.map { BuiltInSearch.SOURCE_NAMES[it] ?: it },
+        selectedIndex = discoverPlatforms.indexOf(discoverSource).coerceAtLeast(0),
+        onSelect = { index ->
+            discoverPlatforms.getOrNull(index)?.let { picked ->
+                discoverSource = picked
+                prefs.onlineDiscoverSource = picked
+                OnlineDiscoverConfig.publish(picked)
+            }
+        },
+        onReset = resetAction(discoverSource != SettingsDefaults.ONLINE_DISCOVER_SOURCE) {
+            discoverSource = SettingsDefaults.ONLINE_DISCOVER_SOURCE
+            prefs.onlineDiscoverSource = SettingsDefaults.ONLINE_DISCOVER_SOURCE
+            OnlineDiscoverConfig.publish(SettingsDefaults.ONLINE_DISCOVER_SOURCE)
+        },
+    )
 
     SectionTitle(stringResource(R.string.sources))
     // 音源管理的唯一入口（2026-12-08 用户拍板）：导航里不再单列，统一从这里进。

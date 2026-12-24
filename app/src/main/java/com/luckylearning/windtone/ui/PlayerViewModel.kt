@@ -6,8 +6,10 @@ import android.os.Process
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.luckylearning.windtone.MusicApp
+import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.AudioInfoCache
 import com.luckylearning.windtone.data.AudioInspector
+import com.luckylearning.windtone.data.DislikeIdentity
 import com.luckylearning.windtone.data.FactPlaylist
 import com.luckylearning.windtone.data.FactSubscription
 import com.luckylearning.windtone.data.SongFacts
@@ -18,13 +20,16 @@ import com.luckylearning.windtone.data.online.OnlineLibrary
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.runCatchingCancellable
 import com.luckylearning.windtone.overlay.LyricOverlayBus
+import com.luckylearning.windtone.playback.CurrentDislikeState
 import com.luckylearning.windtone.playback.PlayerActions
 import com.luckylearning.windtone.playback.SongDownloader
 import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.state.PlayerUiState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -57,6 +62,20 @@ class PlayerViewModel(private val app: Application) :
     val overlay: StateFlow<OverlayUiState> = engine.overlay
 
     val progress: StateFlow<PlaybackProgress> = engine.progress
+
+    /** 当前歌曲的不喜欢状态（独立流，不随播放进度变化而查询） */
+    val dislikeState: StateFlow<CurrentDislikeState> = engine.dislikeState
+
+    /** 点播已标记歌曲时的待确认分支（自动跳过开启时弹出） */
+    data class PendingDislikePlay(
+        val identity: DislikeIdentity,
+        val title: String,
+        val queue: List<Song>,
+        val startIndex: Int,
+    )
+
+    private val _pendingDislikePlay = MutableStateFlow<PendingDislikePlay?>(null)
+    val pendingDislikePlay: StateFlow<PendingDislikePlay?> = _pendingDislikePlay.asStateFlow()
 
     /** 封面主色（动态主题的种子色）；未开启动态主题时为 null */
     val themeSeed: StateFlow<Int?> = engine.themeSeed
@@ -221,5 +240,70 @@ class PlayerViewModel(private val app: Application) :
                 messages.post("歌词已导出为 LRC")
             }.onFailure { messages.post("导出失败：${it.message}") }
         }
+    }
+
+    // ---------------------------------------------------------------- 不喜欢（仅当前歌曲可新增标记）
+
+    /** 完整播放页当前歌曲的「不喜欢 / 取消不喜欢」操作；切歌竞态由 UseCase 二次校验拦截。 */
+    fun toggleCurrentDisliked() {
+        val snapshot = engine.dislikeSkip.snapshotOfCurrent() ?: return
+        if (snapshot.identity == null) {
+            messages.post(
+                AppStrings.s(R.string.dislike_missing_identity).ifEmpty { "缺少歌曲名称或歌手信息，无法标记" },
+            )
+            return
+        }
+        val wasDisliked = engine.dislikeState.value.disliked
+        viewModelScope.launch {
+            if (!container.dislikes.markCurrent(snapshot, !wasDisliked)) return@launch
+            if (wasDisliked) {
+                messages.post(AppStrings.s(R.string.dislike_unmarked).ifEmpty { "已取消不喜欢" })
+            } else {
+                val marked = AppStrings.s(R.string.dislike_marked).ifEmpty { "已将当前歌曲标记为不喜欢" }
+                val undo = AppStrings.s(R.string.dislike_undo).ifEmpty { "撤销" }
+                messages.postWithAction(marked, undo) {
+                    viewModelScope.launch { container.dislikes.markCurrent(snapshot, false) }
+                }
+                // 自动跳过开启且当前仍是目标曲目时立即跳过，否则不打扰已切到的新歌
+                if (player.value.skipDisliked &&
+                    engine.dislikeSkip.snapshotOfCurrent()?.mediaId == snapshot.mediaId
+                ) {
+                    engine.dislikeSkip.onCurrentMarked(snapshot.mediaId)
+                }
+            }
+        }
+    }
+
+    /**
+     * 点播单曲时的不喜欢分支：自动跳过开启且目标已标记，先询问是否「取消不喜欢并播放」。
+     * 经管理列表「播放并恢复」调用时已先取消标记，不会命中本分支。
+     */
+    override fun playQueue(queue: List<Song>, startIndex: Int) {
+        val target = queue.getOrNull(startIndex)
+        val identity = target?.let { DislikeIdentity.of(it.title, it.artist) }
+        if (identity != null && player.value.skipDisliked) {
+            viewModelScope.launch {
+                if (container.dislikes.isDisliked(identity)) {
+                    _pendingDislikePlay.value = PendingDislikePlay(identity, target.title, queue, startIndex)
+                } else {
+                    engine.playQueue(queue, startIndex)
+                }
+            }
+            return
+        }
+        engine.playQueue(queue, startIndex)
+    }
+
+    fun confirmPlayDisliked() {
+        val pending = _pendingDislikePlay.value ?: return
+        _pendingDislikePlay.value = null
+        viewModelScope.launch {
+            container.dislikes.unmark(pending.identity)
+            engine.playQueue(pending.queue, pending.startIndex)
+        }
+    }
+
+    fun cancelPendingDislikePlay() {
+        _pendingDislikePlay.value = null
     }
 }

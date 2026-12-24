@@ -48,6 +48,11 @@ class SettingsRepository(val prefs: Prefs) {
         prefs.muteAutoPause = enabled
     }
 
+    /** 播放时自动跳过不喜欢的歌曲（默认开）；关闭后仅保留标记，正常播放 */
+    fun setSkipDisliked(enabled: Boolean) {
+        prefs.skipDisliked = enabled
+    }
+
     /** 播放队列默认播放方式；落盘后回读，保证界面状态与存储一致 */
     fun setDefaultPlayMode(mode: PlayMode): PlayMode {
         prefs.defaultPlayMode = mode

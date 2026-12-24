@@ -91,3 +91,10 @@ title: 文档删除与归档记录
 | 日期（Asia/Shanghai (UTC+8)） | 动作 | 原路径 | 现路径 | 原因 | 替代 / 备注 |
 |---|---|---|---|---|---|
 | 2026-12-24 | 原地重写（删过时内容） | `docs/guide/AI开发指南.md` | （原地） | 五条铁律第 1、3 条随「不做跨版本兼容」「docs/ 已入库公开」失效；旧版锚定 v1.3.86 且含大量过时版本/DB/测试数、已否决的双语 i18n 第 1–30 批流水账与互相矛盾的口径 | 现行指南已对齐 v1.3.92 事实表、arm64-v8a 双包、车机版、默认播放方式、`.github-token` 脚本化 GitHub 操作；历史版本沿革见 `guide/版本历史.md`，删除/归档记录见本文件，已否决批次记录见 `docs/archive/功能-i18n*.md` |
+
+## 2026-12-24 首页去顶部续播卡 / 不喜欢与在线平台
+
+| 日期（Asia/Shanghai (UTC+8)） | 动作 | 原路径 | 现路径 | 原因 | 替代 / 备注 |
+|---|---|---|---|---|---|
+| 2026-12-24 | 删除（代码） | `app/src/main/java/com/luckylearning/windtone/ui/home/HomeResumeCard.kt` | — | 首页顶栏去掉分隔线并移除顶部续播卡片（用户要求） | 续播入口统一由底部迷你播放条承担；`HomeScreen` 不再传 `player / progressFlow / onOpenPlayer / onTogglePlay`，测试同步 |
+| 2026-12-24 | 删除（临时文档） | `WindTone_DISLIKE_AUDIT.md`（仓库根目录） | 并入 `docs/features/功能-不喜欢.md` | 根目录临时阶段 0 审计稿，按 docs 归类规则收编 | 审计内容作为功能文档第 4 节保留 |

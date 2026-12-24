@@ -35,6 +35,8 @@ internal const val KEY_QUEUE_END_PAUSE = "queue_end_pause"
 internal const val KEY_MUTE_AUTO_PAUSE = "mute_auto_pause"
 /** 播放队列默认播放方式（PlayMode.name；缺省按 [SettingsDefaults.DEFAULT_PLAY_MODE]） */
 internal const val KEY_DEFAULT_PLAY_MODE = "default_play_mode"
+/** 播放时自动跳过不喜欢的歌曲（默认开） */
+internal const val KEY_SKIP_DISLIKED = "skip_disliked"
 
 // ---- 3. 播放页歌词 ----
 internal const val KEY_LYRIC_SCALE = "lyric_scale"
@@ -47,6 +49,13 @@ internal const val KEY_OVERLAY_HANDLE_ORDER = "overlay_handle_order"
 internal const val KEY_ONLINE_QUALITY = "online_quality"
 /** 平台 → 脚本 ownerId 的选择（JSON；空 = 自动） */
 internal const val KEY_ONLINE_SOURCE_CHOICE = "online_source_choice"
+/** 在线歌单 / 排行榜默认使用的平台（kw / kg / tx / mg / wy） */
+internal const val KEY_ONLINE_DISCOVER_SOURCE = "online_discover_source"
+/** 歌词默认获取平台（kw / kg / tx / mg / wy） */
+internal const val KEY_LYRIC_FETCH_SOURCE = "lyric_fetch_source"
+
+/** 内置在线平台 id 集合（酷我 / 酷狗 / QQ / 咪咕 / 网易云） */
+val ONLINE_PLATFORM_IDS: Set<String> = linkedSetOf("kw", "kg", "tx", "mg", "wy")
 
 /** 在线音质的合法取值（与洛雪脚本协议一致；空串 = 最高可用） */
 val QUALITY_IDS: Set<String> = setOf("", "128k", "320k", "flac", "flac24bit")

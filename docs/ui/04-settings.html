@@ -196,6 +196,13 @@
             </div>
             <div class="srow"><div class="srow-main"><div class="srow-t">点击歌词跳转</div><div class="srow-s">关闭（推荐）：歌词只能上下拖动，播放进度不会被误触改动；长按校准偏移仍可用</div></div><span class="switch"><i></i></span></div>
           </div>
+          <div class="section-title" style="padding-left:2px;padding-right:2px">歌词获取</div>
+          <div class="set-card">
+            <div class="srow" style="display:block">
+              <div class="srow-main"><div class="srow-t">歌词默认获取平台</div><div class="srow-s">在线歌曲自动获取歌词、手动搜索歌词时优先使用该平台；取不到时回退到歌曲所属平台。</div></div>
+              <div class="chips tight" style="padding:8px 0 0"><span class="chip on">酷我音乐</span><span class="chip">酷狗音乐</span><span class="chip">QQ音乐</span><span class="chip">咪咕音乐</span><span class="chip">网易云音乐</span></div>
+            </div>
+          </div>
           <div class="section-title" style="padding-left:2px;padding-right:2px">悬浮歌词</div>
           <div class="set-card">
             <div class="srow"><div class="srow-main"><div class="srow-t">桌面悬浮歌词</div><div class="srow-s">关闭中 · 退到桌面 / 导航页后在最上层显示当前歌词行</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
@@ -204,7 +211,7 @@
       </div>
     </div>
   </div>
-  <p class="note"><b>变化（以代码为准）：</b>本页只剩「歌词字号滑块（0.7x–1.6x）」「点击歌词跳转（默认关）」两行与「桌面悬浮歌词」入口行。<b>双语歌词切换、逐字歌词开关、已唱颜色均已删除</b>——播放页固定「原文 + 译文都显示」，只有当前行整行高亮。入口行副标题随状态变化：关闭中 / 已开启 · 单条字幕 · 样式：xx / 已开启 · 全屏歌词 · 样式：xx。</p>
+  <p class="note"><b>变化（以代码为准）：</b>本页含「歌词字号滑块（0.7x–1.6x）」「点击歌词跳转（默认关）」「歌词获取 · 歌词默认获取平台（酷我 / 酷狗 / QQ / 咪咕 / 网易云，默认酷我，<code>Prefs.lyricFetchSource</code>）」与「桌面悬浮歌词」入口行。<b>双语歌词切换、逐字歌词开关、已唱颜色均已删除</b>——播放页固定「原文 + 译文都显示」，只有当前行整行高亮。入口行副标题随状态变化：关闭中 / 已开启 · 单条字幕 · 样式：xx / 已开启 · 全屏歌词 · 样式：xx。</p>
 </figure>
 
 <!-- ⑦ 悬浮歌词页（分组折叠） -->
@@ -427,6 +434,13 @@
           <div class="set-card">
             <div class="srow"><div class="srow-main"><div class="srow-t">在线音质</div><div class="srow-s">在线播放的起始音质</div></div><span class="srow-trail">最高可用</span></div>
           </div>
+          <div class="section-title" style="padding-left:2px;padding-right:2px">在线音源</div>
+          <div class="set-card">
+            <div class="srow" style="display:block">
+              <div class="srow-main"><div class="srow-t">在线歌单与排行榜默认平台</div><div class="srow-s">首页热门歌单、榜单、歌单页与榜单页默认加载该平台；进入页面后仍可临时切换查看其他平台。</div></div>
+              <div class="chips tight" style="padding:8px 0 0"><span class="chip on">酷我音乐</span><span class="chip">酷狗音乐</span><span class="chip">QQ音乐</span><span class="chip">咪咕音乐</span><span class="chip">网易云音乐</span></div>
+            </div>
+          </div>
           <div class="section-title" style="padding-left:2px;padding-right:2px">来源</div>
           <div class="set-card">
             <div class="srow"><div class="srow-main"><div class="srow-t">音源管理</div><div class="srow-s">打开音源管理</div></div><svg class="ic ic-18 chev"><use href="#i-chevron"/></svg></div>
@@ -446,7 +460,7 @@
       </div>
     </div>
   </div>
-  <p class="note"><b>说明：</b>在线音质为 <code>PickerField</code>（默认「最高可用」）。缓存上限点击打开步进对话框（见 ⑲）。自动缓存默认开、并行分片默认关（车机偏省）。</p>
+  <p class="note"><b>说明：</b>在线音质为 <code>PickerField</code>（默认「最高可用」）。在线音源区新增 <code>ChoiceRow</code>「在线歌单与排行榜默认平台」（<code>Prefs.onlineDiscoverSource</code>，默认酷我；选择后经 <code>OnlineDiscoverConfig.publish</code> 通知 <code>OnlineViewModel</code> 重新加载首页热门歌单与榜单，各页面仍可临时切换平台）。缓存上限点击打开步进对话框（见 ⑲）。自动缓存默认开、并行分片默认关（车机偏省）。</p>
 </figure>
 
 <!-- ⑭ 在线播放：下载与订阅 -->

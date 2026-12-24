@@ -86,6 +86,7 @@ internal fun PlayerPane(
         // 只在播放页真正展开时订阅悬浮窗状态：设置页里改字号不会唤醒主界面，
         // 而播放页的「更多 → 悬浮窗」确实需要看到开关与预设名实时变化。
         val overlayStyle by playerVm.overlay.collectAsStateWithLifecycle()
+        val dislikeState by playerVm.dislikeState.collectAsStateWithLifecycle()
         PlayerScreen(
             state = player,
             overlay = overlayStyle,
@@ -126,6 +127,9 @@ internal fun PlayerPane(
             // 用 stableKey 做集合查找，和长按菜单保持一致。
             isFavorite = player.current?.let { it.stableKey in library.favoriteUris } == true,
             onToggleFavorite = lib::toggleFavorite,
+            isDisliked = dislikeState.disliked,
+            dislikeChecking = dislikeState.checking,
+            onToggleDisliked = playerVm::toggleCurrentDisliked,
             // 播放设置弹层里的悬浮歌词快捷开关（与设置页同一个开关、同一套授权逻辑）
             canDrawOverlay = canDrawOverlay,
             onLyricOverlay = playerVm::setLyricOverlay,

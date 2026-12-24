@@ -57,6 +57,8 @@ import kotlinx.coroutines.flow.drop
 import com.luckylearning.windtone.MusicApp
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.db.MusicDb
+import com.luckylearning.windtone.data.db.DislikedSongEntity
+import com.luckylearning.windtone.data.DislikeIdentity
 import com.luckylearning.windtone.data.DownloadedSongs
 import com.luckylearning.windtone.data.DownloadsBus
 import com.luckylearning.windtone.data.Prefs
@@ -111,6 +113,9 @@ import androidx.compose.runtime.setValue
  * - **长按 = 收藏**：收藏时把该曲入库（`songs` 表），之后与本地歌一样出现在「我的收藏」。
  * - **每组可分页**：四家结果混排时，单组的「加载更多」只追加该源。
  */
+/** 「不喜欢的歌曲」管理列表每页条数（数据库分页，不一次性加载全部记录）。 */
+private const val DISLIKED_PAGE_SIZE = 50
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OnlinePage(
@@ -315,6 +320,13 @@ internal fun OnlinePage(
      * 只会让返回栈和动画多出七份分支。这里只记住 id，栈负责层级。
      */
     var openVirtual by remember { mutableStateOf<Long?>(null) }
+
+    // 「不喜欢的歌曲」管理列表：只读 + 恢复（数据库分页，按标记时间倒序）
+    var dislikedRows by remember { mutableStateOf<List<DislikedSongEntity>>(emptyList()) }
+    var dislikedTotal by remember { mutableIntStateOf(0) }
+    var dislikedLoading by remember { mutableStateOf(false) }
+    var dislikedLoadingMore by remember { mutableStateOf(false) }
+    var dislikedHasMore by remember { mutableStateOf(false) }
     suspend fun reloadDownloads() {
         val dir = prefs.onlineSaveDirectoryUri
         downloadsConfigured = dir.isNotBlank()
@@ -377,6 +389,7 @@ internal fun OnlinePage(
     var boardKey by remember { mutableStateOf<String?>(null) }
     /** 榜单页当前选中的平台：只铺这一家的榜，由顶部下拉切换（2026-12-09 起） */
     var boardSource by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(onlineVm.discoverSource) { boardSource = onlineVm.discoverSource }
     var sheetKey by remember { mutableStateOf<String?>(null) }
     // 新开一个榜单/歌单才滚回顶部。记在页面外面：详情离开组合再回来时代数没变，不再滚。
     var boardScrollGen by remember { mutableIntStateOf(0) }
@@ -460,6 +473,9 @@ internal fun OnlinePage(
         favoritesLoading = true
         favoriteSongs = withContext(Dispatchers.IO) { loadFavorites(historyDb) }
         favoritesLoading = false
+        dislikedTotal = withContext(Dispatchers.IO) {
+            runCatchingCancellable { app?.container?.dislikes?.count() }.getOrNull() ?: 0
+        }
     }
 
     // 首次进入：等启动时的后台脚本加载跑完再刷新报告。
@@ -930,6 +946,93 @@ internal fun OnlinePage(
         else -> songsOfVirtual(id)
     }
 
+    // ------------------------------------------------ 不喜欢的歌曲（管理列表：只读 + 恢复）
+
+    /** 分页读取不喜欢记录（按标记时间倒序）；不加载整个曲库。 */
+    fun loadDislikedPage(reset: Boolean) {
+        val useCase = app?.container?.dislikes ?: return
+        if (reset) {
+            if (dislikedLoading) return
+        } else if (dislikedLoading || dislikedLoadingMore || !dislikedHasMore) {
+            return
+        }
+        val offset = if (reset) 0 else dislikedRows.size
+        scope.launch {
+            if (reset) dislikedLoading = true else dislikedLoadingMore = true
+            val page = withContext(Dispatchers.IO) {
+                runCatchingCancellable { useCase.dislikedPage(DISLIKED_PAGE_SIZE, offset) }
+                    .getOrElse { emptyList() }
+            }
+            if (reset) {
+                dislikedRows = page
+                dislikedLoading = false
+            } else {
+                val existing = dislikedRows.mapTo(HashSet()) {
+                    it.normalizedTitle + "\u0000" + it.normalizedArtist
+                }
+                dislikedRows = dislikedRows + page.filterNot {
+                    (it.normalizedTitle + "\u0000" + it.normalizedArtist) in existing
+                }
+                dislikedLoadingMore = false
+            }
+            dislikedHasMore = page.size >= DISLIKED_PAGE_SIZE
+            dislikedTotal = withContext(Dispatchers.IO) {
+                runCatchingCancellable { useCase.count() }.getOrNull() ?: dislikedRows.size
+            }
+        }
+    }
+
+    /** 管理列表「取消不喜欢」：只能移除标记，状态与缓存同步失效。 */
+    fun unmarkDisliked(row: DislikedSongEntity) {
+        val useCase = app?.container?.dislikes ?: return
+        scope.launch {
+            useCase.unmark(row.identity())
+            dislikedRows = dislikedRows.filterNot {
+                it.normalizedTitle == row.normalizedTitle && it.normalizedArtist == row.normalizedArtist
+            }
+            dislikedTotal = dislikedTotal.coerceAtLeast(dislikedRows.size)
+            postNotice(AppStrings.s(R.string.dislike_unmarked))
+        }
+    }
+
+    /**
+     * 管理列表「取消不喜欢并播放」：先取消标记再交给既有播放流程，
+     * 避免自动跳过机制立刻把这首歌跳过。优先本机曲库同名同歌手，其次在线搜索。
+     */
+    fun restoreAndPlayDisliked(row: DislikedSongEntity) {
+        val useCase = app?.container?.dislikes ?: return
+        scope.launch {
+            val identity = row.identity()
+            useCase.unmark(identity)
+            dislikedRows = dislikedRows.filterNot {
+                it.normalizedTitle == row.normalizedTitle && it.normalizedArtist == row.normalizedArtist
+            }
+            dislikedTotal = dislikedTotal.coerceAtLeast(dislikedRows.size)
+            val local = localSongs.firstOrNull { DislikeIdentity.of(it.title, it.artist) == identity }
+            if (local != null) {
+                onPlay(listOf(local), 0, row.displayTitle)
+                return@launch
+            }
+            val preferred = prefs.onlineDiscoverSource.takeIf { it in OnlineSonglists.SOURCES }
+            val order = listOfNotNull(preferred) + OnlineSonglists.SOURCES.filter { it != preferred }
+            val keyword = listOf(row.displayTitle.ifBlank { row.normalizedTitle }, row.displayArtist.ifBlank { row.normalizedArtist })
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+            val results = withContext(Dispatchers.IO) {
+                runCatchingCancellable {
+                    BuiltInSearch.search(keyword, sources = order, limit = 8)
+                }.getOrDefault(emptyList())
+            }
+            val track = results.flatMap { it.tracks }
+                .firstOrNull { DislikeIdentity.of(it.title, it.artist) == identity }
+            if (track == null) {
+                postNotice(AppStrings.s(R.string.dislike_play_not_found))
+                return@launch
+            }
+            playTracks(listOf(track), 0, row.displayTitle)
+        }
+    }
+
     /** 打开某份智能列表前把数据备好：下载目录要现扫，收藏可能还没读过 */
     fun prepareVirtual(id: Long) {
         when (id) {
@@ -950,6 +1053,7 @@ internal fun OnlinePage(
             VirtualPlaylist.DOWNLOADS -> if (downloads.isEmpty() || !downloadsLoading) {
                 scope.launch { reloadDownloads() }
             }
+            VirtualPlaylist.DISLIKED -> loadDislikedPage(reset = true)
         }
     }
 
@@ -1385,6 +1489,7 @@ internal fun OnlinePage(
         VirtualPlaylist.DOWNLOADS -> R.string.vp_downloads
         VirtualPlaylist.RECENTLY_ADDED -> R.string.vp_recently_added
         VirtualPlaylist.MOST_PLAYED -> R.string.vp_most_played
+        VirtualPlaylist.DISLIKED -> R.string.vp_disliked
         else -> R.string.online_mine_empty
     }
 
@@ -1986,6 +2091,7 @@ internal fun OnlinePage(
                         if (downloadsConfigured) {
                             addRow(VirtualPlaylist.DOWNLOADS, downloads.take(4), downloads.size)
                         }
+                        addRow(VirtualPlaylist.DISLIKED, emptyList(), dislikedTotal)
                         localVirtuals.forEach { info -> addRow(info.id, info.coverSongs, info.songCount) }
                     }
                     LxStackedDetail(
@@ -2032,6 +2138,17 @@ internal fun OnlinePage(
                         },
                         detail = {
                             when {
+                                virtualId == VirtualPlaylist.DISLIKED -> {
+                                    DislikedSongsPane(
+                                        rows = dislikedRows,
+                                        loading = dislikedLoading,
+                                        hasMore = dislikedHasMore,
+                                        loadingMore = dislikedLoadingMore,
+                                        onUnmark = { row -> unmarkDisliked(row) },
+                                        onRestoreAndPlay = { row -> restoreAndPlayDisliked(row) },
+                                        onLoadMore = { loadDislikedPage(reset = false) },
+                                    )
+                                }
                                 virtualId != null -> {
                                     val songs = virtualSongsOf(virtualId)
                                     MyListDetailPane(
@@ -2087,7 +2204,9 @@ internal fun OnlinePage(
                             BoardsList(
                                 listState = boardListState,
                                 groups = boardGroups,
-                                source = boardSource ?: boardGroups.firstOrNull()?.source.orEmpty(),
+                                source = boardSource
+                                    ?: onlineVm.discoverSource.takeIf { id -> boardGroups.any { it.source == id } }
+                                    ?: boardGroups.firstOrNull()?.source.orEmpty(),
                                 onSelectSource = { boardSource = it },
                                 onOpen = { loadBoard(it) },
                             )

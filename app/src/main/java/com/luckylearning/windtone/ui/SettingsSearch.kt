@@ -94,6 +94,10 @@ object SettingsSearchCatalog {
         SettingsSearchEntry(R.string.show_debug_tools, SettingsPage.DIAGNOSIS, sectionRes = R.string.debug, keywordsRes = R.string.ss_kw_debug_tools),
         SettingsSearchEntry(R.string.diag_pack_title, SettingsPage.DIAGNOSIS, sectionRes = R.string.debug, keywordsRes = R.string.ss_kw_debug_tools),
         SettingsSearchEntry(R.string.bt_car_lyric_title, SettingsPage.LAB, sectionRes = R.string.set_lab_title, keywordsRes = R.string.ss_kw_bt_car_lyric),
+        // 不喜欢自动跳过 / 在线音源默认平台 / 歌词默认获取平台
+        SettingsSearchEntry(R.string.dislike_skip_title, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_dislike),
+        SettingsSearchEntry(R.string.online_discover_source_title, SettingsPage.ONLINE_HUB, sectionRes = R.string.online_discover_source_title, keywordsRes = R.string.ss_kw_discover_source),
+        SettingsSearchEntry(R.string.lyric_source_title, SettingsPage.LYRICS, sectionRes = R.string.lyric_fetch_section, keywordsRes = R.string.ss_kw_lyric_source),
     )
 }
 

@@ -9,13 +9,17 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.luckylearning.windtone.data.Prefs
+import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.online.HomeOnlineDiscovery
 import com.luckylearning.windtone.data.online.OnlineBoards
+import com.luckylearning.windtone.data.online.OnlineDiscoverConfig
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.data.online.SheetBrowseStore
 import com.luckylearning.windtone.diag.HomeLoadTrace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,8 +82,17 @@ internal class OnlineViewModel(
     var sheetSearchHistory by mutableStateOf<List<String>>(emptyList())
         private set
 
+    /**
+     * 设置项「在线歌单与排行榜音源」当前生效的平台。
+     * 设置页切换后由 [OnlineDiscoverConfig] 广播，本 ViewModel 立即按新平台重载。
+     */
+    var discoverSource by mutableStateOf(
+        runCatching { Prefs(app).onlineDiscoverSource }.getOrDefault(SettingsDefaults.ONLINE_DISCOVER_SOURCE),
+    )
+        private set
+
     /** 首页在线发现：热门歌单 + 飙升榜 / 热歌榜预览，分模块独立加载。 */
-    var homeOnline by mutableStateOf(initialHomeOnlineState())
+    var homeOnline by mutableStateOf(initialHomeOnlineState(discoverSource))
         private set
 
     private val homeModuleJobs = mutableMapOf<String, Job>()
@@ -94,16 +107,21 @@ internal class OnlineViewModel(
         // 首页缓存异步读取：IO 线程读盘，读完直接填入状态（有缓存立即展示，不等待网络）。
         homeCacheJob = viewModelScope.launch {
             val started = SystemClock.elapsedRealtime()
+            val source = discoverSource
             val loaded = withContext(Dispatchers.IO) {
+                // 缓存必须属于当前所选平台：切换平台后旧平台的缓存不再展示
                 val cached = runCatching { HomeOnlineDiscovery.cachedWithTime(app) }.getOrNull()
+                    ?.takeIf { c ->
+                        c.snapshot.sheets.isEmpty() || c.snapshot.sheets.any { it.source == source }
+                    }
                 val sheets = cached?.snapshot?.sheets.orEmpty().ifEmpty {
-                    runCatching { HomeOnlineDiscovery.cachedSheetsFromDiscoverCache() }
+                    runCatching { HomeOnlineDiscovery.cachedSheetsFromDiscoverCache(source) }
                         .getOrDefault(emptyList())
                 }
                 val boards = cached?.snapshot?.boards.orEmpty()
-                val expected = runCatching { HomeOnlineDiscovery.resolveBoards(boards) }
-                    .getOrDefault(HomeOnlineDiscovery.fallbackBoards())
-                    .ifEmpty { HomeOnlineDiscovery.fallbackBoards() }
+                val expected = runCatching { HomeOnlineDiscovery.resolveBoards(boards, source) }
+                    .getOrDefault(HomeOnlineDiscovery.fallbackBoards(source))
+                    .ifEmpty { HomeOnlineDiscovery.fallbackBoards(source) }
                 LoadedHomeCache(sheets, boards, expected, cached?.savedAtMs ?: 0L)
             }
             val cost = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0L)
@@ -138,6 +156,20 @@ internal class OnlineViewModel(
             SheetBrowseStore.Selection()
         }
         songlistState = SonglistUiState(selection)
+        if (savedSource == null) {
+            songlistState.source = discoverSource
+            songlistState.tagId = ""
+            songlistState.sort = OnlineSonglists.defaultSort(discoverSource)
+        }
+        // 设置页切换「在线歌单与排行榜音源」后立即生效：同步歌单页默认平台、重载首页发现
+        viewModelScope.launch {
+            OnlineDiscoverConfig.changes.filterNotNull().collect { src ->
+                if (src in OnlineSonglists.SOURCES && src != discoverSource) {
+                    discoverSource = src
+                    applyDiscoverSource(src)
+                }
+            }
+        }
 
         val restoredQuery = saved.get<String>(KEY_QUERY)
         if (restoredQuery != null) songlistState.query = restoredQuery
@@ -221,7 +253,7 @@ internal class OnlineViewModel(
         val job = viewModelScope.launch {
             val start = SystemClock.elapsedRealtime()
             HomeLoadTrace.requestStart("home:sheets")
-            val result = withContext(Dispatchers.IO) { HomeOnlineDiscovery.loadSheets() }
+            val result = withContext(Dispatchers.IO) { HomeOnlineDiscovery.loadSheets(discoverSource) }
             HomeLoadTrace.requestEnd("home:sheets", start, result != null)
             val prev = homeOnline
             if (!result.isNullOrEmpty()) {
@@ -324,11 +356,45 @@ internal class OnlineViewModel(
     }
 
     private fun isStillDefaultSelection(state: SonglistUiState): Boolean {
-        val first = OnlineSonglists.SOURCES.first()
+        val first = discoverSource
         return state.restoredSource.isEmpty() &&
             state.source == first &&
             state.tagId.isEmpty() &&
             state.sort == OnlineSonglists.defaultSort(first)
+    }
+
+    /**
+     * 设置页切换「在线歌单与排行榜音源」后立即生效：
+     * - 歌单页默认平台同步为新平台（分类与排序回到该平台默认）；
+     * - 首页热门歌单与两个榜单槽位按新平台重建并重新加载。
+     */
+    private fun applyDiscoverSource(source: String) {
+        val state = songlistState
+        if (state.source != source) {
+            state.source = source
+            state.tagId = ""
+            state.sort = OnlineSonglists.defaultSort(source)
+            saved[KEY_SOURCE] = source
+            saved[KEY_TAG] = ""
+            saved[KEY_SORT] = state.sort.name
+        }
+        val boards = HomeOnlineDiscovery.fallbackBoards(source)
+        homeModuleJobs.values.forEach { it.cancel() }
+        homeModuleJobs.clear()
+        homeRefreshJob?.cancel()
+        homeOnline = HomeOnlineUiState(
+            expectedBoards = boards,
+            boardStates = boards.associate {
+                HomeOnlineDiscovery.boardKey(it) to HomeOnlineModuleState()
+            },
+            cacheReady = true,
+        )
+        homeLastAttemptAt = 0L
+        homeCacheSavedAt = 0L
+        homeRefreshJob = viewModelScope.launch {
+            homeCacheJob?.join()
+            refreshHomeModules()
+        }
     }
 
     /** 记住当前搜索词：去重置顶并持久化；同时写入 SavedStateHandle 供进程重建恢复。 */
@@ -395,8 +461,8 @@ internal class OnlineViewModel(
         const val HOME_CACHE_TTL_MS = 10 * 60 * 1000L
         const val HOME_ATTEMPT_COOLDOWN_MS = 30 * 1000L
 
-        fun initialHomeOnlineState(): HomeOnlineUiState {
-            val boards = HomeOnlineDiscovery.fallbackBoards()
+        fun initialHomeOnlineState(source: String): HomeOnlineUiState {
+            val boards = HomeOnlineDiscovery.fallbackBoards(source)
             return HomeOnlineUiState(
                 expectedBoards = boards,
                 boardStates = boards.associate {

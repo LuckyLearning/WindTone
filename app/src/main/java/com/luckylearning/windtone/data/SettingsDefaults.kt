@@ -110,6 +110,12 @@ object SettingsDefaults {
     /** 「平台用哪份音源脚本」：默认空 = 自动（按脚本清单顺序，取不到再换下一个） */
     const val ONLINE_SOURCE_CHOICE = ""
 
+    /** 在线歌单 / 排行榜默认平台：酷我（与既有首页热门歌单 / 榜单默认一致） */
+    const val ONLINE_DISCOVER_SOURCE = "kw"
+
+    /** 歌词默认获取平台：酷我（与既有歌词搜索平台顺序首位一致） */
+    const val LYRIC_FETCH_SOURCE = "kw"
+
     /** 开机后台自启播放：默认关（要用户明确打开，避免一上车就突然出声） */
     const val AUTO_PLAY_ON_BOOT = false
 
@@ -128,6 +134,9 @@ object SettingsDefaults {
      * 不覆盖播放页手动切换并持久化的上次模式。
      */
     val DEFAULT_PLAY_MODE = PlayMode.SEQUENTIAL
+
+    /** 播放时自动跳过不喜欢的歌曲：默认开（仍可在「不喜欢的歌曲」中恢复） */
+    const val SKIP_DISLIKED = true
 
     const val LYRIC_OVERLAY = false
 

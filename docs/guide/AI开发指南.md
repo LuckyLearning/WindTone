@@ -67,9 +67,9 @@ LibraryViewModel   PlayerViewModel     UpdateViewModel    SettingsViewModel
 | 签名库 | `.toolchain/keystore/windtone.jks`（alias `windtone`），本地与 CI 同一套；证书 SHA-256 `75EAECCD…6E7398` |
 | 发版产物 | **2 个 `arm64-v8a` 包同目录**：`WindTone-v<版本>-arm64-v8a.apk`（普通版）+ `WindTone-v<版本>-byd-iot-arm64-v8a.apk`（车机版） |
 | 本地 debug | 不分包，四 ABI 混合（arm64-v8a / armeabi-v7a / x86 / x86_64），车机版同理 |
-| 数据库 | `music_player.db`，Room **v9**，**11 张表**（schema 快照在 `app/schemas/`，入库） |
+| 数据库 | `music_player.db`，Room **v10**，**12 张表 / 10 DAO**（schema 快照在 `app/schemas/`，入库；v10 新增 `disliked_songs`） |
 | 应用显示名 / 语言 | `听风`；**仅中文一份**（`values/strings.xml`，`resourceConfigurations = ["zh"]`） |
-| 单元测试 | **274 类 / 2175 项**（纯 JVM + Robolectric，含 Compose 冒烟）；另有真机仪器测试，用 `bash scripts/device-test.sh` |
+| 单元测试 | **276 类 / 2190 项**（纯 JVM + Robolectric，含 Compose 冒烟）；另有真机仪器测试，用 `bash scripts/device-test.sh` |
 | 文档站 | `docs/` 已入库公开，按 `guide/ features/ design/ reference/ ui/ archive/` 分类；`pages.yml` 自动部署 |
 
 ### 兼容口径（2026-10-14 起）
@@ -280,7 +280,7 @@ WindTone/                          ← 仓库根 == Gradle 根
 要点：
 - 设置写入统一经 `SettingsRepository`（夹取与回读），`UiState.PlayerUiState` 中带 `defaultPlayMode` 等设置快照。
 - 「恢复默认」写回值**只能**引用 `SettingsDefaults` 常量，行尾 ↺ 只在偏离出厂值时出现（`resetAction(needsReset) { … }` 把判据与写回放一处）。
-- 当前出厂默认：主题跟随系统、动态取色关、`AUTO_RESUME = true`、`DEFAULT_PLAY_MODE = PlayMode.SEQUENTIAL`（顺序播放）、`QUEUE_END_PAUSE = false`、`MUTE_AUTO_PAUSE = false`、`LYRIC_OVERLAY = false`、悬浮歌词单条宽 80%（留横向拖动余量）、逐字歌词关、自动检查更新开。
+- 当前出厂默认：主题跟随系统、动态取色关、`AUTO_RESUME = true`、`DEFAULT_PLAY_MODE = PlayMode.SEQUENTIAL`（顺序播放）、`QUEUE_END_PAUSE = false`、`MUTE_AUTO_PAUSE = false`、`SKIP_DISLIKED = true`（自动跳过不喜欢的歌曲）、`ONLINE_DISCOVER_SOURCE = "kw"`、`LYRIC_FETCH_SOURCE = "kw"`、`LYRIC_OVERLAY = false`、悬浮歌词单条宽 80%（留横向拖动余量）、逐字歌词关、自动检查更新开。
 - **默认播放方式**：`PlayMode` 四档 `SEQUENTIAL / REPEAT_ALL / REPEAT_ONE / SHUFFLE`（`state/UiState.kt` 的 `targets()` + `playModeOf()`）。`QueueManager.startQueue` 在起播新队列时应用 `host.defaultPlayMode()`（显式随机入口强制覆盖）；`PlaybackEngine.setDefaultPlayMode()` 在设置中修改时立即应用到当前队列并补写播放态，不改写播放页手动切换持久化的上次模式。
 
 ---

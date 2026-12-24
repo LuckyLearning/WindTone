@@ -6,7 +6,9 @@ import com.luckylearning.windtone.R
 import android.content.Context
 import com.luckylearning.windtone.data.DataMaintenance
 import com.luckylearning.windtone.data.DownloadRoute
+import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.SettingsDefaults
+import com.luckylearning.windtone.data.online.BuiltInSearch
 import com.luckylearning.windtone.data.overlayPresetLabel
 import com.luckylearning.windtone.data.UpdateChecker
 import com.luckylearning.windtone.overlay.LyricOverlayBridge
@@ -163,6 +165,30 @@ internal fun SettingsLyricsPage(
     //    播放页现在只有「当前行整行高亮」——靠主题色 + 字号 + 字重区分，没有可调项。
     //    重开后两个键（`lyric_word_by_word` / `lyric_sung_color`）会留在老用户
     //    的 SharedPreferences 里，是刻意不清理的死键，别再当 bug 排查。
+
+    // ------------------------------------------------ 歌词获取
+    // 默认平台作用于在线歌词：在线歌曲自动取词与手动搜索歌词都优先走该平台，
+    // 取不到再回退到歌曲所属平台或其它平台。本地曲目仍优先用同名文件 / 内嵌歌词。
+    SectionTitle(stringResource(R.string.lyric_fetch_section))
+    val prefs = remember { Prefs(context) }
+    val lyricPlatforms = remember { BuiltInSearch.SOURCES }
+    var lyricSource by remember { mutableStateOf(prefs.lyricFetchSource) }
+    ChoiceRow(
+        title = stringResource(R.string.lyric_source_title),
+        subtitle = stringResource(R.string.lyric_source_sub),
+        options = lyricPlatforms.map { BuiltInSearch.SOURCE_NAMES[it] ?: it },
+        selectedIndex = lyricPlatforms.indexOf(lyricSource).coerceAtLeast(0),
+        onSelect = { index ->
+            lyricPlatforms.getOrNull(index)?.let { picked ->
+                lyricSource = picked
+                prefs.lyricFetchSource = picked
+            }
+        },
+        onReset = resetAction(lyricSource != SettingsDefaults.LYRIC_FETCH_SOURCE) {
+            lyricSource = SettingsDefaults.LYRIC_FETCH_SOURCE
+            prefs.lyricFetchSource = SettingsDefaults.LYRIC_FETCH_SOURCE
+        },
+    )
 
     // v1.1.80：悬浮歌词收进「歌词」页。
     // 口径（用户）：它只是**歌词的一种显示位置**（屏幕上 vs 桌面上），不是并列的另一类设置；

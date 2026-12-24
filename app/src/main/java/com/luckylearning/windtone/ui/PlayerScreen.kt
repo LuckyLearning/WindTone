@@ -255,6 +255,10 @@ fun PlayerScreen(
     // 手机版歌名在顶栏、不带红心，这两个参数在手机模式下不会被用到。
     isFavorite: Boolean = false,
     onToggleFavorite: (Song) -> Unit = {},
+    /** 「不喜欢」唯一入口：只作用于完整播放页当前歌曲 */
+    isDisliked: Boolean = false,
+    dislikeChecking: Boolean = false,
+    onToggleDisliked: () -> Unit = {},
     /**
      * 播放页是否可以消费返回键。
      *
@@ -895,6 +899,18 @@ fun PlayerScreen(
                                 tint = if (isFavorite) scheme.primary else scheme.onSurfaceVariant,
                             )
                         }
+                        IconButton(
+                            onClick = { onToggleDisliked(); keepAwake() },
+                            enabled = !dislikeChecking,
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.ThumbDown,
+                                contentDescription = stringResource(
+                                    if (isDisliked) R.string.dislike_unmark else R.string.dislike_mark
+                                ),
+                                tint = if (isDisliked) scheme.primary else scheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 } else {
                     // 手机：标题占满 + 红心贴右（效果图 ⑫）。
@@ -921,6 +937,18 @@ fun PlayerScreen(
                                 else AppIcons.FavoriteBorder,
                                 contentDescription = if (isFavorite) stringResource(R.string.cd_unfavorite) else stringResource(R.string.cd_favorite),
                                 tint = if (isFavorite) scheme.primary else scheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(
+                            onClick = { onToggleDisliked(); keepAwake() },
+                            enabled = !dislikeChecking,
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.ThumbDown,
+                                contentDescription = stringResource(
+                                    if (isDisliked) R.string.dislike_unmark else R.string.dislike_mark
+                                ),
+                                tint = if (isDisliked) scheme.primary else scheme.onSurfaceVariant,
                             )
                         }
                     }

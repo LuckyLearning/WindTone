@@ -781,8 +781,6 @@ fun MainScreen(
                     // ViewModel 状态；在线发现由共享的 OnlineViewModel 加载一次真实数据。
                     HomeScreen(
                         library = library,
-                        player = player,
-                        progressFlow = playerVm.progress,
                         listState = homeListState,
                         onOpenDrawer = { drawerOpen = true },
                         onSearch = { navigate(LxBackStack.open(lxStack, LxSection.SEARCH)) },
@@ -817,8 +815,6 @@ fun MainScreen(
                         },
                         onSongLongPress = { actionSong = it },
                         onOpenPlaylist = lib::openPlaylist,
-                        onOpenPlayer = playerVm::openPlayer,
-                        onTogglePlay = playerVm::togglePlay,
                         onRequestScan = requestFullScan,
                         onOpenScanScope = { showScanScope = true },
                         modifier = Modifier.weight(1f),
@@ -1196,6 +1192,7 @@ fun MainScreen(
                     onQueueEndPause = playerVm::setQueueEndPause,
                     onMuteAutoPause = playerVm::setMuteAutoPause,
                     onDefaultPlayMode = playerVm::setDefaultPlayMode,
+                    onSkipDisliked = playerVm::setSkipDisliked,
                     onClearStats = lib::clearPlayStats,
                     maintenance = maintenanceReport,
                     onRefreshMaintenance = settings::refreshMaintenanceReport,
@@ -1374,6 +1371,26 @@ fun MainScreen(
                     onDelete = {
                         actionSong = null
                         deleteConfirmSong = song
+                    },
+                )
+            }
+
+            // 点播已标记不喜欢的歌曲（自动跳过开启时）：询问是否取消不喜欢并播放
+            val pendingDislike by playerVm.pendingDislikePlay.collectAsStateWithLifecycle()
+            pendingDislike?.let { pending ->
+                AppDialog(
+                    onDismissRequest = playerVm::cancelPendingDislikePlay,
+                    title = { Text(stringResource(R.string.dislike_already_prompt)) },
+                    text = { Text(pending.title) },
+                    confirmButton = {
+                        TextButton(onClick = playerVm::confirmPlayDisliked) {
+                            Text(stringResource(R.string.dislike_restore_and_play))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = playerVm::cancelPendingDislikePlay) {
+                            Text(stringResource(R.string.dislike_cancel))
+                        }
                     },
                 )
             }

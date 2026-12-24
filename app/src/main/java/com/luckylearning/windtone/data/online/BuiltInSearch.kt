@@ -51,18 +51,24 @@ object BuiltInSearch {
 
     private val client = OnlineHttp.client(connectSeconds = 12, readSeconds = 15, callSeconds = 20)
 
-    /** 多源并发搜索；单源失败不影响其它源 */
+    /**
+     * 多源并发搜索；单源失败不影响其它源。
+     *
+     * @param retries 单源失败重试次数（默认 3 次，见 [searchOne]）；歌词取词等对时延敏感、
+     *   失败即可回退的场景传 1，避免一次取词被三次重试拖长。
+     */
     suspend fun search(
         keyword: String,
         sources: List<String> = SOURCES,
         page: Int = 1,
         limit: Int = 30,
+        retries: Int = 3,
     ): List<Result> = withContext(Dispatchers.IO) {
         val available = sources.filter { it in SOURCES }
         coroutineScope {
             available.map { source ->
                 async {
-                    runCatching { searchOne(source, keyword, page, limit) }
+                    runCatching { searchOne(source, keyword, page, limit, retries) }
                         .getOrElse { Result(source, emptyList(), error = it.message ?: "搜索失败") }
                 }
             }.awaitAll()
@@ -75,9 +81,16 @@ object BuiltInSearch {
      * 有效但服务端限流），重试一次就能拿到数据。不重试的表现是「有时搜得到
      * 有时搜不到」，最难排查。
      */
-    private fun searchOne(source: String, keyword: String, page: Int, limit: Int): Result {
+    private fun searchOne(
+        source: String,
+        keyword: String,
+        page: Int,
+        limit: Int,
+        retries: Int = 3,
+    ): Result {
         var lastError: String? = null
-        repeat(3) { attempt ->
+        val attempts = retries.coerceAtLeast(1)
+        repeat(attempts) { attempt ->
             try {
                 val parsed = when (source) {
                     "kw" -> parseKw(getKw(keyword, page, limit), limit)
@@ -98,7 +111,7 @@ object BuiltInSearch {
                 lastError = e.message ?: "请求失败"
             }
             // 让出 CPU；QQ 的限流是短时的，立刻重试也会撞上
-            if (attempt < 2) Thread.sleep(150L * (attempt + 1))
+            if (attempt < attempts - 1) Thread.sleep(150L * (attempt + 1))
         }
         Log.w(TAG, "$source 搜索「$keyword」失败：$lastError")
         return Result(source, emptyList(), error = lastError)

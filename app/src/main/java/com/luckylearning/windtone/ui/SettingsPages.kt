@@ -407,6 +407,8 @@ internal fun SettingsPlaybackPage(
     onMuteAutoPause: (Boolean) -> Unit,
     /** 起播新队列时的默认播放方式 */
     onDefaultPlayMode: (PlayMode) -> Unit = {},
+    /** 播放时自动跳过不喜欢的歌曲（默认开） */
+    onSkipDisliked: (Boolean) -> Unit = {},
 ) {
     var showEq by remember { mutableStateOf(false) }
 
@@ -464,6 +466,15 @@ internal fun SettingsPlaybackPage(
         onCheckedChange = onMuteAutoPause,
         onReset = resetAction(player.muteAutoPause != SettingsDefaults.MUTE_AUTO_PAUSE) {
             onMuteAutoPause(SettingsDefaults.MUTE_AUTO_PAUSE)
+        },
+    )
+    SwitchRow(
+        title = stringResource(R.string.dislike_skip_title),
+        subtitle = stringResource(R.string.dislike_skip_sub),
+        checked = player.skipDisliked,
+        onCheckedChange = onSkipDisliked,
+        onReset = resetAction(player.skipDisliked != SettingsDefaults.SKIP_DISLIKED) {
+            onSkipDisliked(SettingsDefaults.SKIP_DISLIKED)
         },
     )
     // 音频焦点丢失策略（竞品借鉴：Salt Player）：导航播报 / 来电时音乐怎么办。

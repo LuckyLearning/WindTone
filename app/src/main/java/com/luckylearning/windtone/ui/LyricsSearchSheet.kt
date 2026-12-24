@@ -75,6 +75,8 @@ internal fun LyricsSearchSheet(
     onRestore: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { com.luckylearning.windtone.data.Prefs(context) }
     val scope = rememberCoroutineScope()
     var query by remember(song?.stableKey) {
         mutableStateOf(
@@ -104,7 +106,9 @@ internal fun LyricsSearchSheet(
         selectedLyrics = null
         switchingKey = null
         scope.launch {
-            results = runCatchingCancellable { LyricsSearch.search(q) }.getOrDefault(emptyList())
+            results = runCatchingCancellable {
+                LyricsSearch.search(q, preferredSource = prefs.lyricFetchSource)
+            }.getOrDefault(emptyList())
             searching = false
             if (results.isEmpty()) message = R.string.lyrics_search_empty
         }

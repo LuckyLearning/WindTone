@@ -551,6 +551,13 @@ class Prefs private constructor(context: Context) {
             sp.edit().putBoolean(KEY_MUTE_AUTO_PAUSE, value).apply()
         }
 
+    /** 播放时自动跳过不喜欢的歌曲（默认开） */
+    var skipDisliked: Boolean
+        get() = sp.getBoolean(KEY_SKIP_DISLIKED, SettingsDefaults.SKIP_DISLIKED)
+        set(value) {
+            sp.edit().putBoolean(KEY_SKIP_DISLIKED, value).apply()
+        }
+
     /**
      * 播放队列默认播放方式（默认 [SettingsDefaults.DEFAULT_PLAY_MODE]）。
      *
@@ -643,6 +650,24 @@ class Prefs private constructor(context: Context) {
             ?: SettingsDefaults.ONLINE_SOURCE_CHOICE
         set(value) {
             sp.edit().putString(KEY_ONLINE_SOURCE_CHOICE, value).apply()
+        }
+
+    /** 在线歌单 / 排行榜默认平台（非法值回落酷我） */
+    var onlineDiscoverSource: String
+        get() = sp.getString(KEY_ONLINE_DISCOVER_SOURCE, SettingsDefaults.ONLINE_DISCOVER_SOURCE)
+            ?.takeIf { it in ONLINE_PLATFORM_IDS } ?: SettingsDefaults.ONLINE_DISCOVER_SOURCE
+        set(value) {
+            val v = value.takeIf { it in ONLINE_PLATFORM_IDS } ?: SettingsDefaults.ONLINE_DISCOVER_SOURCE
+            sp.edit().putString(KEY_ONLINE_DISCOVER_SOURCE, v).apply()
+        }
+
+    /** 歌词默认获取平台（非法值回落酷我） */
+    var lyricFetchSource: String
+        get() = sp.getString(KEY_LYRIC_FETCH_SOURCE, SettingsDefaults.LYRIC_FETCH_SOURCE)
+            ?.takeIf { it in ONLINE_PLATFORM_IDS } ?: SettingsDefaults.LYRIC_FETCH_SOURCE
+        set(value) {
+            val v = value.takeIf { it in ONLINE_PLATFORM_IDS } ?: SettingsDefaults.LYRIC_FETCH_SOURCE
+            sp.edit().putString(KEY_LYRIC_FETCH_SOURCE, v).apply()
         }
 
     /** 在线后续曲预取（默认关，A11） */

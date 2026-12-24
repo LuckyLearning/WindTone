@@ -361,3 +361,28 @@ data class ListenLogEntity(
         const val RETENTION_DAYS = 400
     }
 }
+
+// ---------------------------------------------------------------- 不喜欢（负向偏好）
+
+/**
+ * 不喜欢的歌曲：唯一业务身份是规范化后的歌名 + 歌手（复合主键即复合唯一索引）。
+ *
+ * 与 [SongStateEntity] 刻意分离：收藏 / 播放统计按 `songId` 归属，而本表不绑定
+ * 任何文件、平台 ID 或 MediaItem ID —— 本地曲与在线曲只要歌名和歌手规范化结果一致
+ * 就共享同一条标记；文件移动、重扫、平台切换都不影响状态，删歌也不级联清除。
+ *
+ * 复合主键在 SQLite 中自动建立 `(normalizedTitle, normalizedArtist)` 唯一索引，
+ * 同时满足去重与 `WHERE normalizedTitle = ? AND normalizedArtist = ?` 精确查询，
+ * 因此不额外创建同字段顺序的普通索引。`dislikedAt` 排序索引按实际查询计划再评估。
+ */
+@Entity(
+    tableName = "disliked_songs",
+    primaryKeys = ["normalizedTitle", "normalizedArtist"],
+)
+data class DislikedSongEntity(
+    val normalizedTitle: String,
+    val normalizedArtist: String,
+    val displayTitle: String,
+    val displayArtist: String,
+    val dislikedAt: Long,
+)

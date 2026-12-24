@@ -1,7 +1,9 @@
 package com.luckylearning.windtone
 
 import android.app.Application
+import com.luckylearning.windtone.data.CurrentSongDislikeUseCase
 import com.luckylearning.windtone.data.DataMaintenance
+import com.luckylearning.windtone.data.DislikeRepository
 import com.luckylearning.windtone.data.FavoriteToggle
 import com.luckylearning.windtone.data.LyricsLoader
 import com.luckylearning.windtone.data.MessageBus
@@ -53,6 +55,11 @@ class AppContainer(private val app: Application) {
     /** 收藏切换（写入 songState.favorite，并同步内存索引与提示） */
     val favorites: FavoriteToggle by lazy { FavoriteToggle(app, db, songIndex, messages) }
 
+    /** 「不喜欢」负向偏好：仅当前歌曲可新增标记，管理列表只可恢复 */
+    internal val dislikes: CurrentSongDislikeUseCase by lazy {
+        CurrentSongDislikeUseCase(DislikeRepository(db))
+    }
+
     /** 数据自检 / 清理 / 重置 */
     val maintenance: DataMaintenance by lazy { DataMaintenance(app, db) }
 
@@ -61,7 +68,7 @@ class AppContainer(private val app: Application) {
 
     /** 播放域状态持有者：应用级单例，生命周期长于任何界面 */
     val playback: PlaybackEngine by lazy {
-        PlaybackEngine(app, prefs, settings, playbackStore, lyricsLoader, songIndex, messages)
+        PlaybackEngine(app, prefs, settings, playbackStore, lyricsLoader, songIndex, messages, dislikes)
     }
 
     /** 应用内更新域 */

@@ -46,13 +46,19 @@ object HomeOnlineDiscovery {
 
     /** 网络取数接缝：生产走在线接口，单测可替换以验证失败隔离 / 并发 / 重试。 */
     internal interface Gateway {
-        suspend fun loadSheets(): List<OnlineSonglists.Sheet>
+        suspend fun loadSheets(source: String = DEFAULT_SHEET_SOURCE): List<OnlineSonglists.Sheet>
         suspend fun loadBoard(board: OnlineBoards.Board): List<OnlineTrack>
     }
 
     private object RemoteGateway : Gateway {
-        override suspend fun loadSheets(): List<OnlineSonglists.Sheet> =
-            OnlineSonglists.list(DEFAULT_SHEET_SOURCE, "", 1, OnlineSonglists.Sort.HOT).items
+        override suspend fun loadSheets(source: String): List<OnlineSonglists.Sheet> {
+            val sort = if (OnlineSonglists.Sort.HOT in OnlineSonglists.sorts(source)) {
+                OnlineSonglists.Sort.HOT
+            } else {
+                OnlineSonglists.defaultSort(source)
+            }
+            return OnlineSonglists.list(source, "", 1, sort).items
+        }
 
         override suspend fun loadBoard(board: OnlineBoards.Board): List<OnlineTrack> =
             OnlineBoards.fetch(board, limit = BOARD_TRACK_COUNT).tracks
@@ -82,12 +88,12 @@ object HomeOnlineDiscovery {
         a.source == b.source && a.id == b.id
 
     /**
-     * 只拉热门歌单。失败 / 超时 / 空结果返回 null，由调用方决定保留旧缓存还是显示重试。
+     * 只拉热门歌单（按指定平台）。失败 / 超时 / 空结果返回 null，由调用方决定保留旧缓存还是显示重试。
      */
     suspend fun loadSheets(source: String = DEFAULT_SHEET_SOURCE): List<OnlineSonglists.Sheet>? {
         val items = withTimeoutOrNull(SHEETS_TIMEOUT_MS) {
             requestGate.withPermit {
-                runCatchingCancellable { gateway.loadSheets() }.getOrNull()
+                runCatchingCancellable { gateway.loadSheets(source) }.getOrNull()
             }
         } ?: return null
         return items
@@ -117,9 +123,9 @@ object HomeOnlineDiscovery {
      *
      * 不再等待 [OnlineCatalog.load] 的网络探测：榜单名内存里有就用，没有直接用内置清单。
      */
-    suspend fun load(): Snapshot = coroutineScope {
-        val boards = resolveBoards()
-        val sheets = async { loadSheets() }
+    suspend fun load(source: String = DEFAULT_SHEET_SOURCE): Snapshot = coroutineScope {
+        val boards = resolveBoards(source = source)
+        val sheets = async { loadSheets(source) }
         val previews = boards.map { board ->
             async { loadBoard(board) }
         }.awaitAll().filterNotNull()
@@ -127,13 +133,25 @@ object HomeOnlineDiscovery {
     }
 
     /** 首页内置的两个榜单槽位（不联网，首帧即可确定骨架数量）。 */
-    fun fallbackBoards(): List<OnlineBoards.Board> = pickBoards(null)
+    fun fallbackBoards(source: String = DEFAULT_SHEET_SOURCE): List<OnlineBoards.Board> =
+        pickBoards(null, source)
 
     /**
-     * 解析首页要展示的两个榜单槽位：缓存里已有同名榜单时沿用它的平台 / id，
-     * 保证缓存内容与刷新目标一致；否则用内存目录或内置清单。
+     * 解析首页要展示的两个榜单槽位：
+     * - 指定 [source] 时只取该平台的榜单（没有同名榜单时按该平台清单取前两个）；
+     * - 未指定平台（旧调用/测试）时缓存里已有同名榜单就沿用它的平台 / id，
+     *   否则用内存目录或内置清单。
      */
-    fun resolveBoards(cachedBoards: List<BoardPreview> = emptyList()): List<OnlineBoards.Board> {
+    fun resolveBoards(
+        cachedBoards: List<BoardPreview> = emptyList(),
+        source: String? = null,
+    ): List<OnlineBoards.Board> {
+        if (source != null) {
+            val base = pickBoards(OnlineCatalog.peekCached(), source)
+            return base.map { board ->
+                cachedBoards.firstOrNull { sameBoard(it.board, board) }?.board ?: board
+            }.distinctBy(::boardKey)
+        }
         val base = pickBoards(OnlineCatalog.peekCached())
         return BOARD_NAMES.mapNotNull { name ->
             cachedBoards.firstOrNull { it.board.name == name }?.board
@@ -141,10 +159,24 @@ object HomeOnlineDiscovery {
         }.distinctBy(::boardKey)
     }
 
-    /** 榜单名字保持平台原样；优先用探测清单，探测不到时回退已核对的内置清单。 */
-    internal fun pickBoards(catalog: OnlineCatalog.Snapshot?): List<OnlineBoards.Board> {
+    /**
+     * 榜单名字保持平台原样；优先用探测清单，探测不到时回退已核对的内置清单。
+     * [source] 非空时限定该平台：有「飙升榜 / 热歌榜」就取它们，否则取该平台前两个榜单。
+     */
+    internal fun pickBoards(
+        catalog: OnlineCatalog.Snapshot?,
+        source: String? = null,
+    ): List<OnlineBoards.Board> {
         val detected = catalog?.boards?.values?.flatten().orEmpty()
         val fallback = OnlineBoards.GROUPS.flatMap { it.boards }
+        if (source != null) {
+            val pool = (detected + fallback)
+                .filter { it.source == source }
+                .distinctBy { "${it.source}:${it.id}" }
+            val named = BOARD_NAMES.mapNotNull { name -> pool.firstOrNull { it.name == name } }
+            if (named.size == BOARD_NAMES.size) return named
+            if (pool.isNotEmpty()) return pool.take(BOARD_NAMES.size)
+        }
         return BOARD_NAMES.mapNotNull { name ->
             detected.firstOrNull { it.name == name } ?: fallback.firstOrNull { it.name == name }
         }.distinctBy { "${it.source}:${it.id}" }
@@ -172,10 +204,10 @@ object HomeOnlineDiscovery {
      * 兜底复用现有 [OnlineDiscoverCache]：用户之前在线页浏览过热门歌单时，
      * 首页缓存即使缺失也能立刻拿到那份真实歌单列表。只能在 IO 线程调用。
      */
-    fun cachedSheetsFromDiscoverCache(): List<OnlineSonglists.Sheet> =
+    fun cachedSheetsFromDiscoverCache(source: String = DEFAULT_SHEET_SOURCE): List<OnlineSonglists.Sheet> =
         OnlineDiscoverCache.loadSheetPage(
             OnlineDiscoverCache.sheetPageKey(
-                DEFAULT_SHEET_SOURCE,
+                source,
                 "",
                 OnlineSonglists.Sort.HOT.name,
                 1,
@@ -188,16 +220,21 @@ object HomeOnlineDiscovery {
     @Synchronized
     fun save(context: Context, snapshot: Snapshot, savedAtMs: Long = System.currentTimeMillis()) {
         if (snapshot.sheets.isEmpty() && snapshot.boards.isEmpty()) return
-        runCatching {
-            val dir = context.applicationContext.filesDir
-            val text = encode(snapshot, savedAtMs)
-            val f = File(dir, CACHE_FILE)
-            val tmp = File(dir, "$CACHE_FILE.tmp")
-            tmp.writeText(text)
-            if (!tmp.renameTo(f)) {
-                f.writeText(text)
-                tmp.delete()
-            }
+        // 改名 / 覆盖偶发被外部占用打断（杀毒扫描、文件刚被读）时重试两次，避免这次结果白取
+        repeat(3) { attempt ->
+            val ok = runCatching {
+                val dir = context.applicationContext.filesDir
+                val text = encode(snapshot, savedAtMs)
+                val f = File(dir, CACHE_FILE)
+                val tmp = File(dir, "$CACHE_FILE.tmp")
+                tmp.writeText(text)
+                if (!tmp.renameTo(f)) {
+                    f.writeText(text)
+                    tmp.delete()
+                }
+            }.isSuccess
+            if (ok) return
+            if (attempt < 2) Thread.sleep(50L * (attempt + 1))
         }
     }
 

@@ -165,4 +165,7 @@ interface PlayerActions : OverlayActions {
 
     /** 「刚听过」区点歌：马上播放这一首（尽量复用队列里的位置，否则插到当前曲之后切过去） */
     fun replayRecent(song: Song)
+
+    /** 播放时自动跳过不喜欢的歌曲（默认开；关闭后仍保留标记） */
+    fun setSkipDisliked(enabled: Boolean)
 }

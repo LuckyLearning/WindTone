@@ -748,3 +748,51 @@ interface ListenLogDao {
     @Query("DELETE FROM listen_log")
     suspend fun clear()
 }
+
+// ---------------------------------------------------------------- 不喜欢（负向偏好）
+
+@Dao
+interface DislikedSongDao {
+
+    /**
+     * 精确存在性查询：同时使用规范化歌名和歌手两个字段，走复合主键唯一索引。
+     * 禁止先按歌名查多条再在内存里过滤歌手。
+     */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM disliked_songs " +
+            "WHERE normalizedTitle = :title AND normalizedArtist = :artist)",
+    )
+    suspend fun isDisliked(title: String, artist: String): Boolean
+
+    /** 管理列表数据库侧分页：按标记时间倒序，同毫秒以身份字段稳定排序。 */
+    @Query(
+        "SELECT * FROM disliked_songs " +
+            "ORDER BY dislikedAt DESC, normalizedTitle ASC, normalizedArtist ASC " +
+            "LIMIT :limit OFFSET :offset",
+    )
+    suspend fun page(limit: Int, offset: Int): List<DislikedSongEntity>
+
+    @Query("SELECT COUNT(*) FROM disliked_songs")
+    suspend fun count(): Int
+
+    /** 标记 / 更新时间：复合主键保证同一组合只有一条记录。 */
+    @Query(
+        "INSERT OR REPLACE INTO disliked_songs " +
+            "(normalizedTitle, normalizedArtist, displayTitle, displayArtist, dislikedAt) " +
+            "VALUES (:title, :artist, :displayTitle, :displayArtist, :dislikedAt)",
+    )
+    suspend fun mark(
+        title: String,
+        artist: String,
+        displayTitle: String,
+        displayArtist: String,
+        dislikedAt: Long,
+    )
+
+    /** 取消 / 恢复：只删除对应组合键，不影响收藏、歌单、统计或文件。 */
+    @Query("DELETE FROM disliked_songs WHERE normalizedTitle = :title AND normalizedArtist = :artist")
+    suspend fun unmark(title: String, artist: String)
+
+    @Query("DELETE FROM disliked_songs")
+    suspend fun clear()
+}

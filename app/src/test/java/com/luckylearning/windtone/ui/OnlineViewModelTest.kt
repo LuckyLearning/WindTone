@@ -89,7 +89,7 @@ class OnlineViewModelTest {
         val sheetCalls = AtomicInteger(0)
         val boardCalls = AtomicInteger(0)
         HomeOnlineDiscovery.gateway = object : HomeOnlineDiscovery.Gateway {
-            override suspend fun loadSheets(): List<OnlineSonglists.Sheet> {
+            override suspend fun loadSheets(source: String): List<OnlineSonglists.Sheet> {
                 sheetCalls.incrementAndGet()
                 gate.await()
                 return listOf(OnlineSonglists.Sheet(source = "kw", id = "n1", name = "新歌单"))
@@ -144,7 +144,8 @@ class OnlineViewModelTest {
                 !vm.homeOnline.loading
         }
         assertFalse(vm.homeOnline.sheetsState.failed)
-        pumpUntil {
+        // 磁盘写回由 IO 线程异步完成（Windows 上偶发文件占用会让单次写失败重试），给足等待窗口
+        pumpUntil(timeoutMs = 15_000L) {
             HomeOnlineDiscovery.cachedWithTime(app)?.snapshot?.sheets?.any { it.id == "n1" } == true
         }
     }
@@ -155,7 +156,7 @@ class OnlineViewModelTest {
         val boardCalls = ConcurrentHashMap<String, AtomicInteger>()
         val sheetCalls = AtomicInteger(0)
         HomeOnlineDiscovery.gateway = object : HomeOnlineDiscovery.Gateway {
-            override suspend fun loadSheets(): List<OnlineSonglists.Sheet> {
+            override suspend fun loadSheets(source: String): List<OnlineSonglists.Sheet> {
                 sheetCalls.incrementAndGet()
                 return listOf(OnlineSonglists.Sheet(source = "kw", id = "s1", name = "真实歌单"))
             }
@@ -228,7 +229,7 @@ class OnlineViewModelTest {
         )
         val calls = AtomicInteger(0)
         HomeOnlineDiscovery.gateway = object : HomeOnlineDiscovery.Gateway {
-            override suspend fun loadSheets(): List<OnlineSonglists.Sheet> {
+            override suspend fun loadSheets(source: String): List<OnlineSonglists.Sheet> {
                 calls.incrementAndGet()
                 return listOf(sheet)
             }

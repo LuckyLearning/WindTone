@@ -18,15 +18,11 @@ import com.luckylearning.windtone.data.online.OnlineBoards
 import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.state.LibraryUiState
-import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.state.PlaylistInfo
-import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.ui.home.HomeScreen
 import com.luckylearning.windtone.ui.home.TAG_RETRY_SHEETS
 import com.luckylearning.windtone.ui.home.TAG_SKELETON_SHEETS
 import com.luckylearning.windtone.ui.theme.MusicPlayerTheme
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -38,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * 首页 V2 的 Compose + Robolectric 回归。
  *
- * 覆盖：正常态真实数据、空曲库扫描引导、暂停 / 播放中继续听去重、
+ * 覆盖：正常态真实数据、空曲库扫描引导、首页不重复渲染顶部续播卡片、
  * 无历史隐藏、点击复用既有导航与播放回调、在线发现入口与真实歌单/榜单卡片。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -55,8 +51,6 @@ class HomeScreenTest {
         var boards = 0
         var scans = 0
         var scanScopes = 0
-        var playerOpened = 0
-        var toggled = 0
         var local = 0
         var favorites = 0
         var recent = 0
@@ -83,7 +77,6 @@ class HomeScreenTest {
     private val historySong = song(1L, "历史曲目")
     private val addedSong = song(2L, "新增曲目")
     private val localSong = song(3L, "曲库曲目")
-    private val currentSong = song(4L, "上次播放曲目")
 
     private fun normalLibrary() = LibraryUiState(
         songs = listOf(localSong),
@@ -98,11 +91,8 @@ class HomeScreenTest {
         favoriteUris = setOf(localSong.stableKey),
     )
 
-    private val progressFlow: StateFlow<PlaybackProgress> = MutableStateFlow(PlaybackProgress())
-
     private fun render(
         library: LibraryUiState = normalLibrary(),
-        player: PlayerUiState = PlayerUiState(),
         discovery: HomeOnlineUiState = HomeOnlineUiState(),
         carMode: Boolean = false,
     ): Recorder {
@@ -111,8 +101,6 @@ class HomeScreenTest {
             MusicPlayerTheme(carMode = carMode) {
                 HomeScreen(
                     library = library,
-                    player = player,
-                    progressFlow = progressFlow,
                     onOpenDrawer = {},
                     onSearch = { rec.searches++ },
                     onOpenLocal = { rec.local++ },
@@ -134,8 +122,6 @@ class HomeScreenTest {
                     },
                     onSongLongPress = {},
                     onOpenPlaylist = { rec.selectedPlaylist = it },
-                    onOpenPlayer = { rec.playerOpened++ },
-                    onTogglePlay = { rec.toggled++ },
                     onRequestScan = { rec.scans++ },
                     onOpenScanScope = { rec.scanScopes++ },
                 )
@@ -221,23 +207,14 @@ class HomeScreenTest {
     }
 
     @Test
-    fun pausedQueueShowsResumeCardAndFiresActions() {
-        val rec = render(player = PlayerUiState(current = currentSong, isPlaying = false))
-        compose.onNodeWithText("上次播放曲目").assertIsDisplayed()
-        compose.onNodeWithText("已暂停").assertIsDisplayed()
-        compose.onNodeWithContentDescription("继续播放").performClick()
-        compose.onNodeWithText("上次播放曲目").performClick()
-        compose.waitForIdle()
-        assertEquals(1, rec.toggled)
-        assertEquals(1, rec.playerOpened)
-    }
-
-    @Test
-    fun playingStateFoldsResumeCardWithoutDuplicateControls() {
-        render(player = PlayerUiState(current = currentSong, isPlaying = true))
-        compose.onNodeWithText("正在播放").assertIsDisplayed()
+    fun homeNeverRendersTopResumeCard() {
+        // 当前曲目、进度与播放控制统一由底部 NowPlayingBar 承载，首页不再重复放置顶部续播卡片
+        render()
         compose.onNodeWithText("已暂停").assertDoesNotExist()
+        compose.onNodeWithText("正在播放").assertDoesNotExist()
         compose.onNodeWithContentDescription("继续播放").assertDoesNotExist()
+        // 「最近播放」快捷入口与分区标题仍在
+        compose.onAllNodesWithText("最近播放").assertCountEquals(2)
     }
 
     @Test
@@ -417,15 +394,12 @@ class HomeScreenTest {
 
     @Test
     @Config(sdk = [34], qualifiers = "zh-w360dp-h1600dp-xhdpi")
-    fun onlineLoadingDoesNotBlockLocalContentWhenPlayerStateChanges() {
-        val playerState = mutableStateOf(PlayerUiState())
+    fun onlineLoadingDoesNotBlockLocalContent() {
         val discoveryState = mutableStateOf(loadingDiscovery())
         compose.setContent {
             MusicPlayerTheme {
                 HomeScreen(
                     library = normalLibrary(),
-                    player = playerState.value,
-                    progressFlow = progressFlow,
                     onOpenDrawer = {},
                     onSearch = {},
                     onOpenLocal = {},
@@ -441,18 +415,11 @@ class HomeScreenTest {
                     onPlaySongs = { _, _, _ -> },
                     onSongLongPress = {},
                     onOpenPlaylist = {},
-                    onOpenPlayer = {},
-                    onTogglePlay = {},
                     onRequestScan = {},
                     onOpenScanScope = {},
                 )
             }
         }
-        compose.waitForIdle()
-        compose.onNodeWithText("历史曲目").assertIsDisplayed()
-        compose.onNodeWithTag(TAG_SKELETON_SHEETS).assertExists()
-
-        playerState.value = PlayerUiState(current = currentSong, isPlaying = true, playerExpanded = true)
         compose.waitForIdle()
         compose.onNodeWithText("历史曲目").assertIsDisplayed()
         compose.onNodeWithTag(TAG_SKELETON_SHEETS).assertExists()
