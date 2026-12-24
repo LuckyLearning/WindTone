@@ -52,7 +52,7 @@ class UpdateCheckerTest {
     """.trimIndent()
 
     private val DEFAULT_BYD_ASSETS = """
-        {"abi":"universal","file":"WindTone-v1.1.30-byd-iot.apk","size":5800000,"sha256":"eee"}
+        {"abi":"arm64-v8a","file":"WindTone-v1.1.30-byd-iot-arm64-v8a.apk","size":5800000,"sha256":"eee"}
     """
 
     private val DEFAULT_ASSETS = """
@@ -286,7 +286,7 @@ class UpdateCheckerTest {
 
     @Test
     fun updateChannelUsesSingleWindToneDirectoryForBothVariants() {
-        // 普通版与车机版共用同一份 WindTone/latest.json、同一版本目录（5 个包同目录），
+        // 普通版与车机版共用同一份 WindTone/latest.json、同一版本目录（2 个 arm64-v8a 包同目录），
         // 靠清单字段（assets / bydIotAssets）区分，而不是另开目录。
         assertEquals("WindTone", BuildConfig.RELEASE_APP_DIR)
         assertTrue(
@@ -320,12 +320,34 @@ class UpdateCheckerTest {
         )
         assertTrue(r is UpdateCheckResult.Available)
         val info = (r as UpdateCheckResult.Available).info
-        assertEquals("WindTone-v1.1.30-byd-iot.apk", info.apkName)
+        assertEquals("WindTone-v1.1.30-byd-iot-arm64-v8a.apk", info.apkName)
         assertEquals("听风 WindTone 车机版 1.1.30", info.title)
-        assertTrue(info.apkUrl.endsWith("/WindTone/v1.1.30/WindTone-v1.1.30-byd-iot.apk"))
+        assertTrue(info.apkUrl.endsWith("/WindTone/v1.1.30/WindTone-v1.1.30-byd-iot-arm64-v8a.apk"))
         assertEquals(5800000L, info.apkSizeBytes)
         assertEquals("eee", info.apkSha256)
-        assertEquals(listOf("WindTone-v1.1.30-byd-iot.apk"), info.apkAssets.map { it.name })
+        assertEquals(listOf("WindTone-v1.1.30-byd-iot-arm64-v8a.apk"), info.apkAssets.map { it.name })
+    }
+
+    @Test
+    fun arm64OnlyTwoPackageManifestServesEachVariantSeparately() {
+        // 当前发版方案：assets 只有普通版 arm64-v8a，bydIotAssets 只有车机版 arm64-v8a（共 2 包）
+        val body = """
+            {"schema":1,"app":"WindTone","displayName":"听风 WindTone","version":"1.3.92",
+             "versionCode":266,"tag":"v1.3.92","publishedAt":"2026-12-24T07:00:00Z","notes":"",
+             "assets":[{"abi":"arm64-v8a","file":"WindTone-v1.3.92-arm64-v8a.apk","size":5700000,"sha256":"n1"}],
+             "bydIotAssets":[{"abi":"arm64-v8a","file":"WindTone-v1.3.92-byd-iot-arm64-v8a.apk","size":5750000,"sha256":"c1"}]}
+        """.trimIndent()
+        val normal = UpdateChecker.parseManifest(body, "1.3.91", listOf("arm64-v8a"), bydIot = false)
+        assertTrue(normal is UpdateCheckResult.Available)
+        val normalInfo = (normal as UpdateCheckResult.Available).info
+        assertEquals("WindTone-v1.3.92-arm64-v8a.apk", normalInfo.apkName)
+        assertEquals(listOf("WindTone-v1.3.92-arm64-v8a.apk"), normalInfo.apkAssets.map { it.name })
+
+        val car = UpdateChecker.parseManifest(body, "1.3.91", listOf("arm64-v8a"), bydIot = true)
+        assertTrue(car is UpdateCheckResult.Available)
+        val carInfo = (car as UpdateCheckResult.Available).info
+        assertEquals("WindTone-v1.3.92-byd-iot-arm64-v8a.apk", carInfo.apkName)
+        assertEquals(listOf("WindTone-v1.3.92-byd-iot-arm64-v8a.apk"), carInfo.apkAssets.map { it.name })
     }
 
     @Test

@@ -19,8 +19,11 @@
 #  本地也能手动跑（需要环境变量 RELEASE_REPO_TOKEN）。
 #  AnyLyric 已独立到 https://github.com/LuckyLearning/anylyric，用它自己仓库里的脚本发布。
 #
-#  ⚠️ 公共仓库每次都是「孤立提交 + force push 覆盖」。AnyLyric 独立后与它跨仓库，
-#  concurrency group 不会互相排队，两边发版需错开。
+#  ⚠️ 公共仓库采用**普通增量提交**（绝不 force push / 孤立提交）：每次只改
+#  $APP_DIR（本次版本目录 + 超出 KEEP 的旧版本目录）与根 README.md，其他软件目录
+#  （AnyLyric / GlucoNote / LxMusic 等）保持原提交与更新时间不变。历史会随每次发版
+#  累积 APK 对象（HEAD 仍只保留最近 KEEP 个版本目录）。
+#  注意：如果其它软件仍用孤立提交 force push，它们发版时仍会刷新全仓时间。
 #
 #  用法：
 #    VERSION=1.1.30 CODE=40 NOTES_PATH=/tmp/body.md DIST_DIR=dist MIN_SDK=24 \
@@ -66,10 +69,12 @@ chmod +x "$AP"
 export GIT_ASKPASS="$AP" GIT_TERMINAL_PROMPT=0
 
 echo "→ 拉取公共仓库 $PUBLIC_SLUG ..."
-git -c credential.helper= clone --depth 1 "https://github.com/$PUBLIC_SLUG.git" "$WORK/repo" >/dev/null
+git -c credential.helper= clone --depth 1 --branch main "https://github.com/$PUBLIC_SLUG.git" "$WORK/repo" >/dev/null
 
 REPO="$WORK/repo"
 VDIR="$REPO/$APP_DIR/v$VERSION"
+# 先清掉同名版本目录再写入：重发同版本时不能残留旧包（如旧的 5 包方案产物）
+rm -rf "$VDIR"
 mkdir -p "$VDIR"
 
 echo "→ 拷入本次产物与说明 ..."
@@ -97,29 +102,31 @@ python3 "$ROOT/scripts/gen-release-manifest.py" \
   --published "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   --notes "$NOTES_PATH"
 
-# 公共仓库只做「当前 5 个版本的快照」，不让历史二进制一直堆在 git 里：
-# 每次用一个孤立提交覆盖 main（force push），仓库体积恒定在 ~5 个版本。
+# 普通增量提交：以上改动只落在 $APP_DIR 与 README.md，其它软件目录在本次提交里没有任何变化，
+# GitHub 显示的目录更新时间会保持原样（孤立提交 / force push 会把所有目录一起刷新，禁止使用）。
 cd "$REPO"
 git config user.name "$APP_DIR Release Bot"
 git config user.email "release-bot@users.noreply.github.com"
-git checkout -q --orphan snapshot
-git add -A
-git commit -q -m "release: $APP_DIR v$VERSION (code $CODE)"
-
-echo "→ 推送公共仓库 ..."
-# 不吞推送的报错：push 的真实原因（401/403）曾被 /dev/null 吞掉，只剩一句
-# 「大概是分支保护」，排查方向被带偏。现在原样打印 git 的报错。
-PUSH_LOG="$(mktemp)"
-if ! git -c credential.helper= push -f origin snapshot:main >"$PUSH_LOG" 2>&1; then
-  echo "✗ 推送公共仓库失败，git 原始输出：" >&2
-  sed 's/^/    /' "$PUSH_LOG" >&2
-  echo "  常见原因：" >&2
-  echo "   1) RELEASE_REPO_TOKEN 失效（Bad credentials / 401 / 403）—— 换新 token 后更新仓库 secret；" >&2
-  echo "   2) 公共仓库 main 开了分支保护（本脚本用「快照覆盖」发布，需要允许 force push）。" >&2
+git add -A -- "$APP_DIR" README.md
+if git diff --cached --quiet; then
+  echo "→ 公共仓库无变更，跳过提交"
+else
+  git commit -q -m "release: $APP_DIR v$VERSION (code $CODE)"
+  echo "→ 推送公共仓库 ..."
+  # 不吞推送的报错：push 的真实原因（401/403/非快进）曾被 /dev/null 吞掉，只剩一句
+  # 「大概是分支保护」，排查方向被带偏。现在原样打印 git 的报错。
+  PUSH_LOG="$(mktemp)"
+  if ! git -c credential.helper= push origin HEAD:main >"$PUSH_LOG" 2>&1; then
+    echo "✗ 推送公共仓库失败，git 原始输出：" >&2
+    sed 's/^/    /' "$PUSH_LOG" >&2
+    echo "  常见原因：" >&2
+    echo "   1) RELEASE_REPO_TOKEN 失效（Bad credentials / 401 / 403）—— 换新 token 后更新仓库 secret；" >&2
+    echo "   2) 远端 main 在克隆后被其它提交更新（non-fast-forward）—— 重新触发工作流，或先同步远端再重试。" >&2
+    rm -f "$PUSH_LOG" 2>/dev/null || true
+    exit 1
+  fi
   rm -f "$PUSH_LOG" 2>/dev/null || true
-  exit 1
 fi
-rm -f "$PUSH_LOG" 2>/dev/null || true
 
 # 推后实查：公共仓库的 latest.json 必须已经指向本次版本。
 #

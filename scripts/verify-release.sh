@@ -5,7 +5,8 @@
 #  为什么必须走这四步（每一条都对应一次真实事故）：
 #   ① tag 引用存在       —— 早年 tag 推送静默失败，Release 根本没触发；
 #   ② workflow success   —— 构建失败时也可能留着上一版的 Release 资产，不能只看资产；
-#   ③ 关键 ABI 资产齐全   —— 缺 arm64-v8a 或 universal 就是部分用户装不上；
+#   ③ 关键资产齐全（恰好 2 包）—— 固定为普通版 `WindTone-v<版本>-arm64-v8a.apk` +
+#      车机版 `WindTone-v<版本>-byd-iot-arm64-v8a.apk`，缺任一包或数量不对即失败；
 #   ④ APK 验签 + 包内版本串 —— CI 缺 KEYSTORE_BASE64 时只打 ::warning:: 且 step 仍
 #      success，「构建成功但装不上」就是这么来的；而**字节数相同≠同一个包**
 #      （zipalign 对齐会让连续几版体积一模一样），所以要连包内 AndroidManifest
@@ -122,24 +123,24 @@ else
 fi
 
 # ③ Release 资产 ------------------------------------------------------
-# 2026-11-28 起发全平台四分包（armeabi-v7a / arm64-v8a / x86 / x86_64），
-# 不再产出 universal；四个 ABI 缺一不可。2026-12-24 起每次发版共 **5 个包**：
-# 普通版 4 个 ABI 分包 + 车机版 1 个全架构包 `WindTone-v<版本>-byd-iot.apk`，
+# 2026-12-24 起发版固定只提供 2 个包（均为 arm64-v8a）：普通版
+# `WindTone-v<版本>-arm64-v8a.apk` + 车机版 `WindTone-v<版本>-byd-iot-arm64-v8a.apk`，
 # 同一版本目录 / 同一批 Release 资产，仅文件名区分。
 REL_JSON="$(curl -s -H "Authorization: Bearer $TOKEN" \
   "https://api.github.com/repos/$REPO_SLUG/releases/tags/$TAG")"
-ASSET_N="$(echo "$REL_JSON" | grep -c "\"name\": *\"WindTone-v$NEW_NAME" || true)"
-MISSING_ABIS=()
-for abi in armeabi-v7a arm64-v8a x86 x86_64; do
-  echo "$REL_JSON" | grep -q "WindTone-v$NEW_NAME-$abi.apk" || MISSING_ABIS+=("$abi")
-done
-CAR_OK=0
-echo "$REL_JSON" | grep -q "WindTone-v$NEW_NAME-byd-iot.apk" && CAR_OK=1
-if [[ ${#MISSING_ABIS[@]} -eq 0 && "$CAR_OK" == "1" ]]; then
-  echo "  ③ Release 资产：四 ABI + 车机版 byd-iot 共 5 个包齐全（Release 共 $ASSET_N 个资产）✅"
+NORMAL_ASSET="WindTone-v$NEW_NAME-arm64-v8a.apk"
+CAR_ASSET="WindTone-v$NEW_NAME-byd-iot-arm64-v8a.apk"
+HAS_NORMAL=0
+HAS_CAR=0
+if echo "$REL_JSON" | grep -q "\"name\": *\"$NORMAL_ASSET\""; then HAS_NORMAL=1; fi
+if echo "$REL_JSON" | grep -q "\"name\": *\"$CAR_ASSET\""; then HAS_CAR=1; fi
+APK_N="$(echo "$REL_JSON" | grep -c '"name": *"[^"]*\.apk"' || true)"
+if [[ "$HAS_NORMAL" == "1" && "$HAS_CAR" == "1" && "$APK_N" == "2" ]]; then
+  echo "  ③ Release 资产：普通版 + 车机版 arm64-v8a 共 2 个包齐全 ✅"
 else
-  [[ ${#MISSING_ABIS[@]} -eq 0 ]] || echo "  ③ 缺普通版 ABI：${MISSING_ABIS[*]} ❌"
-  [[ "$CAR_OK" == "1" ]] || echo "  ③ 缺车机版 WindTone-v$NEW_NAME-byd-iot.apk ❌"
+  [[ "$HAS_NORMAL" == "1" ]] || echo "  ③ 缺普通版 $NORMAL_ASSET ❌"
+  [[ "$HAS_CAR" == "1" ]] || echo "  ③ 缺车机版 $CAR_ASSET ❌"
+  [[ "$APK_N" == "2" ]] || echo "  ③ APK 资产数为 $APK_N（应恰好 2 个：普通版 + 车机版）❌"
   FAILURES=$((FAILURES + 1))
 fi
 
@@ -181,13 +182,14 @@ fi
 PY="$(pick_python)" || PY=""
 if [[ -n "$PY" ]]; then
   echo "  ④ 下载普通版 arm64-v8a 包验签（python: $PY）"
-  if "$PY" "$ROOT/scripts/verify_apk.py" "$TAG" "$REPO_SLUG" arm64-v8a; then
+  # 关键字带上版本号：仅匹配普通版 WindTone-v<版本>-arm64-v8a.apk，不会命中车机包
+  if "$PY" "$ROOT/scripts/verify_apk.py" "$TAG" "$REPO_SLUG" "v$NEW_NAME-arm64-v8a"; then
     echo "     → PASS ✅"
   else
     echo "     → FAIL ❌"; FAILURES=$((FAILURES + 1))
   fi
-  echo "  ④b 下载车机版 byd-iot 包验签并核对伪装包名（python: $PY）"
-  if "$PY" "$ROOT/scripts/verify_apk.py" "$TAG" "$REPO_SLUG" byd-iot com.netease.cloudmusic.iot; then
+  echo "  ④b 下载车机版 byd-iot arm64-v8a 包验签并核对伪装包名（python: $PY）"
+  if "$PY" "$ROOT/scripts/verify_apk.py" "$TAG" "$REPO_SLUG" "byd-iot-arm64-v8a" com.netease.cloudmusic.iot; then
     echo "     → PASS ✅"
   else
     echo "     → FAIL ❌"; FAILURES=$((FAILURES + 1))

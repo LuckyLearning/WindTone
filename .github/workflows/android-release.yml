@@ -26,8 +26,8 @@ concurrency:
 jobs:
   release:
     name: Build & Release
-    # 公共仓库是「孤立提交 + force push 快照」的写入方式；AnyLyric 已独立成另一个仓库，
-    # 跨仓库的 concurrency group 不再互相排队，两边发版需错开。
+    # 公共仓库采用普通增量提交：每次只改目标软件目录与根 README，其他软件目录保持原提交与更新时间；
+    # 同一账号跨仓库发版仍可能同时写公共仓库（concurrency group 仅本仓库内生效），两边发版需错开。
     concurrency:
       group: public-release-repo
       cancel-in-progress: false
@@ -153,13 +153,11 @@ jobs:
             exit 1
           fi
           for f in "${SRCS[@]}"; do cp "$f" dist/; done
-          # 2026-11-28 起发全平台四分包；缺任何一个 ABI 都直接失败，避免用户装不上
-          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
-            if ! ls dist/*-"$abi".apk >/dev/null 2>&1; then
-              echo "::error::缺少 $abi 安装包，请检查 splits.abi 配置"
-              exit 1
-            fi
-          done
+          # 2026-12-24 起发版只提供 arm64-v8a 分包：普通版固定只应有 1 个 arm64-v8a 包
+          if [ "$(ls dist/*.apk | wc -l)" -ne 1 ] || ! ls dist/*-arm64-v8a.apk >/dev/null 2>&1; then
+            echo "::error::普通版产物应只有 1 个 arm64-v8a 包，实际：$(ls dist/*.apk)"
+            exit 1
+          fi
           {
             echo "### 本次产物"
             echo
@@ -178,9 +176,10 @@ jobs:
           # 本地构建仍会生成 app/build/outputs/mapping/release/mapping.txt，仅供内部崩溃还原。
 
       # 车机版（-PbydIot=true）：包名伪装为车机白名单里的 com.netease.cloudmusic.iot，
-      # 供比亚迪小迪识别并接收语音指令。固定打单个全架构包 WindTone-v<版本>-byd-iot.apk
-      # （不按 ABI 分包），与普通版四个 ABI 包**放进同一个 dist/、同一个版本目录、同一批
-      # Release 资产**，共 5 个包，仅靠文件名后缀区分；latest.json 里单列在 bydIotAssets。
+      # 供比亚迪小迪识别并接收语音指令。发版同样只打 arm64-v8a 单包
+      # WindTone-v<版本>-byd-iot-arm64-v8a.apk，与普通版 arm64-v8a 包**放进同一个 dist/、
+      # 同一个版本目录、同一批 Release 资产**，共 2 个包，仅靠文件名 `byd-iot` 区分；
+      # latest.json 里单列在 bydIotAssets。
       - name: 构建车机版 Release 包（比亚迪小迪）
         env:
           WINDTONE_KEYSTORE: ${{ steps.ks.outputs.path }}
@@ -189,21 +188,25 @@ jobs:
           WINDTONE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           BAIDU_APP_KEY: ${{ secrets.BAIDU_APP_KEY }}
           BAIDU_SECRET_KEY: ${{ secrets.BAIDU_SECRET_KEY }}
-        run: ./gradlew assembleRelease -PbydIot=true --stacktrace
+        run: ./gradlew assembleRelease -PabiSplits=true -PbydIot=true --stacktrace
 
       - name: 收集车机版产物并计算校验值
         env:
           VERSION: ${{ steps.ver.outputs.name }}
         run: |
           shopt -s nullglob
-          CAR_APK="app/build/outputs/apk/release/WindTone-v${VERSION}-byd-iot.apk"
+          CAR_APK="app/build/outputs/apk/release/WindTone-v${VERSION}-byd-iot-arm64-v8a.apk"
           if [ ! -f "$CAR_APK" ]; then
             echo "::error::未找到车机版 Release APK：$CAR_APK"
             ls -l app/build/outputs/apk/release/ || true
             exit 1
           fi
-          # 放进 dist/：与普通版四分包同目录，一起发布、一起上传 Release
+          # 放进 dist/：与普通版 arm64-v8a 包同目录，一起发布、一起上传 Release，共 2 个包
           cp "$CAR_APK" dist/
+          if [ "$(ls dist/*.apk | wc -l)" -ne 2 ]; then
+            echo "::error::本次发版应恰好 2 个包（普通版 + 车机版 arm64-v8a），实际：$(ls dist/*.apk)"
+            exit 1
+          fi
           n=$(basename "$CAR_APK")
           b=$(stat -c%s "$CAR_APK")
           s=$(sha256sum "$CAR_APK" | cut -d' ' -f1)

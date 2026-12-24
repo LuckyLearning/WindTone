@@ -71,16 +71,24 @@ def main():
         path = os.path.join(vdir, name)
         is_byd = "-byd-iot" in name
         item = {
-            # 车机版是单个全架构包（包名 com.netease.cloudmusic.iot），固定记 universal
-            "abi": "universal" if is_byd else abi_of(name),
+            "abi": abi_of(name),
             "file": name,
             "size": os.path.getsize(path),
             "sha256": sha256(path),
         }
         (byd_assets if is_byd else assets).append(item)
     assets.sort(key=lambda a: ABI_ORDER.index(a["abi"]) if a["abi"] in ABI_ORDER else 9)
-    if not assets:
-        sys.exit("版本目录里没有普通版 APK：%s" % vdir)
+    # 2026-12-24 起发版固定只提供 2 个包：普通版 1 个 + 车机版 1 个，且都只允许 arm64-v8a
+    if len(assets) != 1 or len(byd_assets) != 1:
+        sys.exit(
+            "版本目录里应恰好 1 个普通版 + 1 个车机版 APK：%s（实际 普通 %d / 车机 %d）"
+            % (vdir, len(assets), len(byd_assets))
+        )
+    if assets[0]["abi"] != "arm64-v8a" or byd_assets[0]["abi"] != "arm64-v8a":
+        sys.exit(
+            "发版只允许 arm64-v8a 双包：%s（实际 %s / %s）"
+            % (vdir, assets[0]["file"], byd_assets[0]["file"])
+        )
 
     manifest = {
         "schema": 1,
@@ -139,15 +147,14 @@ Release/
 
 ## 下载
 
-每个版本目录下按 CPU 架构分包（WindTone 每次发 **5 个包**：普通版 4 个 ABI 分包 + 车机版
-1 个全架构包 `WindTone-v{example_version}-byd-iot.apk`，全部放在同一目录，仅文件名区分）：
+每次发版只提供 **2 个包**（均为 `arm64-v8a`，放在同一版本目录，仅靠文件名区分）：
 
 | 安装包 | 适用设备 |
 |---|---|
-| `*-arm64-v8a.apk` | 绝大多数手机 / 车机（64 位 ARM） |
-| `*-armeabi-v7a.apk` | 较旧的 32 位设备 / 部分车机 |
-| `*-x86_64.apk` / `*-x86.apk` | x86 模拟器、部分 x86 车机 |
-| `*-byd-iot.apk` | 比亚迪车机版（小迪语音适配）：包名伪装为 `com.netease.cloudmusic.iot`，全架构合一，与普通版安装身份不同、可共存但不可互装 |
+| `WindTone-v{example_version}-arm64-v8a.apk` | 普通版（64 位 ARM 手机 / 平板 / 车机） |
+| `WindTone-v{example_version}-byd-iot-arm64-v8a.apk` | 比亚迪车机版（小迪语音适配）：包名伪装为 `com.netease.cloudmusic.iot`，与普通版安装身份不同、可共存但不可互装 |
+
+本地调试构建仍保留四架构混合包（含 `armeabi-v7a` / `x86` / `x86_64`），但不对外发版。
 
 直链格式：
 

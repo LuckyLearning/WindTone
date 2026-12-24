@@ -298,9 +298,9 @@ WindTone/                        ← 仓库根 == Gradle 根（已扁平化，�
 │   ├─ push.sh                   用 .github-token 推送（GIT_ASKPASS，token 不落盘；退出码已根治 trap 污染）
 │   ├─ release.sh                改版本号 → 提交 → 打 tag → 推送 + 推后查证（--verify 接着跑验证链；默认不跑本地单测）
 │   ├─ device-test.sh            真机仪器测试：组装/安装 debug+androidTest → 逐类 am instrument → 汇总（绕过 MIUI 安装弹窗、锁屏提示）
-│   ├─ verify-release.sh         ★ 四步验证链：tag → workflow → 4 资产 → latest.json → 验签（--skip-ci 跳过轮询）
+│   ├─ verify-release.sh         ★ 四步验证链：tag → workflow → 2 资产（普通 + 车机 arm64-v8a）→ latest.json → 验签（--skip-ci 跳过轮询）
 │   ├─ verify_apk.py             ★ 下 arm64-v8a 包验签名证书 + 包内版本串（无 apksigner，自解析 Signing Block）
-│   ├─ publish-release-repo.sh   CI 用：把产物发到公共仓库 LuckyLearning/Release（快照 force push）
+│   ├─ publish-release-repo.sh   CI 用：把产物发到公共仓库 LuckyLearning/Release（普通增量提交，只改目标软件目录 + README）
 │   ├─ render-release-notes.sh   渲染发版说明（每版 v{版本}.md 优先；兜底模板仅 --allow-template 时用）
 │   ├─ gen-release-manifest.py   生成公共仓库 latest.json / README 版本行
 │   ├─ sdk-setup.bat             Windows 本地 SDK 引导
@@ -1219,10 +1219,11 @@ curl -s -o /dev/null -w "tag: %{http_code}\n" -H "Authorization: Bearer $TOKEN" 
 curl -s -H "Authorization: Bearer $TOKEN" "$REPO/actions/runs?per_page=3" \
   | python -c "import sys,json;[print(r['name'],r['head_branch'],r['status'],r['conclusion']) for r in json.load(sys.stdin)['workflow_runs']]"
 
-# ③ Release 建好、关键 ABI 资产齐全（armeabi-v7a / arm64-v8a / x86 / x86_64）、正文是本版实际说明
+# ③ Release 建好、资产恰好 2 个（普通版 + 车机版，均 arm64-v8a）、正文是本版实际说明
 curl -s -H "Authorization: Bearer $TOKEN" $REPO/releases \
   | python -c "import sys,json;r=json.load(sys.stdin)[0];print(r['tag_name'],r['name']);[print(' ',a['name'],a['size']) for a in r['assets']]"
-# 期望：四个 ABI 包齐全（2026-11-28 起恢复全平台），正文首行为「**听风 WindTone X.Y.Z**」
+# 期望：恰好 2 个包——WindTone-vX.Y.Z-arm64-v8a.apk 与 WindTone-vX.Y.Z-byd-iot-arm64-v8a.apk
+# （2026-12-24 起只发 arm64-v8a 双包；本地调试构建仍保留四架构混合包），正文首行为「**听风 WindTone X.Y.Z**」
 
 # ④ 签名确实是 windtone.jks（把 asset 下载下来验一次）
 ./.toolchain/android-sdk/build-tools/35.0.0/apksigner.bat verify --print-certs wt.apk
@@ -1257,13 +1258,11 @@ curl -s -H "Authorization: Bearer $TOKEN" $REPO/releases \
 
 ### 9.1.1 ABI 分包与发版说明（v1.0.7 起）
 
-**产物**：CI 传 `-PabiSplits=true`，一次产出 4 个包（2026-11-28 拍板恢复全平台；本地 dev 不传该参数，`assembleDebug` 仍出一个四 ABI 混合包）：
+**产物**：CI 传 `-PabiSplits=true`，一次产出 **2 个包**（2026-12-24 起只发 `arm64-v8a`；车机版另传 `-PbydIot=true`；本地 dev 不传该参数，`assembleDebug` 仍出一个四 ABI 混合包）：
 
 ```
-WindTone-v{版本}-armeabi-v7a.apk    # 32 位 ARM
-WindTone-v{版本}-arm64-v8a.apk      # 绝大多数 64 位手机 / 车机
-WindTone-v{版本}-x86.apk            # 32 位 x86 模拟器 / 设备
-WindTone-v{版本}-x86_64.apk         # 64 位 x86 模拟器 / 设备
+WindTone-v{版本}-arm64-v8a.apk              # 普通版（64 位 ARM 手机 / 车机）
+WindTone-v{版本}-byd-iot-arm64-v8a.apk      # 比亚迪车机版（包名 com.netease.cloudmusic.iot）
 ```
 
 **命名是契约**：应用内更新在 Atom 通道下拿不到资产列表，只能按名字推导下载地址。

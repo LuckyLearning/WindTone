@@ -18,20 +18,17 @@ plugins {
  * `.github/release-notes` 渲染器都用 `grep` 按这个固定文本格式解析它们，
  * 搬到 TOML 会连带改掉整条发版链路。第三方依赖版本在 catalog 里，产品版本在这里。
  */
-val appVersionName = "1.3.93"
+val appVersionName = "1.3.92"
 val appVersionCode = 265
 
 /**
  * ABI 分包开关。
  *
  * **只有 CI 显式传 `-PabiSplits=true` 时才开启**：
- *  - 开启后 assembleRelease 产出 `WindTone-v<版本>-<abi>.apk` × N + `-universal.apk`；
- *  - 本地开发默认关闭，`assembleDebug` / `installDebug` 仍然只产出一个包，
- *    不会因为多包让 IDE 部署或调试变麻烦。
- *
- * 说明：本项目的 native 依赖只有 `libandroidx.graphics.path.so`（4 个 ABI 合计约 37KB），
- * 分包带来的体积收益很小（每个包约省几十 KB）。分包的主要价值是让用户在 Releases
- * 页面按设备架构选择、并让车机 / 老设备拿到明确的 v7a 包，而不是压缩体积。
+ *  - 开启后 assembleRelease 只产出 `WindTone-v<版本>-arm64-v8a.apk`（2026-12-24 起
+ *    发版只提供 arm64-v8a；车机版同理产出 `-byd-iot-arm64-v8a.apk`，共 2 个包）；
+ *  - 本地开发默认关闭，`assembleDebug` / `installDebug` 仍然只产出一个四 ABI 混合包，
+ *    保留 x86 / x86_64 方便模拟器调试，不会因为多包让 IDE 部署麻烦。
  */
 val abiSplitsEnabled = (findProperty("abiSplits") as String?)?.toBoolean() == true
 
@@ -76,18 +73,20 @@ val probeBuild = (findProperty("probe") as String?).orEmpty()
 
 /**
  * 比亚迪车机版（小迪语音适配）：
- *   ./gradlew assembleDebug   -PbydIot=true
- *   ./gradlew assembleRelease -PbydIot=true
+ *   ./gradlew assembleDebug   -PbydIot=true                        # 本地调试：四架构混合包
+ *   ./gradlew assembleRelease -PabiSplits=true -PbydIot=true       # 发版：仅 arm64-v8a
  *
  * 开启后：
  *  - applicationId 伪装成车机白名单里的网易云车机版包名 `com.netease.cloudmusic.iot`
  *    （小迪默认音乐列表按白名单包名识别第三方播放器），debug 也不加 `.debug` 后缀，
  *    否则包名对不上白名单；产物文件名追加 `byd-iot` 以便与普通包区分；
- *  - 固定打单个全架构包（不按 ABI 分包），发版时与普通版四个 ABI 包同目录、同位置，
- *    共 5 个包，仅以 `-byd-iot` 文件名后缀区分；应用内更新读同一份
- *    `WindTone/latest.json`，从可选字段 `bydIotAssets` 取车机包。
+ *  - 发版（`-PabiSplits=true`）与普通版一样只打 arm64-v8a：
+ *    普通版 `WindTone-v<版本>-arm64-v8a.apk` + 车机版
+ *    `WindTone-v<版本>-byd-iot-arm64-v8a.apk`，共 2 个包同目录同批 Release；
+ *    应用内更新读同一份 `WindTone/latest.json`，分别取 `assets` 与 `bydIotAssets`；
+ *  - 本地调试（`assembleDebug` 不带 `-PabiSplits`）仍保留四架构混合包。
  *
- * 默认 false —— 普通手机包完全不受影响，现有发版链路与资产名不变。
+ * 默认 false —— 普通手机包完全不受影响。
  */
 val bydIotBuild = (findProperty("bydIot") as String?)?.toBoolean() == true
 val bydIotApplicationId = "com.netease.cloudmusic.iot"
@@ -95,12 +94,10 @@ val bydIotApplicationId = "com.netease.cloudmusic.iot"
 /**
  * 实际生效的 ABI 分包开关。
  *
- * 车机版（-PbydIot=true）固定打成**单个全架构包** `WindTone-v<版本>-byd-iot.apk`：
- * 发版时与普通版四个 ABI 分包放在同一个版本目录（共 5 个包），
- * 仅靠文件名里的 `byd-iot` 区分，不再按 ABI 拆车机包。
- * 因此 `-PabiSplits=true` 对车机版构建无效（否则会变成 4 个车机分包）。
+ * 发版（CI 传 `-PabiSplits=true`）时普通版与车机版统一只拆一个 arm64-v8a 包；
+ * 本地调试不传该开关，仍打四架构混合包，方便模拟器 / 老设备调试。
  */
-val abiSplitsActive = abiSplitsEnabled && !bydIotBuild
+val abiSplitsActive = abiSplitsEnabled
 
 /**
  * Room schema 导出目录。
@@ -176,8 +173,8 @@ android {
         // 默认 values/ 下，因此这里只保留 zh，把三方库的几十种语言资源一并裁掉。
         // 新增文案直接写中文到 values/strings.xml，不要再建 values-xx 目录。
         resourceConfigurations += listOf("zh")
-        // 全平台 ABI（2026-11-28 用户拍板）：本地日常构建出一个四 ABI 混合包，
-        // CI 发版（-PabiSplits=true）才按 ABI 拆成 4 个。两者不能同时设 abiFilters，
+        // 本地日常构建（未传 -PabiSplits）出一个四 ABI 混合包；发版 CI（-PabiSplits=true）
+        // 只拆 arm64-v8a 单包（见下方 splits.abi）。两者不能同时设 abiFilters，
         // 否则 AGP 会报「ndk abiFilters 与 splits abi filters 冲突」。
         if (!abiSplitsActive) {
             ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64") }
@@ -188,9 +185,8 @@ android {
         // 应用内更新：源码仓库是**私有**的，安装包改由公共分发仓库
         // LuckyLearning/Release 按 <软件>/<版本> 目录分发（只保留最近 5 个版本）。
         // 普通版与车机版（-PbydIot=true）都读同一份 WindTone/latest.json：
-        // 普通版取 assets（4 个 ABI 分包），车机版取可选字段 bydIotAssets（单个
-        // `-byd-iot` 全架构包），同一版本目录下共 5 个包；两个包名安装身份不同，
-        // 绝不能把对方包当选中的安装包（见 UpdateChecker.parseManifest）。
+        // 普通版取 assets，车机版取可选字段 bydIotAssets，各 1 个 arm64-v8a 包；
+        // 两个包名安装身份不同，绝不能把对方包当选中的安装包（见 UpdateChecker.parseManifest）。
         buildConfigField("String", "RELEASE_OWNER", "\"LuckyLearning\"")
         buildConfigField("String", "RELEASE_REPO", "\"Release\"")
         buildConfigField("String", "RELEASE_BRANCH", "\"main\"")
@@ -304,17 +300,16 @@ android {
     }
 
     /**
-     * ABI 分包（仅 `-PabiSplits=true` 时生效，见文件顶部的说明）。
+     * ABI 分包（仅 `-PabiSplits=true` 时生效，见文件顶部说明）。
      *
-     * **全平台四分包**（2026-11-28 用户拍板，废止 2026-11-24 的「只发 arm64」）：
-     * 发版产出 armeabi-v7a / arm64-v8a / x86 / x86_64 四个包，不再额外产出 universal。
-     * 车机版不走分包（`abiSplitsActive=false`），固定单个 `-byd-iot.apk` 全架构包。
+     * **发版只提供 arm64-v8a**（2026-12-24 用户拍板）：普通版与车机版各 1 个
+     * arm64-v8a 包，共 2 个包；本地调试构建不传该开关，仍是四架构混合包。
      */
     splits {
         abi {
             isEnable = abiSplitsActive
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            include("arm64-v8a")
             isUniversalApk = false
         }
     }
@@ -338,11 +333,12 @@ android {
 /**
  * APK 产物命名。
  *
- *  - 不分包：`WindTone-v<版本>.apk`（debug 追加 `-debug`）
- *  - 分包：  `WindTone-v<版本>-<abi>.apk`；universal 包为 `WindTone-v<版本>-universal.apk`
- *  - 车机版（`-PbydIot=true`）在版本号后追加 `byd-iot`，且固定不拆分：
- *    `WindTone-v<版本>-byd-iot.apk` / `WindTone-v<版本>-byd-iot-debug.apk`
- *    （发版时与普通版四个 ABI 包放在同一目录 / 同一 Release，共 5 个包）
+ *  - 不分包（本地调试）：`WindTone-v<版本>.apk`（debug 追加 `-debug`，四 ABI 混合包）
+ *  - 发版分包：`WindTone-v<版本>-arm64-v8a.apk`（只拆 arm64-v8a，不再产出其它 ABI）
+ *  - 车机版（`-PbydIot=true`）在版本号后追加 `byd-iot`：
+ *    发版 `WindTone-v<版本>-byd-iot-arm64-v8a.apk`；本地调试
+ *    `WindTone-v<版本>-byd-iot-debug.apk`（四 ABI 混合包）
+ *    （发版时普通版 + 车机版共 2 个包，同目录 / 同一批 Release 资产）
  *
  * 命名必须与 GitHub Releases 里的资产名一致 —— 应用内更新（UpdateChecker）在
  * Atom 通道下拿不到资产列表，只能按这套规则推导下载地址。

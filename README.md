@@ -13,14 +13,14 @@ Android 原生本地音乐播放器 —— Kotlin + Jetpack Compose，**数据�
 
 ## 下载安装
 
-源码本仓库公开；安装包单独放在公共分发仓库 **[LuckyLearning/Release](https://github.com/LuckyLearning/Release/tree/main/WindTone)**（按「软件 / 版本」分目录，只保留最近 5 个版本）。每个版本提供 4 个 ABI 分包（Release 签名包，R8 混淆 + 资源压缩，约 5 MB/包；不再提供 universal 包）：
+源码本仓库公开；安装包单独放在公共分发仓库 **[LuckyLearning/Release](https://github.com/LuckyLearning/Release/tree/main/WindTone)**（按「软件 / 版本」分目录，只保留最近 5 个版本）。每个版本固定提供 **2 个包**（均为 `arm64-v8a`、Release 签名包，R8 混淆 + 资源压缩）：
 
 | 文件 | 说明 |
 |---|---|
-| `WindTone-vX.Y.Z-arm64-v8a.apk` | **绝大多数手机 / 车机装这个**（64 位 ARM 设备） |
-| `WindTone-vX.Y.Z-armeabi-v7a.apk` | 32 位 ARM 手机 / 车机 |
-| `WindTone-vX.Y.Z-x86.apk` | 32 位 x86 模拟器 / 设备 |
-| `WindTone-vX.Y.Z-x86_64.apk` | 64 位 x86 模拟器 / 设备 |
+| `WindTone-vX.Y.Z-arm64-v8a.apk` | **普通版**（绝大多数 64 位 ARM 手机 / 车机） |
+| `WindTone-vX.Y.Z-byd-iot-arm64-v8a.apk` | **比亚迪车机版**（小迪语音适配，包名伪装为 `com.netease.cloudmusic.iot`） |
+
+> 发版不再提供 `armeabi-v7a` / `x86` / `x86_64`；本地调试构建（`assembleDebug`）仍保留四架构混合包。
 
 > **升级前请看**：同一套数据表结构（当前 `schema v9`）之间覆盖升级数据完整保留；
 > 一旦版本改变了表结构，应用会**重建数据库**——曲库重新扫描即可恢复，但**歌单、收藏、
@@ -28,14 +28,15 @@ Android 原生本地音乐播放器 —— Kotlin + Jetpack Compose，**数据�
 
 ### 比亚迪车机版（小迪语音适配）
 
-GitHub Release 与公共分发仓库的**同一个版本目录**里都提供 5 个包：普通版 4 个 ABI 分包
-（`WindTone-vX.Y.Z-<abi>.apk`）+ 车机版 1 个全架构包（`WindTone-vX.Y.Z-byd-iot.apk`）。
+GitHub Release 与公共分发仓库的**同一个版本目录**里都提供 2 个包（均为 `arm64-v8a`）：
+普通版 `WindTone-vX.Y.Z-arm64-v8a.apk` + 车机版 `WindTone-vX.Y.Z-byd-iot-arm64-v8a.apk`。
 车机包沿用同一套代码，仅把 `applicationId` 伪装成小迪白名单里的 `com.netease.cloudmusic.iot`，
 并接入小迪原生 `AUTOVOICE_*` 与酷我车机 `cn.kuwo.kwmusicauto.action.*` 两套广播协议，
 支持语音点歌、上一曲 / 下一曲、暂停 / 继续、播放收藏、随机播放等。本地构建：
 
 ```bash
-./gradlew assembleDebug -PbydIot=true     # 调试包：WindTone-vX.Y.Z-byd-iot-debug.apk
+./gradlew assembleDebug -PbydIot=true                               # 调试包：四架构混合（WindTone-vX.Y.Z-byd-iot-debug.apk）
+./gradlew assembleRelease -PabiSplits=true -PbydIot=true            # 发版包：仅 arm64-v8a
 ```
 
 车机版和普通版共用同一份 `WindTone/latest.json`（车机包列在可选字段 `bydIotAssets`，

@@ -349,17 +349,17 @@ object UpdateChecker {
      *
      * 清单结构（由发布脚本生成，`schema` 目前是 1）：
      * ```json
-     * { "schema":1, "version":"1.1.30", "versionCode":40, "tag":"v1.1.30",
-     *   "publishedAt":"2026-10-19T04:10:00Z", "notes":"…",
-     *   "assets":[{"abi":"arm64-v8a","file":"WindTone-v1.1.30-arm64-v8a.apk",
+     * { "schema":1, "version":"1.3.92", "versionCode":266, "tag":"v1.3.92",
+     *   "publishedAt":"2026-12-24T07:00:00Z", "notes":"…",
+     *   "assets":[{"abi":"arm64-v8a","file":"WindTone-v1.3.92-arm64-v8a.apk",
      *              "size":3023626,"sha256":"…"}],
-     *   "bydIotAssets":[{"abi":"universal","file":"WindTone-v1.1.30-byd-iot.apk",
+     *   "bydIotAssets":[{"abi":"arm64-v8a","file":"WindTone-v1.3.92-byd-iot-arm64-v8a.apk",
      *                    "size":5800000,"sha256":"…"}] }
      * ```
      *
      * 普通版与车机版（`-PbydIot=true`）共用同一份 `WindTone/latest.json`、同一版本目录：
-     *  - 普通版（[bydIot] = false）只读顶层 `assets`（4 个 ABI 分包）；
-     *  - 车机版（[bydIot] = true）只读可选字段 `bydIotAssets`（单个 `-byd-iot` 全架构包）。
+     *  - 普通版（[bydIot] = false）只读顶层 `assets`（1 个 arm64-v8a 包）；
+     *  - 车机版（[bydIot] = true）只读可选字段 `bydIotAssets`（1 个 arm64-v8a 车机包）。
      * 两个包名安装身份不同，**绝不能把对方包当候选**，所以分字段存放而不是靠 ABI 区分；
      * 旧版普通包不认识 `bydIotAssets`（未知字段被忽略），也永远不会误下到车机包。
      *
