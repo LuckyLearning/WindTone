@@ -33,6 +33,8 @@ internal const val KEY_AUTO_RESUME = "auto_resume_playback"
 internal const val KEY_AUTO_PLAY_ON_BOOT = "auto_play_on_boot"
 internal const val KEY_QUEUE_END_PAUSE = "queue_end_pause"
 internal const val KEY_MUTE_AUTO_PAUSE = "mute_auto_pause"
+/** 播放队列默认播放方式（PlayMode.name；缺省按 [SettingsDefaults.DEFAULT_PLAY_MODE]） */
+internal const val KEY_DEFAULT_PLAY_MODE = "default_play_mode"
 
 // ---- 3. 播放页歌词 ----
 internal const val KEY_LYRIC_SCALE = "lyric_scale"

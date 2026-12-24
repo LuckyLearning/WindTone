@@ -9,6 +9,7 @@ import com.luckylearning.windtone.overlay.LyricOverlayBus
 import com.luckylearning.windtone.overlay.OverlaySnapshot
 import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.state.OverlayUiState
+import com.luckylearning.windtone.state.PlayMode
 import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.state.UpdateUiState
 
@@ -320,6 +321,8 @@ fun SettingsScreen(
     onQueueEndPause: (Boolean) -> Unit = {},
     /** 静音时自动暂停（媒体音量为 0 时自动暂停） */
     onMuteAutoPause: (Boolean) -> Unit = {},
+    /** 起播新队列时的默认播放方式 */
+    onDefaultPlayMode: (PlayMode) -> Unit = {},
     onClearStats: () -> Unit,
     maintenance: DataMaintenance.Report?,
     onRefreshMaintenance: () -> Unit,
@@ -544,6 +547,7 @@ fun SettingsScreen(
                             onAutoPlayOnBoot = onAutoPlayOnBoot,
                             onQueueEndPause = onQueueEndPause,
                             onMuteAutoPause = onMuteAutoPause,
+                            onDefaultPlayMode = onDefaultPlayMode,
                         )
 
                         SettingsPage.LYRICS -> SettingsLyricsPage(

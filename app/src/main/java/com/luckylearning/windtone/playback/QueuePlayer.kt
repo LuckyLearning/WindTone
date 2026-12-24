@@ -2,6 +2,7 @@ package com.luckylearning.windtone.playback
 
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
+import com.luckylearning.windtone.state.PlayMode
 import com.luckylearning.windtone.state.QueueEntry
 
 /**
@@ -64,6 +65,25 @@ class MediaControllerQueuePlayer(private val c: MediaController) : QueuePlayer {
     override fun addMediaItem(index: Int, item: MediaItem) = c.addMediaItem(index, item)
     override fun addMediaItems(items: List<MediaItem>) = c.addMediaItems(items)
     override fun removeMediaItem(index: Int) = c.removeMediaItem(index)
+}
+
+/**
+ * 把 [PlayMode] 落定到控制器。
+ *
+ * 接线顺序刻意为之：关随机要先于设循环、开随机要在 repeatMode 之后，
+ * 否则中间态会闪过「非随机的列表循环」或「随机的顺序播放」。
+ * 起播新队列、轮换模式、设置页改默认值三处共用这一份口径。
+ */
+internal fun QueuePlayer.applyPlayMode(mode: PlayMode) {
+    val (repeatMode, shuffle) = mode.targets()
+    // 只写真正变化的开关：避免冗余回调，也让「起播时模式恰好与当前一致」不产生多余事件
+    if (shuffle) {
+        if (this.repeatMode != repeatMode) this.repeatMode = repeatMode
+        if (!this.shuffleModeEnabled) this.shuffleModeEnabled = true
+    } else {
+        if (this.shuffleModeEnabled) this.shuffleModeEnabled = false
+        if (this.repeatMode != repeatMode) this.repeatMode = repeatMode
+    }
 }
 
 /** 把 [QueuePlayer] 的当前内容读成队列抽屉用的 [QueueEntry] 列表（纯函数）。 */

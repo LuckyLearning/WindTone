@@ -2,6 +2,7 @@ package com.luckylearning.windtone.data
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.luckylearning.windtone.state.PlayMode
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -50,6 +51,7 @@ class SettingsRepositoryTest {
         settings.setAutoPlayOnBoot(true)
         settings.setQueueEndPause(true)
         settings.setMuteAutoPause(true)
+        assertEquals(PlayMode.REPEAT_ALL, settings.setDefaultPlayMode(PlayMode.REPEAT_ALL))
         settings.setDynamicTheme(false)
         settings.setForegroundLogEnabled(true)
         settings.setDebugUnlocked(true)
@@ -64,6 +66,7 @@ class SettingsRepositoryTest {
         assert(prefs.autoPlayOnBoot)
         assert(prefs.queueEndPause)
         assert(prefs.muteAutoPause)
+        assertEquals(PlayMode.REPEAT_ALL, prefs.defaultPlayMode)
         assert(!prefs.dynamicTheme)
         assert(prefs.foregroundLogEnabled)
         assert(prefs.debugUnlocked)
@@ -189,5 +192,11 @@ class SettingsRepositoryTest {
         assert(settings.prefs === prefs)
         settings.setOverlayEnabled(true)
         assert(settings.prefs.lyricOverlay)
+    }
+
+    @Test
+    fun `默认播放方式读到未知枚举值时回落到出厂默认`() {
+        raw().edit().putString(KEY_DEFAULT_PLAY_MODE, "UNKNOWN_MODE").commit()
+        assertEquals(SettingsDefaults.DEFAULT_PLAY_MODE, prefs.defaultPlayMode)
     }
 }

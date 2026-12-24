@@ -23,6 +23,7 @@ import com.luckylearning.windtone.overlay.ForegroundAppLog
 import com.luckylearning.windtone.overlay.LyricOverlayBus
 import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.state.OverlayUiState
+import com.luckylearning.windtone.state.PlayMode
 import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.state.UpdateUiState
 import com.luckylearning.windtone.ui.theme.MusicPlayerTheme
@@ -88,6 +89,7 @@ class SettingsScreenTest {
         onAutoResume: (Boolean) -> Unit = {},
         onQueueEndPause: (Boolean) -> Unit = {},
         onMuteAutoPause: (Boolean) -> Unit = {},
+        onDefaultPlayMode: (PlayMode) -> Unit = {},
         onOpenStats: () -> Unit = {},
         onOpenReport: () -> Unit = {},
         onOpenPlayer: () -> Unit = {},
@@ -152,6 +154,7 @@ class SettingsScreenTest {
                     onAutoPlayOnBoot = {},
                     onQueueEndPause = onQueueEndPause,
                     onMuteAutoPause = onMuteAutoPause,
+                    onDefaultPlayMode = onDefaultPlayMode,
                     onClearStats = {},
                     maintenance = null,
                     onRefreshMaintenance = {},
@@ -787,6 +790,33 @@ class SettingsScreenTest {
         compose.waitForIdle()
         assertEquals(SettingsDefaults.QUEUE_END_PAUSE, queueEnd)
         assertEquals(SettingsDefaults.MUTE_AUTO_PAUSE, muteAuto)
+    }
+
+    @Test
+    fun playbackPageExposesDefaultPlayModeChoice() {
+        var picked: PlayMode? = null
+        render(
+            player = PlayerUiState(defaultPlayMode = PlayMode.REPEAT_ALL),
+            onDefaultPlayMode = { picked = it },
+        )
+
+        compose.onNodeWithText("播放").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("默认播放方式").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("顺序播放").assertIsDisplayed()
+        compose.onNodeWithText("列表循环").assertIsDisplayed()
+        compose.onNodeWithText("单曲循环").assertIsDisplayed()
+        compose.onNodeWithText("随机播放").assertIsDisplayed()
+
+        // 偏离出厂默认（顺序播放）→ 该项右侧出现 ↺
+        compose.onAllNodesWithContentDescription("恢复默认").assertCountEquals(1)
+        compose.onAllNodesWithContentDescription("恢复默认")[0].performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(SettingsDefaults.DEFAULT_PLAY_MODE, picked)
+
+        compose.onNodeWithText("单曲循环").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(PlayMode.REPEAT_ONE, picked)
     }
 
     // ================================================================ v1.1.17 曲库格式与容量

@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.data
 
 import com.luckylearning.windtone.overlay.OverlayCollapseHelper
+import com.luckylearning.windtone.state.PlayMode
 
 /**
  * 设置域的**持久化门面**（v1.1.37 重构抽出）。
@@ -45,6 +46,12 @@ class SettingsRepository(val prefs: Prefs) {
 
     fun setMuteAutoPause(enabled: Boolean) {
         prefs.muteAutoPause = enabled
+    }
+
+    /** 播放队列默认播放方式；落盘后回读，保证界面状态与存储一致 */
+    fun setDefaultPlayMode(mode: PlayMode): PlayMode {
+        prefs.defaultPlayMode = mode
+        return prefs.defaultPlayMode
     }
 
     // ---------------------------------------------------------------- 播放页歌词

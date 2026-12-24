@@ -34,6 +34,7 @@ object SettingsSearchCatalog {
         SettingsSearchEntry(R.string.car_mode, SettingsPage.APPEARANCE, sectionRes = R.string.car, keywordsRes = R.string.ss_kw_car_mode),
         SettingsSearchEntry(R.string.bt_auto_car_enabled, SettingsPage.APPEARANCE, sectionRes = R.string.car, keywordsRes = R.string.ss_kw_bt_auto_car),
 
+        SettingsSearchEntry(R.string.default_play_mode_title, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_default_play_mode),
         SettingsSearchEntry(R.string.resume_last_playback_on_launch, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_resume),
         SettingsSearchEntry(R.string.play_in_background_after_boot, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_boot_bg),
         SettingsSearchEntry(R.string.queue_end_pause_title, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_queue_end_pause),

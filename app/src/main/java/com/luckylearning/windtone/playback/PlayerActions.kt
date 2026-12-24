@@ -4,6 +4,7 @@ import com.luckylearning.windtone.data.PlayerPane
 import com.luckylearning.windtone.data.ThemeMode
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.lyrics.Lyrics
+import com.luckylearning.windtone.state.PlayMode
 
 /**
  * Playback actions facade for UI / ViewModel (`by` delegation).
@@ -108,6 +109,9 @@ interface PlayerActions : OverlayActions {
 
     /** 静音时自动暂停（默认关；媒体音量为 0 时自动暂停） */
     fun setMuteAutoPause(enabled: Boolean)
+
+    /** 起播新队列时的默认播放方式；设置页切换后立即应用到当前队列 */
+    fun setDefaultPlayMode(mode: PlayMode)
     fun openPlayer()
     fun closePlayer()
     fun setLyricOffset(deltaMs: Int)

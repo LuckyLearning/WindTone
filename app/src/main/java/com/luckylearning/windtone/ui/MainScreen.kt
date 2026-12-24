@@ -1195,6 +1195,7 @@ fun MainScreen(
                     onAutoPlayOnBoot = playerVm::setAutoPlayOnBoot,
                     onQueueEndPause = playerVm::setQueueEndPause,
                     onMuteAutoPause = playerVm::setMuteAutoPause,
+                    onDefaultPlayMode = playerVm::setDefaultPlayMode,
                     onClearStats = lib::clearPlayStats,
                     maintenance = maintenanceReport,
                     onRefreshMaintenance = settings::refreshMaintenanceReport,

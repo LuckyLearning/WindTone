@@ -1,5 +1,7 @@
 package com.luckylearning.windtone.data
 
+import com.luckylearning.windtone.state.PlayMode
+
 
 object SettingsDefaults {
     /**
@@ -116,6 +118,16 @@ object SettingsDefaults {
 
     /** 静音时自动暂停：默认关（保持原有静音继续播放行为） */
     const val MUTE_AUTO_PAUSE = false
+
+    /**
+     * 播放队列默认播放方式：出厂「顺序播放」。
+     *
+     * 与 Media3 / ExoPlayer 出厂开关（repeatMode=OFF、shuffle=false）一致，
+     * 因此老用户与未修改过设置的新用户升级后行为不变；
+     * 仅作用于「起播新队列」与「设置里改默认值后立即应用」，
+     * 不覆盖播放页手动切换并持久化的上次模式。
+     */
+    val DEFAULT_PLAY_MODE = PlayMode.SEQUENTIAL
 
     const val LYRIC_OVERLAY = false
 

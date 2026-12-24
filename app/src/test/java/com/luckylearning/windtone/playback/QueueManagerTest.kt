@@ -4,7 +4,9 @@ import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.state.PlayMode
 import com.luckylearning.windtone.state.QueueEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,11 +62,14 @@ class QueueManagerTest {
         .setMediaMetadata(MediaMetadata.Builder().setTitle(id).setArtist(id).build())
         .build()
 
-    private fun fixture(songs: List<Song> = emptyList()): Pair<QueueManager, FakeQueuePlayer> {
+    private fun fixture(
+        songs: List<Song> = emptyList(),
+        defaultPlayMode: PlayMode = SettingsDefaults.DEFAULT_PLAY_MODE,
+    ): Pair<QueueManager, FakeQueuePlayer> {
         val player = FakeQueuePlayer()
         player.items.addAll(songs.map { toMediaItem(it) })
         player.mediaItemCount = player.items.size
-        val host = RecordingHost()
+        val host = RecordingHost().apply { this.defaultMode = defaultPlayMode }
         val manager = QueueManager(
             scope = CoroutineScope(Dispatchers.Unconfined),
             connect = { player },
@@ -99,6 +104,42 @@ class QueueManagerTest {
         assertEquals(3, p.host.started[0].third)
         assertEquals(songs, p.host.currentQueue)
         assertEquals(1, p.host.persistCount)
+    }
+
+    @Test
+    fun `playQueue 按设置的默认播放方式起播`() {
+        val songs = listOf(song("A"), song("B"))
+        PlayMode.entries.forEach { mode ->
+            val (m, p) = fixture(songs, defaultPlayMode = mode)
+            m.playQueue(songs, 0)
+            val (expectedRepeat, expectedShuffle) = mode.targets()
+            assertEquals("默认 $mode 的 repeatMode", expectedRepeat, p.repeatMode)
+            assertEquals("默认 $mode 的 shuffle", expectedShuffle, p.shuffleModeEnabled)
+        }
+    }
+
+    @Test
+    fun `playShuffled 始终落定随机加列表循环且不受默认播放方式影响`() {
+        val songs = listOf(song("A"), song("B"), song("C"))
+        val (m, p) = fixture(songs, defaultPlayMode = PlayMode.REPEAT_ONE)
+        m.playShuffled(songs)
+        assertEquals(Player.REPEAT_MODE_ALL, p.repeatMode)
+        assertTrue(p.shuffleModeEnabled)
+        assertTrue("repeatMode 应先于 shuffle 设置", p.events.indexOf("repeat=1") < p.events.indexOf("shuffle=true"))
+    }
+
+    @Test
+    fun `默认播放方式落定顺序不闪过随机中间态`() {
+        val songs = listOf(song("A"), song("B"))
+        val (m, p) = fixture(songs, defaultPlayMode = PlayMode.SEQUENTIAL)
+        // 先模拟上一轮处于随机播放，再以「顺序播放」默认起播
+        p.repeatMode = Player.REPEAT_MODE_ALL
+        p.shuffleModeEnabled = true
+        p.events.clear()
+        m.playQueue(songs, 0)
+        assertEquals(Player.REPEAT_MODE_OFF, p.repeatMode)
+        assertFalse(p.shuffleModeEnabled)
+        assertTrue("关随机必须先于设循环", p.events.indexOf("shuffle=false") < p.events.indexOf("repeat=0"))
     }
 
     @Test
@@ -533,6 +574,7 @@ class QueueManagerTest {
         val started = mutableListOf<Triple<Int, Long, Int>>()
         var library: List<Song> = emptyList()
         var libraryPlaybackStarted = 0
+        var defaultMode: PlayMode = SettingsDefaults.DEFAULT_PLAY_MODE
 
         override fun knownQueue(): List<Song> = currentQueue.toList()
         override fun setCurrentQueue(queue: List<Song>) { currentQueue.clear(); currentQueue.addAll(queue) }
@@ -546,5 +588,6 @@ class QueueManagerTest {
         }
         override fun currentLibrary(): List<Song> = library
         override fun startLibraryPlayback() { libraryPlaybackStarted++ }
+        override fun defaultPlayMode(): PlayMode = defaultMode
     }
 }

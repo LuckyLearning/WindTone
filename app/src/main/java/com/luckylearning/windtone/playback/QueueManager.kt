@@ -1,8 +1,9 @@
 package com.luckylearning.windtone.playback
 
 import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
+import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.state.PlayMode
 import com.luckylearning.windtone.state.QueueEntry
 import com.luckylearning.windtone.state.playModeOf
 import kotlinx.coroutines.CoroutineScope
@@ -50,10 +51,8 @@ class QueueManager(
     ) {
         if (queue.isEmpty()) return
         // 先落定模式再起播：两个协程谁先跑完不确定，否则用户会听到半随机状态。
-        if (shuffled) {
-            c.repeatMode = Player.REPEAT_MODE_ALL
-            c.shuffleModeEnabled = true
-        }
+        // 显式「随机播放」仍走 SHUFFLE；其余起播一律按设置里的默认播放方式落定。
+        c.applyPlayMode(if (shuffled) PlayMode.SHUFFLE else host.defaultPlayMode())
         val i = startIndex.coerceIn(0, queue.size - 1)
         host.setCurrentQueue(queue)
         c.setMediaItems(queue.map { toMediaItem(it) }, i, startPositionMs.coerceAtLeast(0L))
@@ -127,14 +126,7 @@ class QueueManager(
      */
     fun cyclePlayMode(repeatModeOverride: Int? = null) = act { c ->
         val baseRepeat = repeatModeOverride ?: c.repeatMode
-        val (repeatMode, shuffle) = playModeOf(baseRepeat, c.shuffleModeEnabled).next.targets()
-        if (shuffle) {
-            c.repeatMode = repeatMode
-            c.shuffleModeEnabled = true
-        } else {
-            c.shuffleModeEnabled = false
-            c.repeatMode = repeatMode
-        }
+        c.applyPlayMode(playModeOf(baseRepeat, c.shuffleModeEnabled).next)
     }
 
     // ---------------------------------------------------------------- 入队
@@ -330,5 +322,7 @@ class QueueManager(
         fun onPlaybackStarted(currentIndex: Int, durationMs: Long, queueSize: Int)
         fun currentLibrary(): List<Song>
         fun startLibraryPlayback()
+        /** 起播新队列时采用的默认播放方式；测试替身不覆写时保持出厂默认 */
+        fun defaultPlayMode(): PlayMode = SettingsDefaults.DEFAULT_PLAY_MODE
     }
 }

@@ -18,6 +18,7 @@ import com.luckylearning.windtone.overlay.OverlaySnapshot
 import com.luckylearning.windtone.playback.AudioFocusController
 import com.luckylearning.windtone.playback.FocusLossMode
 import com.luckylearning.windtone.state.LibraryUiState
+import com.luckylearning.windtone.state.PlayMode
 import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.state.UpdateUiState
 
@@ -383,6 +384,17 @@ private fun focusLossModeDesc(mode: FocusLossMode): String = stringResource(
     },
 )
 
+/** 默认播放方式各档的效果说明（顺序与 PlayMode 枚举一致） */
+@Composable
+private fun defaultPlayModeDesc(mode: PlayMode): String = stringResource(
+    when (mode) {
+        PlayMode.SEQUENTIAL -> R.string.default_play_mode_sequential_desc
+        PlayMode.REPEAT_ALL -> R.string.default_play_mode_repeat_all_desc
+        PlayMode.REPEAT_ONE -> R.string.default_play_mode_repeat_one_desc
+        PlayMode.SHUFFLE -> R.string.default_play_mode_shuffle_desc
+    },
+)
+
 @Composable
 internal fun SettingsPlaybackPage(
     player: PlayerUiState,
@@ -393,11 +405,25 @@ internal fun SettingsPlaybackPage(
     onQueueEndPause: (Boolean) -> Unit,
     /** 静音时自动暂停（媒体音量为 0 时自动暂停） */
     onMuteAutoPause: (Boolean) -> Unit,
+    /** 起播新队列时的默认播放方式 */
+    onDefaultPlayMode: (PlayMode) -> Unit = {},
 ) {
     var showEq by remember { mutableStateOf(false) }
 
     // ------------------------------------------------ 播放行为
     SectionTitle(stringResource(R.string.playback_behavior))
+    val playModes = PlayMode.entries
+    ChoiceRow(
+        title = stringResource(R.string.default_play_mode_title),
+        subtitle = stringResource(R.string.default_play_mode_sub),
+        options = playModes.map { it.label },
+        descriptions = playModes.map { defaultPlayModeDesc(it) },
+        selectedIndex = playModes.indexOf(player.defaultPlayMode).coerceAtLeast(0),
+        onSelect = { onDefaultPlayMode(playModes[it]) },
+        onReset = resetAction(player.defaultPlayMode != SettingsDefaults.DEFAULT_PLAY_MODE) {
+            onDefaultPlayMode(SettingsDefaults.DEFAULT_PLAY_MODE)
+        },
+    )
     SwitchRow(
         title = stringResource(R.string.resume_last_playback_on_launch),
         subtitle = stringResource(R.string.continues_from_the_last_position),

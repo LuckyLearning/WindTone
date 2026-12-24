@@ -553,6 +553,8 @@ data class PlayerUiState(
     val queueEndPause: Boolean = SettingsDefaults.QUEUE_END_PAUSE,
     /** 静音时自动暂停（默认关；媒体音量为 0 时自动暂停播放） */
     val muteAutoPause: Boolean = SettingsDefaults.MUTE_AUTO_PAUSE,
+    /** 起播新队列时采用的默认播放方式（设置页可改，不随播放页手动切换而变） */
+    val defaultPlayMode: PlayMode = SettingsDefaults.DEFAULT_PLAY_MODE,
 )
 
 

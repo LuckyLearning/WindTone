@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.luckylearning.windtone.playback.FocusLossMode
 import com.luckylearning.windtone.playback.ReplayGainMode
 import com.luckylearning.windtone.R
+import com.luckylearning.windtone.state.PlayMode
 import com.luckylearning.windtone.ui.AppStrings
 
 /**
@@ -548,6 +549,20 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_MUTE_AUTO_PAUSE, SettingsDefaults.MUTE_AUTO_PAUSE)
         set(value) {
             sp.edit().putBoolean(KEY_MUTE_AUTO_PAUSE, value).apply()
+        }
+
+    /**
+     * 播放队列默认播放方式（默认 [SettingsDefaults.DEFAULT_PLAY_MODE]）。
+     *
+     * 存枚举名而不是数字序号：以后往 [PlayMode] 中间插档位不会让老用户的值错位。
+     * 读到未知值（例如旧版本回退 / 数据损坏）回落到出厂默认，不抛异常。
+     */
+    var defaultPlayMode: PlayMode
+        get() = runCatching {
+            PlayMode.valueOf(sp.getString(KEY_DEFAULT_PLAY_MODE, "") ?: "")
+        }.getOrDefault(SettingsDefaults.DEFAULT_PLAY_MODE)
+        set(value) {
+            sp.edit().putString(KEY_DEFAULT_PLAY_MODE, value.name).apply()
         }
 
     // ============================================================ 3. 播放页歌词

@@ -42,6 +42,7 @@ import com.luckylearning.windtone.lyrics.LockScreenLyricPublisher
 import com.luckylearning.windtone.overlay.LyricOverlayBridge
 import com.luckylearning.windtone.overlay.LyricOverlayBus
 import com.luckylearning.windtone.state.OverlayUiState
+import com.luckylearning.windtone.state.PlayMode
 import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.state.PlayerUiState
 import com.luckylearning.windtone.state.QueueEntry
@@ -113,6 +114,7 @@ class PlaybackEngine(
             autoPlayOnBoot = prefs.autoPlayOnBoot,
             queueEndPause = prefs.queueEndPause,
             muteAutoPause = prefs.muteAutoPause,
+            defaultPlayMode = prefs.defaultPlayMode,
         )
     )
     val player: StateFlow<PlayerUiState> = _player.asStateFlow()
@@ -280,6 +282,7 @@ class PlaybackEngine(
         }
         override fun currentLibrary(): List<Song> = librarySongs
         override fun startLibraryPlayback() = this@PlaybackEngine.playQueue(librarySongs, 0)
+        override fun defaultPlayMode(): PlayMode = prefs.defaultPlayMode
     }
 
     /** 桌面悬浮窗运行状态（设置页展示；失败时由 init 里的收集器做回退） */
@@ -1553,6 +1556,47 @@ class PlaybackEngine(
         settings.setMuteAutoPause(enabled)
         _player.update { it.copy(muteAutoPause = enabled) }
         MuteAutoPauseController.setEnabled(enabled)
+    }
+
+    /**
+     * 设置「起播新队列时的默认播放方式」。
+     *
+     * 落盘 + 更新设置页状态 + **立即应用到当前控制器**：用户改完不用重启或重新点歌，
+     * 当前队列立刻按新模式走，同时写入播放状态持久化（冷启动恢复也沿用这一模式；
+     * 之后在播放页手动轮换模式仍按既有逻辑持久化，不改写这里的默认值）。
+     * 队尾守卫若处于临时收掉循环的形态，先撤掉再落定，避免把 OFF 当成用户选择。
+     */
+    override fun setDefaultPlayMode(mode: PlayMode) {
+        val normalized = settings.setDefaultPlayMode(mode)
+        _player.update { it.copy(defaultPlayMode = normalized) }
+        val (repeatMode, shuffle) = normalized.targets()
+        val c = controller
+        if (c == null) {
+            // 服务尚未连接：不为一个设置项提前拉起服务，只把已有持久化播放态里的模式字段
+            // 补成新默认（不动当前曲与进度），下次冷启动恢复队列即按新默认落定。
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    val current = runCatchingCancellable { store.loadPlayerState() }.getOrNull() ?: return@withContext
+                    runCatchingCancellable {
+                        store.saveState(
+                            current.copy(
+                                repeatMode = repeatMode,
+                                shuffle = shuffle,
+                                updatedAt = System.currentTimeMillis(),
+                            ),
+                        )
+                    }
+                }
+            }
+            return
+        }
+        disarmQueueEndGuard(c)
+        MediaControllerQueuePlayer(c).applyPlayMode(normalized)
+        // 与当前模式相同时 Player.Listener 不会回调，显式写回界面状态
+        _player.update { it.copy(repeatMode = repeatMode, shuffle = shuffle) }
+        shuffleRemainingTransitions = QueueEndGuardPolicy.initialShuffleRemaining(c.mediaItemCount)
+        armQueueEndIfNeeded(c)
+        savePlayerState()
     }
 
     // ---------------------------------------------------------------- 播放界面
