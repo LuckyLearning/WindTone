@@ -352,8 +352,16 @@ object UpdateChecker {
      * { "schema":1, "version":"1.1.30", "versionCode":40, "tag":"v1.1.30",
      *   "publishedAt":"2026-10-19T04:10:00Z", "notes":"…",
      *   "assets":[{"abi":"arm64-v8a","file":"WindTone-v1.1.30-arm64-v8a.apk",
-     *              "size":3023626,"sha256":"…"}] }
+     *              "size":3023626,"sha256":"…"}],
+     *   "bydIotAssets":[{"abi":"universal","file":"WindTone-v1.1.30-byd-iot.apk",
+     *                    "size":5800000,"sha256":"…"}] }
      * ```
+     *
+     * 普通版与车机版（`-PbydIot=true`）共用同一份 `WindTone/latest.json`、同一版本目录：
+     *  - 普通版（[bydIot] = false）只读顶层 `assets`（4 个 ABI 分包）；
+     *  - 车机版（[bydIot] = true）只读可选字段 `bydIotAssets`（单个 `-byd-iot` 全架构包）。
+     * 两个包名安装身份不同，**绝不能把对方包当候选**，所以分字段存放而不是靠 ABI 区分；
+     * 旧版普通包不认识 `bydIotAssets`（未知字段被忽略），也永远不会误下到车机包。
      *
      * ⚠️ `schema` 只做「忽略未知字段」的前向兼容：这是分发渠道，客户端散落在旧版本上，
      * **新字段必须可选、旧端不能被新清单弄崩**。
@@ -363,6 +371,7 @@ object UpdateChecker {
         current: String,
         abis: List<String> = deviceAbis(),
         viaMirror: Boolean = false,
+        bydIot: Boolean = BuildConfig.BYD_IOT,
     ): UpdateCheckResult {
         val json = runCatching { JSONObject(body) }.getOrNull()
             ?: return UpdateCheckResult.Failed(AppStrings.s(R.string.uc_bad_manifest).ifEmpty { "版本清单格式不正确" })
@@ -375,7 +384,8 @@ object UpdateChecker {
             return UpdateCheckResult.Failed(AppStrings.s(R.string.uc_bad_manifest).ifEmpty { "版本清单格式不正确" })
         }
         val versionDir = "$appBase/$tag"
-        val ordered = orderAssetItems(json.optJSONArray("assets"), abis)
+        val assetsArray = if (bydIot) json.optJSONArray("bydIotAssets") else json.optJSONArray("assets")
+        val ordered = orderAssetItems(assetsArray, abis)
         if (ordered.isEmpty()) return UpdateCheckResult.Failed(AppStrings.s(R.string.uc_no_apk).ifEmpty { "新版本没有附带 APK 安装包" })
 
         val knownAbis = abis.filter { it.isNotBlank() }
@@ -399,7 +409,8 @@ object UpdateChecker {
             UpdateInfo(
                 version = version,
                 tagName = tag,
-                title = json.optString("displayName").ifBlank { "WindTone" } + " $version",
+                title = json.optString("displayName").ifBlank { "WindTone" } +
+                    (if (bydIot) " 车机版" else "") + " $version",
                 notes = plainNotes(json.optString("notes")),
                 apkUrl = first.url,
                 apkName = first.name,

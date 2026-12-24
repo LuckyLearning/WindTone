@@ -3,7 +3,6 @@ package com.luckylearning.windtone.data
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
-import com.luckylearning.windtone.BuildConfig
 import com.luckylearning.windtone.state.UpdateUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,9 +91,6 @@ class UpdateRepository(
      * 默认开启（可在设置页关闭），24 小时内最多查一次，且失败完全静默——不打扰听歌。
      */
     private fun maybeAutoCheck() {
-        // 车机版伪装包名（com.netease.cloudmusic.iot）与通用发版资产不是同一个安装身份：
-        // 自动更新会把通用包装成另一个应用（甚至与官方网易云车机版冲突），因此不自动检查。
-        if (BuildConfig.BYD_IOT) return
         if (!prefs.autoCheckUpdate) return
         val now = System.currentTimeMillis()
         if (now - prefs.lastUpdateCheckAt < AUTO_CHECK_INTERVAL_MS) return
@@ -120,17 +116,6 @@ class UpdateRepository(
 
     /** 手动检查更新（设置页按钮） */
     override fun checkUpdate() {
-        if (BuildConfig.BYD_IOT) {
-            _update.update {
-                it.copy(
-                    checking = false,
-                    info = null,
-                    message = AppStrings.s(R.string.upd_car_manual)
-                        .ifEmpty { "车机版请手动安装新的车机包更新" },
-                )
-            }
-            return
-        }
         if (_update.value.checking) return
         scope.launch {
             _update.update { it.copy(checking = true, message = null) }

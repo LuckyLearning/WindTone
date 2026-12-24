@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.data
 
+import com.luckylearning.windtone.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,6 +34,7 @@ class UpdateCheckerTest {
         tag: String = "v$version",
         notes: String = "**听风** 1.1.30\n\n- 修了一处\n",
         assets: String = DEFAULT_ASSETS,
+        bydAssets: String = DEFAULT_BYD_ASSETS,
     ): String = """
         {
           "schema": 1,
@@ -44,9 +46,14 @@ class UpdateCheckerTest {
           "publishedAt": "2026-10-19T04:10:00Z",
           "minSdk": 24,
           "notes": ${org.json.JSONObject.quote(notes)},
-          "assets": [${assets.trim()}]
+          "assets": [${assets.trim()}],
+          "bydIotAssets": [${bydAssets.trim()}]
         }
     """.trimIndent()
+
+    private val DEFAULT_BYD_ASSETS = """
+        {"abi":"universal","file":"WindTone-v1.1.30-byd-iot.apk","size":5800000,"sha256":"eee"}
+    """
 
     private val DEFAULT_ASSETS = """
         {"abi":"arm64-v8a","file":"WindTone-v1.1.30-arm64-v8a.apk","size":3023626,"sha256":"aaa"},
@@ -59,7 +66,7 @@ class UpdateCheckerTest {
 
     @Test
     fun manifestWithNewerVersionIsAvailable() {
-        val r = UpdateChecker.parseManifest(manifest(), current = "1.1.29", abis = emptyList())
+        val r = UpdateChecker.parseManifest(manifest(), current = "1.1.29", abis = emptyList(), bydIot = false)
 
         assertTrue("应判定为有新版本", r is UpdateCheckResult.Available)
         val info = (r as UpdateCheckResult.Available).info
@@ -68,13 +75,13 @@ class UpdateCheckerTest {
         assertEquals("听风 WindTone 1.1.30", info.title)
         // 单测环境取不到设备 ABI → 退到 universal
         assertEquals("WindTone-v1.1.30-universal.apk", info.apkName)
-        assertTrue(info.apkUrl.endsWith("/WindTone/v1.1.30/WindTone-v1.1.30-universal.apk"))
+        assertTrue(info.apkUrl.endsWith("/${BuildConfig.RELEASE_APP_DIR}/v1.1.30/WindTone-v1.1.30-universal.apk"))
         assertTrue("直链必须是可匿名访问的 raw 地址", info.apkUrl.startsWith("https://raw.githubusercontent.com/"))
         assertEquals(3073699L, info.apkSizeBytes)
         assertEquals("ddd", info.apkSha256)
         // 版本目录页（浏览器打开）
         assertEquals(
-            "https://github.com/LuckyLearning/Release/tree/main/WindTone/v1.1.30",
+            "https://github.com/LuckyLearning/Release/tree/main/${BuildConfig.RELEASE_APP_DIR}/v1.1.30",
             info.releaseUrl,
         )
         // 说明：Markdown 的 ** 与 - 都被清洗掉
@@ -83,7 +90,7 @@ class UpdateCheckerTest {
 
     @Test
     fun sameVersionIsUpToDate() {
-        val r = UpdateChecker.parseManifest(manifest(), current = "1.1.30", abis = emptyList())
+        val r = UpdateChecker.parseManifest(manifest(), current = "1.1.30", abis = emptyList(), bydIot = false)
         assertTrue(r is UpdateCheckResult.UpToDate)
         assertEquals("1.1.30", (r as UpdateCheckResult.UpToDate).latestVersion)
     }
@@ -91,27 +98,27 @@ class UpdateCheckerTest {
     @Test
     fun olderManifestIsUpToDate() {
         // 本地跑的是 1.1.31（比如测试包），清单还是 1.1.30 → 不该提示更新
-        val r = UpdateChecker.parseManifest(manifest(), current = "1.1.31", abis = emptyList())
+        val r = UpdateChecker.parseManifest(manifest(), current = "1.1.31", abis = emptyList(), bydIot = false)
         assertTrue(r is UpdateCheckResult.UpToDate)
     }
 
     @Test
     fun brokenManifestFails() {
         assertTrue(
-            UpdateChecker.parseManifest("{ not json", "1.0.0", emptyList()) is UpdateCheckResult.Failed,
+            UpdateChecker.parseManifest("{ not json", "1.0.0", emptyList(), bydIot = false) is UpdateCheckResult.Failed,
         )
     }
 
     @Test
     fun manifestWithoutVersionFails() {
-        val r = UpdateChecker.parseManifest("""{"schema":1,"assets":[]}""", "1.0.0", emptyList())
+        val r = UpdateChecker.parseManifest("""{"schema":1,"assets":[]}""", "1.0.0", emptyList(), bydIot = false)
         assertTrue(r is UpdateCheckResult.Failed)
         assertTrue((r as UpdateCheckResult.Failed).reason.contains("版本号"))
     }
 
     @Test
     fun manifestWithoutAssetsFails() {
-        val r = UpdateChecker.parseManifest(manifest(assets = ""), "1.0.0", emptyList())
+        val r = UpdateChecker.parseManifest(manifest(assets = ""), "1.0.0", emptyList(), bydIot = false)
         assertTrue(r is UpdateCheckResult.Failed)
         assertTrue((r as UpdateCheckResult.Failed).reason.contains("安装包"))
     }
@@ -162,7 +169,7 @@ class UpdateCheckerTest {
     // ------------------------------------------------------------ 下载线路
 
     private val rawUrl =
-        "https://raw.githubusercontent.com/LuckyLearning/Release/main/WindTone/v1.1.30/WindTone-v1.1.30-arm64-v8a.apk"
+        "https://raw.githubusercontent.com/LuckyLearning/Release/main/${BuildConfig.RELEASE_APP_DIR}/v1.1.30/WindTone-v1.1.30-arm64-v8a.apk"
 
     @Test
     fun autoRoutePrefersJsdelivrThenMirrorsThenOfficial() {
@@ -173,7 +180,7 @@ class UpdateCheckerTest {
         )
         assertTrue(
             "jsDelivr 必须按 owner/repo@branch/path 重排（不能简单拼前缀）",
-            "https://fastly.jsdelivr.net/gh/LuckyLearning/Release@main/WindTone/v1.1.30/WindTone-v1.1.30-arm64-v8a.apk" in list,
+            "https://fastly.jsdelivr.net/gh/LuckyLearning/Release@main/${BuildConfig.RELEASE_APP_DIR}/v1.1.30/WindTone-v1.1.30-arm64-v8a.apk" in list,
         )
         assertTrue(list.any { it.startsWith("https://gcore.jsdelivr.net/gh/") })
         assertTrue(list.any { it.startsWith("https://gh-proxy.com/https://raw.githubusercontent.com/") })
@@ -186,7 +193,7 @@ class UpdateCheckerTest {
         val list = UpdateChecker.downloadCandidates(rawUrl, DownloadRoute.JSDELIVR)
         assertEquals(1, list.size)
         assertEquals(
-            "https://fastly.jsdelivr.net/gh/LuckyLearning/Release@main/WindTone/v1.1.30/WindTone-v1.1.30-arm64-v8a.apk",
+            "https://fastly.jsdelivr.net/gh/LuckyLearning/Release@main/${BuildConfig.RELEASE_APP_DIR}/v1.1.30/WindTone-v1.1.30-arm64-v8a.apk",
             list.first(),
         )
     }
@@ -250,7 +257,7 @@ class UpdateCheckerTest {
         assertTrue(
             "官方 raw 必须保留作兜底（最后一条）",
             list.last().startsWith("https://raw.githubusercontent.com/") &&
-                list.last().endsWith("/WindTone/latest.json"),
+                list.last().endsWith("/${BuildConfig.RELEASE_APP_DIR}/latest.json"),
         )
     }
 
@@ -259,7 +266,7 @@ class UpdateCheckerTest {
         val list = UpdateChecker.checkCandidates(DownloadRoute.JSDELIVR)
         assertEquals(1, list.size)
         assertTrue(list.first().startsWith("https://fastly.jsdelivr.net/gh/"))
-        assertTrue(list.first().endsWith("/WindTone/latest.json"))
+        assertTrue(list.first().endsWith("/${BuildConfig.RELEASE_APP_DIR}/latest.json"))
     }
 
     @Test
@@ -274,14 +281,71 @@ class UpdateCheckerTest {
         val list = UpdateChecker.checkCandidates(DownloadRoute.GH_PROXY_COM)
         assertEquals(1, list.size)
         assertTrue(list.first().startsWith("https://gh-proxy.com/https://raw.githubusercontent.com/"))
-        assertTrue(list.first().endsWith("/WindTone/latest.json"))
+        assertTrue(list.first().endsWith("/${BuildConfig.RELEASE_APP_DIR}/latest.json"))
+    }
+
+    @Test
+    fun updateChannelUsesSingleWindToneDirectoryForBothVariants() {
+        // 普通版与车机版共用同一份 WindTone/latest.json、同一版本目录（5 个包同目录），
+        // 靠清单字段（assets / bydIotAssets）区分，而不是另开目录。
+        assertEquals("WindTone", BuildConfig.RELEASE_APP_DIR)
+        assertTrue(
+            UpdateChecker.checkCandidates(DownloadRoute.DIRECT).single().endsWith("/WindTone/latest.json"),
+        )
+        assertTrue(UpdateChecker.releasePageUrl().endsWith("/WindTone"))
+    }
+
+    @Test
+    fun normalBuildNeverPicksBydIotPackage() {
+        // 旧版 / 普通版只读 assets：bydIotAssets 是未知字段，忽略；绝不能把车机包当候选
+        val r = UpdateChecker.parseManifest(
+            manifest(),
+            current = "1.1.29",
+            abis = listOf("arm64-v8a"),
+            bydIot = false,
+        )
+        assertTrue(r is UpdateCheckResult.Available)
+        val info = (r as UpdateCheckResult.Available).info
+        assertEquals("WindTone-v1.1.30-arm64-v8a.apk", info.apkName)
+        assertFalse(info.apkAssets.any { it.name.contains("byd-iot") })
+    }
+
+    @Test
+    fun carBuildPicksBydIotPackageFromSameManifest() {
+        val r = UpdateChecker.parseManifest(
+            manifest(),
+            current = "1.1.29",
+            abis = listOf("arm64-v8a"),
+            bydIot = true,
+        )
+        assertTrue(r is UpdateCheckResult.Available)
+        val info = (r as UpdateCheckResult.Available).info
+        assertEquals("WindTone-v1.1.30-byd-iot.apk", info.apkName)
+        assertEquals("听风 WindTone 车机版 1.1.30", info.title)
+        assertTrue(info.apkUrl.endsWith("/WindTone/v1.1.30/WindTone-v1.1.30-byd-iot.apk"))
+        assertEquals(5800000L, info.apkSizeBytes)
+        assertEquals("eee", info.apkSha256)
+        assertEquals(listOf("WindTone-v1.1.30-byd-iot.apk"), info.apkAssets.map { it.name })
+    }
+
+    @Test
+    fun carBuildFailsWhenBydIotAssetsMissing() {
+        // 清单里没有车机包字段时，车机版必须明确失败，不能退回普通版 assets 装错包
+        val body = """
+            {"schema":1,"app":"WindTone","displayName":"听风 WindTone","version":"1.1.30",
+             "versionCode":40,"tag":"v1.1.30","publishedAt":"2026-10-19T04:10:00Z",
+             "notes":"","assets":[${DEFAULT_ASSETS.trim()}]}
+        """.trimIndent()
+        val r = UpdateChecker.parseManifest(body, "1.1.29", listOf("arm64-v8a"), bydIot = true)
+        assertTrue(r is UpdateCheckResult.Failed)
+        assertTrue((r as UpdateCheckResult.Failed).reason.contains("安装包"))
     }
 
     @Test
     fun mirrorConclusionIsFlaggedSoUiCanWarnAboutStaleCache() {
         val body = manifest(version = "1.1.30")
-        val direct = UpdateChecker.parseManifest(body, "1.1.30", emptyList(), viaMirror = false)
-        val mirror = UpdateChecker.parseManifest(body, "1.1.30", emptyList(), viaMirror = true)
+        val direct = UpdateChecker.parseManifest(body, "1.1.30", emptyList(), viaMirror = false, bydIot = false)
+        val mirror = UpdateChecker.parseManifest(body, "1.1.30", emptyList(), viaMirror = true, bydIot = false)
         assertEquals(false, (direct as UpdateCheckResult.UpToDate).viaMirror)
         assertEquals(true, (mirror as UpdateCheckResult.UpToDate).viaMirror)
     }
@@ -377,6 +441,7 @@ class UpdateCheckerTest {
             manifest(tag = "../evil"),
             current = "1.0.0",
             abis = listOf("arm64-v8a"),
+            bydIot = false,
         )
         assertTrue("包含 .. 的 tag 必须拒绝", badTag is UpdateCheckResult.Failed)
 
@@ -389,6 +454,7 @@ class UpdateCheckerTest {
             manifest(assets = badAssets),
             current = "1.0.0",
             abis = listOf("arm64-v8a"),
+            bydIot = false,
         )
         assertTrue("包含路径分隔符或 .. 的文件名必须被过滤", r is UpdateCheckResult.Failed)
     }
@@ -399,6 +465,7 @@ class UpdateCheckerTest {
             manifest(),
             current = "1.1.29",
             abis = listOf("arm64-v8a"),
+            bydIot = false,
         )
         assertTrue(r is UpdateCheckResult.Available)
         val info = (r as UpdateCheckResult.Available).info
@@ -454,6 +521,7 @@ class UpdateCheckerTest {
             manifest(version = version, tag = "v$version"),
             current = "1.0.0",
             abis = emptyList(),
+            bydIot = false,
         ) as UpdateCheckResult.Available
 
     @Test

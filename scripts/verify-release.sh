@@ -123,7 +123,9 @@ fi
 
 # ③ Release 资产 ------------------------------------------------------
 # 2026-11-28 起发全平台四分包（armeabi-v7a / arm64-v8a / x86 / x86_64），
-# 不再产出 universal；四个 ABI 缺一不可。
+# 不再产出 universal；四个 ABI 缺一不可。2026-12-24 起每次发版共 **5 个包**：
+# 普通版 4 个 ABI 分包 + 车机版 1 个全架构包 `WindTone-v<版本>-byd-iot.apk`，
+# 同一版本目录 / 同一批 Release 资产，仅文件名区分。
 REL_JSON="$(curl -s -H "Authorization: Bearer $TOKEN" \
   "https://api.github.com/repos/$REPO_SLUG/releases/tags/$TAG")"
 ASSET_N="$(echo "$REL_JSON" | grep -c "\"name\": *\"WindTone-v$NEW_NAME" || true)"
@@ -131,10 +133,13 @@ MISSING_ABIS=()
 for abi in armeabi-v7a arm64-v8a x86 x86_64; do
   echo "$REL_JSON" | grep -q "WindTone-v$NEW_NAME-$abi.apk" || MISSING_ABIS+=("$abi")
 done
-if [[ ${#MISSING_ABIS[@]} -eq 0 ]]; then
-  echo "  ③ Release 资产：四 ABI 齐全（共 $ASSET_N 个）✅"
+CAR_OK=0
+echo "$REL_JSON" | grep -q "WindTone-v$NEW_NAME-byd-iot.apk" && CAR_OK=1
+if [[ ${#MISSING_ABIS[@]} -eq 0 && "$CAR_OK" == "1" ]]; then
+  echo "  ③ Release 资产：四 ABI + 车机版 byd-iot 共 5 个包齐全（Release 共 $ASSET_N 个资产）✅"
 else
-  echo "  ③ Release 资产：共 $ASSET_N 个，缺 ${MISSING_ABIS[*]} ❌"
+  [[ ${#MISSING_ABIS[@]} -eq 0 ]] || echo "  ③ 缺普通版 ABI：${MISSING_ABIS[*]} ❌"
+  [[ "$CAR_OK" == "1" ]] || echo "  ③ 缺车机版 WindTone-v$NEW_NAME-byd-iot.apk ❌"
   FAILURES=$((FAILURES + 1))
 fi
 
@@ -175,8 +180,14 @@ fi
 # ④ APK 验签 + 包内版本串 ---------------------------------------------
 PY="$(pick_python)" || PY=""
 if [[ -n "$PY" ]]; then
-  echo "  ④ 下载 arm64-v8a 包验签（python: $PY）"
+  echo "  ④ 下载普通版 arm64-v8a 包验签（python: $PY）"
   if "$PY" "$ROOT/scripts/verify_apk.py" "$TAG" "$REPO_SLUG" arm64-v8a; then
+    echo "     → PASS ✅"
+  else
+    echo "     → FAIL ❌"; FAILURES=$((FAILURES + 1))
+  fi
+  echo "  ④b 下载车机版 byd-iot 包验签并核对伪装包名（python: $PY）"
+  if "$PY" "$ROOT/scripts/verify_apk.py" "$TAG" "$REPO_SLUG" byd-iot com.netease.cloudmusic.iot; then
     echo "     → PASS ✅"
   else
     echo "     → FAIL ❌"; FAILURES=$((FAILURES + 1))

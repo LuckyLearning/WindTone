@@ -21,7 +21,7 @@ ABI_ORDER = ["arm64-v8a", "armeabi-v7a", "x86_64", "x86", "universal"]
 # 每个软件的展示名与一句话说明：**唯一出处**，同时用于 latest.json 与 README。
 # 新增软件时只在这里加一行，其它全由脚本推导。
 APP_DISPLAY = {
-    "WindTone": ("听风 WindTone", "Android 本地音乐播放器"),
+    "WindTone": ("听风 WindTone", "Android 本地音乐播放器（含比亚迪车机版 `-byd-iot`）"),
 }
 
 
@@ -64,21 +64,23 @@ def main():
             notes = f.read().strip()
 
     assets = []
+    byd_assets = []
     for name in sorted(os.listdir(vdir)):
         if not name.endswith(".apk"):
             continue
         path = os.path.join(vdir, name)
-        assets.append(
-            {
-                "abi": abi_of(name),
-                "file": name,
-                "size": os.path.getsize(path),
-                "sha256": sha256(path),
-            }
-        )
+        is_byd = "-byd-iot" in name
+        item = {
+            # 车机版是单个全架构包（包名 com.netease.cloudmusic.iot），固定记 universal
+            "abi": "universal" if is_byd else abi_of(name),
+            "file": name,
+            "size": os.path.getsize(path),
+            "sha256": sha256(path),
+        }
+        (byd_assets if is_byd else assets).append(item)
     assets.sort(key=lambda a: ABI_ORDER.index(a["abi"]) if a["abi"] in ABI_ORDER else 9)
     if not assets:
-        sys.exit("版本目录里没有 APK：%s" % vdir)
+        sys.exit("版本目录里没有普通版 APK：%s" % vdir)
 
     manifest = {
         "schema": 1,
@@ -91,11 +93,17 @@ def main():
         "minSdk": args.min_sdk,
         "notes": notes,
         "assets": assets,
+        # 车机版（-byd-iot）的可选字段：普通版客户端不认识、直接忽略；
+        # 车机版只读这一组，绝不从 assets 里挑包（包名安装身份不同）。
+        "bydIotAssets": byd_assets,
     }
     with open(os.path.join(app_root, "latest.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
         f.write("\n")
-    print("latest.json -> %s (code %s, %d 个包)" % (args.version, args.code, len(assets)))
+    print(
+        "latest.json -> %s (code %s, 普通版 %d 个包, 车机版 %d 个包)"
+        % (args.version, args.code, len(assets), len(byd_assets))
+    )
 
     write_readme(args.root)
 
@@ -131,12 +139,15 @@ Release/
 
 ## 下载
 
-每个版本目录下按 CPU 架构分包（自 WindTone 1.3.1 起只发 64 位，共 2 个包）：
+每个版本目录下按 CPU 架构分包（WindTone 每次发 **5 个包**：普通版 4 个 ABI 分包 + 车机版
+1 个全架构包 `WindTone-v{example_version}-byd-iot.apk`，全部放在同一目录，仅文件名区分）：
 
 | 安装包 | 适用设备 |
 |---|---|
 | `*-arm64-v8a.apk` | 绝大多数手机 / 车机（64 位 ARM） |
-| `*-universal.apk` | 全架构合一，体积略大；拿不准架构时用它 |
+| `*-armeabi-v7a.apk` | 较旧的 32 位设备 / 部分车机 |
+| `*-x86_64.apk` / `*-x86.apk` | x86 模拟器、部分 x86 车机 |
+| `*-byd-iot.apk` | 比亚迪车机版（小迪语音适配）：包名伪装为 `com.netease.cloudmusic.iot`，全架构合一，与普通版安装身份不同、可共存但不可互装 |
 
 直链格式：
 

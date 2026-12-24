@@ -28,8 +28,9 @@ Android 原生本地音乐播放器 —— Kotlin + Jetpack Compose，**数据�
 
 ### 比亚迪车机版（小迪语音适配）
 
-GitHub Release 额外提供车机版分包（**不进公共分发仓库**）：`WindTone-vX.Y.Z-byd-iot-<abi>.apk`。
-它沿用同一套代码，仅把 `applicationId` 伪装成小迪白名单里的 `com.netease.cloudmusic.iot`，
+GitHub Release 与公共分发仓库的**同一个版本目录**里都提供 5 个包：普通版 4 个 ABI 分包
+（`WindTone-vX.Y.Z-<abi>.apk`）+ 车机版 1 个全架构包（`WindTone-vX.Y.Z-byd-iot.apk`）。
+车机包沿用同一套代码，仅把 `applicationId` 伪装成小迪白名单里的 `com.netease.cloudmusic.iot`，
 并接入小迪原生 `AUTOVOICE_*` 与酷我车机 `cn.kuwo.kwmusicauto.action.*` 两套广播协议，
 支持语音点歌、上一曲 / 下一曲、暂停 / 继续、播放收藏、随机播放等。本地构建：
 
@@ -37,8 +38,11 @@ GitHub Release 额外提供车机版分包（**不进公共分发仓库**）：`
 ./gradlew assembleDebug -PbydIot=true     # 调试包：WindTone-vX.Y.Z-byd-iot-debug.apk
 ```
 
+车机版和普通版共用同一份 `WindTone/latest.json`（车机包列在可选字段 `bydIotAssets`，
+普通版只读 `assets`），每次发版同步发布；车机版可直接在应用内检查并安装车机版新包。
+
 > ⚠️ 若车机自带官方网易云音乐车机版，同包名不同签名会冲突，需先卸载官方版再装车机版。
-> 车机版关闭应用内自动更新，需手动安装新车机包。详见 [docs/车机版-比亚迪小迪.md](docs/车机版-比亚迪小迪.md)。
+> 详见 [docs/车机版-比亚迪小迪.md](docs/车机版-比亚迪小迪.md)。
 
 ---
 

@@ -16,7 +16,11 @@
 #    python scripts/verify_apk.py v1.1.54            # 默认仓库 LuckyLearning/WindTone
 #    python scripts/verify_apk.py v1.1.54 Owner/Repo
 #    python scripts/verify_apk.py v1.1.54 Owner/Repo arm64-v8a
+#    python scripts/verify_apk.py v1.3.93 LuckyLearning/WindTone byd-iot com.netease.cloudmusic.iot
 #    python scripts/verify_apk.py anylyric-v0.2.8    # AnyLyric 同样适用（自动剥离 anylyric-v 前缀取版本串）
+#
+#  第 3 个参数是资产文件名关键字，第 4 个可选参数是期望包名（如在清单 AndroidManifest 里
+#  核对伪装包名 com.netease.cloudmusic.iot），不给则只校签名与版本串。
 #
 #  退出码：0 = 全通过；1 = 验签失败 / 版本串不符 / 下载失败
 # ===================================================================
@@ -107,12 +111,22 @@ def manifest_version(data, expect):
     return expect.encode("utf-16-le") in b
 
 
+def manifest_package(data, expect):
+    """在解压后的 AndroidManifest.xml 里找包名（同为 UTF-16LE 字符串池）。"""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        if "AndroidManifest.xml" not in z.namelist():
+            return None
+        b = z.read("AndroidManifest.xml")
+    return expect.encode("utf-16-le") in b
+
+
 def main():
     if len(sys.argv) < 2:
-        sys.exit("用法：python scripts/verify_apk.py <tag> [Owner/Repo] [asset 关键字]")
+        sys.exit("用法：python scripts/verify_apk.py <tag> [Owner/Repo] [asset 关键字] [期望包名]")
     tag = sys.argv[1]
     repo = sys.argv[2] if len(sys.argv) > 2 else "LuckyLearning/WindTone"
     target = sys.argv[3] if len(sys.argv) > 3 else "universal"
+    expect_pkg = sys.argv[4] if len(sys.argv) > 4 else None
     # tag 可能是 WindTone 的 v1.2.x，也可能是 AnyLyric 的 anylyric-v0.2.x
     if tag.startswith("anylyric-v"):
         expect = tag[len("anylyric-v"):]
@@ -122,7 +136,7 @@ def main():
         expect = tag
 
     token = read_token()
-    cache = os.path.join(tempfile.gettempdir(), f"wt_{tag}.apk")
+    cache = os.path.join(tempfile.gettempdir(), f"wt_{tag}_{target}.apk")
     if os.path.exists(cache):
         data = open(cache, "rb").read()
         print(f"读取缓存 {cache}（{len(data)} 字节）")
@@ -144,6 +158,12 @@ def main():
     else:
         print(f"  包内版本串不是 {expect} ❌（疑似发了旧包 / 版本号没写进去）")
         ok = False
+    if expect_pkg:
+        if manifest_package(data, expect_pkg):
+            print(f"  包名 = {expect_pkg} ✅")
+        else:
+            print(f"  包名不是 {expect_pkg} ❌（伪装包名 / 构建参数 -PbydIot=true 没生效？）")
+            ok = False
 
     print("结论：" + ("PASS ✅" if ok else "FAIL ❌"))
     sys.exit(0 if ok else 1)
