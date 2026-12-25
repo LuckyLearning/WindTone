@@ -15,8 +15,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -1593,7 +1597,9 @@ fun MainScreen(
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
                     .padding(top = 6.dp),
-            )
+            ) { data ->
+                CompactSnackbar(data)
+            }
 
             // ------------------------------------------------ 抽屉与对话框
             actionSong?.let { song ->
@@ -1845,5 +1851,52 @@ fun MainScreen(
             }
         }
         } // CompositionLocalProvider
+    }
+}
+
+/**
+ * 紧凑提示条：只按文案宽度占一小块，不再像默认 Material Snackbar 那样占满一整行。
+ * 有操作按钮（如「撤销」）时按钮紧随文案右侧。
+ */
+@Composable
+private fun CompactSnackbar(data: SnackbarData) {
+    val hasAction = data.visuals.actionLabel != null
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        tonalElevation = 4.dp,
+        shadowElevation = 6.dp,
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .widthIn(max = 340.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                start = 16.dp,
+                end = if (hasAction) 6.dp else 16.dp,
+                top = if (hasAction) 4.dp else 10.dp,
+                bottom = if (hasAction) 4.dp else 10.dp,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = data.visuals.message,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            data.visuals.actionLabel?.let { label ->
+                TextButton(
+                    onClick = { data.performAction() },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = label,
+                        color = MaterialTheme.colorScheme.inversePrimary,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
     }
 }
