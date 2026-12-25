@@ -502,6 +502,22 @@
         <div class="section-title">已加载 5 个音源 · 5 个平台</div>
         <div class="note" style="margin:0 16px 8px">本应用不含任何音频内容，也不内置音源。导入的音源在本机运行，只用于换取播放地址。平台 = 酷我 / 酷狗 / QQ / 咪咕 / 网易云；音源 = 你导入的 JS 脚本。</div>
         <div class="chips" style="padding-top:0"><span class="chip outline"><svg class="ic ic-15"><use href="#i-reset"/></svg> 重新加载</span></div>
+        <div class="section-title">在线音源清单</div>
+        <div class="list" style="padding-top:2px">
+          <div class="lrow" style="margin:0 0 8px;padding:10px">
+            <div class="lrow-main"><div class="lrow-t">默认来源：github.com/pdone/lx-music-source</div><div class="lrow-s">读取 README「在线导入」中的音源在线地址，勾选后选择导入到本机</div></div>
+            <span class="pill">获取清单</span>
+          </div>
+          <div class="lrow" style="margin:0 0 8px;padding:10px">
+            <div class="lrow-main"><div class="lrow-t">☐ ChangQing</div><div class="lrow-s">[原始] [加速] gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/changqing/latest.js</div></div>
+            <span class="pill">导入</span>
+          </div>
+          <div class="lrow" style="margin:0 0 8px;padding:10px">
+            <div class="lrow-main"><div class="lrow-t">☑ Fish</div><div class="lrow-s">[原始] [加速] gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/fish/latest.js</div></div>
+            <span class="pill">导入所选（1）</span>
+          </div>
+        </div>
+        <div class="section-title">导入音源</div>
         <div style="padding:4px 16px">
           <div class="field"><span class="ph">粘贴音源脚本地址（http/https），或直接粘贴整份 .js 脚本内容</span></div>
           <div class="chips tight" style="margin-top:8px"><span class="chip">粘贴</span><span class="chip">清空</span><span class="chip" style="margin-left:auto">导入链接</span></div>
@@ -531,7 +547,7 @@
       </div>
     </div>
   </div>
-  <p class="note"><b>入口与口径：</b>音源管理不占一级入口（抽屉无此项），统一从「设置 → 在线播放 → 音源管理」进入；零音源时状态横幅也会给「打开音源管理」。<b>平台</b> = 酷我 / 酷狗 / QQ / 咪咕 / 网易云；<b>音源</b> = 从 JS 导入的脚本。包含：状态与隐私说明（「已加载 N 个音源 · M 个平台」）、重新加载、<b>导入音源</b>（单行输入框自动识别链接 / 整份脚本；粘贴读剪贴板并提示空剪贴板；超长脚本折叠成摘要卡片避免输入框卡顿；导入中显示进度并禁用输入；失败保留草稿并给出具体原因；成功清空并提示音源名）、<b>平台音源</b>（同平台多音源时选「自动（按顺序）」或指定某个音源，单候选直接显示脚本名）、<b>已导入音源</b>（每份脚本显示支持平台、版本、启用 / 停用 / 加载失败状态；上移 / 下移 / 启用停用 / 删除）。歌单 / 榜单详情页头部另有「音源」胶囊，可直接切换当前平台音源。</p>
+  <p class="note"><b>入口与口径：</b>音源管理不占一级入口（抽屉无此项），统一从「设置 → 在线播放 → 音源管理」进入；零音源时状态横幅也会给「打开音源管理」。<b>平台</b> = 酷我 / 酷狗 / QQ / 咪咕 / 网易云；<b>音源</b> = 从 JS 导入的脚本。包含：状态与隐私说明（「已加载 N 个音源 · M 个平台」）、重新加载、<b>在线音源清单</b>（默认读取 `github.com/pdone/lx-music-source` 的 README「在线导入」段落，解析各音源的 GitHub 原始与 gh-proxy 加速地址，支持「原始 / 加速」切换、单项导入与勾选批量导入，失败自动回退其它地址，已导入显示「已导入」避免重复）、<b>导入音源</b>（单行输入框自动识别链接 / 整份脚本；粘贴读剪贴板并提示空剪贴板；超长脚本折叠成摘要卡片避免输入框卡顿；导入中显示进度并禁用输入；失败保留草稿并给出具体原因；成功清空并提示音源名）、<b>平台音源</b>（同平台多音源时选「自动（按顺序）」或指定某个音源，单候选直接显示脚本名）、<b>已导入音源</b>（每份脚本显示支持平台、版本、启用 / 停用 / 加载失败状态；上移 / 下移 / 启用停用 / 删除）。歌单 / 榜单详情页头部另有「音源」胶囊，可直接切换当前平台音源。</p>
 </figure>
 
 <!-- ⑧ 侧边抽屉 -->

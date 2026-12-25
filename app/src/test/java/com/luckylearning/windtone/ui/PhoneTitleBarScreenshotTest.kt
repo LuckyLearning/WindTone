@@ -441,6 +441,7 @@ private fun SourcesSlice() {
         onChooseSource = { _, _ -> },
         onMove = { _, _ -> },
         onImport = { _, _ -> ImportOutcome.Success("示例源") },
+        onImportCatalog = { _, _ -> ImportOutcome.Success("示例源") },
         onToggle = {},
         onDelete = {},
         onReload = {},

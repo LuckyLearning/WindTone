@@ -87,6 +87,7 @@ import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.script.LxScript
 import com.luckylearning.windtone.data.online.script.LxScriptStore
 import com.luckylearning.windtone.data.online.script.LxSourceManager
+import com.luckylearning.windtone.data.online.script.LxSourceCatalog
 import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.state.VirtualPlaylist
 import kotlinx.coroutines.Dispatchers
@@ -1858,6 +1859,43 @@ internal fun OnlinePage(
                 )
                 LxSection.SOURCES -> {
                     val choices = remember(report, choiceRevision) { platformChoices() }
+                    // 手动导入与在线清单导入共用同一入库链路；清单条目写入 homepage 作为「已导入」标记
+                    val importCode: suspend (String, String, String) -> ImportOutcome = { raw, fallbackName, homepage ->
+                        val outcome = withContext(Dispatchers.IO) {
+                            val code = raw.trim()
+                            val head = code.trimStart()
+                            when {
+                                code.isBlank() ->
+                                    ImportOutcome.Failure(AppStrings.s(R.string.online_import_error_network))
+                                code.length < 200 ||
+                                    head.startsWith("<!DOCTYPE", ignoreCase = true) ||
+                                    head.startsWith("<html", ignoreCase = true) ->
+                                    ImportOutcome.Failure(AppStrings.s(R.string.online_import_error_invalid))
+                                else -> {
+                                    val (name, version) = LxScript.parseMeta(code)
+                                    val script = LxScript(
+                                        id = "custom:" + UUID.randomUUID().toString(),
+                                        name = name.ifBlank {
+                                            fallbackName.ifBlank { AppStrings.s(R.string.online_import_default_name) }
+                                        },
+                                        code = code,
+                                        version = version,
+                                        homepage = homepage,
+                                        addedAt = System.currentTimeMillis(),
+                                    )
+                                    store.upsert(script)
+                                    ImportOutcome.Success(script.name)
+                                }
+                            }
+                        }
+                        if (outcome is ImportOutcome.Success) {
+                            report = LxSourceManager.reload(context)
+                            scripts = store.all()
+                            choiceRevision++
+                            postNotice(AppStrings.s(R.string.online_source_imported, outcome.name))
+                        }
+                        outcome
+                    }
                     SourceManagerPage(
                         scripts = scripts,
                         report = report,
@@ -1888,39 +1926,20 @@ internal fun OnlinePage(
                             } else {
                                 AppStrings.s(R.string.online_import_default_name)
                             }
-                            val outcome = withContext(Dispatchers.IO) {
-                                val code = (if (isUrl) downloadScript(trimmed) else trimmed)?.trim()
-                                val head = code?.trimStart().orEmpty()
-                                when {
-                                    code.isNullOrBlank() ->
-                                        ImportOutcome.Failure(AppStrings.s(R.string.online_import_error_network))
-                                    code.length < 200 ||
-                                        head.startsWith("<!DOCTYPE", ignoreCase = true) ||
-                                        head.startsWith("<html", ignoreCase = true) ->
-                                        ImportOutcome.Failure(AppStrings.s(R.string.online_import_error_invalid))
-                                    else -> {
-                                        val (name, version) = LxScript.parseMeta(code)
-                                        val script = LxScript(
-                                            id = "custom:" + UUID.randomUUID().toString(),
-                                            name = name.ifBlank {
-                                                fallbackName.ifBlank { AppStrings.s(R.string.online_import_default_name) }
-                                            },
-                                            code = code,
-                                            version = version,
-                                            addedAt = System.currentTimeMillis(),
-                                        )
-                                        store.upsert(script)
-                                        ImportOutcome.Success(script.name)
-                                    }
-                                }
+                            val code = (if (isUrl) downloadScript(trimmed) else trimmed).orEmpty()
+                            importCode(code, fallbackName, "")
+                        },
+                        onImportCatalog = { entry, preferredUrl ->
+                            val code = LxSourceCatalog.fetchScript(
+                                entry,
+                                download = { url -> downloadScript(url) },
+                                preferredUrl = preferredUrl,
+                            )
+                            if (code.isNullOrBlank()) {
+                                ImportOutcome.Failure(AppStrings.s(R.string.online_import_error_network))
+                            } else {
+                                importCode(code, entry.displayName, entry.homeUrl)
                             }
-                            if (outcome is ImportOutcome.Success) {
-                                report = LxSourceManager.reload(context)
-                                scripts = store.all()
-                                choiceRevision++
-                                postNotice(AppStrings.s(R.string.online_source_imported, outcome.name))
-                            }
-                            outcome
                         },
                         onToggle = { script ->
                             scope.launch {

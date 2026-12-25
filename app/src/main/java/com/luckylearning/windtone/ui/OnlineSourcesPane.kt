@@ -1,5 +1,10 @@
 package com.luckylearning.windtone.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +33,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -55,6 +61,7 @@ import com.luckylearning.windtone.data.online.BuiltInSearch
 import com.luckylearning.windtone.data.online.script.LxLoadReport
 import com.luckylearning.windtone.data.online.script.LxScript
 import com.luckylearning.windtone.data.online.script.LxScriptSource
+import com.luckylearning.windtone.data.online.script.LxSourceCatalog
 import com.luckylearning.windtone.data.online.source.OnlineSourceRegistry
 import com.luckylearning.windtone.ui.theme.Radius
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +99,7 @@ internal fun SourceManagerPage(
     onChooseSource: (platform: String, ownerId: String?) -> Unit,
     onMove: (LxScript, Int) -> Unit,
     onImport: suspend (text: String, isUrl: Boolean) -> ImportOutcome,
+    onImportCatalog: suspend (entry: LxSourceCatalog.Entry, preferredUrl: String?) -> ImportOutcome,
     onToggle: (LxScript) -> Unit,
     onDelete: (LxScript) -> Unit,
     onReload: () -> Unit,
@@ -104,6 +112,57 @@ internal fun SourceManagerPage(
     val clipboard = LocalClipboardManager.current
     val clipboardEmptyMsg = stringResource(R.string.online_import_clipboard_empty)
     val networkErrMsg = stringResource(R.string.online_import_error_network)
+
+    // 默认在线音源清单：拉取仓库清单 → 勾选条目 → 逐份导入本机
+    var catalog by remember { mutableStateOf<LxSourceCatalog.Result?>(null) }
+    var catalogLoading by remember { mutableStateOf(false) }
+    var catalogError by remember { mutableStateOf<String?>(null) }
+    var catalogNotice by remember { mutableStateOf<String?>(null) }
+    var selectedCatalogIds by remember { mutableStateOf(emptySet<String>()) }
+    var selectedUrlByEntry by remember { mutableStateOf(emptyMap<String, String>()) }
+    var importingCatalogIds by remember { mutableStateOf(emptySet<String>()) }
+    val importedHomeUrls = remember(scripts) {
+        scripts.map { it.homepage }.filter { it.isNotBlank() }.toSet()
+    }
+    val catalogFailedMsg = stringResource(R.string.online_catalog_failed)
+
+    fun fetchCatalog() {
+        if (catalogLoading || importingCatalogIds.isNotEmpty()) return
+        catalogLoading = true
+        catalogError = null
+        catalogNotice = null
+        scope.launch {
+            val result = LxSourceCatalog.fetchCatalog()
+            catalog = result
+            selectedCatalogIds = emptySet()
+            selectedUrlByEntry = emptyMap()
+            catalogError = if (result == null) catalogFailedMsg else null
+            catalogLoading = false
+        }
+    }
+
+    fun importCatalogEntries(entries: List<LxSourceCatalog.Entry>) {
+        if (entries.isEmpty() || importingCatalogIds.isNotEmpty()) return
+        val ids = entries.map { it.id }.toSet()
+        catalogError = null
+        catalogNotice = null
+        importingCatalogIds = ids
+        scope.launch {
+            var ok = 0
+            var fail = 0
+            entries.forEach { entry ->
+                val outcome = runCatching { onImportCatalog(entry, selectedUrlByEntry[entry.id]) }
+                    .getOrDefault(ImportOutcome.Failure(""))
+                when (outcome) {
+                    is ImportOutcome.Success -> ok++
+                    is ImportOutcome.Failure -> fail++
+                }
+            }
+            importingCatalogIds = emptySet()
+            selectedCatalogIds = selectedCatalogIds - ids
+            catalogNotice = AppStrings.s(R.string.online_catalog_import_summary, ok, fail)
+        }
+    }
 
     val pasted = pastedCode
     val draft = pasted ?: text.trim()
@@ -192,6 +251,233 @@ internal fun SourceManagerPage(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                 )
+            }
+        }
+
+        // 默认在线音源清单：从指定仓库获取，勾选后选择导入，脚本只落到本机
+        LxSectionTitle(stringResource(R.string.online_catalog_title))
+        LxCard(contentPadding = PaddingValues(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(
+                            R.string.online_catalog_source,
+                            LxSourceCatalog.REPO_URL.removePrefix("https://"),
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        stringResource(R.string.online_catalog_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(
+                    onClick = { fetchCatalog() },
+                    enabled = !catalogLoading && importingCatalogIds.isEmpty(),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    if (catalogLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(R.string.online_catalog_fetching),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    } else {
+                        Text(
+                            if (catalog == null) stringResource(R.string.online_catalog_fetch)
+                            else stringResource(R.string.online_catalog_refresh),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            }
+            catalogError?.let { message ->
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            catalogNotice?.let { message ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    message,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            val result = catalog
+            AnimatedVisibility(
+                visible = result != null,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                if (result != null) {
+                    val selectableIds = result.entries
+                        .filter { it.homeUrl !in importedHomeUrls }
+                        .map { it.id }
+                        .toSet()
+                    val allSelected = selectableIds.isNotEmpty() && selectedCatalogIds == selectableIds
+                    Column(Modifier.fillMaxWidth()) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    selectedCatalogIds = if (allSelected) emptySet() else selectableIds
+                                },
+                                enabled = importingCatalogIds.isEmpty(),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    if (allSelected) stringResource(R.string.online_catalog_clear_selection)
+                                    else stringResource(R.string.online_catalog_select_all),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    importCatalogEntries(result.entries.filter { it.id in selectedCatalogIds })
+                                },
+                                enabled = selectedCatalogIds.isNotEmpty() && importingCatalogIds.isEmpty(),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(Radius.m),
+                                contentPadding = PaddingValues(vertical = 8.dp),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        R.string.online_catalog_import_selected,
+                                        selectedCatalogIds.size,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                        result.entries.forEach { entry ->
+                            val imported = entry.homeUrl in importedHomeUrls
+                            val busy = entry.id in importingCatalogIds
+                            val editable = !imported && !busy && importingCatalogIds.isEmpty()
+                            val mirrorUrl = entry.mirrorUrl
+                            val currentUrl = selectedUrlByEntry[entry.id] ?: entry.preferredUrl
+                            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(
+                                        checked = entry.id in selectedCatalogIds,
+                                        onCheckedChange = { checked ->
+                                            selectedCatalogIds = if (checked) {
+                                                selectedCatalogIds + entry.id
+                                            } else {
+                                                selectedCatalogIds - entry.id
+                                            }
+                                        },
+                                        enabled = editable,
+                                    )
+                                    Text(
+                                        entry.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (imported) {
+                                        Text(
+                                            stringResource(R.string.online_catalog_imported),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    } else {
+                                        TextButton(
+                                            onClick = { importCatalogEntries(listOf(entry)) },
+                                            enabled = !busy && importingCatalogIds.isEmpty(),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        ) {
+                                            if (busy) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(14.dp),
+                                                    strokeWidth = 2.dp,
+                                                )
+                                            } else {
+                                                Text(
+                                                    stringResource(R.string.online_catalog_import),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                // README 中为该音源提供的在线地址；原始 / 加速可切换，下载失败自动回退
+                                Row(
+                                    Modifier.fillMaxWidth().padding(start = 44.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (mirrorUrl != null) {
+                                        val links = listOf(
+                                            stringResource(R.string.online_catalog_link_original) to entry.originalUrl,
+                                            stringResource(R.string.online_catalog_link_mirror) to mirrorUrl,
+                                        )
+                                        links.forEach { (label, url) ->
+                                            val chosen = currentUrl == url
+                                            Box(
+                                                Modifier
+                                                    .clip(RoundedCornerShape(Radius.s))
+                                                    .background(
+                                                        if (chosen) MaterialTheme.colorScheme.primaryContainer
+                                                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    )
+                                                    .clickable(enabled = editable) {
+                                                        selectedUrlByEntry = selectedUrlByEntry + (entry.id to url)
+                                                    }
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                            ) {
+                                                Text(
+                                                    label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (chosen) MaterialTheme.colorScheme.onPrimaryContainer
+                                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        currentUrl.removePrefix("https://"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
