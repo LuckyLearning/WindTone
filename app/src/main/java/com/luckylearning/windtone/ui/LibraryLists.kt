@@ -829,10 +829,12 @@ internal fun PlaylistDetail(
     library: LibraryUiState,
     player: PlayerUiState,
     onBack: () -> Unit,
+    /** 退场动画期间主界面已清空 selectedPlaylist，传入这份快照让详情留到滑出结束。 */
+    playlist: PlaylistInfo? = null,
     /** 行车防误触（v1.3.83）：车机形态下隐藏行尾移除，批量移除折进「更多操作」 */
     carMode: Boolean = false,
 ) {
-    val info = library.selectedPlaylist ?: return
+    val info = playlist ?: library.selectedPlaylist ?: return
     // 队列来源 = 歌单名（含「我的收藏 / 边播边存」这类虚拟列表）
     val playlistOrigin = info.name
     val songs = library.playlistSongs

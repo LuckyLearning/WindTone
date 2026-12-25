@@ -1,5 +1,7 @@
 package com.luckylearning.windtone.ui.home
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +46,7 @@ import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.Spacing
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 import com.luckylearning.windtone.ui.theme.isDarkScheme
+import com.luckylearning.windtone.ui.theme.motionMs
 
 /**
  * 发现页 V2 部件（对应 Ardot 终稿 ① 发现页）：
@@ -285,6 +289,14 @@ internal fun HomeV2CategoryChips(
     ) {
         labels.forEachIndexed { index, res ->
             val on = index == active
+            val indicatorProgress by animateFloatAsState(
+                targetValue = if (on) 1f else 0f,
+                animationSpec = tween(
+                    motionMs(AppVisual.Motion.FastMs),
+                    easing = AppVisual.Motion.Ease,
+                ),
+                label = "home-chip-indicator",
+            )
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
@@ -301,10 +313,10 @@ internal fun HomeV2CategoryChips(
                 Spacer(Modifier.height(3.dp))
                 Box(
                     Modifier
-                        .width(18.dp)
+                        .width(18.dp * indicatorProgress)
                         .height(3.dp)
                         .clip(RoundedCornerShape(Radius.pill))
-                        .background(if (on) scheme.primary else Color.Transparent),
+                        .background(scheme.primary.copy(alpha = indicatorProgress)),
                 )
             }
         }

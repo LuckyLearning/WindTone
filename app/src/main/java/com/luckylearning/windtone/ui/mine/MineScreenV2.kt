@@ -1,5 +1,8 @@
 package com.luckylearning.windtone.ui.mine
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -52,11 +56,14 @@ import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.state.VirtualPlaylist
 import com.luckylearning.windtone.ui.AppIcons
+import com.luckylearning.windtone.ui.NavigationMotion
 import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.AccentPink
 import com.luckylearning.windtone.ui.theme.AppTypography
+import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.Spacing
+import com.luckylearning.windtone.ui.theme.motionMs
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 
 /**
@@ -236,6 +243,14 @@ internal fun MineScreenV2(
                     listOf(R.string.nav2_tab_music, R.string.nav2_tab_playlists)
                         .forEachIndexed { index, res ->
                             val on = segment == index
+                            val underlineAlpha by animateFloatAsState(
+                                targetValue = if (on) 1f else 0f,
+                                animationSpec = tween(
+                                    motionMs(AppVisual.Motion.FastMs),
+                                    easing = AppVisual.Motion.Ease,
+                                ),
+                                label = "mine-segment-underline",
+                            )
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
@@ -248,14 +263,12 @@ internal fun MineScreenV2(
                                     fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                                     color = if (on) AccentPink else scheme.onSurfaceVariant,
                                 )
-                                if (on) {
-                                    Box(
-                                        Modifier
-                                            .size(width = 28.dp, height = 2.5.dp)
-                                            .clip(CircleShape)
-                                            .background(AccentPink),
-                                    )
-                                }
+                                Box(
+                                    Modifier
+                                        .size(width = 28.dp, height = 2.5.dp)
+                                        .clip(CircleShape)
+                                        .background(AccentPink.copy(alpha = underlineAlpha)),
+                                )
                             }
                         }
                 }
@@ -304,11 +317,16 @@ internal fun MineScreenV2(
                         icon = AppIcons.FavoriteBorder,
                     ),
                 )
-                if (segment == 0) {
+                AnimatedContent(
+                    targetState = segment,
+                    transitionSpec = { NavigationMotion.section(forward = targetState > initialState) },
+                    contentKey = { it },
+                    label = "mine-segment",
+                    modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
+                ) { target ->
+                if (target == 0) {
                     LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = Spacing.l),
                     ) {
                         item {
@@ -333,8 +351,7 @@ internal fun MineScreenV2(
                     // 歌单 Tab：个人歌单管理 + 订阅歌单（旧「我的列表」页下线后全部迁到这里）
                     Column(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
+                            .fillMaxSize()
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = Spacing.xl),
                     ) {
@@ -359,6 +376,7 @@ internal fun MineScreenV2(
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
+                }
                 }
             }
         }

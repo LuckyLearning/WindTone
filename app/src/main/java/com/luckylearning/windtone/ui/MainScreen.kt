@@ -11,8 +11,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -120,6 +118,9 @@ import com.luckylearning.windtone.ui.theme.windGlow
  * 不小于 `AnimatedVisibility` 的默认动画时长（300ms）即可，稍大一点更安全。
  */
 private const val PLAYER_EXPAND_ANIM_MS = 320L
+
+/** 主内容槽位在水平导航轴上的次序：发现(1) → 在线/搜索(0) → 本地曲库(4) → 我的(2) → 云盘(3)。 */
+private val CONTENT_SLOT_ORDER = intArrayOf(1, 0, 3, 4, 2)
 
 /**
  * 主界面骨架：状态编排、权限申请、覆盖层与全部弹窗。
@@ -291,6 +292,20 @@ fun MainScreen(
     val showMineV2 = !showAliyun && activeTab == MainTab.MINE &&
         mineStack.size == 1 && mineStack.last().detail == LxDetail.NONE
     val showOnline = !showHome && !showAliyun && !showLocalLibrary && !showMineV2
+    // 主内容区槽位（给 TabTransitionHost）：0 在线页 / 1 发现页 / 2 我的页 / 3 云盘 / 4 本地曲库。
+    // 槽位固定，每个槽位的 remember 状态（在线页详情、滚动位置等）在切 Tab 时不会丢。
+    val contentSlot = when {
+        showAliyun -> 3
+        showMineV2 -> 2
+        showHome -> 1
+        showLocalLibrary -> 4
+        else -> 0
+    }
+    /** 歌单详情退场动画期间保留的最后一份歌单信息（避免内容先于动画消失）。 */
+    var lastPlaylist by remember { mutableStateOf<PlaylistInfo?>(null) }
+    LaunchedEffect(library.selectedPlaylist) {
+        if (library.selectedPlaylist != null) lastPlaylist = library.selectedPlaylist
+    }
     // 发现页页内标签（推荐 / 排行榜 / 歌单 / 最近播放）：托管在主界面，
     // 下钻歌单 / 榜单详情再返回仍停在原标签；切标签只换内容区，不压栈、不换整页。
     var homeTab by rememberSaveable { mutableIntStateOf(0) }
@@ -863,10 +878,17 @@ fun MainScreen(
                 val underlyingVisible = !player.playerExpanded || !underlyingHidden
 
                 Column(Modifier.weight(1f)) {
-                // 导航 V2：内容区用 Box 叠放。在线页常驻组合（active = showOnline）——
-                // 切到底部其它 Tab 时它只是不可见，歌单 / 榜单详情、已加载曲目与滚动位置
-                // 全部保留，切回来原样呈现；其余页面按当前路由叠在上层。
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                // 导航 V2：底部四 Tab 与主内容区由 TabTransitionHost 统一驱动横向滑动。
+                // 五个槽位常驻组合，切 Tab 不重建在线页 / 首页 / 曲库的状态与滚动位置；
+                // 迷你播放条与底部 Tab 栏在宿主之外，滑动时保持固定。
+                TabTransitionHost(
+                    targetSlot = contentSlot,
+                    slotOrder = CONTENT_SLOT_ORDER,
+                    slotCount = 5,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) { slot, visible ->
+                    when (slot) {
+                        0 -> {
                     // ---- 在线页：常驻组合，勿挪到条件分支里 ----
                     val lxPlace = lxStack.lastOrNull() ?: LxFrame(LxSection.SEARCH)
                     OnlinePage(
@@ -934,7 +956,7 @@ fun MainScreen(
                         requestedQuery = pendingOnlineQuery,
                         onConsumeQuery = { pendingOnlineQuery = null },
                         // 在线页常驻组合：切 Tab 只把可见性置 false，页面级状态全部保留
-                        active = showOnline,
+                        active = visible,
                         onOpenSettings = { showSettings = true },
                         onOpenDownloadManager = { showDownloadManager = true },
                         localSongs = library.songs,
@@ -945,7 +967,8 @@ fun MainScreen(
                         onFavoriteLocal = lib::toggleFavorite,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    if (showMineV2) {
+                    }
+                    2 -> if (visible) {
                     MineScreenV2(
                         library = library,
                         onOpenVirtual = ::openVirtualFromOutside,
@@ -1015,7 +1038,8 @@ fun MainScreen(
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
-                    } else if (showHome) {
+                    }
+                    1 -> if (visible) {
                         // 首页 V2：手机与车机共用同一个 HomeScreen；顶部四标签（推荐 / 排行榜 /
                         // 歌单 / 最近播放）是页内标签，切换只换内容区、不换整页、不压栈。
                         val tabGroups = remember(onlineCatalog) { onlineBoardGroups(onlineCatalog) }
@@ -1090,7 +1114,8 @@ fun MainScreen(
                             isPlaying = player.isPlaying,
                             modifier = Modifier.fillMaxSize(),
                         )
-                    } else if (showAliyun) {
+                    }
+                    3 -> if (visible) {
                     // 阿里云盘一级页（v1.1.75）：自带头部（返回/标题/菜单），顶替
                     // LibraryHeader + 曲库列表的位置；迷你播放条保留在下面，播云盘歌
                     // 时照常显示。选曲库视图会自动退出云盘页（见抽屉的 onSelectView）。
@@ -1108,7 +1133,8 @@ fun MainScreen(
                         backEnabled = !drawerOpen && !showSettings && !player.playerExpanded,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    } else if (showLocalLibrary) {
+                    }
+                    4 -> if (visible) {
                         Column(Modifier.fillMaxSize()) {
                 // UI v2 阶段四：工具菜单一套动作，手机与车机共用同一个 LibraryToolsMenu。
                 val tools = LibraryToolsActions(
@@ -1174,21 +1200,33 @@ fun MainScreen(
                 }
                         }
                     }
+                    }
+                    }
                     // 个人歌单详情：在 Tab 内容区内下钻（盖在当前页之上），
                     // 底部四 Tab 与迷你播放条保持常驻；返回直接回到打开它的那一页。
-                    if (library.selectedPlaylist != null) {
-                        Box(Modifier.fillMaxSize()) {
-                            PlaylistDetail(
-                                lib = lib,
-                                playerVm = playerVm,
-                                library = library,
-                                player = player,
-                                onBack = lib::closePlaylist,
-                                carMode = carMode,
-                            )
+                    // 退场动画期间 library.selectedPlaylist 已置 null，用 lastPlaylist
+                    // 让详情内容留到滑出结束，避免动画中先闪成空白。
+                    AnimatedVisibility(
+                        visible = library.selectedPlaylist != null,
+                        enter = NavigationMotion.enterDrill(),
+                        exit = NavigationMotion.exitDrill(),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        val info = library.selectedPlaylist ?: lastPlaylist
+                        if (info != null) {
+                            Box(Modifier.fillMaxSize()) {
+                                PlaylistDetail(
+                                    lib = lib,
+                                    playerVm = playerVm,
+                                    library = library,
+                                    player = player,
+                                    playlist = info,
+                                    onBack = lib::closePlaylist,
+                                    carMode = carMode,
+                                )
+                            }
                         }
                     }
-                }
 
                 if (!library.selecting && underlyingVisible) {
                     // UI v2 阶段四：一套播放回调、一个统一入口；手机也拿到收藏键，
@@ -1243,8 +1281,8 @@ fun MainScreen(
             // ---------------------------------------------------------------- 播放页 / 设置页 / 报告 / 重复清理覆盖在最上层（v1.1.14 起没有双栏，播放页一律全屏覆盖）
             AnimatedVisibility(
                 visible = player.playerExpanded,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+                enter = NavigationMotion.enterSheetUp(),
+                exit = NavigationMotion.exitSheetDown(),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 PlayerPane(
@@ -1292,8 +1330,8 @@ fun MainScreen(
 
             AnimatedVisibility(
                 visible = showSettings,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+                enter = NavigationMotion.enterDrill(),
+                exit = NavigationMotion.exitDrill(),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 // 这两个偏好只写 SharedPreferences、不走 StateFlow，直接读方法
@@ -1463,8 +1501,8 @@ fun MainScreen(
 
             AnimatedVisibility(
                 visible = showReport,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+                enter = NavigationMotion.enterDrill(),
+                exit = NavigationMotion.exitDrill(),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 ListeningReportScreen(
@@ -1484,8 +1522,8 @@ fun MainScreen(
 
             AnimatedVisibility(
                 visible = showCalendar,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+                enter = NavigationMotion.enterDrill(),
+                exit = NavigationMotion.exitDrill(),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 ListenCalendarScreen(
@@ -1497,8 +1535,8 @@ fun MainScreen(
 
             AnimatedVisibility(
                 visible = showDuplicates,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+                enter = NavigationMotion.enterDrill(),
+                exit = NavigationMotion.exitDrill(),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 DuplicateCleanupScreen(
@@ -1515,8 +1553,8 @@ fun MainScreen(
             // 曲库本来就在内存里，几百到几万首的聚合是毫秒级的事。
             AnimatedVisibility(
                 visible = showLibraryStats,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+                enter = NavigationMotion.enterDrill(),
+                exit = NavigationMotion.exitDrill(),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LibraryStatsScreen(
@@ -1527,8 +1565,8 @@ fun MainScreen(
 
             AnimatedVisibility(
                 visible = showDownloadManager,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+                enter = NavigationMotion.enterDrill(),
+                exit = NavigationMotion.exitDrill(),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 DownloadManagerPage(

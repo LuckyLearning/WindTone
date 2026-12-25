@@ -3,9 +3,8 @@ package com.luckylearning.windtone.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -41,7 +40,9 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.glassContainerColor
+import com.luckylearning.windtone.ui.theme.motionMs
 
 /**
  * 弹窗内部滚动区的限高档（UI v2 · 阶段六）。
@@ -141,11 +142,16 @@ private fun FixedBottomSheet(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val scrimAlpha by animateFloatAsState(
+            targetValue = 0.32f,
+            animationSpec = tween(motionMs(AppVisual.Motion.FastMs), easing = AppVisual.Motion.Ease),
+            label = "sheet-scrim",
+        )
         Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.32f))
+                    .background(Color.Black.copy(alpha = scrimAlpha))
                     .semantics { testTag = "fixed-sheet-scrim" }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -155,7 +161,7 @@ private fun FixedBottomSheet(
             )
             AnimatedVisibility(
                 visible = true,
-                enter = fadeIn() + slideInVertically { it / 6 },
+                enter = NavigationMotion.enterSheetUp(),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
                 val sheetModifier = if (activeHeightPx > 0f) {

@@ -3,8 +3,11 @@ package com.luckylearning.windtone.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,11 +41,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -55,7 +60,9 @@ import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.ui.theme.AppTypography
+import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalMotionScale
+import com.luckylearning.windtone.ui.theme.motionMs
 import com.luckylearning.windtone.ui.theme.LocalUiFormFactor
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.Spacing
@@ -121,7 +128,22 @@ internal fun BottomTabBar(
         ) {
             for (tab in MainTab.entries) {
                 val selected = tab == active
-                val tint = if (selected) scheme.primary else scheme.onSurfaceVariant
+                // 选中色与图标微放大都走全站动效令牌：切 Tab 时不再是硬切色块。
+                val tint by animateColorAsState(
+                    targetValue = if (selected) scheme.primary else scheme.onSurfaceVariant,
+                    animationSpec = tween(motionMs(AppVisual.Motion.FastMs), easing = AppVisual.Motion.Ease),
+                    label = "tab-tint",
+                )
+                val iconScale by animateFloatAsState(
+                    targetValue = if (selected) 1.08f else 1f,
+                    animationSpec = tween(motionMs(AppVisual.Motion.FastMs), easing = AppVisual.Motion.Ease),
+                    label = "tab-icon-scale",
+                )
+                val pillAlpha by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0f,
+                    animationSpec = tween(motionMs(AppVisual.Motion.FastMs), easing = AppVisual.Motion.Ease),
+                    label = "tab-pill",
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -136,12 +158,25 @@ internal fun BottomTabBar(
                             onClick = { onSelect(tab) },
                         ),
                 ) {
-                    Icon(
-                        imageVector = tab.icon(),
-                        contentDescription = null,
-                        tint = tint,
-                        modifier = Modifier.size(if (car) 26.dp else 24.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier
+                                .size(width = 46.dp, height = 30.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(scheme.primary.copy(alpha = 0.12f * pillAlpha)),
+                        )
+                        Icon(
+                            imageVector = tab.icon(),
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier
+                                .size(if (car) 26.dp else 24.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                },
+                        )
+                    }
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = stringResource(tab.labelRes),

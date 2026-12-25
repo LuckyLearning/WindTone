@@ -203,7 +203,7 @@ class LayoutContractTest {
         )
         assertTrue(
             "在线页必须常驻组合（active 控制可见性），切 Tab 不丢歌单 / 榜单详情",
-            main.contains("active = showOnline"),
+            main.contains("active = visible") && main.contains("TabTransitionHost("),
         )
         assertTrue(
             "在线页不可见时直接返回（只保留状态、不渲染不取数）",

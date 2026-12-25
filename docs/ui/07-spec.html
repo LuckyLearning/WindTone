@@ -147,7 +147,7 @@
       <h3 style="margin-top:12px">Duration / Motion</h3>
       基础三档 <code>FastMs 180 · BaseMs 260 · SlowMs 400</code>；歌词逐字高亮 <code>LyricMs 120</code>；缓动 <code>CubicBezier(.2, .8, .2, 1)</code>。<br>
       语义时长：<code>drawerMs 220</code>（抽屉滑入）· <code>lyricsHighlightMs 320</code>（歌词行高亮）· <code>skeletonMs 1400</code>（骨架扫光）· <code>breathMs 2600</code>（空态呼吸）· <code>vinylRotationMs 24000</code>（黑胶匀速一圈）。<br>
-      页面转场：<code>SettingsMotion.slide(forward)</code>（分层推入 / 退回）；播放页三页横滑 <code>playerSwipePages</code>；页码点 6/8dp（车机 8/10dp）。
+      页面转场（全站唯一真源 <code>NavigationMotion.kt</code>）：底部四 Tab 由 <code>TabTransitionHost</code> 驱动整屏横向滑动（新页从右 / 左推入，旧页退 1/4 屏宽 + 淡出，五槽位常驻组合保状态）；页内标签 / 分段 <code>NavigationMotion.section(forward)</code> 短距横滑 + 淡入；设置与工具全屏子页 <code>enterDrill/exitDrill</code> 从右推入；播放页 <code>enterSheetUp/exitSheetDown</code> 从底部上推；<code>AppSheet</code> 上推 + 遮罩渐显；<code>SettingsMotion.slide(forward)</code> 仍用于设置三级下钻与在线分区切换；播放页三页横滑 <code>playerSwipePages</code>；页码点 6/8dp（车机 8/10dp）。所有时长走 <code>MotionPrefs</code> 系统动画缩放（关闭动画收敛到 1ms），Tab 选中色 / 图标微放大 / 标签下划线同步渐变。
     </div>
   </div>
 </section>
@@ -239,7 +239,7 @@
 
 <!-- ============================================================ ⑦ 导航 -->
 <section class="sec" id="spec-nav">
-  <div class="sec-hd"><h2>⑦ 导航、覆盖层与返回</h2><span>NavigationV2.kt · MainScreen.kt · LxNavigation.kt · SettingsMotion.kt</span></div>
+  <div class="sec-hd"><h2>⑦ 导航、覆盖层与返回</h2><span>NavigationV2.kt · NavigationMotion.kt · MainScreen.kt · LxNavigation.kt · SettingsMotion.kt</span></div>
   <p><b>V2 现行规则：</b>底部四 Tab（发现 / 搜索 / 曲库 / 我的）常驻，四 Tab 各自保存 <code>LxFrame</code> 分区栈与滚动位置，切 Tab 不重载、不压栈；左上角点击打开 <code>ToolDrawer</code>（贴左全高、仅右侧 24dp 圆角、设置固定底部），点击遮罩 / ✕ / 返回键关闭，<b>不响应侧滑</b>。下方「抽屉 / 车机侧栏」描述为 V2 之前的历史规格，仅保留供分区栈与覆盖层返回优先级参考。</p>
   <div class="spec-cols">
     <div class="spec-card">

@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.ui.home
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import com.luckylearning.windtone.R
@@ -41,6 +43,7 @@ import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.ui.BoardsList
 import com.luckylearning.windtone.ui.HomeOnlineUiState
 import com.luckylearning.windtone.ui.MyListDetailPane
+import com.luckylearning.windtone.ui.NavigationMotion
 import com.luckylearning.windtone.ui.SonglistPane
 import com.luckylearning.windtone.ui.SonglistUiState
 import com.luckylearning.windtone.ui.theme.AppTypography
@@ -149,8 +152,15 @@ internal fun HomeScreen(
                 .padding(top = Spacing.xs, bottom = Spacing.s),
         )
 
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (tab) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            // 页内四标签切换走轻量横滑 + 淡入淡出；列表状态由调用方持有，切走不丢滚动位置。
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = { NavigationMotion.section(forward = targetState > initialState) },
+                contentKey = { it },
+                label = "home-tab",
+            ) { target ->
+            when (target) {
                 1 -> BoardsList(
                     listState = boardsListState,
                     groups = boardsGroups,
@@ -217,6 +227,7 @@ internal fun HomeScreen(
                     onRequestScan = onRequestScan,
                     onOpenScanScope = onOpenScanScope,
                 )
+            }
             }
         }
     }
