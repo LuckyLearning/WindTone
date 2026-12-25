@@ -663,13 +663,6 @@ fun PlayerOptionsSheet(
     onOnlineQuality: (String) -> Unit = {},
     /** 换个源重播当前在线曲 */
     onSwitchSource: () -> Unit = {},
-    /** C2 A-B 循环：当前 A/B（毫秒，null=未设） */
-    abLoopAMs: Long? = null,
-    abLoopBMs: Long? = null,
-    abLoopFromLyric: Boolean = false,
-    onMarkAbLoopA: () -> Unit = {},
-    onMarkAbLoopB: () -> Unit = {},
-    onClearAbLoop: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     AppSheet(onDismissRequest = onDismiss, containerColor = glassContainerColor()) {
@@ -812,46 +805,6 @@ fun PlayerOptionsSheet(
                 },
                 onClick = onOpenSleep,
             )
-
-            SectionLabel(stringResource(R.string.po_section_ab_loop))
-            Text(
-                text = when {
-                    abLoopFromLyric && abLoopAMs != null && abLoopBMs != null ->
-                        stringResource(
-                            R.string.po_ab_line_looping,
-                            formatAbClock(abLoopAMs),
-                            formatAbClock(abLoopBMs),
-                        )
-                    abLoopAMs != null && abLoopBMs != null ->
-                        stringResource(
-                            R.string.po_ab_range,
-                            formatAbClock(abLoopAMs),
-                            formatAbClock(abLoopBMs),
-                        )
-                    abLoopAMs != null ->
-                        stringResource(R.string.po_ab_a_set, formatAbClock(abLoopAMs))
-                    else -> stringResource(R.string.po_ab_hint)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(onClick = onMarkAbLoopA, modifier = Modifier.weight(1f)) {
-                    Text(if (abLoopAMs != null) stringResource(R.string.po_ab_reset_a) else stringResource(R.string.po_ab_set_a))
-                }
-                OutlinedButton(onClick = onMarkAbLoopB, modifier = Modifier.weight(1f)) {
-                    Text(if (abLoopBMs != null) stringResource(R.string.po_ab_reset_b) else stringResource(R.string.po_ab_set_b))
-                }
-                if (abLoopAMs != null || abLoopBMs != null) {
-                    TextButton(onClick = onClearAbLoop) {
-                        Text(if (abLoopFromLyric) stringResource(R.string.po_ab_exit_line) else stringResource(R.string.po_ab_clear))
-                    }
-                }
-            }
 
             SectionLabel(stringResource(R.string.po_section_lyrics))
             // 悬浮歌词放在「歌词」分组第一位：它是这首歌「往哪儿显示」最常用的一个选择，
@@ -1071,10 +1024,4 @@ fun OverlayStyleSheet(
             Spacer(Modifier.height(20.dp))
         }
     }
-}
-
-
-private fun formatAbClock(ms: Long): String {
-    val totalSec = (ms.coerceAtLeast(0L) / 1000L).toInt()
-    return "%d:%02d".format(totalSec / 60, totalSec % 60)
 }

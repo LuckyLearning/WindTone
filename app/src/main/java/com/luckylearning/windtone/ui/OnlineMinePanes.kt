@@ -439,7 +439,7 @@ internal fun MyListsPane(
 }
 
 @Composable
-private fun MoveGroupDialog(
+internal fun MoveGroupDialog(
     folders: List<String>,
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
@@ -531,7 +531,7 @@ private fun MineSectionHeader(text: String) {
 }
 
 @Composable
-private fun MyListRow(
+internal fun MyListRow(
     list: PlaylistInfo,
     selected: Boolean?,
     onClick: () -> Unit,

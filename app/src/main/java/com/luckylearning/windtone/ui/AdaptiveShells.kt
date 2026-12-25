@@ -178,6 +178,7 @@ fun NowPlayingBar(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
+    onShowQueue: () -> Unit = {},
 ) {
     val density = adaptiveDensity()
     if (density.formFactor.isCar) {
@@ -194,18 +195,15 @@ fun NowPlayingBar(
             onSeek = onSeek,
         )
     } else {
-        MiniPlayer(
+        // 导航 V2 / Ardot 终稿：手机迷你条改为黑胶封面 + 暂停 + 队列的白色胶囊卡。
+        NavMiniPlayer(
             song = song,
             isPlaying = isPlaying,
-            progressFlow = progressFlow,
             onExpand = onExpand,
             onToggle = onToggle,
             onNext = onNext,
             onPrevious = onPrevious,
-            onSeek = onSeek,
-            large = density.formFactor == com.luckylearning.windtone.ui.theme.UiFormFactor.TABLET,
-            isFavorite = isFavorite,
-            onToggleFavorite = onToggleFavorite,
+            onShowQueue = onShowQueue,
         )
     }
 }

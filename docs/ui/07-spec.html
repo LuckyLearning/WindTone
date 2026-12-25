@@ -34,6 +34,7 @@
 <div class="legend">
 <b>本页来源（唯一真源 = Compose 代码）：</b><code>theme/Theme.kt</code>（颜色角色 + 封面派生）· <code>PlayerThemeColors.kt</code>（播放页统一主题参数）· <code>theme/Tokens.kt</code>（Spacing / Radius / IconSize / Elevation / Duration）· <code>theme/Type.kt</code>（AppTypography）· <code>theme/Density.kt</code>（UiDensity）· <code>theme/FormFactor.kt</code>（UiFormFactor 判定）· <code>theme/DesignTokens.kt</code>（AppVisual：渐变 / 玻璃 / 阴影 / 封面兜底 / 语义色）· <code>CarMetrics.kt</code> · <code>LxNavigation.kt</code>。<br>
 <b>2026-12-21 重建说明：</b>本页已<b>删除</b>与当前代码不符的旧内容（底部三 Tab「发现 / 搜索 / 我的」、188px 车机导航、v1.2.8 车机左下角和「播放页」按钮、旧「视觉升级层 v2 / 统一页面规范」中的过时描述、歌词精度与逐字染色等）。当前实现只有一套导航：手机 = 抽屉（280dp）；平板 / 车机 = 常驻侧栏。<br>
+<b style="color:#c62828">导航 V2 生效声明（当前代码，优先于本页及 01/06 分章中的旧导航描述）：</b>底部常驻四 Tab「发现 / 搜索 / 曲库 / 我的」+ 全局统一迷你播放条；左上角按钮<b>点击</b>打开贴左全高工具抽屉（收听记录 / 曲库维护 / 系统设置），<b>不支持侧滑</b>；手机与车机同一套导航，仅按密度表调整列数、间距、字号与触控区。实现见 <code>NavigationV2.kt</code> / <code>MainScreen.kt</code> / <code>home/HomeV2Parts.kt</code> / <code>mine/MineScreenV2.kt</code> / <code>library/LibraryV2Header.kt</code>。<br>
 <b>目录：</b><a href="#spec-form">① 形态与密度</a> · <a href="#spec-color">② 颜色角色</a> · <a href="#spec-tokens">③ 圆角 / 间距 / 图标 / 海拔 / 动效</a> · <a href="#spec-type">④ 字阶</a> · <a href="#spec-surface">⑤ 玻璃 / 阴影 / 封面兜底</a> · <a href="#spec-components">⑥ 组件规范</a> · <a href="#spec-nav">⑦ 导航与覆盖层</a> · <a href="#spec-lyrics">⑧ 歌词排版</a> · <a href="#spec-car">⑨ 车机尺寸</a> · <a href="#spec-legacy">⑩ 已移除的过时项与维护约定</a>
 </div>
 
@@ -238,7 +239,8 @@
 
 <!-- ============================================================ ⑦ 导航 -->
 <section class="sec" id="spec-nav">
-  <div class="sec-hd"><h2>⑦ 导航、覆盖层与返回</h2><span>LxNavigation.kt · MainScreen.kt · LibraryDrawer.kt · DrawerSwipe.kt · SettingsMotion.kt</span></div>
+  <div class="sec-hd"><h2>⑦ 导航、覆盖层与返回</h2><span>NavigationV2.kt · MainScreen.kt · LxNavigation.kt · SettingsMotion.kt</span></div>
+  <p><b>V2 现行规则：</b>底部四 Tab（发现 / 搜索 / 曲库 / 我的）常驻，四 Tab 各自保存 <code>LxFrame</code> 分区栈与滚动位置，切 Tab 不重载、不压栈；左上角点击打开 <code>ToolDrawer</code>（贴左全高、仅右侧 24dp 圆角、设置固定底部），点击遮罩 / ✕ / 返回键关闭，<b>不响应侧滑</b>。下方「抽屉 / 车机侧栏」描述为 V2 之前的历史规格，仅保留供分区栈与覆盖层返回优先级参考。</p>
   <div class="spec-cols">
     <div class="spec-card">
       <h3>一级导航（无底部 Tab）</h3>

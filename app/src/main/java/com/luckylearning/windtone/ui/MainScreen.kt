@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -58,8 +59,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
@@ -78,15 +81,26 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.luckylearning.windtone.MusicApp
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.ScanScope
 import com.luckylearning.windtone.data.LibraryFormatFilter
 import com.luckylearning.windtone.data.applyLibraryFormatFilter
 import com.luckylearning.windtone.data.LibrarySearch
 import com.luckylearning.windtone.data.buildLibraryStats
+import com.luckylearning.windtone.data.db.MusicDb
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.data.online.BuiltInSearch
 import com.luckylearning.windtone.data.online.OnlineBoards
+import com.luckylearning.windtone.data.online.OnlineCatalog
+import com.luckylearning.windtone.data.online.OnlineLibrary
 import com.luckylearning.windtone.data.online.OnlineSonglists
+import com.luckylearning.windtone.data.online.RecentSheets
+import com.luckylearning.windtone.data.online.SubscriptionStore
+import com.luckylearning.windtone.data.online.SubscriptionStore.toSheet
+import com.luckylearning.windtone.data.online.script.LxSourceManager
+import com.luckylearning.windtone.data.online.source.OnlineSourceRegistry
+import com.luckylearning.windtone.data.runCatchingCancellable
 import com.luckylearning.windtone.diag.HomeLoadTrace
 import com.luckylearning.windtone.state.GroupInfo
 import com.luckylearning.windtone.state.LibraryView
@@ -94,6 +108,8 @@ import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.state.VirtualPlaylist
 import com.luckylearning.windtone.state.virtualPlaylistInfo
 import com.luckylearning.windtone.ui.home.HomeScreen
+import com.luckylearning.windtone.ui.library.LibraryV2Header
+import com.luckylearning.windtone.ui.mine.MineScreenV2
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 import com.luckylearning.windtone.ui.theme.windGlow
 
@@ -147,6 +163,7 @@ fun MainScreen(
     val maintenanceReport by settings.maintenanceReport.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val uiScope = rememberCoroutineScope()
     // UI v2 阶段三：底部安全留白 = 系统导航栏 insets 与「形态密度表里的 Dock 让位」取大值。
     // 车机把底部按钮栏当浮层、insets 报 0，光靠 navigationBarsPadding 会让左下角
     // 「设置」被按钮压住点不到（用户实测比亚迪宋 L DM-i）。
@@ -233,29 +250,56 @@ fun MainScreen(
     var showDuplicates by remember { mutableStateOf(false) }
     // 曲库格式与容量（v1.1.17）：纯本地统计，进入时现算，不落库
     var showLibraryStats by remember { mutableStateOf(false) }
-    // 侧边抽屉开合（v1.1.3：取代底部五视图导航）。只在曲库页出现，
-    // 播放页 / 设置页这类全屏覆盖层在效果图里各有自己的返回按钮，没有汉堡入口。
+    // 左上角工具抽屉开合：仅点击左上角按钮打开，不响应侧滑手势。
     var drawerOpen by remember { mutableStateOf(false) }
-    // 抽屉手势的共享状态：三个页面（曲库 / 在线 / 云盘）与抽屉本体读同一个实例，
-    // 右滑时逐帧更新 progress，抽屉本体据此跟手位移。
+    // 侧滑手势已停用，保留 opener 实例给既有调用点（不触发打开）。
     val drawerOpener = remember { DrawerOpener() }
-    drawerOpener.onOpen = { drawerOpen = true }
-    // 阿里云盘：从「我的」进入的一个入口，不再是独立模式。
+    drawerOpener.onOpen = {}
+    // 阿里云盘：从发现页四宫格 / 设置 → 实验室进入的子页。
     var showAliyun by remember { mutableStateOf(false) }
-    // 分区栈是唯一的一级导航源（2026-12-08 去掉底部 tab）：抽屉 / 车机左导航 /
-    // 发现页快捷入口 / 返回，全部只改这一份栈，不再有第二套 tab 状态。
-    //
-    // 「我的 → 本地音乐」也是这张栈里的一帧（[LxSection.LOCAL]），不再另开布尔：
-    // 布尔与栈并存时，从本地音乐进专辑详情再返回会跳穿到别的分区 ——
-    // 页面层级只有一个来源，返回才可能「从哪进回哪」。
-    var lxStack by rememberSaveable(stateSaver = LxStackSaver) {
-        mutableStateOf(LxBackStack.root())
+
+    // 底部四 Tab 常驻导航（导航 V2，手机与车机同构）。
+    // 每个 Tab 各自持有一份分区栈：切 Tab 只切 activeTab，不压栈、不清空内部层级，
+    // 于是滚动位置、筛选状态与下钻详情页都能在切回来时原样保留。
+    var activeTab by rememberSaveable { mutableStateOf(MainTab.DISCOVER) }
+    var discoverStack by rememberSaveable(stateSaver = LxStackSaver) {
+        mutableStateOf(listOf(LxFrame(LxSection.HOME)))
+    }
+    var searchStack by rememberSaveable(stateSaver = LxStackSaver) {
+        mutableStateOf(listOf(LxFrame(LxSection.SEARCH)))
+    }
+    var libraryStack by rememberSaveable(stateSaver = LxStackSaver) {
+        mutableStateOf(listOf(LxFrame(LxSection.LOCAL)))
+    }
+    var mineStack by rememberSaveable(stateSaver = LxStackSaver) {
+        mutableStateOf(listOf(LxFrame(LxSection.MINE)))
+    }
+    val lxStack: List<LxFrame> = when (activeTab) {
+        MainTab.DISCOVER -> discoverStack
+        MainTab.SEARCH -> searchStack
+        MainTab.LIBRARY -> libraryStack
+        MainTab.MINE -> mineStack
     }
     val topSection = lxStack.lastOrNull()?.section ?: LxSection.HOME
-    // 云盘页优先于首页 / 本地曲库：从设置 → 实验室打开时，即使当前停在首页也能立刻展示
-    val showHome = !showAliyun && topSection == LxSection.HOME
-    val showLocalLibrary = !showAliyun && topSection == LxSection.LOCAL
-    val showOnline = !showHome && !showAliyun && !showLocalLibrary
+    // 发现 Tab 根帧 = 发现页；曲库 Tab 根帧 = 本地曲库；其余（含各 Tab 内下钻）走在线页。
+    // 注意曲库 / 我的都要看栈深：跨页下钻（如曲库→在线搜索、发现→我的收藏）会在这两个
+    // Tab 的栈上压详情帧，这时必须交给在线页渲染，返回再逐级退回来源页。
+    val showHome = !showAliyun && activeTab == MainTab.DISCOVER && topSection == LxSection.HOME
+    val showLocalLibrary = !showAliyun && activeTab == MainTab.LIBRARY &&
+        libraryStack.size == 1 && libraryStack.last().section == LxSection.LOCAL &&
+        libraryStack.last().detail == LxDetail.NONE
+    val showMineV2 = !showAliyun && activeTab == MainTab.MINE &&
+        mineStack.size == 1 && mineStack.last().detail == LxDetail.NONE
+    val showOnline = !showHome && !showAliyun && !showLocalLibrary && !showMineV2
+    // 发现页页内标签（推荐 / 排行榜 / 歌单 / 最近播放）：托管在主界面，
+    // 下钻歌单 / 榜单详情再返回仍停在原标签；切标签只换内容区，不压栈、不换整页。
+    var homeTab by rememberSaveable { mutableIntStateOf(0) }
+    var homeBoardSource by rememberSaveable { mutableStateOf("") }
+    val homeBoardListState = rememberLazyListState()
+    val homeSheetGridState = rememberLazyGridState()
+    var onlineCatalog by remember { mutableStateOf<OnlineCatalog.Snapshot?>(null) }
+    var homeRecentSheets by remember { mutableStateOf<List<OnlineSonglists.Sheet>>(emptyList()) }
+    var homeSavedSheets by remember { mutableStateOf<List<OnlineSonglists.Sheet>>(emptyList()) }
     // 首页滚动位置由根组合持有：进出详情 / 播放页 / 在线分区再返回都保留原位置
     val homeListState = rememberLazyListState()
     /** 智能列表的待打开请求（小组件快捷方式 / 深链用）：在线页消费后清空 */
@@ -272,14 +316,77 @@ fun MainScreen(
     LaunchedEffect(showHome) {
         if (showHome) onlineVm.loadHomeOnline()
     }
+    // 发现页「排行榜 / 歌单」标签的数据：进标签时才拉，目录本身有 15 分钟缓存。
+    LaunchedEffect(showHome, homeTab) {
+        if (!showHome) return@LaunchedEffect
+        if (homeTab in 1..2 && onlineCatalog == null) {
+            onlineCatalog = runCatchingCancellable { OnlineCatalog.load() }.getOrNull()
+        }
+        if (homeTab == 2) {
+            homeRecentSheets = withContext(Dispatchers.IO) {
+                runCatchingCancellable { RecentSheets.list(context) }.getOrDefault(emptyList())
+            }
+            homeSavedSheets = withContext(Dispatchers.IO) {
+                runCatchingCancellable { SubscriptionStore.list(context) }
+                    .getOrDefault(emptyList())
+                    .map { it.toSheet() }
+            }
+        }
+    }
     // 导航方向：改栈时按「压栈 / 退栈」算好，传给在线页驱动左右滑动。
     // 必须在写 lxStack 的同一次调用里更新，动画的 targetState 变化和方向才同帧。
     var navForward by remember { mutableStateOf(true) }
 
-    /** 唯一的导航出口：所有改栈都走这里，方向由栈的进退自动推导，不再靠枚举序号猜。 */
+    /**
+     * 唯一的导航出口：所有改栈都走这里，方向由栈的进退自动推导，不再靠枚举序号猜。
+     * 只写当前 Tab 自己的栈，其它 Tab 的层级与滚动位置不受影响。
+     */
     fun navigate(next: List<LxFrame>) {
         navForward = LxBackStack.forward(lxStack, next)
-        lxStack = next
+        when (activeTab) {
+            MainTab.DISCOVER -> discoverStack = next
+            MainTab.SEARCH -> searchStack = next
+            MainTab.LIBRARY -> libraryStack = next
+            MainTab.MINE -> mineStack = next
+        }
+    }
+
+    /** 切底部 Tab：仅改变当前展示的栈，不压栈、不重载数据。 */
+    fun selectTab(tab: MainTab) {
+        // 歌单详情（PlaylistDetail）是跨 Tab 的内容区覆盖层：切 Tab 时收掉，
+        // 否则切到别的 Tab 后它还盖在上面（从哪进、回哪去就对不上了）。
+        if (tab != activeTab && library.selectedPlaylist != null) lib.closePlaylist()
+        showAliyun = false
+        activeTab = tab
+    }
+
+    /** 分区 → 所属底部 Tab（深链 / 抽屉切换用）。 */
+    fun tabOf(section: LxSection): MainTab = when (section) {
+        LxSection.HOME, LxSection.SHEETS, LxSection.BOARDS, LxSection.ARTISTS,
+        LxSection.SOURCES -> MainTab.DISCOVER
+        LxSection.SEARCH -> MainTab.SEARCH
+        LxSection.LOCAL -> MainTab.LIBRARY
+        LxSection.MINE -> MainTab.MINE
+    }
+
+    /** 跨 Tab 导航：先切到目标 Tab，再改它的栈。 */
+    fun navigateInTab(tab: MainTab, transform: (List<LxFrame>) -> List<LxFrame>) {
+        val target = when (tab) {
+            MainTab.DISCOVER -> discoverStack
+            MainTab.SEARCH -> searchStack
+            MainTab.LIBRARY -> libraryStack
+            MainTab.MINE -> mineStack
+        }
+        val next = transform(target)
+        navForward = LxBackStack.forward(target, next)
+        showAliyun = false
+        activeTab = tab
+        when (tab) {
+            MainTab.DISCOVER -> discoverStack = next
+            MainTab.SEARCH -> searchStack = next
+            MainTab.LIBRARY -> libraryStack = next
+            MainTab.MINE -> mineStack = next
+        }
     }
     /**
      * 「我的」里的两个按曲库现算的智能列表（最近添加 / 最常播放）。
@@ -309,15 +416,31 @@ fun MainScreen(
     }
 
     /**
-     * 从外部（桌面小组件 / 深链）打开一份智能列表。
+     * 打开一份智能列表（收藏 / 最近播放 / 边播边存 / 最近添加 / 最常播放 / 不喜欢）。
      *
-     * 两步：先把栈切到「我的 + 智能列表」，再让在线页消费 `pendingVirtual`
-     * 把具体是哪一份列表填进去 —— 栈里只有一个 [LxDetail.VIRTUAL]，
-     * 具体 id 归页面所有，这样返回栈不需要为七份列表各开一个枚举值。
+     * 「从哪里进入就返回哪里」：不再切到「我的」Tab 并重置它的栈，而是往**当前 Tab 的栈**
+     * 压一帧 `MINE + VIRTUAL` 详情：
+     *  - 在「我的」页点：同分区改 detail，返回清掉 detail 回新「我的」页；
+     *  - 在发现页 / 曲库点：跨分区压详情帧，返回原路回到发现页 / 曲库（不再落到「我的」页）。
+     * 在线页只渲染对应列表的曲目页，中间不出现旧的「我的列表」综合页。
      */
     fun openVirtualFromOutside(id: Long) {
         pendingVirtual = id
         navigate(LxBackStack.open(lxStack, LxSection.MINE, LxDetail.VIRTUAL))
+    }
+
+    // 新「我的」页「音乐 / 歌单」分段：托管在主界面，下钻歌单详情再返回仍停在原分段
+    var mineSegment by rememberSaveable { mutableIntStateOf(0) }
+    // 新「我的」页「音乐」分段的不喜欢歌曲数量：旧「我的列表」页下线后迁到这里
+    var dislikedCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(activeTab, showMineV2) {
+        if (activeTab == MainTab.MINE && showMineV2) {
+            dislikedCount = withContext(Dispatchers.IO) {
+                runCatchingCancellable {
+                    (context.applicationContext as? MusicApp)?.container?.dislikes?.count()
+                }.getOrNull() ?: 0
+            }
+        }
     }
 
     var crashLogText by remember { mutableStateOf<String?>(null) }
@@ -468,11 +591,11 @@ fun MainScreen(
                 lib.closePlaylist()
                 lib.closeGroup()
                 lib.setView(LibraryView.SONGS)
-                navigate(LxBackStack.open(lxStack, LxSection.LOCAL))
+                selectTab(MainTab.LIBRARY)
             }
             AppShortcut.OPEN_PLAYLISTS -> {
                 lib.closeGroup()
-                navigate(LxBackStack.open(lxStack, LxSection.MINE))
+                selectTab(MainTab.MINE)
             }
         }
     }
@@ -529,7 +652,10 @@ fun MainScreen(
                     id = request.sheetId,
                     name = "",
                 )
-                navigate(LxBackStack.open(lxStack, LxSection.SHEETS, LxDetail.SHEET))
+                navigateInTab(MainTab.DISCOVER) {
+                    // 外部深链从发现页根起算：返回先回发现页，而不是退回上次的历史层级
+                    LxBackStack.open(listOf(LxFrame(LxSection.HOME)), LxSection.SHEETS, LxDetail.SHEET)
+                }
             }
         }
     }
@@ -548,11 +674,12 @@ fun MainScreen(
     //     后注册的 BackHandler 逐级消费，不会一次退穿到桌面。
     // 本地音乐是一帧：退栈就是返回上一层（「我的」或点开它的那个分区）。
     // 曲库内部的详情（歌单 / 分组）注册得更晚，先由它们消费，最后才退这一帧。
-    BackHandler(enabled = !player.playerExpanded && showLocalLibrary) {
+    BackHandler(enabled = !player.playerExpanded && showLocalLibrary && LxBackStack.canPop(lxStack)) {
         LxBackStack.back(lxStack)?.let { navigate(it) }
     }
     BackHandler(enabled = !player.playerExpanded && showAliyun) { showAliyun = false }
-    val tabAtRoot = (showHome || showOnline) && !LxBackStack.canPop(lxStack)
+    val tabAtRoot = (showHome || showOnline || showLocalLibrary || showMineV2) &&
+        !LxBackStack.canPop(lxStack)
     BackHandler(enabled = tabAtRoot && !player.playerExpanded && !drawerOpen) {
         (context as? Activity)?.moveTaskToBack(true)
     }
@@ -598,21 +725,7 @@ fun MainScreen(
 
     /** 一级列表 + 详情：手机与宽屏左栏共用同一份内容 */
     val listArea: @Composable () -> Unit = {
-        Box(
-            Modifier
-                .fillMaxSize()
-                // 右滑开抽屉：在内容区**任意位置**向右滑即可。
-                // 刻意不做成「从左边缘往右拖」：边缘带只有十几 dp，车机单手够不着；
-                // 而且屏幕左缘是系统返回手势区，抢不过它。
-                // 统一走 drawerSwipe：纵向滚动自然赢下手势竞争，且拖动中抽屉逐帧跟手。
-                // 与在线 / 云盘页共用同一套跟手抽屉手势（含逐帧 progress）。
-                // 覆盖层（播放页 / 设置页）或车机形态下不接管：车机触摸板误触率高，
-                // 且车机版本来就没有抽屉入口（视图切换走顶部横向 Tab）。
-                .drawerSwipe(
-                    enabled = !carMode && !drawerOpen && !showSettings && !showDownloadManager && !player.playerExpanded,
-                    opener = drawerOpener,
-                )
-        ) {
+        Box(Modifier.fillMaxSize()) {
             // P2-4：主内容区的分支收敛到纯函数（MainNavigation.kt），便于单测与扩展。
             when (
                 mainRouteOf(
@@ -671,6 +784,8 @@ fun MainScreen(
                             onClearQuery = { lib.setQuery("") },
                             onClearFormatFilter = { lib.setFormatFilter(LibraryFormatFilter.NONE) },
                             onSearchOnline = { q ->
+                                // 曲库本地搜不到 → 直接在线搜：结果页压在当前（曲库）栈上，
+                                // 返回原路回到曲库，不再切到「搜索」Tab 让返回落在空搜索框。
                                 pendingOnlineQuery = q
                                 navigate(LxBackStack.open(lxStack, LxSection.SEARCH, LxDetail.RESULTS))
                             },
@@ -689,6 +804,8 @@ fun MainScreen(
                             onClearQuery = { lib.setQuery("") },
                             onClearFormatFilter = { lib.setFormatFilter(LibraryFormatFilter.NONE) },
                             onSearchOnline = { q ->
+                                // 曲库本地搜不到 → 直接在线搜：结果页压在当前（曲库）栈上，
+                                // 返回原路回到曲库，不再切到「搜索」Tab 让返回落在空搜索框。
                                 pendingOnlineQuery = q
                                 navigate(LxBackStack.open(lxStack, LxSection.SEARCH, LxDetail.RESULTS))
                             },
@@ -709,44 +826,12 @@ fun MainScreen(
         // windGlow 铺在这一层而不是外层 Surface：Surface 自己会在 modifier 之后画
         // 底色，光晕画在它下面会被整块盖掉。
         Box(Modifier.fillMaxSize().padding(bottom = bottomSafe).windGlow()) {
-            // UI v2 阶段四：一级导航的**动作集合只组装一次**，常驻栏（Row 内）与
-            // 抽屉（Row 外的覆盖层）共用。定义在 Box 层，两端作用域都覆盖得到。
-            // 旧实现两端各写一遍回调，云盘 / 扫描范围曾因「车机没抽屉」漏补入口。
-            val navActions = AdaptiveNavActions(
-                // 选曲库视图时退出云盘页（与抽屉 onSelectView 同一口径）
-                // 选曲库视图 = 进「我的 → 本地音乐」，不再算切换音源模式。
-                onSelectView = {
-                    showAliyun = false
-                    lib.setView(it)
-                    navigate(LxBackStack.open(lxStack, LxSection.LOCAL))
-                },
-                onOpenSettings = { settingsEntryPage = SettingsPage.ROOT; drawerOpen = false; showSettings = true },
-                onOpenOnline = { navigate(LxBackStack.select(lxStack, LxSection.SHEETS)) },
-                onSelectLx = { section ->
-                    // 分区切换统一走 navigate：抽屉 / 车机左导航与发现页快捷入口同一路径。
-                    // 云盘页打开时切换分区也要退出云盘，否则点了菜单界面看起来没反应。
-                    showAliyun = false
-                    navigate(LxBackStack.select(lxStack, section))
-                },
-                onOpenScanScope = { showScanScope = true },
-                onClose = { drawerOpen = false },
-            )
-            // v1.1.14：双栏（车载两栏 / 平板双栏）整体停用 —— 车机上底部固定按钮栏会
-            // 压住左下角「设置」，且用户明确不要双栏；统一走单栏（抽屉导航 + 迷你播放条）。
-            // v3（2026-10-20）：车机改「左常驻导航 + 右内容区」，播放条只铺内容区；
-            // 手机无左导航，仍是单列（抽屉 + 迷你播放条）。
+            // 导航 V2：手机与车机统一底部四 Tab + 左上角点击工具抽屉，不再渲染车机常驻侧栏。
             Row(
                 Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
             ) {
-                AdaptiveNavRail(
-                    current = library.view,
-                    aliyunActive = showAliyun,
-                    actions = navActions,
-                    onlineActive = showOnline,
-                    lxSection = lxStack.lastOrNull()?.section ?: LxSection.SEARCH,
-                )
                 // 2026-10-31：播放页是不透明的全屏覆盖层，但 Compose **不做遮挡
                 // 剔除** —— 展开后底下这一整棵子树（车机导航、曲库 LazyColumn 每行
                 // 一张封面、底部大播放条里那条每 500ms 重绘的进度条）依然每帧被
@@ -778,48 +863,11 @@ fun MainScreen(
                 val underlyingVisible = !player.playerExpanded || !underlyingHidden
 
                 Column(Modifier.weight(1f)) {
-                if (showHome) {
-                    // 首页 V2：手机与车机共用同一个 HomeScreen，所有数据与动作复用既有分域
-                    // ViewModel 状态；在线发现由共享的 OnlineViewModel 加载一次真实数据。
-                    HomeScreen(
-                        library = library,
-                        listState = homeListState,
-                        onOpenDrawer = { drawerOpen = true },
-                        onSearch = { navigate(LxBackStack.open(lxStack, LxSection.SEARCH)) },
-                        onOpenLocal = {
-                            lib.closePlaylist()
-                            lib.closeGroup()
-                            lib.setView(LibraryView.SONGS)
-                            navigate(LxBackStack.open(lxStack, LxSection.LOCAL))
-                        },
-                        onOpenFavorites = { openVirtualFromOutside(VirtualPlaylist.FAVORITES) },
-                        onOpenRecent = { openVirtualFromOutside(VirtualPlaylist.RECENT) },
-                        onOpenMyLists = { navigate(LxBackStack.select(lxStack, LxSection.MINE)) },
-                        onOpenRecentAdded = { openVirtualFromOutside(VirtualPlaylist.RECENTLY_ADDED) },
-                        onOpenOnlineSheets = { navigate(LxBackStack.select(lxStack, LxSection.SHEETS)) },
-                        onOpenOnlineBoards = { navigate(LxBackStack.select(lxStack, LxSection.BOARDS)) },
-                        onlineDiscovery = homeOnline,
-                        onRetryOnlineSheets = onlineVm::retryHomeSheets,
-                        onRetryOnlineBoard = onlineVm::retryHomeBoard,
-                        onOpenOnlineSheet = { sheet ->
-                            pendingSheet = sheet
-                            navigate(LxBackStack.open(lxStack, LxSection.SHEETS, LxDetail.SHEET))
-                        },
-                        onOpenOnlineBoard = { board ->
-                            pendingBoard = board
-                            navigate(LxBackStack.open(lxStack, LxSection.BOARDS, LxDetail.BOARD))
-                        },
-                        onPlaySongs = { songs, index, origin ->
-                            playerVm.setQueueOrigin(origin)
-                            playerVm.playQueue(songs, index)
-                        },
-                        onSongLongPress = { actionSong = it },
-                        onOpenPlaylist = lib::openPlaylist,
-                        onRequestScan = requestFullScan,
-                        onOpenScanScope = { showScanScope = true },
-                        modifier = Modifier.weight(1f),
-                    )
-                } else if (showOnline) {
+                // 导航 V2：内容区用 Box 叠放。在线页常驻组合（active = showOnline）——
+                // 切到底部其它 Tab 时它只是不可见，歌单 / 榜单详情、已加载曲目与滚动位置
+                // 全部保留，切回来原样呈现；其余页面按当前路由叠在上层。
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    // ---- 在线页：常驻组合，勿挪到条件分支里 ----
                     val lxPlace = lxStack.lastOrNull() ?: LxFrame(LxSection.SEARCH)
                     OnlinePage(
                         place = lxPlace,
@@ -831,7 +879,13 @@ fun MainScreen(
                             navigate(LxBackStack.openDetail(lxStack, detail))
                         },
                         onSelectSection = { section ->
-                            navigate(LxBackStack.select(lxStack, section))
+                            when (section) {
+                                LxSection.HOME -> selectTab(MainTab.DISCOVER)
+                                LxSection.SEARCH -> navigateInTab(MainTab.SEARCH) { listOf(LxFrame(LxSection.SEARCH)) }
+                                LxSection.LOCAL -> selectTab(MainTab.LIBRARY)
+                                LxSection.MINE -> navigateInTab(MainTab.MINE) { listOf(LxFrame(LxSection.MINE)) }
+                                else -> navigate(LxBackStack.select(lxStack, section))
+                            }
                         },
                         onDeepLink = { section, detail ->
                             navigate(LxBackStack.open(lxStack, section, detail))
@@ -869,7 +923,7 @@ fun MainScreen(
                             playlistDetailOpen = library.selectedPlaylist != null,
                         ),
                         favoriteKeys = library.favoriteUris,
-                        onOpenLocal = { navigate(LxBackStack.open(lxStack, LxSection.LOCAL)) },
+                        onOpenLocal = { selectTab(MainTab.LIBRARY) },
                         onNewPlaylist = { newPlaylistDialog = true },
                         requestedVirtual = pendingVirtual,
                         onConsumeVirtual = { pendingVirtual = null },
@@ -879,6 +933,8 @@ fun MainScreen(
                         onConsumeRequestedBoard = { pendingBoard = null },
                         requestedQuery = pendingOnlineQuery,
                         onConsumeQuery = { pendingOnlineQuery = null },
+                        // 在线页常驻组合：切 Tab 只把可见性置 false，页面级状态全部保留
+                        active = showOnline,
                         onOpenSettings = { showSettings = true },
                         onOpenDownloadManager = { showDownloadManager = true },
                         localSongs = library.songs,
@@ -887,9 +943,154 @@ fun MainScreen(
                             playerVm.playQueue(songs, index)
                         },
                         onFavoriteLocal = lib::toggleFavorite,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxSize(),
                     )
-                } else if (showAliyun) {
+                    if (showMineV2) {
+                    MineScreenV2(
+                        library = library,
+                        onOpenVirtual = ::openVirtualFromOutside,
+                        onOpenPlaylist = lib::openPlaylist,
+                        onOpenDownloadManager = { showDownloadManager = true },
+                        onNewPlaylist = { newPlaylistDialog = true },
+                        onHeartMode = {
+                            val favs = library.extraFavorites
+                            if (favs.isNotEmpty()) {
+                                playerVm.setQueueOrigin(context.getString(R.string.info_playlist_favorites))
+                                playerVm.playShuffled(favs)
+                            } else {
+                                uiScope.launch {
+                                    snackbarHostState.showSnackbar(context.getString(R.string.pl_empty_virtual_body))
+                                }
+                            }
+                        },
+                        onOpenDrawer = { drawerOpen = true },
+                        onOpenSearch = { selectTab(MainTab.SEARCH) },
+                        segment = mineSegment,
+                        onSegmentChange = { mineSegment = it },
+                        dislikedCount = dislikedCount,
+                        onOpenSubscription = { sheet ->
+                            // 在「我的」Tab 内下钻到歌单详情：返回直接回新的「我的」页，不经过旧列表页
+                            pendingSheet = sheet
+                            navigate(LxBackStack.open(mineStack, LxSection.SHEETS, LxDetail.SHEET))
+                        },
+                        onPlayOnlineTracks = { tracks, origin ->
+                            if (tracks.isNotEmpty()) {
+                                uiScope.launch {
+                                    if (OnlineSourceRegistry.isEmpty) {
+                                        withContext(Dispatchers.IO) {
+                                            LxSourceManager.ensureLoaded(context.applicationContext)
+                                        }
+                                    }
+                                    val songs = withContext(Dispatchers.IO) {
+                                        runCatchingCancellable {
+                                            OnlineLibrary(context.applicationContext).upsertAll(tracks)
+                                        }.getOrDefault(emptyList())
+                                    }
+                                    if (songs.isEmpty()) {
+                                        snackbarHostState.showSnackbar(context.getString(R.string.online_error_title))
+                                    } else {
+                                        playerVm.setQueueOrigin(origin)
+                                        playerVm.playQueue(songs, 0)
+                                    }
+                                }
+                            }
+                        },
+                        onReloadPlaylists = lib::reloadPlaylists,
+                        onMovePlaylistsToFolder = { ids, folder ->
+                            uiScope.launch {
+                                val moved = withContext(Dispatchers.IO) {
+                                    runCatchingCancellable {
+                                        val norm = folder.trim().take(60)
+                                        MusicDb.get(context.applicationContext).playlistDao().setFolder(ids, norm)
+                                        ids.size
+                                    }.getOrDefault(0)
+                                }
+                                if (moved > 0) {
+                                    lib.reloadPlaylists()
+                                    snackbarHostState.showSnackbar(
+                                        context.getString(R.string.pl_move_group_done, moved),
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    } else if (showHome) {
+                        // 首页 V2：手机与车机共用同一个 HomeScreen；顶部四标签（推荐 / 排行榜 /
+                        // 歌单 / 最近播放）是页内标签，切换只换内容区、不换整页、不压栈。
+                        val tabGroups = remember(onlineCatalog) { onlineBoardGroups(onlineCatalog) }
+                        HomeScreen(
+                            library = library,
+                            listState = homeListState,
+                            tab = homeTab,
+                            onSelectTab = { homeTab = it },
+                            onOpenDrawer = { drawerOpen = true },
+                            onSearch = { selectTab(MainTab.SEARCH) },
+                            onOpenLocal = {
+                                lib.closePlaylist()
+                                lib.closeGroup()
+                                lib.setView(LibraryView.SONGS)
+                                selectTab(MainTab.LIBRARY)
+                            },
+                            onOpenFavorites = { openVirtualFromOutside(VirtualPlaylist.FAVORITES) },
+                            onOpenRecent = { homeTab = 3 },
+                            onOpenMyLists = { selectTab(MainTab.MINE) },
+                            onOpenRecentAdded = { openVirtualFromOutside(VirtualPlaylist.RECENTLY_ADDED) },
+                            // 四宫格 / 「全部」：留在发现页内切到对应标签，不再跳整页
+                            onOpenOnlineSheets = { homeTab = 2 },
+                            onOpenOnlineBoards = { homeTab = 1 },
+                            onlineDiscovery = homeOnline,
+                            onRetryOnlineSheets = onlineVm::retryHomeSheets,
+                            onRetryOnlineBoard = onlineVm::retryHomeBoard,
+                            onOpenOnlineSheet = { sheet ->
+                                pendingSheet = sheet
+                                navigate(LxBackStack.open(lxStack, LxSection.SHEETS, LxDetail.SHEET))
+                            },
+                            onOpenOnlineBoard = { board ->
+                                pendingBoard = board
+                                navigate(LxBackStack.open(lxStack, LxSection.BOARDS, LxDetail.BOARD))
+                            },
+                            onPlaySongs = { songs, index, origin ->
+                                playerVm.setQueueOrigin(origin)
+                                playerVm.playQueue(songs, index)
+                            },
+                            onSongLongPress = { actionSong = it },
+                            onOpenPlaylist = lib::openPlaylist,
+                            onRequestScan = requestFullScan,
+                            onOpenScanScope = { showScanScope = true },
+                            onContinuePlay = {
+                                if (player.current == null) {
+                                    val queue = applyLibraryFormatFilter(library.songs, library.formatFilter)
+                                    if (queue.isNotEmpty()) playerVm.playShuffled(queue) else playerVm.openPlayer()
+                                } else if (!player.isPlaying) {
+                                    playerVm.togglePlay()
+                                } else {
+                                    playerVm.openPlayer()
+                                }
+                            },
+                            onOpenAliyun = { showAliyun = true },
+                            // 排行榜 / 歌单 / 最近播放标签的真实数据：与在线页共用同一份状态
+                            boardsGroups = tabGroups,
+                            boardSource = homeBoardSource.ifEmpty { onlineVm.discoverSource },
+                            onBoardSourceChange = { homeBoardSource = it },
+                            boardsListState = homeBoardListState,
+                            songlistState = onlineVm.songlistState,
+                            sheetGridState = homeSheetGridState,
+                            sheetSources = onlineCatalog?.songlistIds()?.takeIf { it.isNotEmpty() }
+                                ?: OnlineSonglists.SOURCES,
+                            sheetSourceNames = onlineCatalog?.sources?.associate { it.id to it.name }
+                                ?: BuiltInSearch.SOURCE_NAMES,
+                            sheetSearchHistory = onlineVm.sheetSearchHistory,
+                            sheetRecent = homeRecentSheets,
+                            sheetSaved = homeSavedSheets,
+                            onSheetSearchSubmitted = { q -> onlineVm.rememberQuery(q) },
+                            onClearSheetSearchHistory = { onlineVm.clearSearchHistory() },
+                            recent = library.extraRecent,
+                            currentKey = player.current?.stableKey,
+                            isPlaying = player.isPlaying,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (showAliyun) {
                     // 阿里云盘一级页（v1.1.75）：自带头部（返回/标题/菜单），顶替
                     // LibraryHeader + 曲库列表的位置；迷你播放条保留在下面，播云盘歌
                     // 时照常显示。选曲库视图会自动退出云盘页（见抽屉的 onSelectView）。
@@ -905,9 +1106,10 @@ fun MainScreen(
                         // 抽屉开着时云盘页不拦返回键：返回键优先收抽屉（云盘页在子目录
                         // 里会拦返回逐级回上级，两个 BackHandler 后注册者优先，必须让位）
                         backEnabled = !drawerOpen && !showSettings && !player.playerExpanded,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxSize(),
                     )
-                } else {
+                    } else if (showLocalLibrary) {
+                        Column(Modifier.fillMaxSize()) {
                 // UI v2 阶段四：工具菜单一套动作，手机与车机共用同一个 LibraryToolsMenu。
                 val tools = LibraryToolsActions(
                     onOpenScanScope = { showScanScope = true },
@@ -919,19 +1121,21 @@ fun MainScreen(
                     onDeepScan = { lib.deepScanSettingsIntent()?.let { context.startActivity(it) } },
                     onOpenReport = { showReport = true },
                 )
-                AdaptiveHeader(
+                LibraryV2Header(
                     library = library,
                     granted = granted,
                     tools = tools,
-                    onOpenDrawer = { drawerOpen = true },
                     onQuery = lib::setQuery,
-                    onSort = lib::setSort,
-                    onToggleSortDirection = lib::toggleSortDirection,
-                    onFormatFilter = lib::setFormatFilter,
                     onSubmitSearch = lib::submitSearch,
-                    onClearSearchHistory = lib::clearSearchHistory,
-                    // 点标题切视图：与抽屉 / 车机左导航进的是同一条路径（都是 lib.setView）
-                    onSelectView = { lib.setView(it) },
+                    onSelectView = lib::setView,
+                    onRandomPlay = {
+                        val queue = applyLibraryFormatFilter(library.songs, library.formatFilter)
+                        if (queue.isNotEmpty()) playerVm.playShuffled(queue)
+                    },
+                    onOpenRecentlyAdded = {
+                        openVirtualFromOutside(VirtualPlaylist.RECENTLY_ADDED)
+                    },
+                    onOpenDrawer = { drawerOpen = true },
                 )
 
                 // 停画而不摘除：组合保留 → 收起时不重挂整页；隐藏期间 drawContent 直接
@@ -968,7 +1172,23 @@ fun MainScreen(
                         listArea()
                     }
                 }
-                } // else（曲库页）：阿里云盘一级页时不渲染曲库头部与列表
+                        }
+                    }
+                    // 个人歌单详情：在 Tab 内容区内下钻（盖在当前页之上），
+                    // 底部四 Tab 与迷你播放条保持常驻；返回直接回到打开它的那一页。
+                    if (library.selectedPlaylist != null) {
+                        Box(Modifier.fillMaxSize()) {
+                            PlaylistDetail(
+                                lib = lib,
+                                playerVm = playerVm,
+                                library = library,
+                                player = player,
+                                onBack = lib::closePlaylist,
+                                carMode = carMode,
+                            )
+                        }
+                    }
+                }
 
                 if (!library.selecting && underlyingVisible) {
                     // UI v2 阶段四：一套播放回调、一个统一入口；手机也拿到收藏键，
@@ -985,53 +1205,42 @@ fun MainScreen(
                         onNext = playerVm::next,
                         onPrevious = playerVm::previous,
                         onSeek = playerVm::seekTo,
+                        onShowQueue = {
+                            playerVm.refreshQueue()
+                            showQueue = true
+                        },
+                    )
+                }
+                // 底部四 Tab 常驻；迷你播放条悬浮在 Tab 上方，与 Ardot 终稿一致。
+                if (underlyingVisible) {
+                    BottomTabBar(
+                        active = activeTab,
+                        onSelect = ::selectTab,
                     )
                 }
                 }
             }
 
-            // 侧边抽屉：盖住曲库内容与迷你播放条（遮罩吃掉下层触摸）。
-            // 挂在主内容之上、且放在播放页与设置页**之前** —— 那两个是全屏覆盖层，
-            // 各有自己的返回按钮，抽屉不该压在其上（效果图里它们也没有汉堡入口）。
-            // statusBarsPadding：效果图的抽屉在状态栏**之下**（.app 的坐标系起点），
-            // 不是盖住状态栏。
-            AdaptiveNavDrawer(
+            // 左上角工具抽屉：仅点击左上角按钮打开，贴左全高、设置固定底部，
+            // 内容只放低频工具与系统设置，与其它四个 Tab 零重复。
+            ToolDrawer(
                 open = drawerOpen,
-                current = library.view,
-                aliyunActive = showAliyun,
-                actions = navActions,
-                lxSection = lxStack.lastOrNull()?.section ?: LxSection.SEARCH,
+                actions = ToolDrawerActions(
+                    onOpenCalendar = { showCalendar = true },
+                    onOpenReport = { showReport = true },
+                    onOpenLibraryStats = { showLibraryStats = true },
+                    onOpenDuplicates = { showDuplicates = true },
+                    onOpenScanScope = { showScanScope = true },
+                    onOpenSettings = {
+                        settingsEntryPage = SettingsPage.ROOT
+                        showSettings = true
+                    },
+                ),
+                onClose = { drawerOpen = false },
                 modifier = Modifier.statusBarsPadding(),
             )
 
-            // ---------------------------------------------------------------- 歌单详情
-            // **全屏覆盖层，而不是内容区里的一条路由**（v1.3.39）：
-            // 曲库页与「我的」页两种入口都要能打开同一份详情，而「我的」页在
-            // OnlinePage 里、不经过主内容区的 `listArea`。放在这里还带来两个好处：
-            //  · 打开歌单不会把底层列表移出组合，返回时滚动位置还在；
-            //  · 改名 / 删除 / 去重 / 拖动全部回到同一份实现（此前 `openPlaylist`
-            //    没有任何调用方，`PlaylistDetail` 实际是死代码）。
-            // 层级：在抽屉之上、播放页之下 —— 播放页展开时仍然盖住它。
-            if (library.selectedPlaylist != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.background,
-                    // v1.3.39 把详情改成全屏覆盖层后漏了顶部留白：主内容区外层 Row 有
-                    // statusBarsPadding，但这条覆盖层不在那条 Row 里，标题栏因此顶进
-                    // 状态栏、与时间/信号重叠且点不到。这里补上与主内容区一致的留白。
-                    modifier = Modifier.fillMaxSize().statusBarsPadding(),
-                ) {
-                    PlaylistDetail(
-                        lib = lib,
-                        playerVm = playerVm,
-                        library = library,
-                        player = player,
-                        onBack = lib::closePlaylist,
-                        carMode = carMode,
-                    )
-                }
-            }
-
-            // 播放页 / 设置页 / 报告 / 重复清理覆盖在最上层（v1.1.14 起没有双栏，播放页一律全屏覆盖）
+            // ---------------------------------------------------------------- 播放页 / 设置页 / 报告 / 重复清理覆盖在最上层（v1.1.14 起没有双栏，播放页一律全屏覆盖）
             AnimatedVisibility(
                 visible = player.playerExpanded,
                 enter = slideInVertically { it },

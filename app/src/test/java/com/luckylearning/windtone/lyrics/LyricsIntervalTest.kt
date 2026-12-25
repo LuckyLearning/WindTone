@@ -2,10 +2,9 @@ package com.luckylearning.windtone.lyrics
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** D1：逐句区间 → AbLoopState.fromInterval */
+/** 歌词行时间区间：供锁屏歌词「同句时间窗」跳过无效刷新 */
 class LyricsIntervalTest {
 
     private fun synced(vararg times: Long) = Lyrics(
@@ -42,13 +41,5 @@ class LyricsIntervalTest {
         assertNull(Lyrics(lines = listOf(LyricLine(1L, "a")), synced = false).lineIntervalMs(0))
         assertNull(synced(1L).lineIntervalMs(9))
         assertNull(Lyrics(lines = listOf(LyricLine(-1L, "plain")), synced = true).lineIntervalMs(0))
-    }
-
-    @Test
-    fun `fromInterval 与 lineInterval 可武装`() {
-        val pair = synced(10L, 90L).lineIntervalMs(0)!!
-        val loop = com.luckylearning.windtone.playback.AbLoopState.fromInterval(pair.first, pair.second)
-        assertTrue(loop.armed)
-        assertEquals(10L, loop.seekIfNeeded(90L))
     }
 }

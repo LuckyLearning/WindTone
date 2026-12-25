@@ -323,11 +323,6 @@ internal fun PlaybackEngine.startPositionTicker() {
         while (isActive) {
             val c = controller ?: break
             val pos = c.currentPosition.coerceAtLeast(0L)
-            // C2 A-B：到 B 则 seek 回 A
-            val abSeek = abLoop.seekIfNeeded(pos)
-            if (abSeek != null) {
-                runCatching { c.seekTo(abSeek) }
-            }
             val now = SystemClock.elapsedRealtime()
             val playing = c.isPlaying
 

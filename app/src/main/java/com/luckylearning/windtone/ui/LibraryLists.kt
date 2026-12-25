@@ -682,7 +682,9 @@ internal fun GroupDetail(
 ) {
     // 队列来源 = 这一组叫什么（专辑名 / 歌手名 / 文件夹名），直接取自分组标题
     val groupOrigin = library.selectedGroup?.title.orEmpty()
-    Column(Modifier.fillMaxSize()) {
+    // 详情在 Tab 内容区内下钻、盖在底层页面之上：必须自己铺不透明底色，
+    // 否则底下的「我的」页（红渐变头部 + 歌曲行）会透出来叠成一团。
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         DetailHeader(
             title = library.selectedGroup?.title.orEmpty(),
             subtitle = pluralStringResource(R.plurals.lib_song_count, library.detailSongs.size, library.detailSongs.size),
@@ -1021,7 +1023,9 @@ internal fun PlaylistDetail(
         null
     }
 
-    Column(Modifier.fillMaxSize()) {
+    // 同 GroupDetail：个人歌单详情是盖在 Tab 内容区上的下钻层，根布局必须自带
+    // 不透明背景，避免底下「我的」页的头部与列表透出来。
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         DetailHeader(
             title = info.name,
             subtitle = when {

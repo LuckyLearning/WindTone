@@ -215,11 +215,6 @@ fun PlayerScreen(
     onSleepEndOfQueue: () -> Unit,
     onSleepAfterSongs: (Int) -> Unit,
     onCancelSleep: () -> Unit,
-    onMarkAbLoopA: () -> Unit = {},
-    onMarkAbLoopB: () -> Unit = {},
-    onClearAbLoop: () -> Unit = {},
-    /** D1：逐句循环（灌入同一 A-B 引擎） */
-    onLoopLyricLine: (Long, Long) -> Unit = { _, _ -> },
     onExportLyrics: (android.net.Uri) -> Unit,
     /** 搜索歌词选中：stableKey + 正文，由引擎立即替换并持久化；返回是否应用到当前曲 */
     onApplySearchedLyrics: (String, String) -> Boolean = { _, _ -> false },
@@ -316,8 +311,6 @@ fun PlayerScreen(
     // 刻意在按下瞬间把位置**快照**下来，而不是让弹窗每 250ms 读一次进度——
     // 否则用户盯着弹窗读数字的那几秒里，"当前要设成多少"一直在跳。
     var offsetCalibrate by remember { mutableStateOf<Pair<Long, Long>?>(null) }
-    // D1：长按歌词 → 先选「循环此句 / 校准偏移」；存行号 + 行时间戳 + 按下时进度
-    var lyricLineMenu by remember { mutableStateOf<Triple<Int, Long, Long>?>(null) }
 
     // 播放模式（顺序 / 列表循环 / 单曲循环 / 随机）—— 4 个档位共用下面控制区的一个按钮
     val playMode = playModeOf(state.repeatMode, state.shuffle)
@@ -709,9 +702,9 @@ fun PlayerScreen(
                 ) {
                     val pageWidth = constraints.maxWidth.toFloat()
                     // 长按哪一行就在哪一刻对表：位置在这里取一次快照
-                    val onLineLongPress: (Int, Long) -> Unit = { lineIndex, lineMs ->
+                    val onLineLongPress: (Int, Long) -> Unit = { _, lineMs ->
                         keepAwake()
-                        lyricLineMenu = Triple(lineIndex, lineMs, progressState.value.positionMs)
+                        offsetCalibrate = lineMs to progressState.value.positionMs
                     }
 
                     PlayerPane.entries.forEach { page ->
@@ -1223,12 +1216,6 @@ fun PlayerScreen(
             onOpenOverlayStyle = { showOptions = false; showOverlayStyle = true },
             hasLyrics = !state.lyrics.isEmpty,
             onOpenLyricSetup = { showOptions = false; showLyricSetup = true },
-            abLoopAMs = state.abLoopAMs,
-            abLoopBMs = state.abLoopBMs,
-            abLoopFromLyric = state.abLoopFromLyric,
-            onMarkAbLoopA = onMarkAbLoopA,
-            onMarkAbLoopB = onMarkAbLoopB,
-            onClearAbLoop = onClearAbLoop,
             onDismiss = { showOptions = false },
         )
     }
@@ -1295,64 +1282,6 @@ fun PlayerScreen(
             track = commentTrack,
             carMode = layoutSpec.isCar,
             onClose = { showComments = false },
-        )
-    }
-
-    // ---------------------------------------------- 长按歌词行 → D1 菜单 / 校准偏移
-    lyricLineMenu?.let { (lineIndex, lineMs, positionMs) ->
-        // 同上：菜单打开时长按的是那一刻，用快照而不是实时进度
-        val durationMs = remember { progressState.value.durationMs }
-        val interval = state.lyrics.lineIntervalMs(lineIndex, fallbackEndMs = durationMs)
-        val loopingThis = state.abLoopFromLyric &&
-            state.abLoopAMs != null &&
-            interval != null &&
-            state.abLoopAMs == interval.first &&
-            state.abLoopBMs == interval.second
-        AppDialog(
-            onDismissRequest = { lyricLineMenu = null },
-            title = { Text(if (loopingThis) stringResource(R.string.player_line_menu_title_looping) else stringResource(R.string.player_line_menu_title)) },
-            text = {
-                Text(
-                    if (loopingThis) {
-                        stringResource(R.string.player_line_menu_body_looping)
-                    } else {
-                        stringResource(R.string.player_line_menu_body)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = {
-                if (loopingThis) {
-                    TextButton(
-                        onClick = {
-                            onClearAbLoop()
-                            lyricLineMenu = null
-                        },
-                    ) { Text(stringResource(R.string.player_exit_line_loop)) }
-                } else {
-                    TextButton(
-                        onClick = {
-                            val pair = interval
-                            if (pair != null) {
-                                onLoopLyricLine(pair.first, pair.second)
-                            }
-                            lyricLineMenu = null
-                        },
-                        enabled = interval != null,
-                    ) { Text(stringResource(R.string.player_loop_this_line)) }
-                }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(
-                        onClick = {
-                            offsetCalibrate = lineMs to positionMs
-                            lyricLineMenu = null
-                        },
-                    ) { Text(stringResource(R.string.player_calibrate_offset)) }
-                    TextButton(onClick = { lyricLineMenu = null }) { Text(stringResource(R.string.cancel)) }
-                }
-            },
         )
     }
 

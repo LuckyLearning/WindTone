@@ -971,13 +971,6 @@
         <item quantity="other">队列 %1$d 首</item>
     </plurals>
     <string name="player_lyrics_filename_default">歌词.lrc</string>
-    <string name="player_line_menu_title">这一句歌词</string>
-    <string name="player_line_menu_title_looping">正在循环这一句</string>
-    <string name="player_line_menu_body">可逐句循环，或按当前播放位置校准歌词偏移。</string>
-    <string name="player_line_menu_body_looping">可退出逐句循环，或重新校准歌词偏移。</string>
-    <string name="player_exit_line_loop">退出逐句循环</string>
-    <string name="player_loop_this_line">循环这一句</string>
-    <string name="player_calibrate_offset">校准歌词偏移</string>
     <string name="player_calibrate_title">校准歌词偏移</string>
     <string name="player_calibrate_body_align">把这一刻正在唱的这一句对准。当前播放位置 %1$s，该行时间戳 %2$s。</string>
     <string name="player_calibrate_will_set">将把这首歌的歌词偏移设为 %1$d ms。</string>
@@ -1041,17 +1034,6 @@
     <string name="po_stop_playback_timer">定时停止播放</string>
     <string name="po_sleep_remaining">剩余 %1$d:%2$02d</string>
     <string name="po_sleep_off">未开启</string>
-    <string name="po_section_ab_loop">A-B 循环</string>
-    <string name="po_ab_line_looping">逐句循环中 %1$s–%2$s</string>
-    <string name="po_ab_range">区间 %1$s → %2$s（到 B 回 A）</string>
-    <string name="po_ab_a_set">已设 A %1$s，再设 B 开始循环</string>
-    <string name="po_ab_hint">练唱：先设 A，再设 B；切歌自动清除</string>
-    <string name="po_ab_set_a">设 A</string>
-    <string name="po_ab_reset_a">重设 A</string>
-    <string name="po_ab_set_b">设 B</string>
-    <string name="po_ab_reset_b">重设 B</string>
-    <string name="po_ab_exit_line">退出逐句</string>
-    <string name="po_ab_clear">清除</string>
     <string name="po_section_lyrics">歌词</string>
     <string name="po_desktop_lyrics">桌面悬浮歌词</string>
     <string name="po_desktop_lyrics_on">已开启 · 当前：%1$s</string>
@@ -1465,22 +1447,10 @@
     <string name="pem_parallel_fail_next">检查网络后重试，或到设置关闭并行下载</string>
     <string name="pem_cache_read">本地缓存读取失败</string>
 
-    <!-- i18n 第 22 批：PlaybackEngine A-B/逐句/悬浮 Toast（pe_*）+ AliyunAuth 错误句（aa_*） -->
+    <!-- i18n 第 22 批：PlaybackEngine 悬浮 Toast（pe_*）+ AliyunAuth 错误句（aa_*） -->
     <string name="pe_overlay_start_failed">桌面悬浮歌词启动失败：%1$s</string>
     <string name="pe_overlay_start_failed_next">到系统设置开启「显示在其他应用上层」，或到设置 → 歌词关闭后再开</string>
     <string name="pe_overlay_auto_locked">悬浮歌词已自动锁定位置，需要再调整可重新点「调整悬浮歌词位置」</string>
-    <string name="pe_ab_marked_a">已设 A 点 %1$s</string>
-    <string name="pe_ab_need_a">请先设 A 点</string>
-    <string name="pe_ab_need_a_next">先点「设 A」再设 B</string>
-    <string name="pe_ab_b_after_a">B 点需晚于 A 点</string>
-    <string name="pe_ab_b_after_a_next">把进度拖到 A 点之后再设 B</string>
-    <string name="pe_ab_marked_b">已设 B 点 %1$s，区间循环中</string>
-    <string name="pe_ab_cleared">已清除 A-B 循环</string>
-    <string name="pe_lyric_loop_exited">已退出逐句循环</string>
-    <string name="pe_lyric_loop_no_timing">这句没有有效时间轴，无法循环</string>
-    <string name="pe_lyric_loop_no_timing_next">换一句有时间戳的歌词，或用播放设置手动设 A/B</string>
-    <string name="pe_lyric_looping">逐句循环中（%1$s–%2$s）</string>
-    <string name="pe_lyric_looping_next">长按该句或到播放设置清除即可退出</string>
 
     <string name="aa_paste_empty">粘贴的内容是空的</string>
     <string name="aa_missing_refresh">缺少刷新令牌，请重新获取</string>
@@ -2552,4 +2522,46 @@
     <string name="lyric_source_sub">在线歌曲自动获取歌词、手动搜索歌词时优先使用该平台；取不到时回退到歌曲所属平台。</string>
     <string name="ss_kw_discover_source">在线歌单 排行榜 默认 平台 音源 酷我 酷狗 QQ 咪咕 网易云 discover source</string>
     <string name="ss_kw_lyric_source">歌词 默认 获取 平台 来源 酷我 酷狗 QQ 咪咕 网易云 lyric source</string>
+
+    <!-- 四 Tab 导航 V2：发现 / 搜索 / 曲库 / 我的，左上角点击工具抽屉 -->
+    <string name="nav2_tab_discover">发现</string>
+    <string name="nav2_tab_library">曲库</string>
+    <string name="nav2_tab_mine">我的</string>
+    <string name="nav2_open_tools">打开工具与设置</string>
+    <string name="nav2_drawer_title">工具与设置</string>
+    <string name="nav2_drawer_subtitle">低频工具与系统设置</string>
+    <string name="nav2_drawer_group_history">收听记录</string>
+    <string name="nav2_drawer_group_maintenance">曲库维护</string>
+    <string name="nav2_drawer_group_system">系统设置</string>
+    <string name="nav2_listening_report">听歌报告</string>
+    <string name="nav2_close">关闭</string>
+    <string name="nav2_discover_online">在线发现</string>
+    <string name="nav2_discover_recent_added">最近添加</string>
+    <string name="nav2_discover_playlists">精选歌单</string>
+    <string name="nav2_discover_banner_title">把喜欢的歌，\n都装进风里</string>
+    <string name="nav2_discover_banner_sub">本地曲库 + 在线发现，一屏直达</string>
+    <string name="nav2_continue_play">继续播放</string>
+    <string name="nav2_open_player">进入播放页</string>
+    <string name="nav2_my_music">我的音乐</string>
+    <string name="nav2_my_music_sub">管理喜欢的音乐与个人歌单</string>
+    <string name="nav2_unit_songs">首歌曲</string>
+    <string name="nav2_unit_playlists">个歌单</string>
+    <string name="nav2_unit_downloads">首已下载</string>
+    <string name="nav2_recent_play">最近播放</string>
+    <string name="nav2_download_manage">下载管理</string>
+    <string name="nav2_my_playlists">我的歌单</string>
+    <string name="nav2_tab_music">音乐</string>
+    <string name="nav2_tab_playlists">歌单</string>
+    <string name="nav2_heart_mode">心动模式</string>
+    <string name="nav2_heart_mode_sub">收藏的歌曲 · 随机播放喜欢的歌曲</string>
+    <string name="nav2_new_playlist">新建歌单</string>
+    <string name="nav2_random_play">随机播放</string>
+    <string name="nav2_recent_added_card">最近添加</string>
+    <string name="nav2_recent_added_card_sub">新入库歌曲</string>
+    <string name="nav2_cd_search_music">搜索本地与在线音乐</string>
+    <string name="nav2_cd_all">全部</string>
+    <string name="nav2_cd_more">更多</string>
+    <string name="nav2_recent_empty">还没有播放记录，听几首歌就会出现在这里</string>
+    <string name="nav2_home_tab_recommend">推荐</string>
+    <string name="nav2_recently_added_empty">还没有最近添加的歌曲，扫描或添加本地音乐后会出现在这里</string>
 </resources>

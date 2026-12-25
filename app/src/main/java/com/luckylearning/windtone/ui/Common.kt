@@ -227,6 +227,26 @@ fun CoverArt(
 
 // ================================================================ 歌曲行
 
+/** 真实格式与平均码率（由 mimeType / 扩展名与文件大小÷时长推算，不虚报）。 */
+private fun songFormatInfo(song: Song): String? {
+    val raw = song.mimeType?.substringAfter('/')?.uppercase()
+        ?: song.displayName.substringAfterLast('.', "").uppercase()
+    val format = when (raw) {
+        "FLAC", "X-FLAC" -> "FLAC"
+        "MPEG", "MP3" -> "MP3"
+        "MP4", "M4A", "AAC", "X-M4A" -> "M4A"
+        "WAV", "X-WAV", "WAVE" -> "WAV"
+        "OGG", "VORBIS" -> "OGG"
+        "OPUS" -> "OPUS"
+        "AMR", "AMR-WB" -> "AMR"
+        else -> raw.take(4).takeIf { it.isNotBlank() }
+    } ?: return null
+    val kbps = if (song.durationMs > 0L && song.sizeBytes > 0L) {
+        song.sizeBytes * 8L / song.durationMs
+    } else 0L
+    return if (kbps > 0L) "$format · $kbps kbps" else format
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SongRow(
@@ -321,8 +341,13 @@ fun SongRow(
                 }
                 Spacer(Modifier.height(if (large) 5.dp else 3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    val formatInfo = remember(song.mimeType, song.displayName, song.sizeBytes, song.durationMs) {
+                        songFormatInfo(song)
+                    }
+                    val sub = if (formatInfo == null) song.artistOrUnknown
+                    else "${song.artistOrUnknown} · $formatInfo"
                     Text(
-                        text = song.artistOrUnknown,
+                        text = sub,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = if (large) MaterialTheme.typography.bodyLarge
@@ -661,7 +686,7 @@ private fun MiniProgressBar(
 
 /** 横向滑动切歌 + 双击播放/暂停（迷你条封面区域用） */
 @Composable
-private fun Modifier.swipeAndDoubleTap(
+internal fun Modifier.swipeAndDoubleTap(
     onSwipeNext: () -> Unit,
     onSwipePrevious: () -> Unit,
     onDoubleTap: () -> Unit,

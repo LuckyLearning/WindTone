@@ -536,14 +536,6 @@ data class PlayerUiState(
     val audioInfo: AudioInspector.Info? = null,
     val audioInfoLoading: Boolean = false,
     /**
-     * A-B 循环点（C2，会话级，不落盘；切歌清除）。
-     * null = 未设；两端都有且 B>A 时引擎在进度 ticker 里 seek 回 A。
-     */
-    val abLoopAMs: Long? = null,
-    val abLoopBMs: Long? = null,
-    /** D1：当前 A-B 是否来自「逐句循环」（与手动设 A/B 共用引擎；切歌清除） */
-    val abLoopFromLyric: Boolean = false,
-    /**
      * 打开应用时是否从上次的进度接着播（v1.1.16）。
      *
      * 「播放域偏好」：改动只落 Prefs，真正的判定发生在

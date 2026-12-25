@@ -428,11 +428,7 @@ internal fun AliyunPanPage(
     Column(
         modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            // 右滑开抽屉：与曲库列表同一套手势（v1.1.76 补齐；一级页原来只有汉堡键能开抽屉）。
-            // 纵向滚动自然赢下手势竞争，且拖动中抽屉逐帧跟手。
-            // 与曲库 / 在线页共用同一套跟手抽屉手势（含逐帧 progress）。
-            .drawerSwipe(enabled = backEnabled, opener = LocalDrawerOpener.current),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         // ------------------------------------------------ 固定顶栏
         // 手机：标题跟返回键同一行。登录后右侧还有菜单和更多，标题用剩余宽度，不换行。

@@ -268,7 +268,6 @@ class PlaybackEngine(
         override fun onPlaybackStarted(currentIndex: Int, durationMs: Long, queueSize: Int) {
             val c = controller
             LockScreenLyricPublisher.reset()
-            clearAbLoopInternal()
             aliyunUrlRetried = false
             _progress.value = PlaybackProgress(0L, durationMs, 0L)
             // 新队列起播：上一轮遗留的队尾守卫先恢复原循环模式，避免临时 OFF 污染新队列
@@ -320,17 +319,12 @@ class PlaybackEngine(
     internal var artworkJob: Job? = null
     internal var positionJob: Job? = null
 
-    /** A-B 循环（C2 / D1）：会话级，切歌清除；与 [_player] 中 abLoop* 字段同步 */
-    internal var abLoop: AbLoopState = AbLoopState()
-    /** D1：true = 当前区间来自歌词逐句循环（仅影响文案与 UI 标记） */
-    private var abLoopFromLyric: Boolean = false
-
     /**
      * 上一次 `onMediaItemTransition` 收到的 mediaId。
      *
      * 用来区分「真的换歌」与「同一首歌换包装」：封面回填 / 云盘直链补链 / 内嵌图回填
      * 都是 `replaceMediaItem` + `reason == PLAYLIST_CHANGED`，mediaId 不变。
-     * 只有后者才允许跳过清 A-B 循环 / 复位标记。
+     * 只有后者才允许跳过切歌逻辑（重载歌词 / 复位标记等）。
      */
     private var lastTransitionMediaId: String? = null
 
@@ -346,7 +340,7 @@ class PlaybackEngine(
      * 由四处 `replaceMediaItem`（云盘补链 / 直链刷新 / 内嵌图回填 / 封面回填）在调用前置位，
      * 回调里消费一次。**不能只靠 `reason == PLAYLIST_CHANGED` 判断**：用户从列表重新点
      * 同一首歌时 `setMediaItems` 同样报 PLAYLIST_CHANGED 且 mediaId 相同，那种情况必须
-     * 照旧清 A-B 循环（重新开始播放）—— 所以需要调用点显式声明「这是换包装不是换歌」。
+     * 照旧走切歌逻辑（重新开始播放）—— 所以需要调用点显式声明「这是换包装不是换歌」。
      */
     internal var nextTransitionIsSameItemReplace = false
 
@@ -656,11 +650,10 @@ class PlaybackEngine(
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             // H4：锁屏歌词只改 metadata 的 replaceMediaItem 也会触发本回调；
-            // 若照常清 A-B / 重载歌词，等于每换一行歌词就「切歌」一次。
+            // 若照常重载歌词，等于每换一行歌词就「切歌」一次。
             if (LockScreenLyricPublisher.isUpdating) return
             // 同曲替换（封面回填 / 云盘补链 / 内嵌图回填 / 锁屏歌词跨会话回声）走 PLAYLIST_CHANGED，
-            // 且 mediaId 不变 —— 这是「换包装不换歌」，不该清用户的 A-B 循环（一次封面加载就能把已设好
-            // 的逐句循环静默清空）。
+            // 且 mediaId 不变 —— 这是「换包装不换歌」，不该按切歌处理（重载歌词、记历史等）。
             val explicitSameItem = consumeSameItemReplace()
             val structuralSameItem =
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
@@ -682,7 +675,6 @@ class PlaybackEngine(
                     )
                 }
                 LockScreenLyricPublisher.reset()
-                clearAbLoopInternal()
                 // 边播边存：这首不再出声后才允许补齐剩余分片（补齐走独立低限速通道，
                 // 不动队列；保存失败也不影响下一首）。同曲换封面等替换不算切歌。
                 // releaseCache：落盘确认后释放这首在播放缓存里的分片，避免同一份音频
@@ -1446,106 +1438,6 @@ class PlaybackEngine(
     }
 
     override fun cancelSleep() = SleepTimer.cancel()
-
-    override fun markAbLoopA() {
-        val pos = controller?.currentPosition?.coerceAtLeast(0L) ?: _progress.value.positionMs
-        abLoopFromLyric = false
-        abLoop = abLoop.markA(pos)
-        publishAbLoop()
-        messages.post(AppStrings.s(R.string.pe_ab_marked_a, formatAbMs(pos)))
-    }
-
-    override fun markAbLoopB() {
-        val pos = controller?.currentPosition?.coerceAtLeast(0L) ?: _progress.value.positionMs
-        if (!abLoop.canMarkB(pos)) {
-            messages.post(
-                if (abLoop.aMs == null) {
-                    UserFacingCopy.withNext(
-                        AppStrings.s(R.string.pe_ab_need_a),
-                        AppStrings.s(R.string.pe_ab_need_a_next),
-                    )
-                } else {
-                    UserFacingCopy.withNext(
-                        AppStrings.s(R.string.pe_ab_b_after_a),
-                        AppStrings.s(R.string.pe_ab_b_after_a_next),
-                    )
-                },
-            )
-            return
-        }
-        abLoopFromLyric = false
-        abLoop = abLoop.markB(pos)
-        publishAbLoop()
-        messages.post(AppStrings.s(R.string.pe_ab_marked_b, formatAbMs(pos)))
-    }
-
-    override fun clearAbLoop() {
-        val wasLyric = abLoopFromLyric
-        clearAbLoopInternal()
-        messages.post(
-            if (wasLyric) AppStrings.s(R.string.pe_lyric_loop_exited)
-            else AppStrings.s(R.string.pe_ab_cleared),
-        )
-    }
-
-    override fun loopLyricLine(startMs: Long, endMs: Long) {
-        val next = AbLoopState.fromInterval(startMs, endMs)
-        if (!next.armed) {
-            messages.post(
-                UserFacingCopy.withNext(
-                    AppStrings.s(R.string.pe_lyric_loop_no_timing),
-                    AppStrings.s(R.string.pe_lyric_loop_no_timing_next),
-                ),
-            )
-            return
-        }
-        abLoop = next
-        abLoopFromLyric = true
-        publishAbLoop()
-        // 上面 armed 判过；仍用 ?: return 收口，免得将来 fromInterval 改动后这里直接崩。
-        val a = next.aMs ?: return
-        val b = next.bMs ?: return
-        controller?.seekTo(a)
-        controller?.play()
-        messages.post(
-            UserFacingCopy.withNext(
-                AppStrings.s(R.string.pe_lyric_looping, formatAbMs(a), formatAbMs(b)),
-                AppStrings.s(R.string.pe_lyric_looping_next),
-            ),
-        )
-    }
-
-    private fun clearAbLoopInternal() {
-        if (abLoop.aMs == null && abLoop.bMs == null && !abLoopFromLyric) {
-            // 仍同步一次 UI，避免冷启动残留观感
-            if (_player.value.abLoopAMs != null || _player.value.abLoopBMs != null ||
-                _player.value.abLoopFromLyric
-            ) {
-                publishAbLoop()
-            }
-            return
-        }
-        abLoop = AbLoopState()
-        abLoopFromLyric = false
-        publishAbLoop()
-    }
-
-    private fun publishAbLoop() {
-        _player.update {
-            it.copy(
-                abLoopAMs = abLoop.aMs,
-                abLoopBMs = abLoop.bMs,
-                abLoopFromLyric = abLoopFromLyric,
-            )
-        }
-    }
-
-    private fun formatAbMs(ms: Long): String {
-        val totalSec = (ms / 1000L).toInt()
-        val m = totalSec / 60
-        val s = totalSec % 60
-        return "%d:%02d".format(m, s)
-    }
 
     /**
      * 「打开应用继续上次播放」开关（v1.1.16）。

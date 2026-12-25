@@ -67,10 +67,10 @@ data class Lyrics(
     val isEmpty: Boolean get() = lines.isEmpty()
 
     /**
-     * D1：第 [index] 句的起止（毫秒），灌入 [com.luckylearning.windtone.playback.AbLoopState.fromInterval]。
+     * 第 [index] 句的起止（毫秒），供锁屏歌词「同句时间窗」跳过无效刷新。
      *
      * 结束时刻取下一句起点；末句用 [fallbackEndMs]（通常是歌曲时长）；再不行就给 5 秒兜底，
-     * 保证 `end > start` 才能武装循环。无时间轴 / 越界返回 null。
+     * 保证 `end > start`。无时间轴 / 越界返回 null。
      */
     fun lineIntervalMs(index: Int, fallbackEndMs: Long = Long.MAX_VALUE): Pair<Long, Long>? {
         if (!synced || index !in lines.indices) return null

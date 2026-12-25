@@ -176,6 +176,42 @@ class LxNavigationTest {
     }
 
     @Test
+    fun virtualListFromHomeOrLibraryReturnsToOriginPage() {
+        // 发现页点「我的收藏 / 最近添加」：在当前（发现）栈压详情帧，返回回发现页
+        val home = LxBackStack.root()
+        val fromHome = LxBackStack.open(home, LxSection.MINE, LxDetail.VIRTUAL)
+        assertEquals(2, fromHome.size)
+        assertEquals(LxDetail.VIRTUAL, fromHome.last().detail)
+        assertTrue(fromHome.last().detailIsPage)
+        assertEquals(LxSection.HOME, LxBackStack.back(fromHome)!!.last().section)
+
+        // 曲库页点「最近添加」：返回回曲库
+        val library = listOf(LxFrame(LxSection.LOCAL))
+        val fromLibrary = LxBackStack.open(library, LxSection.MINE, LxDetail.VIRTUAL)
+        assertEquals(LxSection.MINE, fromLibrary.last().section)
+        assertEquals(LxSection.LOCAL, LxBackStack.back(fromLibrary)!!.last().section)
+
+        // 在「我的」页内点：同分区只改 detail，返回退 detail 回到新「我的」页
+        val mine = listOf(LxFrame(LxSection.MINE))
+        val inMine = LxBackStack.open(mine, LxSection.MINE, LxDetail.VIRTUAL)
+        assertEquals(1, inMine.size)
+        assertFalse(inMine.last().detailIsPage)
+        assertEquals(LxDetail.NONE, LxBackStack.back(inMine)!!.last().detail)
+    }
+
+    @Test
+    fun libraryLocalSearchOnlineReturnsToLibrary() {
+        // 曲库「去在线搜索」：结果页压在曲库栈上，返回回曲库而不是停在空搜索框
+        val library = listOf(LxFrame(LxSection.LOCAL))
+        val opened = LxBackStack.open(library, LxSection.SEARCH, LxDetail.RESULTS)
+        assertEquals(listOf(LxSection.LOCAL, LxSection.SEARCH), opened.map { it.section })
+        assertEquals(LxDetail.RESULTS, opened.last().detail)
+        val back = LxBackStack.back(opened)!!
+        assertEquals(LxSection.LOCAL, back.last().section)
+        assertEquals(LxDetail.NONE, back.last().detail)
+    }
+
+    @Test
     fun localSectionStaysOutOfTheDrawer() {
         // 本地音乐是「我的」里的子页：进栈但不进一级导航
         assertFalse(SourceMenus.ids().contains("lx:LOCAL"))

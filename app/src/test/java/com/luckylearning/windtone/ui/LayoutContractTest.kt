@@ -107,38 +107,32 @@ class LayoutContractTest {
     }
 
     /**
-     * 车机首页（v3，2026-10-20）：左常驻导航 + 右内容区。
+     * 导航 V2（Ardot 终稿）：手机与车机统一底部四 Tab + 左上角点击式工具抽屉。
      *
-     * 历史沿革（这条测试为什么改过两次）：
+     * 历史沿革：
      *  · v1.1.14 因「底部按钮栏压住设置 / 像后台管理界面」否决双栏；
      *  · v1.1.19 改成单栏 + 顶部横向 Tab；
-     *  · v3 重新采用左导航，但三处都处理过（导航收窄成卡、播放条只铺内容区、Dock 安全区照留）。
-     * 所以现在锁定「左导航 + 车机组件接线」，并显式禁止旧的横向 Tab 回潮。
+     *  · v3 曾恢复左常驻导航（车机专属）；
+     *  · 导航 V2 按评审终稿彻底统一：手机与车机只用同一套底部四 Tab，
+     *    工具与设置收进左上角点击抽屉，不响应侧滑，不再有车机专属导航或常驻侧栏。
+     * 屏幕尺寸差异只体现在密度表（列数、间距、字号、触控热区）。
      */
     @Test
-    fun carModeUsesLeftNavPlusContent() {
+    fun carAndPhoneShareBottomTabsAndClickToolDrawer() {
         val main = sourceFile("src/main/java/com/luckylearning/windtone/ui/MainScreen.kt").readText()
-        // UI v2 阶段四：MainScreen 不再有 `if (carMode)` 三处分支，改走统一入口；
-        // 形态决策收进 AdaptiveShells.kt 内部的一次 LocalUiFormFactor 查表。
-        listOf("AdaptiveNavRail(", "AdaptiveHeader(", "NowPlayingBar(").forEach { component ->
-            assertTrue(
-                "MainScreen 必须走统一入口 $component（两套自绘壳已合并）",
-                main.contains(component),
+        listOf("BottomTabBar(", "ToolDrawer(", "NowPlayingBar(", "LibraryV2Header(", "MineScreenV2(")
+            .forEach { component ->
+                assertTrue(
+                    "MainScreen 必须挂载导航 V2 组件 $component",
+                    main.contains(component),
+                )
+            }
+        listOf("AdaptiveNavRail(", "AdaptiveHeader(", "CarViewTabs(", ".drawerSwipe(").forEach {
+            assertFalse(
+                "导航 V2 不允许再出现旧导航组件或侧滑手势：$it",
+                main.contains(it),
             )
         }
-        val shells = sourceFile(
-            "src/main/java/com/luckylearning/windtone/ui/AdaptiveShells.kt",
-        ).readText()
-        listOf("CarNavRail(", "CarLibraryHeader(", "CarPlayerBar(").forEach { component ->
-            assertTrue(
-                "统一入口必须仍委托到车机呈现态 $component（视觉零回归）",
-                shells.contains(component),
-            )
-        }
-        assertFalse(
-            "v3 已改用左导航，旧的横向 Tab 组件（CarViewTabs）不应再被引用",
-            main.contains("CarViewTabs("),
-        )
         assertTrue(
             "车机模式必须能立即改屏幕方向（requestedOrientation），否则开关等于没反应",
             main.contains("requestedOrientation"),
@@ -148,17 +142,119 @@ class LayoutContractTest {
             Regex("""val carMode = player\.carMode""").containsMatchIn(main),
         )
 
-        val car = sourceFile(
-            "src/main/java/com/luckylearning/windtone/ui/CarLibraryScreen.kt",
-        ).readText()
-        assertTrue("车机左常驻导航必须存在（v3）", car.contains("internal fun CarNavRail("))
+        val nav = sourceFile("src/main/java/com/luckylearning/windtone/ui/NavigationV2.kt").readText()
+        listOf(
+            "internal enum class MainTab(",
+            "internal fun BottomTabBar(",
+            "internal fun ToolDrawer(",
+            "R.string.nav2_tab_discover",
+            "R.string.nav2_tab_library",
+            "R.string.nav2_tab_mine",
+        ).forEach { anchor ->
+            assertTrue("NavigationV2 缺少契约锚点 $anchor", nav.contains(anchor))
+        }
         assertFalse(
-            "车机播放条不应再有歌词快捷入口（用户 2026-10-17 要求删掉）",
-            car.contains("AppIcons.Lyrics"),
+            "工具抽屉只能点击打开，不得注册横向拖拽/侧滑手势",
+            nav.contains("detectHorizontalDragGestures") ||
+                nav.contains("horizontalDragThreshold") ||
+                nav.contains("draggable("),
+        )
+    }
+
+    /**
+     * 导航 V2 收口（2026-12-25）：旧「我的列表」综合页下线，全部子页走新框架。
+     *
+     * 防回归：
+     *  1. `OnlinePage` 的 MINE 分区不得再渲染 `MyListsPane`（发现页点歌单会先闪旧列表页）；
+     *  2. 订阅歌单 / 歌单管理必须挂在新「我的」页；
+     *  3. 在线子页统一使用 V2 顶栏，手机迷你播放条使用 Ardot 终稿的黑胶胶囊样式；
+     *  4. 个人歌单详情在 Tab 内容区内下钻，不再用全屏覆盖层盖掉底部四 Tab。
+     */
+    @Test
+    fun navigationV2DetailsStayInsideTabs() {
+        val online = sourceFile("src/main/java/com/luckylearning/windtone/ui/OnlinePage.kt").readText()
+        assertFalse(
+            "OnlinePage 不得再组合旧「我的列表」综合页 MyListsPane",
+            online.contains("MyListsPane("),
         )
         assertTrue(
-            "车机触控目标必须 ≥76dp（行车中不瞄也能按中）",
-            Regex("""CAR_TOUCH_TARGET: Dp = 76\.dp""").containsMatchIn(car),
+            "在线子页统一使用 V2 顶栏 Nav2SubTopBar",
+            online.contains("Nav2SubTopBar("),
+        )
+        val mine = sourceFile("src/main/java/com/luckylearning/windtone/ui/mine/MineScreenV2.kt").readText()
+        assertTrue("新「我的」页必须承载歌单管理区", mine.contains("MinePlaylistsSection("))
+        assertTrue("新「我的」页必须承载订阅歌单区", mine.contains("MineSubscriptionsSection("))
+        assertFalse(
+            "新建歌单只在头部右上角「+」保留一个入口，歌单区块不得再放重复的文字按钮",
+            mine.contains("\"+ \" + stringResource(R.string.nav2_new_playlist)"),
+        )
+        val libraryLists = sourceFile("src/main/java/com/luckylearning/windtone/ui/LibraryLists.kt").readText()
+        val opaqueDetailRoots = Regex(
+            "Column\\(Modifier\\.fillMaxSize\\(\\)\\.background\\(MaterialTheme\\.colorScheme\\.background\\)\\)",
+        ).findAll(libraryLists).count()
+        assertTrue(
+            "歌单详情 / 分组详情在 Tab 内容区下钻，根布局必须铺不透明底色（否则底下的「我的」页透出来）",
+            opaqueDetailRoots >= 2,
+        )
+        val main = sourceFile("src/main/java/com/luckylearning/windtone/ui/MainScreen.kt").readText()
+        assertTrue(
+            "打开智能列表应在当前 Tab 栈压 MINE+VIRTUAL 详情（返回原路回到来源页）",
+            main.contains("LxBackStack.open(lxStack, LxSection.MINE, LxDetail.VIRTUAL)"),
+        )
+        assertTrue(
+            "在线页必须常驻组合（active 控制可见性），切 Tab 不丢歌单 / 榜单详情",
+            main.contains("active = showOnline"),
+        )
+        assertTrue(
+            "在线页不可见时直接返回（只保留状态、不渲染不取数）",
+            online.contains("if (!active) return"),
+        )
+        assertTrue(
+            "在线页首帧就要按外部请求渲染详情（不再先画列表再滑入详情）",
+            online.contains("val sheetPending = requestedSheet != null") &&
+                online.contains("val sheetForUi = if (sheetPending) requestedSheet else openSheet") &&
+                online.contains("val boardForUi = if (boardPending) requestedBoard else openBoard"),
+        )
+        val home = sourceFile("src/main/java/com/luckylearning/windtone/ui/home/HomeScreen.kt").readText()
+        assertTrue(
+            "发现页四标签是页内标签：由主界面托管 tab / onSelectTab，只切内容区",
+            home.contains("tab: Int = 0") && home.contains("onSelectTab: (Int) -> Unit") &&
+                home.contains("HomeV2CategoryChips("),
+        )
+        assertTrue(
+            "发现页标签托管在主界面（下钻详情返回仍停在原标签）",
+            main.contains("var homeTab by rememberSaveable") && main.contains("tab = homeTab"),
+        )
+        assertFalse(
+            "发现页不得再把「歌单 / 排行榜」标签做成整页跳转",
+            main.contains("onOpenOnlineSheets = { navigate(LxBackStack.select") ||
+                main.contains("onOpenOnlineBoards = { navigate(LxBackStack.select"),
+        )
+        val nav = sourceFile("src/main/java/com/luckylearning/windtone/ui/NavigationV2.kt").readText()
+        assertTrue("手机迷你播放条必须使用 Ardot 终稿 NavMiniPlayer", nav.contains("internal fun NavMiniPlayer("))
+        assertTrue("迷你播放条右侧队列键打开播放队列", nav.contains("onShowQueue"))
+    }
+
+    /**
+     * A-B 循环 / 逐句循环功能已按用户要求整体移除（2026-12-25）。
+     * 防回归：ticker 不得再出现区间 seek，播放页 / 播放设置不得再出现 A-B 入口，
+     * 实现文件也不得被加回来。
+     */
+    @Test
+    fun abLoopFeatureIsRemoved() {
+        val session = sourceFile("src/main/java/com/luckylearning/windtone/playback/PlaybackEngineSession.kt").readText()
+        assertFalse("进度 ticker 不应再有区间循环 seek", session.contains("abLoop"))
+        val engine = sourceFile("src/main/java/com/luckylearning/windtone/playback/PlaybackEngine.kt").readText()
+        assertFalse("引擎不应再有 A-B 循环状态", engine.contains("abLoop"))
+        val actions = sourceFile("src/main/java/com/luckylearning/windtone/playback/PlayerActions.kt").readText()
+        assertFalse("动作接口不应再有 A-B 循环成员", actions.contains("AbLoop"))
+        val player = sourceFile("src/main/java/com/luckylearning/windtone/ui/PlayerScreen.kt").readText()
+        assertFalse("播放页不应再有 A-B / 逐句循环入口", player.contains("abLoop") || player.contains("loopLyricLine"))
+        val sheets = sourceFile("src/main/java/com/luckylearning/windtone/ui/SheetsPlayback.kt").readText()
+        assertFalse("播放设置不应再有 A-B 分组", sheets.contains("abLoop"))
+        assertFalse(
+            "A-B 循环实现文件应已删除",
+            sourceDir("src/main/java/com/luckylearning/windtone/playback").resolve("AbLoop.kt").exists(),
         )
     }
 

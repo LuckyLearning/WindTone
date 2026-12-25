@@ -57,7 +57,7 @@ internal suspend fun PlaybackEngine.failoverOnlineTrack(
         uri = Uri.parse(resolved.url).buildUpon().fragment(mediaId).build(),
     )
     currentQueue = currentQueue.map { if (it.stableKey == mediaId) updated else it }
-    // 同曲替换：保留 A-B 循环与歌词，不清切歌状态
+    // 同曲替换：保留歌词与进度，不清切歌状态
     if (isCurrent) nextTransitionIsSameItemReplace = true
     c2.replaceMediaItem(at, PlaybackConnection.toMediaItem(updated))
     if (isCurrent) {

@@ -36,15 +36,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.OnlineBoards
+import com.luckylearning.windtone.data.online.OnlineCatalog
 import com.luckylearning.windtone.data.online.source.OnlineTrack
+
+/**
+ * 从在线目录快照推出榜单平台分组（探测结果优先，全失败回退常量表）。
+ *
+ * 发现页「排行榜」标签与在线页榜单分区共用这一份推导，避免两处各写一遍后
+ * 一个平台顺序对不上、一个少了探测结果。
+ */
+internal fun onlineBoardGroups(catalog: OnlineCatalog.Snapshot?): List<OnlineBoards.Group> =
+    catalog?.let { snap ->
+        snap.boardIds().mapNotNull { id ->
+            snap.boards[id]?.takeIf { it.isNotEmpty() }
+                ?.let { OnlineBoards.Group(id, snap.nameOf(id), it) }
+        }
+    }?.takeIf { it.isNotEmpty() } ?: OnlineBoards.GROUPS
 
 /**
  * 榜单列表：**只铺当前平台**，平台用顶部下拉切换。
@@ -69,17 +86,18 @@ internal fun BoardsList(
 
     Column(Modifier.fillMaxSize()) {
         if (groups.size > 1) {
-            Box(Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.s))
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .clickable { menu = true }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     Text(
                         current?.name.orEmpty(),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -122,50 +140,44 @@ internal fun BoardsList(
             return@Column
         }
 
+        // 导航 V2：榜单清单改为双列渐变卡片，与发现页四宫格 / 精选歌单同一套视觉语言。
         LazyColumn(
-            Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("board-list"),
+            Modifier.fillMaxSize().testTag("board-list"),
             state = listState,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
         ) {
-            current.boards.chunked(3).forEachIndexed { rowIndex, row ->
+            current.boards.chunked(2).forEachIndexed { rowIndex, row ->
                 item(key = "r_${current.source}_$rowIndex") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         row.forEach { board ->
-                            Surface(
-                                shape = RoundedCornerShape(Radius.m),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            val brush = remember(board.source, board.id) {
+                                AppVisual.coverBrush("board-${board.source}-${board.id}")
+                            }
+                            Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 64.dp)
-                                    .clip(RoundedCornerShape(Radius.m))
-                                    .clickable { onOpen(board) },
+                                    .height(84.dp)
+                                    .clip(RoundedCornerShape(Radius.l))
+                                    .background(brush)
+                                    .clickable { onOpen(board) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                             ) {
                                 Column(
-                                    Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
+                                    Modifier.align(Alignment.BottomStart),
                                 ) {
-                                    Box(
-                                        Modifier
-                                            .size(width = 18.dp, height = 3.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary),
-                                    )
-                                    Spacer(Modifier.height(8.dp))
                                     Text(
                                         board.name,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Medium,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
                                     )
                                 }
                             }
                         }
-                        // 补空位，避免最后一行按钮被拉宽
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
