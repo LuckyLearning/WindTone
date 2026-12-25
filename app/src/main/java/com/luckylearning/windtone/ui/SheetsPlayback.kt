@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -68,9 +69,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.playback.SleepTimer
 import com.luckylearning.windtone.ui.theme.glassContainerColor
+import kotlinx.coroutines.launch
 
 /**
  * 播放相关的底部弹层：播放队列、睡眠定时、播放设置（歌词缩放与偏移等）。
@@ -161,6 +166,10 @@ internal fun QueueSheetBody(
     var moreOpen by rememberSaveable { mutableStateOf(false) }
     // 「刚听过」默认收起：不抢队列的位置，要用时展开
     var recentOpen by rememberSaveable { mutableStateOf(false) }
+    // 长队列滚动定位：点标题栏的定位图标平滑滚到当前播放行（与在线长列表同口径）
+    val listState = rememberLazyListState()
+    val listScope = rememberCoroutineScope()
+    val currentIndex = queue.indexOfFirst { it.isCurrent }
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -183,6 +192,23 @@ internal fun QueueSheetBody(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (queue.isNotEmpty()) {
+                IconButton(
+                    onClick = {
+                        if (currentIndex >= 0) {
+                            listScope.launch { listState.animateScrollToItem(currentIndex) }
+                        }
+                    },
+                    enabled = currentIndex >= 0,
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Locate,
+                        contentDescription = stringResource(R.string.queue_locate_current),
+                        tint = if (currentIndex >= 0) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -314,13 +340,22 @@ internal fun QueueSheetBody(
         } else {
             // 固定 420dp 在矮屏（平板横屏 / 车机）会连标题一起越过屏高 70%，
             // 改为「上限 = 屏高 60%」，队列短时按内容收缩。
-            LazyColumn(Modifier.heightIn(max = sheetMaxHeight(0.60f))) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.heightIn(max = sheetMaxHeight(0.60f)),
+            ) {
                 itemsIndexed(queue, key = { _, e -> "${e.index}-${e.mediaId}" }) { _, entry ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
+                            // 当前播放行整行选中背景色（与曲库列表同一口径）
+                            .background(
+                                if (entry.isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                else Color.Transparent,
+                            )
+                            .testTag(if (entry.isCurrent) "queue-row-current" else "queue-row-${entry.index}")
                             .clickable { onJump(entry.index) }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {

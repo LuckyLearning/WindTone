@@ -95,6 +95,7 @@
     <string name="lib_refresh_scope_unset">尚未选择扫描范围，请先到「扫描范围」选择</string>
     <string name="cd_switch_view">切换浏览视图</string>
     <string name="queue_origin_from">来自 %1$s</string>
+    <string name="queue_locate_current">定位到当前播放</string>
     <string name="queue_recent_title">刚听过 · %1$d 首</string>
     <string name="queue_recent_play_next">下一首播放</string>
     <string name="lib_format_filter_title">格式筛选</string>

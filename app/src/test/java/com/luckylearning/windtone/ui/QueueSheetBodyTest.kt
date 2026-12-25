@@ -2,10 +2,12 @@ package com.luckylearning.windtone.ui
 
 import android.net.Uri
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -184,5 +186,60 @@ class QueueSheetBodyTest {
         compose.onAllNodesWithContentDescription("下一首播放")[1].performClick()
         compose.waitForIdle()
         assertEquals("青花瓷", next?.title)
+    }
+
+    @Test
+    fun 定位按钮平滑滚到当前播放行且当前行带选中标记() {
+        val queue = (0 until 30).map { i ->
+            entry(i, "歌曲 ${i + 1}", current = i == 25)
+        }
+        compose.setContent {
+            MusicPlayerTheme {
+                QueueSheetBody(queue = queue)
+            }
+        }
+        compose.waitForIdle()
+        // 初始滚动在顶部，第 26 首（当前播放）不在可见视口内
+        compose.onNodeWithText("歌曲 1").assertIsDisplayed()
+        compose.onNodeWithContentDescription("定位到当前播放").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("歌曲 26").assertIsDisplayed()
+        compose.onNodeWithTag("queue-row-current").assertIsDisplayed()
+    }
+
+    @Test
+    fun 当前播放行带整行选中标记() {
+        compose.setContent {
+            MusicPlayerTheme {
+                QueueSheetBody(
+                    queue = listOf(entry(0, "晴天", current = true), entry(1, "夜曲")),
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("queue-row-current").assertExists()
+        compose.onNodeWithTag("queue-row-1").assertExists()
+    }
+
+    @Test
+    fun 队列无当前曲时定位按钮禁用() {
+        compose.setContent {
+            MusicPlayerTheme {
+                QueueSheetBody(queue = listOf(entry(0, "晴天"), entry(1, "夜曲")))
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("定位到当前播放").assertIsNotEnabled()
+    }
+
+    @Test
+    fun 空队列不显示定位按钮() {
+        compose.setContent {
+            MusicPlayerTheme {
+                QueueSheetBody(queue = emptyList())
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("定位到当前播放").assertDoesNotExist()
     }
 }

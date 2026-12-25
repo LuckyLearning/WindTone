@@ -173,7 +173,7 @@
       <div class="p-body"><div class="p-mid"><div class="p-cover"><svg><use href="#i-note"/></svg></div></div></div>
       <div class="sheet" style="max-height:66%">
         <div class="handle"></div>
-        <div style="display:flex;align-items:center"><div class="sheet-title" style="flex:1">播放队列 <span class="muted" style="font-weight:400;font-size:11px">来自 华语流行精选</span></div><span class="pill">23 首</span></div>
+        <div style="display:flex;align-items:center"><div class="sheet-title" style="flex:1">播放队列 <span class="muted" style="font-weight:400;font-size:11px">来自 华语流行精选</span></div><button class="ibtn" title="定位到当前播放"><svg class="ic ic-20"><use href="#i-locate"/></svg></button><span class="pill">23 首</span></div>
         <div class="q-actions"><button class="btn tonal">打乱顺序</button><button class="btn tonal">存为列表</button><button class="btn tonal">清空</button></div>
         <div class="group-label" style="padding-left:0">刚听过 · 5 首 ▾</div>
         <div class="sheet-list">
@@ -185,7 +185,7 @@
       </div>
     </div>
   </div>
-  <p class="note"><b>组成：</b>标题 + 来源 <code>queue_origin_from</code>；动作行「打乱顺序 / 存为列表 / 清空」（车机折叠到 <code>更多操作</code>）；可折叠「刚听过 · N 首」；当前曲行首复用 <code>NowPlayingBars</code>，非当前曲显示序号；行尾可移除 / 「下一首播放」。队列列表高度上限 60% 屏高。清空会确认（「清空队列」danger 文字）；存为列表走 <code>SaveQueueAsPlaylistDialog</code>。</p>
+  <p class="note"><b>组成：</b>标题 + 来源 <code>queue_origin_from</code>；动作行「打乱顺序 / 存为列表 / 清空」（车机折叠到 <code>更多操作</code>）；可折叠「刚听过 · N 首」；标题栏右侧定位图标（<code>AppIcons.Locate</code>，<code>queue_locate_current</code>）点击平滑滚动到当前播放行（无当前曲时禁用、空队列不显示）；当前曲整行 <code>primaryContainer.copy(alpha = 0.55f)</code> 选中背景色 + 行首 <code>NowPlayingBars</code>，非当前曲显示序号；行尾可移除 / 「下一首播放」。队列列表高度上限 60% 屏高。清空会确认（「清空队列」danger 文字）；存为列表走 <code>SaveQueueAsPlaylistDialog</code>。</p>
 </figure>
 
 <!-- ⑥ 队列空态 -->
