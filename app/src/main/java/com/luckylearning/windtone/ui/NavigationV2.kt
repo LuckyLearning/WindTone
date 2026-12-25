@@ -4,12 +4,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -47,8 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -88,13 +89,6 @@ internal enum class MainTab(val labelRes: Int) {
     MINE(R.string.nav2_tab_mine),
 }
 
-internal fun MainTab.icon(): ImageVector = when (this) {
-    MainTab.DISCOVER -> AppIcons.Explore
-    MainTab.SEARCH -> AppIcons.Search
-    MainTab.LIBRARY -> AppIcons.LibraryMusic
-    MainTab.MINE -> AppIcons.Person
-}
-
 /** 底部常驻四 Tab：手机与车机同一套结构，仅触控区与高度按形态调整。 */
 @Composable
 internal fun BottomTabBar(
@@ -104,53 +98,64 @@ internal fun BottomTabBar(
 ) {
     val car = LocalUiFormFactor.current == UiFormFactor.CAR
     val scheme = MaterialTheme.colorScheme
-    // Ardot 终稿：Tab 栏 78dp（含底部安全区 18dp）；外层已按系统 insets 让位，这里只画内容区。
-    val barHeight = if (car) 72.dp else 60.dp
-    Column(
+    // 悬浮液态玻璃胶囊：去掉图标只留文字，四周留白悬浮在内容之上。
+    val shape = RoundedCornerShape(percent = 50)
+    val barHeight = if (car) 56.dp else 52.dp
+    val clearance = if (car) 8.dp else 10.dp
+    val dark = scheme.background.luminance() < 0.5f
+    val glassTop = if (dark) Color(0xFF2C2F37).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.86f)
+    val glassBottom = if (dark) Color(0xFF15171B).copy(alpha = 0.78f) else Color(0xFFEDF0F5).copy(alpha = 0.80f)
+    val rimTop = if (dark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.92f)
+    val rimBottom = if (dark) Color.White.copy(alpha = 0.05f) else Color(0xFF9AA3B2).copy(alpha = 0.20f)
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxWidth()
-            .height(barHeight)
-            .background(scheme.surface),
+            .padding(start = 16.dp, end = 16.dp, bottom = clearance),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(scheme.outlineVariant.copy(alpha = 0.6f)),
-        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .height(barHeight)
+                .shadow(
+                    elevation = if (dark) 18.dp else 14.dp,
+                    shape = shape,
+                    ambientColor = Color.Black.copy(alpha = if (dark) 0.55f else 0.18f),
+                    spotColor = Color.Black.copy(alpha = if (dark) 0.65f else 0.22f),
+                )
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(glassTop, glassBottom)))
+                .border(1.dp, Brush.verticalGradient(listOf(rimTop, rimBottom)), shape)
+                .padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (tab in MainTab.entries) {
                 val selected = tab == active
-                // 选中色与图标微放大都走全站动效令牌：切 Tab 时不再是硬切色块。
+                // 选中色走全站动效令牌：切 Tab 时不再是硬切色块。
                 val tint by animateColorAsState(
                     targetValue = if (selected) scheme.primary else scheme.onSurfaceVariant,
                     animationSpec = tween(motionMs(AppVisual.Motion.FastMs), easing = AppVisual.Motion.Ease),
                     label = "tab-tint",
                 )
-                val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.08f else 1f,
+                // 选中项在玻璃上再叠一层高光胶囊，像系统分段控件的选中态。
+                val knob by animateColorAsState(
+                    targetValue = if (selected) {
+                        if (dark) Color.White.copy(alpha = 0.15f) else scheme.primary.copy(alpha = 0.12f)
+                    } else {
+                        Color.Transparent
+                    },
                     animationSpec = tween(motionMs(AppVisual.Motion.FastMs), easing = AppVisual.Motion.Ease),
-                    label = "tab-icon-scale",
+                    label = "tab-knob",
                 )
-                val pillAlpha by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0f,
-                    animationSpec = tween(motionMs(AppVisual.Motion.FastMs), easing = AppVisual.Motion.Ease),
-                    label = "tab-pill",
-                )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(Radius.m))
+                        .padding(vertical = 6.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(knob)
                         .pressScale()
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -158,29 +163,9 @@ internal fun BottomTabBar(
                             onClick = { onSelect(tab) },
                         ),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Box(
-                            Modifier
-                                .size(width = 46.dp, height = 30.dp)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(scheme.primary.copy(alpha = 0.12f * pillAlpha)),
-                        )
-                        Icon(
-                            imageVector = tab.icon(),
-                            contentDescription = null,
-                            tint = tint,
-                            modifier = Modifier
-                                .size(if (car) 26.dp else 24.dp)
-                                .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                },
-                        )
-                    }
-                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = stringResource(tab.labelRes),
-                        fontSize = if (car) 12.sp else 10.sp,
+                        fontSize = if (car) 15.sp else 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = tint,
                         maxLines = 1,

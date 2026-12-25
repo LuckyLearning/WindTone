@@ -305,7 +305,6 @@ private fun RecommendTab(
                         onOpenBoard = onOpenOnlineBoard,
                         onRetrySheets = onRetryOnlineSheets,
                         onRetryBoard = onRetryOnlineBoard,
-                        modifier = hp,
                     )
 
                     if (recentAdded.isNotEmpty()) {
@@ -315,7 +314,6 @@ private fun RecommendTab(
                             onPlay = { songs, index -> onPlaySongs(songs, index, recentAddedLabel) },
                             onLongPress = onSongLongPress,
                             onShowAll = onOpenRecentAdded,
-                            modifier = hp,
                         )
                     }
 
