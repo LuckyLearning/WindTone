@@ -408,12 +408,19 @@ class QueueManagerTest {
     }
 
     @Test
-    fun `jumpToQueue 跳转并播放且落库`() {
-        val (m, p) = fixture(listOf(song("A"), song("B"), song("C")))
+    fun `jumpToQueue 跳转并播放且落库且刷新当前行`() {
+        val songs = listOf(song("A"), song("B"), song("C"))
+        val (m, p) = fixture(songs)
+        m.playQueue(songs, 0)
         m.jumpToQueue(2)
         assertTrue(p.events.contains("seekDefault(2)"))
         assertTrue(p.events.contains("play"))
-        assertEquals(1, p.host.persistCount)
+        assertEquals(2, p.host.persistCount)
+        // 队列弹窗保持打开时点行切歌：当前行标记必须立刻跟到新曲
+        assertEquals(3, p.host.entries.size)
+        assertFalse(p.host.entries[0].isCurrent)
+        assertFalse(p.host.entries[1].isCurrent)
+        assertTrue(p.host.entries[2].isCurrent)
     }
 
     @Test

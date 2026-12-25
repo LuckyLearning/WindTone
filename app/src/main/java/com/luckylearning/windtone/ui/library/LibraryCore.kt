@@ -281,6 +281,20 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                 // 这里必须把 libraryLoaded 立起来：不会有任何后续装载了，
                 // 「等曲库就绪」的桌面入口应当立刻得出结论（曲库为空），而不是永远等下去。
                 _library.update { it.copy(scanning = false, statusText = "", libraryLoaded = true) }
+                // 本地无缓存时走不到 applyLibrary，这里把状态与在线曲索引补进内存，
+                // 再刷一次歌单/虚拟列表：否则只在「在线音源」里听过的歌，冷启动后
+                // 「最近播放 / 最常播放 / 我的收藏」全是空的（状态行都在库里，只是内存没算过）。
+                val (states, onlineRows) = withContext(Dispatchers.IO) {
+                    db.songStateDao().all() to db.songDao().onlineVisible()
+                }
+                val stateById = states.associateBy { it.songId }
+                index.replaceStates(states)
+                if (onlineRows.isEmpty()) {
+                    index.clearIds()
+                } else {
+                    index.rebuild(onlineRows.mapNotNull { it.toSong(stateById[it.id]) })
+                }
+                session.playlists.refreshPlaylists()
                 return@launch
             }
             scan(auto = true)

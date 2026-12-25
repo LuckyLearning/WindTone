@@ -212,6 +212,8 @@ class QueueManager(
         c.seekToDefaultPosition(index)
         c.play()
         host.persistQueue()
+        // 弹窗保持打开时点行切歌：不刷新的话当前行高亮 / 定位按钮仍停在上一次播放的曲目
+        refreshQueue()
     }
 
     /**

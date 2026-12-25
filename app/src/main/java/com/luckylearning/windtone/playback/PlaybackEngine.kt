@@ -713,6 +713,8 @@ class PlaybackEngine(
                 consecutiveErrors = 0
             }
             syncCurrentSong()
+            // 自动切歌 / 上一曲下一曲 / 车机媒体键同样要让队列弹窗里的当前行高亮跟随
+            if (!sameItem) queueManager.refreshQueue()
             if (!sameItem) {
                 mediaItem?.mediaId?.takeIf { stats.shouldCountPlay(it) }?.let { stats.recordPlay(it) }
                 aliyunUrlRetried = false
