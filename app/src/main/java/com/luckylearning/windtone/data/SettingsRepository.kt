@@ -104,6 +104,16 @@ class SettingsRepository(val prefs: Prefs) {
         prefs.playerPane = pane.index
     }
 
+    /** 打开应用默认进入播放页（默认关） */
+    fun setOpenPlayerOnLaunch(enabled: Boolean) {
+        prefs.openPlayerOnLaunch = enabled
+    }
+
+    /** 播放页默认进入歌词页（默认关） */
+    fun setDefaultLyricsPane(enabled: Boolean) {
+        prefs.defaultLyricsPane = enabled
+    }
+
     fun setCarMode(enabled: Boolean) {
         prefs.carMode = enabled
     }

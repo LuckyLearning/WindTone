@@ -107,12 +107,14 @@ class PlaybackEngine(
             lyricScale = prefs.lyricScale,
             lyricTapSeeks = prefs.lyricTapSeeks,
             carHideVinyl = prefs.carHideVinyl,
-            playerPane = prefs.playerPane,
+            playerPane = if (prefs.defaultLyricsPane) PlayerPane.LYRICS.index else prefs.playerPane,
             carMode = prefs.carMode,
+            openPlayerOnLaunch = prefs.openPlayerOnLaunch,
+            defaultLyricsPane = prefs.defaultLyricsPane,
             foregroundLogEnabled = prefs.foregroundLogEnabled,
             debugUnlocked = prefs.debugUnlocked,
-            // 首页 V2：手机与车机冷启动统一落 HOME，不再按车载模式跳过首页直接展开播放页
-            playerExpanded = false,
+            // 首页 V2：冷启动统一落 HOME；「打开应用默认进入播放页」开关打开时直接展开播放页
+            playerExpanded = prefs.openPlayerOnLaunch,
             autoResume = prefs.autoResume,
             autoPlayOnBoot = prefs.autoPlayOnBoot,
             queueEndPause = prefs.queueEndPause,
@@ -1541,13 +1543,28 @@ class PlaybackEngine(
         }
     }
 
+    override fun setOpenPlayerOnLaunch(enabled: Boolean) {
+        settings.setOpenPlayerOnLaunch(enabled)
+        _player.update { it.copy(openPlayerOnLaunch = enabled) }
+    }
+
+    override fun setDefaultLyricsPane(enabled: Boolean) {
+        settings.setDefaultLyricsPane(enabled)
+        _player.update { it.copy(defaultLyricsPane = enabled) }
+        // 打开时立即生效：当前若停在其它页，切到歌词页（设置页盖在上面，关掉就能看到）
+        if (enabled && _player.value.playerPane != PlayerPane.LYRICS.index) {
+            setPlayerPane(PlayerPane.LYRICS)
+        }
+    }
+
     // ---------------------------------------------------------------- 播放界面
 
     override fun openPlayer() {
-        // 点播放栏进播放页固定落在**中间的封面页**（PlayerPane.DEFAULT）。
-        // 不归位的话，用户上次滑到歌词页再关掉、下次点开还是歌词页，
-        // 看起来就像「播放页没有封面」—— 这一页本来是最该欢迎人的。
-        if (_player.value.playerPane != PlayerPane.DEFAULT.index) setPlayerPane(PlayerPane.DEFAULT)
+        // 点播放栏进播放页固定落在默认页：默认是中间的封面页（PlayerPane.DEFAULT）；
+        // 打开「播放页默认进入歌词页」后改为歌词页。不归位的话，用户上次滑到别的页
+        // 再关掉、下次点开还停在那页，看起来就像「播放页没有封面」。
+        val entry = PlayerPane.entry(prefs.defaultLyricsPane)
+        if (_player.value.playerPane != entry.index) setPlayerPane(entry)
         _player.update { it.copy(playerExpanded = true) }
         refreshQueue()
     }

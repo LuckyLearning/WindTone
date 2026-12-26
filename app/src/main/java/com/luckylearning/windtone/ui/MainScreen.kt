@@ -70,6 +70,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.res.stringResource
@@ -174,8 +175,18 @@ fun MainScreen(
     // 「设置」被按钮压住点不到（用户实测比亚迪宋 L DM-i）。
     // 旧实现用 `screenWidthDp >= 840` 单独判一次，手机横屏会白让 56dp、车机竖屏反而不让；
     // 现在统一读 LocalUiDensity.dockReserved（PHONE/TABLET = 0，CAR = 56dp）。
+    // 只有真正全屏时才让位车机 Dock；7 分屏 / 小窗本身已落在 Dock 上方，底部不再额外留白。
     val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomSafe = maxOf(navigationBottom, adaptiveDensity().dockReserved)
+    val activity = remember(context) { context.findActivity() }
+    val configuration = LocalConfiguration.current
+    val fullScreenWindow = remember(activity, configuration.screenWidthDp, configuration.screenHeightDp) {
+        isFullScreenWindow(activity)
+    }
+    val bottomSafe = bottomSafePadding(
+        navigationBottom = navigationBottom,
+        dockReserved = adaptiveDensity().dockReserved,
+        fullScreen = fullScreenWindow,
+    )
 
     // ---------------------------------------------------------------- 车载模式
     //
@@ -184,7 +195,6 @@ fun MainScreen(
     // 看起来就像「这个开关没用」——这是本轮重设计的起点，见 docs/design/设计-车载模式.md。
     // 这里直接改 Activity 的方向；Activity 声明了 configChanges，不会重建、不会打断播放。
     val carMode = player.carMode
-    val activity = remember(context) { context.findActivity() }
     LaunchedEffect(carMode) {
         activity?.requestedOrientation = if (carMode) {
             ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
@@ -1452,6 +1462,8 @@ fun MainScreen(
                     onMuteAutoPause = playerVm::setMuteAutoPause,
                     onDefaultPlayMode = playerVm::setDefaultPlayMode,
                     onSkipDisliked = playerVm::setSkipDisliked,
+                    onOpenPlayerOnLaunch = playerVm::setOpenPlayerOnLaunch,
+                    onDefaultLyricsPane = playerVm::setDefaultLyricsPane,
                     onClearStats = lib::clearPlayStats,
                     maintenance = maintenanceReport,
                     onRefreshMaintenance = settings::refreshMaintenanceReport,

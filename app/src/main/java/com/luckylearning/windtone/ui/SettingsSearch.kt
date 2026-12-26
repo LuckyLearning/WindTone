@@ -39,6 +39,8 @@ object SettingsSearchCatalog {
         SettingsSearchEntry(R.string.play_in_background_after_boot, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_boot_bg),
         SettingsSearchEntry(R.string.queue_end_pause_title, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_queue_end_pause),
         SettingsSearchEntry(R.string.mute_auto_pause_title, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_mute_auto_pause),
+        SettingsSearchEntry(R.string.open_player_on_launch_title, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_open_player_on_launch),
+        SettingsSearchEntry(R.string.default_lyrics_pane_title, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_default_lyrics_pane),
         SettingsSearchEntry(R.string.equalizer_and_effects, SettingsPage.PLAYBACK, keywordsRes = R.string.ss_kw_eq),
 
         SettingsSearchEntry(R.string.tap_lyrics_to_seek, SettingsPage.LYRICS, sectionRes = R.string.player_lyrics, keywordsRes = R.string.ss_kw_tap_lyrics),

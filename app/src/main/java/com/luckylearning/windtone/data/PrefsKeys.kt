@@ -74,6 +74,10 @@ internal const val KEY_ONLINE_PLAYLIST_DOWNLOAD_WIFI_ONLY = "online_playlist_dow
 internal const val KEY_LYRICS_PANE = "lyrics_pane_visible"
 /** 播放页中部页序号（0 信息 / 1 图片 / 2 歌词，v1.2.55）。旧布尔键只读作迁移。 */
 internal const val KEY_PLAYER_PANE = "player_pane"
+/** 打开应用默认进入播放页（默认关） */
+internal const val KEY_OPEN_PLAYER_ON_LAUNCH = "open_player_on_launch"
+/** 播放页默认进入歌词页（默认关） */
+internal const val KEY_DEFAULT_LYRICS_PANE = "default_lyrics_pane"
 // ⚠️ 逐字歌词移除后（v1.1.8）有三个键不再读写：`lyric_word_by_word` /
 //    `lyric_sung_color` / `lyric_overlay_sung_color`。它们仍留在老用户的
 //    SharedPreferences 里，**刻意不做清理** —— 为三个死键写迁移代码不划算，

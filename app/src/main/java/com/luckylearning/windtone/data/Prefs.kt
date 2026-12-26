@@ -784,6 +784,20 @@ class Prefs private constructor(context: Context) {
             sp.edit().putInt(KEY_PLAYER_PANE, v).apply()
         }
 
+    /** 打开应用默认进入播放页（默认关） */
+    var openPlayerOnLaunch: Boolean
+        get() = sp.getBoolean(KEY_OPEN_PLAYER_ON_LAUNCH, SettingsDefaults.OPEN_PLAYER_ON_LAUNCH)
+        set(value) {
+            sp.edit().putBoolean(KEY_OPEN_PLAYER_ON_LAUNCH, value).apply()
+        }
+
+    /** 播放页默认进入歌词页（默认关） */
+    var defaultLyricsPane: Boolean
+        get() = sp.getBoolean(KEY_DEFAULT_LYRICS_PANE, SettingsDefaults.DEFAULT_LYRICS_PANE)
+        set(value) {
+            sp.edit().putBoolean(KEY_DEFAULT_LYRICS_PANE, value).apply()
+        }
+
     // ============================================================ 4. 均衡器与音效
 
     /** 均衡器总开关 */

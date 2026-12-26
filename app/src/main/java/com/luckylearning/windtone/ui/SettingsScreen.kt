@@ -329,6 +329,10 @@ fun SettingsScreen(
     onDefaultPlayMode: (PlayMode) -> Unit = {},
     /** 播放时自动跳过不喜欢的歌曲（默认开） */
     onSkipDisliked: (Boolean) -> Unit = {},
+    /** 打开应用默认进入播放页（默认关） */
+    onOpenPlayerOnLaunch: (Boolean) -> Unit = {},
+    /** 播放页默认进入歌词页（默认关） */
+    onDefaultLyricsPane: (Boolean) -> Unit = {},
     onClearStats: () -> Unit,
     maintenance: DataMaintenance.Report?,
     onRefreshMaintenance: () -> Unit,
@@ -555,6 +559,8 @@ fun SettingsScreen(
                             onMuteAutoPause = onMuteAutoPause,
                             onDefaultPlayMode = onDefaultPlayMode,
                             onSkipDisliked = onSkipDisliked,
+                            onOpenPlayerOnLaunch = onOpenPlayerOnLaunch,
+                            onDefaultLyricsPane = onDefaultLyricsPane,
                         )
 
                         SettingsPage.LYRICS -> SettingsLyricsPage(

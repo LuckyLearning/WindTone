@@ -98,6 +98,8 @@ class SettingsDefaultsTest {
         check("lyricTapSeeks", prefs.lyricTapSeeks, SettingsDefaults.LYRIC_TAP_SEEKS)
         check("carHideVinyl", prefs.carHideVinyl, SettingsDefaults.CAR_HIDE_VINYL)
         check("carVoiceDebug", prefs.carVoiceDebug, SettingsDefaults.CAR_VOICE_DEBUG)
+        check("openPlayerOnLaunch", prefs.openPlayerOnLaunch, SettingsDefaults.OPEN_PLAYER_ON_LAUNCH)
+        check("defaultLyricsPane", prefs.defaultLyricsPane, SettingsDefaults.DEFAULT_LYRICS_PANE)
 
         // 桌面悬浮歌词
         check("lyricOverlay", prefs.lyricOverlay, SettingsDefaults.LYRIC_OVERLAY)

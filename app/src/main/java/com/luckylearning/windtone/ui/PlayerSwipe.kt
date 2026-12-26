@@ -216,12 +216,15 @@ internal fun Modifier.playerSwipePages(
     scope: CoroutineScope,
     currentPane: () -> PlayerPane,
     onSettle: (PageSwipe) -> Unit,
+    /** 越过首尾页切歌后归位的目标页；默认图片页，开启「默认进入歌词页」时传歌词页 */
+    skipPane: () -> PlayerPane = { PlayerPane.ART },
 ): Modifier {
     // 每次重组都把最新的 lambda 实例塞进这个 State；pointerInput 里读 .value，
     // 于是既不用把页号写进 key（那会在翻页瞬间重建 pointerInput、丢掉手势状态），
     // 也不会读到第一次组合时的旧值。
     val paneLatest = rememberUpdatedState(currentPane)
     val settleLatest = rememberUpdatedState(onSettle)
+    val skipPaneLatest = rememberUpdatedState(skipPane)
 
     return pointerInput(Unit) {
         val tracker = VelocityTracker()
@@ -306,7 +309,7 @@ internal fun Modifier.playerSwipePages(
                     pendingCommit = commit
                     pendingPane = when (result) {
                         is PageSwipe.To -> result.target
-                        is PageSwipe.Skip -> PlayerPane.ART // 切歌后固定回图片页
+                        is PageSwipe.Skip -> skipPaneLatest.value()
                         PageSwipe.Stay -> paneAtStart
                     }
 

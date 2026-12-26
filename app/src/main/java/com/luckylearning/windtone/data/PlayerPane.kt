@@ -33,5 +33,13 @@ enum class PlayerPane(val index: Int) {
 
         /** 落盘 Int → 枚举；越界一律退回 [DEFAULT]，不抛异常。 */
         fun of(index: Int): PlayerPane = entries.getOrNull(index) ?: DEFAULT
+
+        /**
+         * 进入播放页时停在哪一页。
+         *
+         * 开启「播放页默认进入歌词页」开关时为歌词页；否则保持出厂默认（图片页）。
+         * 切歌归位与冷启动 / 点开播放页共用同一规则，避免出现「点开是歌词、切歌又弹回封面」。
+         */
+        fun entry(defaultLyrics: Boolean): PlayerPane = if (defaultLyrics) LYRICS else DEFAULT
     }
 }

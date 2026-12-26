@@ -515,6 +515,10 @@ data class PlayerUiState(
     val playerPane: Int = SettingsDefaults.PLAYER_PANE,
     /** 车载模式：启动直进播放页 + 播放页 5 秒无操作进入沉浸态 */
     val carMode: Boolean = false,
+    /** 打开应用默认进入播放页（默认关） */
+    val openPlayerOnLaunch: Boolean = SettingsDefaults.OPEN_PLAYER_ON_LAUNCH,
+    /** 播放页默认进入歌词页（默认关） */
+    val defaultLyricsPane: Boolean = SettingsDefaults.DEFAULT_LYRICS_PANE,
     /** 是否记录「前台应用切换」历史（v1.1.29，默认关；记录只写本机文件） */
     val foregroundLogEnabled: Boolean = SettingsDefaults.FOREGROUND_LOG_ENABLED,
     /** 调试分区是否已解锁（v1.1.31，默认隐藏；关于连点 5 次打开） */

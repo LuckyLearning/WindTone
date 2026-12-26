@@ -61,6 +61,8 @@ class SettingsRepositoryTest {
         settings.setOverlayShowTitle(true)
         settings.setPlayerPane(PlayerPane.INFO)
         settings.setCarMode(true)
+        settings.setOpenPlayerOnLaunch(true)
+        settings.setDefaultLyricsPane(true)
 
         assert(!prefs.autoResume)
         assert(prefs.autoPlayOnBoot)
@@ -76,6 +78,8 @@ class SettingsRepositoryTest {
         assert(prefs.lyricOverlayShowTitle)
         assertEquals(PlayerPane.INFO.index, prefs.playerPane)
         assert(prefs.carMode)
+        assert(prefs.openPlayerOnLaunch)
+        assert(prefs.defaultLyricsPane)
     }
 
     // ---------------------------------------------------------------- 夹取返回值

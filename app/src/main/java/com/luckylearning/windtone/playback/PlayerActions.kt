@@ -162,4 +162,10 @@ interface PlayerActions : OverlayActions {
 
     /** 播放时自动跳过不喜欢的歌曲（默认开；关闭后仍保留标记） */
     fun setSkipDisliked(enabled: Boolean)
+
+    /** 打开应用默认进入播放页（默认关；下次冷启动生效） */
+    fun setOpenPlayerOnLaunch(enabled: Boolean)
+
+    /** 播放页默认进入歌词页（默认关；打开时当前页若不在歌词页则立即切过去） */
+    fun setDefaultLyricsPane(enabled: Boolean)
 }

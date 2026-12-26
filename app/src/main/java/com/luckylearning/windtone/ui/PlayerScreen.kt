@@ -681,6 +681,8 @@ fun PlayerScreen(
                             // 读本地视觉锚点，不读 state.playerPane：翻页提交后这一帧
                             // 就能拿到新页号，不会让下一次拖动仍按旧页判定。
                             currentPane = { PlayerPane.of(visualPaneState.intValue) },
+                            // 切歌归位：默认回图片页；开启「播放页默认进入歌词页」后回歌词页
+                            skipPane = { PlayerPane.entry(state.defaultLyricsPane) },
                             onSettle = { result ->
                                 keepAwake()
                                 when (result) {
@@ -691,9 +693,14 @@ fun PlayerScreen(
                                             SwipeSwitch.PREVIOUS -> onPrevious()
                                             SwipeSwitch.NONE -> Unit
                                         }
-                                        // 切歌后回图片页（用户 2026-11-14 拍板）：
-                                        // 换了一首歌，先给新的封面 + 新的那一句。
-                                        selectPane(PlayerPane.ART)
+                                        // 切歌后回默认页（用户 2026-11-14 拍板：默认图片页）：
+                                        // 换了一首歌，先给新的封面 + 新的那一句；
+                                        // 开启「播放页默认进入歌词页」时仍回歌词页。
+                                        if (state.defaultLyricsPane) {
+                                            selectPane(PlayerPane.LYRICS)
+                                        } else {
+                                            selectPane(PlayerPane.ART)
+                                        }
                                     }
                                     PageSwipe.Stay -> Unit
                                 }

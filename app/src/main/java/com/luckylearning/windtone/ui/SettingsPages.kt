@@ -409,6 +409,10 @@ internal fun SettingsPlaybackPage(
     onDefaultPlayMode: (PlayMode) -> Unit = {},
     /** 播放时自动跳过不喜欢的歌曲（默认开） */
     onSkipDisliked: (Boolean) -> Unit = {},
+    /** 打开应用默认进入播放页（默认关） */
+    onOpenPlayerOnLaunch: (Boolean) -> Unit = {},
+    /** 播放页默认进入歌词页（默认关） */
+    onDefaultLyricsPane: (Boolean) -> Unit = {},
 ) {
     var showEq by remember { mutableStateOf(false) }
 
@@ -475,6 +479,24 @@ internal fun SettingsPlaybackPage(
         onCheckedChange = onSkipDisliked,
         onReset = resetAction(player.skipDisliked != SettingsDefaults.SKIP_DISLIKED) {
             onSkipDisliked(SettingsDefaults.SKIP_DISLIKED)
+        },
+    )
+    SwitchRow(
+        title = stringResource(R.string.open_player_on_launch_title),
+        subtitle = stringResource(R.string.open_player_on_launch_sub),
+        checked = player.openPlayerOnLaunch,
+        onCheckedChange = onOpenPlayerOnLaunch,
+        onReset = resetAction(player.openPlayerOnLaunch != SettingsDefaults.OPEN_PLAYER_ON_LAUNCH) {
+            onOpenPlayerOnLaunch(SettingsDefaults.OPEN_PLAYER_ON_LAUNCH)
+        },
+    )
+    SwitchRow(
+        title = stringResource(R.string.default_lyrics_pane_title),
+        subtitle = stringResource(R.string.default_lyrics_pane_sub),
+        checked = player.defaultLyricsPane,
+        onCheckedChange = onDefaultLyricsPane,
+        onReset = resetAction(player.defaultLyricsPane != SettingsDefaults.DEFAULT_LYRICS_PANE) {
+            onDefaultLyricsPane(SettingsDefaults.DEFAULT_LYRICS_PANE)
         },
     )
     // 音频焦点丢失策略（竞品借鉴：Salt Player）：导航播报 / 来电时音乐怎么办。

@@ -578,6 +578,10 @@
     <string name="default_play_mode_shuffle_desc">打乱顺序并循环整队</string>
     <string name="resume_last_playback_on_launch">打开应用继续上次播放</string>
     <string name="continues_from_the_last_position">从上次的进度接着播；关闭后只恢复队列与进度，停在暂停态</string>
+    <string name="open_player_on_launch_title">打开应用默认进入播放页</string>
+    <string name="open_player_on_launch_sub">每次冷启动直接展开播放页，不再先停在发现页；下次启动生效</string>
+    <string name="default_lyrics_pane_title">播放页默认进入歌词页</string>
+    <string name="default_lyrics_pane_sub">进入播放页（点迷你播放条 / 启动直进 / 切歌归位）时直接停在歌词页；关闭时停在封面页</string>
     <string name="play_in_background_after_boot">开机后台播放</string>
     <string name="after_boot_restores_the_last">开机后在后台恢复上次队列并直接播放，不打开主界面（需要系统「开机启动」权限）</string>
     <string name="when_off_boot_does_nothing">关闭时开机不做任何播放入口动作；打开后上车通电即续播，且不弹界面</string>
@@ -1507,6 +1511,8 @@
     <string name="ss_kw_car_mode">车载 车机 car driving</string>
     <string name="ss_kw_bt_auto_car">蓝牙 自动 车机 bluetooth auto car a2dp</string>
     <string name="ss_kw_resume">续播 恢复 上次 auto resume</string>
+    <string name="ss_kw_open_player_on_launch">启动 打开 默认 播放页 首页 launch player open</string>
+    <string name="ss_kw_default_lyrics_pane">默认 歌词页 歌词 播放页 lyrics default</string>
     <string name="ss_kw_default_play_mode">默认 播放方式 顺序 列表循环 单曲循环 随机 default play mode repeat shuffle</string>
     <string name="ss_kw_queue_end_pause">队列 播完 暂停 列表循环 随机 一轮 queue end pause</string>
     <string name="ss_kw_mute_auto_pause">静音 音量 媒体 暂停 mute volume pause</string>
