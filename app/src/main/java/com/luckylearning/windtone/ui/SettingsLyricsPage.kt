@@ -120,6 +120,8 @@ internal fun SettingsLyricsPage(
     onLyricScale: (Float) -> Unit,
     /** 点歌词行是否跳转（默认关，v1.1.23） */
     onLyricTapSeeks: (Boolean) -> Unit,
+    /** 车机播放页歌词页隐藏右侧旋转封面（默认关） */
+    onCarHideVinyl: (Boolean) -> Unit = {},
     /** 打开「桌面悬浮歌词」子页（v1.1.80：它不再与「歌词」平级，收进本页） */
     onOpenOverlay: () -> Unit = {},
     /** 全屏模式的宽度（屏宽百分比，30..100）—— v1.1.20，与单条字幕的宽度分开 */
@@ -140,6 +142,17 @@ internal fun SettingsLyricsPage(
         onValueChange = onLyricScale,
         onReset = resetAction(abs(player.lyricScale - SettingsDefaults.LYRIC_SCALE) > 0.001f) {
             onLyricScale(SettingsDefaults.LYRIC_SCALE)
+        },
+    )
+    // 车机播放页歌词页：隐藏右侧旋转封面，把右侧那半屏让给歌词。
+    // 默认关（保留转盘）；打开后歌词区占满整行，超长句可显示更多内容。
+    SwitchRow(
+        title = stringResource(R.string.car_hide_vinyl_title),
+        subtitle = stringResource(R.string.car_hide_vinyl_sub),
+        checked = player.carHideVinyl,
+        onCheckedChange = onCarHideVinyl,
+        onReset = resetAction(player.carHideVinyl != SettingsDefaults.CAR_HIDE_VINYL) {
+            onCarHideVinyl(SettingsDefaults.CAR_HIDE_VINYL)
         },
     )
     // 点歌词行跳转（v1.1.23，默认关）：车机上歌词要上下拖动，而「可点」会把

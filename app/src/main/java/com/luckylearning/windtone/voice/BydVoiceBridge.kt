@@ -2,6 +2,7 @@ package com.luckylearning.windtone.voice
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -9,6 +10,7 @@ import android.widget.Toast
 import com.luckylearning.windtone.BuildConfig
 import com.luckylearning.windtone.MainActivity
 import com.luckylearning.windtone.MusicApp
+import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.diag.DiagLog
 import com.luckylearning.windtone.playback.PlaybackService
@@ -36,15 +38,32 @@ object VoiceDebugLog {
     }
     private val lines = ArrayDeque<String>()
 
+    /**
+     * 语音调试日志总开关（默认关）。
+     *
+     * 关闭时不记录、不格式化时间、不写诊断日志，避免常驻调试开销；语音控制功能不受影响。
+     * 由 [BydVoiceBridge.setDebugLoggingEnabled] 写入并在启动时从 Prefs 恢复。
+     */
+    @Volatile
+    var enabled: Boolean = false
+        private set
+
+    /** 切换调试开关；关闭时顺带清空已收集的日志（避免旧日志占内存 / 混淆下次排查）。 */
+    fun setEnabled(on: Boolean) {
+        enabled = on
+        if (!on) clear()
+    }
+
     @Synchronized
     fun append(tag: String, msg: String) {
+        if (!enabled) return
         val stamp = fmt.get()?.format(Date()).orEmpty()
         lines.addLast("$stamp [$tag] $msg")
         while (lines.size > MAX) lines.removeFirst()
     }
 
     @Synchronized
-    fun snapshot(): List<String> = lines.toList()
+    fun snapshot(): List<String> = if (!enabled) emptyList() else lines.toList()
 
     @Synchronized
     fun clear() {
@@ -96,7 +115,10 @@ object BydVoiceBridge {
         val map = extrasToMap(extras)
         VoiceDebugLog.append("收到", "action=${action ?: "(无)"}")
         if (map.isNotEmpty()) VoiceDebugLog.append("参数", BydVoiceProtocol.summarizeExtras(map))
-        DiagLog.log("VOICE", "收到 action=${action ?: "(无)"}")
+        diag("收到 action=${action ?: "(无)"}")
+        // 记录语音指令到达时的媒体音量：若之后听到的音量与设置不一致，
+        // 可凭「语音指令前」与「起播后」两条记录判断是小迪改了系统音量还是本应用问题。
+        logMediaVolume(app, "语音指令前")
 
         register(app)
 
@@ -133,7 +155,7 @@ object BydVoiceBridge {
                 executorFor(musicApp).execute(command)
             }.onFailure {
                 VoiceDebugLog.append("执行失败", it.message ?: it.javaClass.simpleName)
-                DiagLog.log("VOICE", "执行失败 ${it.javaClass.simpleName}")
+                diag("执行失败 ${it.javaClass.simpleName}")
             }
         }
     }
@@ -146,7 +168,16 @@ object BydVoiceBridge {
             val engine = container.playback
             val created = BydVoiceExecutor(
                 actions = object : BydVoiceActions<Song> {
-                    override fun playQueue(queue: List<Song>, startIndex: Int) = engine.playQueue(queue, startIndex)
+                    override fun playQueue(queue: List<Song>, startIndex: Int) {
+                        engine.playQueue(queue, startIndex)
+                        // 起播 1.5 秒后再记一次音量（覆盖小迪说「好了…」前后改系统音量的情况）
+                        if (VoiceDebugLog.enabled) {
+                            Handler(Looper.getMainLooper()).postDelayed(
+                                { logMediaVolume(app, "语音起播 ${queue.size} 首后") },
+                                1500L,
+                            )
+                        }
+                    }
                     override fun playShuffled(songs: List<Song>) = engine.playShuffled(songs)
                     override fun play() {
                         if (hasQueue(app)) engine.play() else engine.startPlaybackInBackground()
@@ -163,11 +194,22 @@ object BydVoiceBridge {
                 favorites = { loadFavorites(container.db) },
                 titleOf = { it.title },
                 artistOf = { it.artistOrUnknown },
-                onLog = { msg ->
-                    VoiceDebugLog.append("执行", msg)
-                    DiagLog.log("VOICE", msg)
+                // 本地曲库没命中时的在线兜底（本地优先）；未导入音源脚本时它会安静返回空列表
+                onlineSearch = { keyword, artist ->
+                    VoiceOnlineSearch.search(app, keyword, artist) { msg ->
+                        if (VoiceDebugLog.enabled) {
+                            VoiceDebugLog.append("在线", msg)
+                            diag(msg)
+                        }
+                    }
                 },
-                onNotFound = { name -> showToast(app, "没有找到「$name」") },
+                onLog = { msg ->
+                    if (VoiceDebugLog.enabled) {
+                        VoiceDebugLog.append("执行", msg)
+                        diag(msg)
+                    }
+                },
+                onNotFound = { name -> showToast(app, "没有找到「$name」，未开始播放") },
             )
             executorRef = created
             return created
@@ -301,6 +343,31 @@ object BydVoiceBridge {
 
     fun isCarBuild(): Boolean = BuildConfig.BYD_IOT
 
+    /** 语音调试日志是否开启（设置页开关状态） */
+    fun isDebugLoggingEnabled(): Boolean = VoiceDebugLog.enabled
+
+    /**
+     * 开关车机语音调试日志：落盘到 [Prefs.carVoiceDebug] 并立即生效。
+     *
+     * 关闭时清空已收集日志并停止后续记录；语音点歌 / 控制链路始终正常，不受此开关影响。
+     */
+    fun setDebugLoggingEnabled(context: Context, enabled: Boolean) {
+        runCatching {
+            val app = context.applicationContext
+            Prefs(app).carVoiceDebug = enabled
+            VoiceDebugLog.setEnabled(enabled)
+            if (enabled) {
+                VoiceDebugLog.append("调试", "已开启语音调试日志")
+                DiagLog.log("VOICE", "语音调试已开启")
+            }
+        }
+    }
+
+    /** 只在调试开关开启时写诊断包里的 VOICE 流水，避免常驻诊断开销 */
+    private fun diag(msg: String) {
+        if (VoiceDebugLog.enabled) DiagLog.log("VOICE", msg)
+    }
+
     // ------------------------------------------------------------ 工具
 
     private fun launchMainUi(context: Context) {
@@ -319,8 +386,22 @@ object BydVoiceBridge {
     private fun showToast(context: Context, text: String) {
         runCatching {
             Handler(Looper.getMainLooper()).post {
-                runCatching { Toast.makeText(context.applicationContext, text, Toast.LENGTH_SHORT).show() }
+                runCatching { Toast.makeText(context.applicationContext, text, Toast.LENGTH_LONG).show() }
             }
+        }
+    }
+
+    /** 读当前媒体音量并写进语音调试日志 / 诊断日志（只读，不修改系统音量） */
+    private fun logMediaVolume(context: Context, stage: String) {
+        if (!VoiceDebugLog.enabled) return
+        runCatching {
+            val am = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                ?: return
+            val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            val msg = "$stage：媒体音量 $cur/$max"
+            VoiceDebugLog.append("音量", msg)
+            diag("音量 $msg")
         }
     }
 

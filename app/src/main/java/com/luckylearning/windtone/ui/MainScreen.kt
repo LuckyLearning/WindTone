@@ -1445,6 +1445,7 @@ fun MainScreen(
                     overlayHealth = overlayHealth,
                     onLyricScale = playerVm::setLyricScale,
                     onLyricTapSeeks = playerVm::setLyricTapSeeks,
+                    onCarHideVinyl = playerVm::setCarHideVinyl,
                     onAutoResume = playerVm::setAutoResume,
                     onAutoPlayOnBoot = playerVm::setAutoPlayOnBoot,
                     onQueueEndPause = playerVm::setQueueEndPause,

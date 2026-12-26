@@ -38,10 +38,14 @@ internal const val KEY_MUTE_AUTO_PAUSE = "mute_auto_pause"
 internal const val KEY_DEFAULT_PLAY_MODE = "default_play_mode"
 /** 播放时自动跳过不喜欢的歌曲（默认开） */
 internal const val KEY_SKIP_DISLIKED = "skip_disliked"
+/** 车机语音调试开关（默认关；开启后才记录语音调试日志） */
+internal const val KEY_CAR_VOICE_DEBUG = "car_voice_debug"
 
 // ---- 3. 播放页歌词 ----
 internal const val KEY_LYRIC_SCALE = "lyric_scale"
 internal const val KEY_LYRIC_TAP_SEEKS = "lyric_tap_seeks"
+/** 车机播放页歌词页隐藏右侧旋转封面，让歌词占满宽度（默认关） */
+internal const val KEY_CAR_HIDE_VINYL = "car_hide_vinyl"
 internal const val KEY_OVERLAY_HANDLES = "overlay_handles"
 internal const val KEY_OVERLAY_HANDLE_COLLAPSE = "overlay_handle_collapse"
 internal const val KEY_OVERLAY_HANDLE_PLAY_PAUSE = "overlay_handle_play_pause"

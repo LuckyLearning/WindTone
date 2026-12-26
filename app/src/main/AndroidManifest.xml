@@ -125,6 +125,11 @@
             · 分屏后窗口宽度可能只剩三成（约 384dp），界面必须能降级
               —— 判据在 `FormFactor.resolve`（宽 < 600dp 的车机窗口按手机版式渲染）；
             · 三分宽时不做任何降级就会出现「208dp 侧栏 + 176dp 内容」的不可用状态。
+
+          ⚠️ 2026-12-26 补充：这条元数据只能让应用出现在「7 分屏」（七成宽）选择器；
+            比亚迪「3 分屏」（三成宽）的可选列表由系统框架
+            `BydSmartWmPolicy.getPrimaryActivityList()` 白名单控制，
+            应用侧没有可声明的清单/权限能自行加入（需系统更新开放，或 root/LSPosed 改框架）。
         -->
         <meta-data
             android:name="BYD_SUPPORT_SPLIT_ACTIVITY"

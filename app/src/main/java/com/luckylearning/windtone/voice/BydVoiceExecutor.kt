@@ -5,12 +5,13 @@ package com.luckylearning.windtone.voice
  *
  * 职责：
  *  - 按 [VoiceCommand.type] 调用 [BydVoiceActions]（生产环境适配到 [PlaybackEngine]）；
- *  - 点歌时用 [VoiceSearch] 在曲库里排序命中，并起播整组命中曲目（第一首是最佳匹配）；
+ *  - 点歌时先用 [VoiceSearch] 在**本地曲库**排序命中并起播；
+ *    本地完全没有命中且注入的 [onlineSearch] 可用时，再查在线曲库（本地优先）；
  *  - 同一句点歌指令 2 秒内只执行一次（车机常连发两条相同广播，避免播两遍）；
  *  - 把关键步骤交给 [onLog]，找不到歌时回调 [onNotFound]（生产环境弹一句提示）。
  *
- * 线程：由调用方在单线程（主线程）作用域串行调用；[corpus] / [favorites] 是 suspend，
- * 由生产实现切到数据库线程或由 Room 自行调度。
+ * 线程：由调用方在单线程（主线程）作用域串行调用；[corpus] / [favorites] / [onlineSearch]
+ * 是 suspend，由生产实现切到数据库线程、网络线程或由 Room 自行调度。
  */
 interface BydVoiceActions<T> {
     fun playQueue(queue: List<T>, startIndex: Int)
@@ -29,6 +30,11 @@ class BydVoiceExecutor<T>(
     private val favorites: suspend () -> List<T>,
     private val titleOf: (T) -> String,
     private val artistOf: (T) -> String,
+    /**
+     * 本地曲库没命中时的在线兜底：返回已经按匹配度排序好的候选（首个即最佳匹配）。
+     * 没接在线能力 / 没导入音源时返回空列表；null 表示不启用在线的场景（如纯单测）。
+     */
+    private val onlineSearch: (suspend (keyword: String?, artist: String?) -> List<T>)? = null,
     private val now: () -> Long = { System.currentTimeMillis() },
     private val onLog: (String) -> Unit = {},
     private val onNotFound: (String) -> Unit = {},
@@ -68,14 +74,32 @@ class BydVoiceExecutor<T>(
 
         val songs = corpus()
         val hits = VoiceSearch.rank(songs, keyword, artist, titleOf, artistOf)
-        if (hits.isEmpty()) {
-            onLog("未找到：$name${if (artist.isEmpty()) "" else " / $artist"}")
-            onNotFound(name)
+        if (hits.isNotEmpty()) {
+            val first = titleOf(hits.first())
+            onLog("匹配 ${hits.size} 首，起播《$first》")
+            actions.playQueue(hits, 0)
             return
         }
-        val first = titleOf(hits.first())
-        onLog("匹配 ${hits.size} 首，起播《$first》")
-        actions.playQueue(hits, 0)
+
+        // 本地优先：只有本地一首都没命中才查在线，避免「本地有却去播在线」
+        val online = onlineSearch
+        if (online != null) {
+            onLog("本地未命中：$name${if (artist.isEmpty()) "" else " / $artist"}，尝试在线搜索")
+            val onlineHits = runCatching {
+                online(keyword.ifEmpty { null }, artist.ifEmpty { null })
+            }.onFailure {
+                onLog("在线搜索异常：${it.message ?: it.javaClass.simpleName}")
+            }.getOrDefault(emptyList())
+            if (onlineHits.isNotEmpty()) {
+                val first = titleOf(onlineHits.first())
+                onLog("在线匹配 ${onlineHits.size} 首，起播《$first》")
+                actions.playQueue(onlineHits, 0)
+                return
+            }
+        }
+
+        onLog("未找到：$name${if (artist.isEmpty()) "" else " / $artist"}")
+        onNotFound(name)
     }
 
     private suspend fun playFavorite() {

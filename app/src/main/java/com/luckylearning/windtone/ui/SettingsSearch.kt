@@ -42,6 +42,7 @@ object SettingsSearchCatalog {
         SettingsSearchEntry(R.string.equalizer_and_effects, SettingsPage.PLAYBACK, keywordsRes = R.string.ss_kw_eq),
 
         SettingsSearchEntry(R.string.tap_lyrics_to_seek, SettingsPage.LYRICS, sectionRes = R.string.player_lyrics, keywordsRes = R.string.ss_kw_tap_lyrics),
+        SettingsSearchEntry(R.string.car_hide_vinyl_title, SettingsPage.LYRICS, sectionRes = R.string.player_lyrics, keywordsRes = R.string.ss_kw_car_hide_vinyl),
         SettingsSearchEntry(R.string.home_screen_floating_lyrics, SettingsPage.OVERLAY, sectionRes = R.string.floating_lyrics, keywordsRes = R.string.ss_kw_home_overlay),
         SettingsSearchEntry(R.string.floating_lyrics, SettingsPage.OVERLAY, keywordsRes = R.string.ss_kw_floating),
 

@@ -150,6 +150,9 @@ class SettingsRepositoryTest {
 
         settings.setLyricTapSeeks(true)
         assert(prefs.lyricTapSeeks)
+
+        settings.setCarHideVinyl(true)
+        assert(prefs.carHideVinyl)
     }
 
     @Test

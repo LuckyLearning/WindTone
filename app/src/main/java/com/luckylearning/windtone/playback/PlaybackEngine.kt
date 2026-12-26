@@ -106,6 +106,7 @@ class PlaybackEngine(
         PlayerUiState(
             lyricScale = prefs.lyricScale,
             lyricTapSeeks = prefs.lyricTapSeeks,
+            carHideVinyl = prefs.carHideVinyl,
             playerPane = prefs.playerPane,
             carMode = prefs.carMode,
             foregroundLogEnabled = prefs.foregroundLogEnabled,
@@ -1638,6 +1639,12 @@ class PlaybackEngine(
     override fun setLyricTapSeeks(enabled: Boolean) {
         prefs.lyricTapSeeks = enabled
         _player.update { it.copy(lyricTapSeeks = enabled) }
+    }
+
+    /** 车机播放页歌词页隐藏右侧旋转封面（默认关）：只影响歌词页布局，不改播放状态 */
+    override fun setCarHideVinyl(hidden: Boolean) {
+        settings.setCarHideVinyl(hidden)
+        _player.update { it.copy(carHideVinyl = hidden) }
     }
 
     /** 导出用的原始歌词：带双语副行（v1.2.2 起显示也固定为中英都显示） */

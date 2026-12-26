@@ -5,6 +5,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.SettingsDefaults
+import com.luckylearning.windtone.diag.DiagLog
 import com.luckylearning.windtone.lyrics.LockScreenLyricPublisher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -250,6 +251,12 @@ object TrackVolume {
         if (duckFactor == target) return
         duckFactor = target
         setVolumeNow(currentPlaybackFactor())
+        // 诊断：把「焦点让行降到 20% / 焦点归还恢复」写进诊断日志，
+        // 车上反馈「语音点歌后音量变了」时能分清是应用降音还是系统媒体音量被改。
+        // 只在车机语音调试开关开启时记录，平时不产生任何诊断开销。
+        if (com.luckylearning.windtone.voice.VoiceDebugLog.enabled) {
+            DiagLog.log("VOLUME", if (value) "焦点让行：播放器音量 ×0.2" else "焦点归还：恢复播放器音量")
+        }
     }
 
     /**

@@ -541,9 +541,31 @@ private fun BydVoiceDebugSection() {
     if (!BuildConfig.BYD_IOT) return
     val context = LocalContext.current
     var input by rememberSaveable { mutableStateOf("") }
+    // 开关默认关：关闭时不记录任何语音调试日志、不附加音量采样；开启后才收集日志。
+    var debugEnabled by rememberSaveable { mutableStateOf(BydVoiceBridge.isDebugLoggingEnabled()) }
     var logs by remember { mutableStateOf(BydVoiceBridge.recentLogs()) }
 
     SectionTitle(stringResource(R.string.car_voice_debug_title))
+    SwitchRow(
+        title = stringResource(R.string.car_voice_debug_switch_title),
+        subtitle = stringResource(R.string.car_voice_debug_switch_sub),
+        checked = debugEnabled,
+        onCheckedChange = { on ->
+            debugEnabled = on
+            BydVoiceBridge.setDebugLoggingEnabled(context, on)
+            logs = BydVoiceBridge.recentLogs()
+        },
+    )
+    if (!debugEnabled) {
+        Text(
+            text = stringResource(R.string.car_voice_debug_off_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        return
+    }
     Text(
         text = stringResource(R.string.car_voice_debug_pkg, context.packageName),
         style = MaterialTheme.typography.bodySmall,

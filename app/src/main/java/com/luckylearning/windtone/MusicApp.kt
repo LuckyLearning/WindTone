@@ -105,6 +105,10 @@ class MusicApp : Application() {
         com.luckylearning.windtone.diag.HomeLoadTrace.mark("app:onCreate-done")
         // 车机版：启动即向小迪注册一次「可控制音乐应用」（普通包内部直接返回，不做任何事）
         step("byd-voice") { com.luckylearning.windtone.voice.BydVoiceBridge.register(this) }
+        // 车机语音调试开关：默认关，开启后才记录语音调试日志（不记录则不产生任何日志开销）
+        step("byd-voice-debug") {
+            com.luckylearning.windtone.voice.VoiceDebugLog.setEnabled(Prefs(this).carVoiceDebug)
+        }
     }
 
     /**

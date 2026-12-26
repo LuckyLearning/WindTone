@@ -39,6 +39,22 @@ object SettingsDefaults {
     const val LYRIC_SCALE = 1.0f
     /** 点击歌词行是否跳转进度：默认关闭（拖动歌词找人声段落时误跳很烦） */
     const val LYRIC_TAP_SEEKS = false
+    /**
+     * 车机播放页歌词页是否隐藏右侧旋转黑胶（默认关）。
+     *
+     * 打开后歌词区占满整行宽度，适合车机上想多显示歌词、或嫌转盘挡视线的用户；
+     * 手机版式本来就没有右侧黑胶，不受此开关影响。
+     */
+    const val CAR_HIDE_VINYL = false
+
+    /**
+     * 车机语音调试日志开关（默认关）。
+     *
+     * 关闭时不记录任何语音调试日志（`VoiceDebugLog` / `DiagLog` 的 VOICE、VOLUME 标签），
+     * 也不在语音指令后附加音量采样；语音点歌 / 控制功能本身不受影响。
+     * 车机上需要排查小迪语音链路时再到「设置 → 播放 → 车机语音调试」打开。
+     */
+    const val CAR_VOICE_DEBUG = false
 
     /**
      * 播放页中部的页序号（0 歌曲信息 / 1 图片 + 单行歌词 / 2 歌词）。

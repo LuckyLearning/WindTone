@@ -451,6 +451,13 @@ class Prefs private constructor(context: Context) {
             sp.edit().putBoolean(KEY_HOLD_FOCUS_WHEN_PAUSED, value).apply()
         }
 
+    /** 车机语音调试日志开关（默认关；开启后才记录语音调试日志） */
+    var carVoiceDebug: Boolean
+        get() = sp.getBoolean(KEY_CAR_VOICE_DEBUG, SettingsDefaults.CAR_VOICE_DEBUG)
+        set(value) {
+            sp.edit().putBoolean(KEY_CAR_VOICE_DEBUG, value).apply()
+        }
+
     /** 音效按输出设备自动挂档总开关（默认关） */
     var deviceSchemeEnabled: Boolean
         get() = sp.getBoolean(KEY_DEVICE_SCHEME_ENABLED, SettingsDefaults.DEVICE_SCHEME_ENABLED)
@@ -740,6 +747,13 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_LYRIC_TAP_SEEKS, SettingsDefaults.LYRIC_TAP_SEEKS)
         set(value) {
             sp.edit().putBoolean(KEY_LYRIC_TAP_SEEKS, value).apply()
+        }
+
+    /** 车机播放页歌词页隐藏右侧旋转封面（默认关） */
+    var carHideVinyl: Boolean
+        get() = sp.getBoolean(KEY_CAR_HIDE_VINYL, SettingsDefaults.CAR_HIDE_VINYL)
+        set(value) {
+            sp.edit().putBoolean(KEY_CAR_HIDE_VINYL, value).apply()
         }
 
     /**

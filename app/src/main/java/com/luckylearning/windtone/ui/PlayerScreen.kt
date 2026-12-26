@@ -748,10 +748,11 @@ fun PlayerScreen(
                                     modifier = Modifier.fillMaxSize(),
                                 )
 
-                                PlayerPane.LYRICS -> if (layoutSpec.vinylAlongsideLyrics) {
+                                PlayerPane.LYRICS -> if (layoutSpec.vinylAlongsideLyrics && !state.carHideVinyl) {
                                     // 车机（v1.1.44）：左歌词、右唱片，两者同时在场。
                                     // 宽屏上信息密度最高：歌词占主视区（瞄一眼就能读），
-                                    // 唱片在右侧做视觉锚点。
+                                    // 唱片在右侧做视觉锚点。用户打开「隐藏右侧旋转封面」
+                                    // （state.carHideVinyl）时走下面的单列分支，歌词占满整行。
                                     Row(
                                         modifier = Modifier.fillMaxSize(),
                                         verticalAlignment = Alignment.CenterVertically,

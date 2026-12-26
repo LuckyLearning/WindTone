@@ -68,6 +68,7 @@ class BydVoiceExecutorTest {
         actions: FakeActions = FakeActions(),
         corpus: suspend () -> List<Track> = { library },
         favorites: suspend () -> List<Track> = { this.favorites },
+        onlineSearch: (suspend (keyword: String?, artist: String?) -> List<Track>)? = null,
         now: () -> Long = { 1_000L },
         logs: MutableList<String> = mutableListOf(),
         notFound: MutableList<String> = mutableListOf(),
@@ -77,6 +78,7 @@ class BydVoiceExecutorTest {
         favorites = favorites,
         titleOf = Track::title,
         artistOf = Track::artist,
+        onlineSearch = onlineSearch,
         now = now,
         onLog = { logs += it },
         onNotFound = { notFound += it },
@@ -102,6 +104,103 @@ class BydVoiceExecutorTest {
 
         assertTrue(actions.queued.isEmpty())
         assertEquals(listOf("不存在"), notFound)
+    }
+
+    @Test
+    fun `本地命中时不会触发在线搜索`() = runBlocking {
+        val actions = FakeActions()
+        var onlineCalls = 0
+        build(
+            actions,
+            onlineSearch = { _, _ ->
+                onlineCalls++
+                listOf(Track("在线翻唱", "某人"))
+            },
+        ).execute(VoiceCommand(VoiceCommandType.SearchPlay, "稻香", "周杰伦"))
+
+        assertEquals("本地有结果时不应请求在线", 0, onlineCalls)
+        assertEquals("稻香", actions.queued.single().first.first().title)
+    }
+
+    @Test
+    fun `本地未命中时走在线搜索并起播`() = runBlocking {
+        val actions = FakeActions()
+        val logs = mutableListOf<String>()
+        val notFound = mutableListOf<String>()
+        var seenKeyword: String? = null
+        var seenArtist: String? = null
+        val onlineHits = listOf(Track("天地龙鳞", "王力宏"), Track("天地龙鳞 (Live)", "王力宏"))
+        build(
+            actions,
+            onlineSearch = { kw, ar ->
+                seenKeyword = kw
+                seenArtist = ar
+                onlineHits
+            },
+            logs = logs,
+            notFound = notFound,
+        ).execute(VoiceCommand(VoiceCommandType.SearchPlay, "天地龙鳞", "王力宏"))
+
+        assertEquals("天地龙鳞", seenKeyword)
+        assertEquals("王力宏", seenArtist)
+        assertEquals(onlineHits, actions.queued.single().first)
+        assertEquals(0, actions.queued.single().second)
+        assertTrue(notFound.isEmpty())
+        assertTrue(logs.any { it.contains("在线匹配 2 首") })
+    }
+
+    @Test
+    fun `只给歌手时也把歌手传给在线搜索`() = runBlocking {
+        val actions = FakeActions()
+        var seenKeyword: String? = "unset"
+        var seenArtist: String? = null
+        build(
+            actions,
+            onlineSearch = { kw, ar ->
+                seenKeyword = kw
+                seenArtist = ar
+                listOf(Track("老男孩", "筷子兄弟"))
+            },
+        ).execute(VoiceCommand(VoiceCommandType.SearchPlay, keyword = null, artist = "筷子兄弟"))
+
+        assertNull(seenKeyword)
+        assertEquals("筷子兄弟", seenArtist)
+        assertEquals(listOf("老男孩"), actions.queued.single().first.map { it.title })
+    }
+
+    @Test
+    fun `在线也没命中时回调未找到且不起播`() = runBlocking {
+        val actions = FakeActions()
+        val notFound = mutableListOf<String>()
+        val logs = mutableListOf<String>()
+        build(
+            actions,
+            onlineSearch = { _, _ -> emptyList() },
+            logs = logs,
+            notFound = notFound,
+        ).execute(VoiceCommand(VoiceCommandType.SearchPlay, "不存在", "无人"))
+
+        assertTrue(actions.queued.isEmpty())
+        assertEquals(listOf("不存在"), notFound)
+        assertTrue(logs.any { it.contains("本地未命中") })
+        assertTrue(logs.any { it.contains("未找到") })
+    }
+
+    @Test
+    fun `在线搜索抛异常时按未找到处理不崩溃`() = runBlocking {
+        val actions = FakeActions()
+        val notFound = mutableListOf<String>()
+        val logs = mutableListOf<String>()
+        build(
+            actions,
+            onlineSearch = { _, _ -> throw IllegalStateException("网络断开") },
+            logs = logs,
+            notFound = notFound,
+        ).execute(VoiceCommand(VoiceCommandType.SearchPlay, "夜曲", "周杰伦"))
+
+        assertTrue(actions.queued.isEmpty())
+        assertEquals(listOf("夜曲"), notFound)
+        assertTrue(logs.any { it.contains("在线搜索异常") })
     }
 
     @Test

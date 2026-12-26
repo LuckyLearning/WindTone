@@ -315,6 +315,8 @@ fun SettingsScreen(
     onLyricScale: (Float) -> Unit,
     /** 点歌词行是否跳转（默认关，v1.1.23） */
     onLyricTapSeeks: (Boolean) -> Unit,
+    /** 车机播放页歌词页隐藏右侧旋转封面（默认关） */
+    onCarHideVinyl: (Boolean) -> Unit = {},
     /** 「打开应用继续上次播放」：冷启动恢复队列后是否自动起播 —— v1.1.16 */
     onAutoResume: (Boolean) -> Unit,
     /** 开机后台起播（v1.1.24） */
@@ -560,6 +562,7 @@ fun SettingsScreen(
                             style = overlay,
                             onLyricScale = onLyricScale,
                             onLyricTapSeeks = onLyricTapSeeks,
+                            onCarHideVinyl = onCarHideVinyl,
                             onOpenOverlay = { page = SettingsPage.OVERLAY },
                         )
 

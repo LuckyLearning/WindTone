@@ -503,6 +503,8 @@ data class PlayerUiState(
     val lyricScale: Float = 1f,
     /** 点击歌词行是否跳转（默认关，v1.1.23） */
     val lyricTapSeeks: Boolean = SettingsDefaults.LYRIC_TAP_SEEKS,
+    /** 车机播放页歌词页隐藏右侧旋转封面，让歌词占满宽度（默认关） */
+    val carHideVinyl: Boolean = SettingsDefaults.CAR_HIDE_VINYL,
     /**
      * 双语歌词显示模式：0 中英都显示 / 1 只显示中文 / 2 只显示英文（v1.1.18）。
      *

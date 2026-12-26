@@ -665,6 +665,8 @@
     <string name="min">%1$s 分钟</string>
     <string name="player_lyrics">播放页歌词</string>
     <string name="lyric_text_size_x">歌词字号 %1$sx</string>
+    <string name="car_hide_vinyl_title">隐藏右侧旋转封面</string>
+    <string name="car_hide_vinyl_sub">开启后车机播放页歌词页不显示右侧转动的唱片，歌词区占满整行宽度（手机版式不受影响）</string>
     <string name="tap_lyrics_to_seek">点击歌词跳转</string>
     <string name="tapping_a_line_seeks_to">点某一句歌词直接跳到那一句；拖动歌词时也可能被误判成点击</string>
     <string name="off_recommended_lyrics_only_scroll">关闭（推荐）：歌词只能上下拖动，播放进度不会被误触改动；长按校准偏移仍可用</string>
@@ -1511,6 +1513,7 @@
     <string name="ss_kw_boot_bg">开机 自启 boot background</string>
     <string name="ss_kw_eq">均衡器 音效 EQ equalizer 低音 混响 ReplayGain</string>
     <string name="ss_kw_tap_lyrics">点歌词 跳转 seek</string>
+    <string name="ss_kw_car_hide_vinyl">封面 唱片 黑胶 转盘 歌词 空间 vinyl cover</string>
     <string name="ss_kw_home_overlay">悬浮 桌面歌词 overlay floating</string>
     <string name="ss_kw_floating">悬浮歌词 overlay</string>
     <string name="ss_kw_playback_stats">播放统计 stats</string>
@@ -2504,6 +2507,9 @@
     <string name="home_source_online">在线</string>
     <!-- 车机语音（比亚迪小迪）调试区：仅 -PbydIot=true 车机版显示 -->
     <string name="car_voice_debug_title">车机语音调试</string>
+    <string name="car_voice_debug_switch_title">开启调试记录</string>
+    <string name="car_voice_debug_switch_sub">默认关闭：不记录语音调试日志，也不会在语音指令后附加音量采样。开启后才记录语音指令、在线搜索与音量日志；语音点歌与控制功能始终正常，不受此开关影响</string>
+    <string name="car_voice_debug_off_hint">调试记录已关闭。需要排查小迪语音问题时打开上方开关，再复现问题并点「刷新」查看日志。</string>
     <string name="car_voice_debug_pkg">当前包名：%1$s（车机版已伪装为网易云车机版白名单包名）</string>
     <string name="car_voice_debug_input_label">模拟点歌</string>
     <string name="car_voice_debug_placeholder">歌名-歌手，如：稻香-周杰伦</string>

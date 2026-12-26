@@ -113,6 +113,9 @@ interface PlayerActions : OverlayActions {
     /** 点歌词行是否跳转（默认关） */
     fun setLyricTapSeeks(enabled: Boolean)
 
+    /** 车机播放页歌词页是否隐藏右侧旋转封面（默认关；隐藏后歌词占满整行宽度） */
+    fun setCarHideVinyl(hidden: Boolean)
+
     /**
      * 双语歌词显示模式：0 中英都显示 / 1 只显示中文 / 2 只显示英文（v1.1.18）。
      * 只影响显示；歌词文件与导出不受影响。

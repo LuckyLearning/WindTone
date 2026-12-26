@@ -11,7 +11,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,7 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,11 +55,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.R
@@ -136,10 +131,42 @@ fun LyricsPane(
 }
 
 /**
- * 车载模式歌词放大系数。手机正文 15.5sp × 1.5 ≈ 23sp、当前行 17.5sp × 1.5 ≈ 26sp，
+ * 车载模式歌词放大系数。手机正文 15.5sp × 1.5 ≈ 23sp、当前行 21sp × 1.5 ≈ 31.5sp，
  * 与效果图 ㊲「车机歌词明显大于手机」的意图一致，同时不至于大到一行放不下几个字。
  */
 private const val CAR_LYRIC_BOOST = 1.5f
+
+/** 非当前句基础字号（sp，再乘用户字号 scale）：15.5 × 1.5 ≈ 23sp（车机） */
+private const val BASE_LYRIC_FONT_SP = 15.5f
+
+/**
+ * 当前句统一字号（sp，再乘用户字号 scale）。
+ *
+ * 固定为 15.5 的约 1.35 倍（车机 21 × 1.5 ≈ 31.5sp）：每句当前歌词的字号
+ * 完全一致，彻底消除「按句长动态收缩」造成的行间大小不一。刻意比历史上的
+ * 28sp 小一些，避免长句统一放到 28sp 后折成多行、行高变化过大。
+ */
+private const val ACTIVE_LYRIC_FONT_SP = 21f
+
+/**
+ * 当前句相对视口正中向上提的行数。
+ *
+ * 车机歌词底部有歌名 / 进度条 / 控制键，放正中在视觉上偏下（截图看约低 2 行）；
+ * 向上提 2 行后当前句略高于中线，下方能多露出两句「接下来要唱」的歌词。
+ * 行距 = 行高 30sp × scale + 行间 3dp，与 [SyncedLyrics] 的排版一致。
+ */
+internal const val ACTIVE_LINE_RAISE_LINES = 2f
+
+/**
+ * 当前句顶边在视口里的目标 y（px）：按视口居中后再上提 [ACTIVE_LINE_RAISE_LINES]
+ * 个「行距」，且不越过视口顶部（小窗时至少贴着顶边）。纯函数，单测覆盖。
+ */
+internal fun lyricAnchorTopPx(
+    viewportHeightPx: Float,
+    itemHeightPx: Float,
+    lineStepPx: Float,
+): Float = ((viewportHeightPx - itemHeightPx) / 2f - lineStepPx * ACTIVE_LINE_RAISE_LINES)
+    .coerceAtLeast(0f)
 
 /** 歌词加载中的占位：三行渐隐灰条，比转圈更贴近最终形态 */
 @Composable
@@ -282,7 +309,11 @@ private fun SyncedLyrics(
             }
     }
 
-    // 居中跟随：监听「当前行索引 + 视口高度」，任一变化都把当前行滚回视口正中。
+    // 行距（主行 lineHeight 30sp×scale + 行间 3dp）。当前句在居中基础上再上提这里的 2 倍。
+    val lineStepPx = with(density) { (30f * scale).sp.toPx() + 3.dp.toPx() }
+
+    // 跟随：监听「当前行索引 + 视口高度」，任一变化都把当前行滚回锚点
+    //（视口正中向上提 2 行——底部有播放控制条，放正中会显得偏下）。
     //
     // 为什么不能只监听 currentIndex（旧实现）：视口高度会变——车机进入沉浸态时
     // 顶栏 / 控制键收起，歌词区突然变高；初次布局时视口还是 0。这些时刻
@@ -309,17 +340,22 @@ private fun SyncedLyrics(
                         .firstOrNull { it.index == index }
                         ?.size
                         ?.takeIf { it > 0 }
-                    val itemHeight = measured
-                        ?: with(density) { (30f * scale + 16f).dp.toPx() }.toInt()
-                    val target = -(viewportH / 2f - itemHeight / 2f)
+                    val itemHeight = measured ?: with(density) {
+                        ((30f * scale).sp.toPx() + 16.dp.toPx()).toInt()
+                    }
+                    val target = -lyricAnchorTopPx(viewportH.toFloat(), itemHeight.toFloat(), lineStepPx)
                     listState.animateScrollToItem(index, target.toInt())
                     if (measured == null) {
-                        // 大跨度跳转（点歌词 / 拖动进度）：滚到之后按实测高度补一次居中，
+                        // 大跨度跳转（点歌词 / 拖动进度）：滚到之后按实测高度补一次到位，
                         // 避免多行当前句落点偏一截。
                         withFrameNanos { }
                         val info = listState.layoutInfo.visibleItemsInfo
                             .firstOrNull { it.index == index } ?: return@collect
-                        val desiredTop = (viewportH - info.size) / 2f
+                        val desiredTop = lyricAnchorTopPx(
+                            viewportH.toFloat(),
+                            info.size.toFloat(),
+                            lineStepPx,
+                        )
                         val delta = info.offset - desiredTop
                         if (kotlin.math.abs(delta) > 1f) {
                             listState.animateScrollBy(delta)
@@ -341,40 +377,31 @@ private fun SyncedLyrics(
     }
     val lineLongPress: ((Int, Long) -> Unit)? = remember(onLineLongPress) { onLineLongPress }
 
-    val textMeasurer = rememberTextMeasurer()
-    // 当前行放大要保证不改变折行数（否则行高仍会变），提前拿到「歌词文本可用宽度」：
-    // LazyColumn 内容左右 12dp + 行内左右 14dp = 52dp。
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val lineWidthPx = (constraints.maxWidth - with(density) { 52.dp.roundToPx() })
-            .coerceAtLeast(0)
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(vertical = 140.dp, horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // key 用下标而不是 timeMs：同一首里有多行 timeMs == -1（纯文本行），
-            // 用作 key 会重复而导致崩溃。歌词列表在切歌前是静态的，下标即稳定身份。
-            itemsIndexed(
-                items = lyrics.lines,
-                key = { index, _ -> index },
-                contentType = { _, _ -> "lyricLine" },
-            ) { index, line ->
-                LyricLineItem(
-                    line = line,
-                    index = index,
-                    active = index == currentIndex,
-                    scale = scale,
-                    maxLineWidthPx = lineWidthPx,
-                    textMeasurer = textMeasurer,
-                    // 关闭时传 null：整行不再可点，滑动不会被当成点击
-                    onClick = if (line.timeMs >= 0) lineClick else null,
-                    // 没有时间轴的行（`timeMs < 0`）不参与校准：拿它算偏移只会算出一个
-                    // 无意义的巨大数字，等于把偏移一次搞坏。
-                    onLongClick = if (line.timeMs >= 0) lineLongPress else null,
-                )
-            }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(vertical = 140.dp, horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // key 用下标而不是 timeMs：同一首里有多行 timeMs == -1（纯文本行），
+        // 用作 key 会重复而导致崩溃。歌词列表在切歌前是静态的，下标即稳定身份。
+        itemsIndexed(
+            items = lyrics.lines,
+            key = { index, _ -> index },
+            contentType = { _, _ -> "lyricLine" },
+        ) { index, line ->
+            LyricLineItem(
+                line = line,
+                index = index,
+                active = index == currentIndex,
+                scale = scale,
+                // 关闭时传 null：整行不再可点，滑动不会被当成点击
+                onClick = if (line.timeMs >= 0) lineClick else null,
+                // 没有时间轴的行（`timeMs < 0`）不参与校准：拿它算偏移只会算出一个
+                // 无意义的巨大数字，等于把偏移一次搞坏。
+                onLongClick = if (line.timeMs >= 0) lineLongPress else null,
+            )
         }
     }
 }
@@ -386,9 +413,6 @@ private fun LyricLineItem(
     index: Int,
     active: Boolean,
     scale: Float,
-    /** 歌词文本可用宽度（px），当前行放大前用它试排，保证折行数与常态一致 */
-    maxLineWidthPx: Int,
-    textMeasurer: TextMeasurer,
     /**
      * 点击这一行跳转。签名带时间而不是无参，是为了让调用方能把**同一个** lambda
      * 实例传下来（无参版本必须在 item 里新建一份来捕获 `line.timeMs`，
@@ -436,40 +460,12 @@ private fun LyricLineItem(
     }
 
     val text = line.text.ifEmpty { "♪" }
-    val baseFont = 15.5f * scale
-    val maxActiveFont = 28f * scale
-    val baseStyle = LocalTextStyle.current.copy(
-        fontSize = baseFont.sp,
-        lineHeight = (30f * scale).sp,
-        fontWeight = FontWeight.Medium,
-        textAlign = TextAlign.Center,
-    )
-    // 当前行字号：尽量放到 28sp；若在当前宽度下会比常态多折一行（行高就会变、
-    // 列表就会重排抖动），二分收小到仍与常态同折行数的最大字号。
-    val activeFont = remember(text, maxLineWidthPx, scale, active, baseStyle) {
-        if (!active || maxLineWidthPx <= 0) {
-            baseFont
-        } else {
-            val constraints = Constraints(maxWidth = maxLineWidthPx)
-            val allowed = textMeasurer.measure(text, baseStyle, constraints = constraints).lineCount
-            fun fits(size: Float): Boolean = textMeasurer.measure(
-                text,
-                baseStyle.copy(fontSize = size.sp),
-                constraints = constraints,
-            ).lineCount <= allowed
-            if (fits(maxActiveFont)) {
-                maxActiveFont
-            } else {
-                var lo = baseFont
-                var hi = maxActiveFont
-                repeat(6) {
-                    val mid = (lo + hi) / 2f
-                    if (fits(mid)) lo = mid else hi = mid
-                }
-                (kotlin.math.floor(lo * 2f) / 2f).coerceAtLeast(baseFont)
-            }
-        }
-    }
+    val baseFont = BASE_LYRIC_FONT_SP * scale
+    // 所有当前行共用同一套放大字号：不再按每句文本长度逐行收小（v1.3.86 的
+    // 二分收小会让短句放到 28sp、长句只剩接近 15.5sp，同一首歌里「有的行很大、
+    // 有的行没那么大」）。统一字号后每句放大程度一致；超长句放大后可能比常态
+    // 多折一行，这是正常排版，自动居中会按实测行高重新定位。
+    val activeFont = ACTIVE_LYRIC_FONT_SP * scale
 
     Box(
         modifier = Modifier
@@ -500,9 +496,8 @@ private fun LyricLineItem(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            // 所有行共用同一套字号 / 行高 / 字重：换句只改颜色、透明度、底板和短标，
-            // 行高恒定，列表不会因当前行变高变矮而重排。当前行的强调靠
-            // onBackground 满亮 + primary 10% 底板 + 底部短标（v1.1.8 起没有逐字染色）。
+            // 字重 / 行高全行一致，当前行只换统一放大字号与颜色 / 透明度 / 底板 / 短标；
+            // 当前行字号固定、不随文本长度变化（见上方 ACTIVE_LYRIC_FONT_SP 的注释）。
             Text(
                 text = text,
                 // ⚠️ `Modifier.alpha(float)` 不是快路径：alpha 一变就重建 modifier

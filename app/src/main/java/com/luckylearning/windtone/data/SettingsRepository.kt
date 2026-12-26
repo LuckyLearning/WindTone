@@ -94,6 +94,11 @@ class SettingsRepository(val prefs: Prefs) {
         prefs.lyricTapSeeks = enabled
     }
 
+    /** 车机播放页歌词页隐藏右侧旋转封面（让歌词占满宽度） */
+    fun setCarHideVinyl(hidden: Boolean) {
+        prefs.carHideVinyl = hidden
+    }
+
     /** 播放页中部页序号：0 信息 / 1 图片 / 2 歌词（v1.2.55）；越界夹回合法区间 */
     fun setPlayerPane(pane: PlayerPane) {
         prefs.playerPane = pane.index
