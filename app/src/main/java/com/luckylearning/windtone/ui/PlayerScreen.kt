@@ -89,6 +89,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -363,6 +364,14 @@ fun PlayerScreen(
         lastActionAt = System.currentTimeMillis()
     }
 
+    /**
+     * 只重置空闲计时、不退出沉浸态（v1.3.100）：
+     * 歌名行的收藏 / 不喜欢在沉浸态里也常驻，点它们不应该把整行收掉。
+     */
+    val resetIdleTimer: () -> Unit = {
+        lastActionAt = System.currentTimeMillis()
+    }
+
     // ------------------------------------------------------ 中部手势（v1.2.55 三页翻页）
     //
     // 中部是三张横排的页：歌曲信息 / 图片 + 单行歌词 / 歌词。左右滑翻页；
@@ -539,10 +548,10 @@ fun PlayerScreen(
                 // **双重让位** —— 沉浸态的进度条 / 时间会悬在 Dock 上方一大截
                 // （2026-10-18 用户反馈「进度条及歌曲名应移到最下面」，模拟器实测撞上）。
                 // 顶部没有对应预留，statusBarsPadding 保留。
-                // 任意触摸（包括点按钮、拖进度条）都算「有操作」，回到完整界面并重新计时。
+                // 触摸空白处（未被任何子控件消费）立刻退出沉浸态并重新计时；
+                // 落在按钮 / 进度条 / 歌词行等子控件上的触摸只重置计时、不退出，
+                // 否则会在抬手前重排收掉歌名行，把收藏 / 不喜欢的点击一起丢掉（v1.3.100）。
                 // 只观察不消费，所有既有手势（滑动切歌、拖动进度、点击按钮）保持原样。
-                // 注意：同一个手势会同时命中这里和子按钮的 onClick，但两者都只是把
-                // 时间戳往前推，重复刷新无副作用。
                 .pointerInput(Unit) {
                     // 2026-10-20：手机也进沉浸态，所以「任意触摸即恢复并重新计时」两端都要挂。
                     // 只观察不消费，既有手势（滑动切歌 / 拖进度）不受影响。
@@ -553,12 +562,25 @@ fun PlayerScreen(
                         // 用局部变量记上次写入时刻，避免在协程里读状态。
                         var lastWrite = 0L
                         while (true) {
-                            awaitPointerEvent()
-                            immersiveOn = false
+                            val event = awaitPointerEvent()
                             val now = System.currentTimeMillis()
                             if (now - lastWrite > 250L) {
                                 lastWrite = now
                                 lastActionAt = now
+                            }
+                            // v1.3.100：只在「手势按下」这一刻判定是否退出沉浸，且必须满足
+                            // 没被任何子控件消费：
+                            //  · 按在按钮 / 进度条等已消费 down 的控件上 → 不退出，点击照常送达；
+                            //  · 按在空白处（未消费）→ 退出沉浸，与旧行为一致；
+                            //  · 后续 move / up 一律不参与判定 —— 真机点按几乎都有几像素抖动，
+                            //    clickable 在未超出 slop 前不消费 move，按事件逐个判定会误退出，
+                            //    又回到「现在重排、抬手前把红心行收掉」的老问题。
+                            // 判定见 ImmersiveTouch.kt。
+                            if (
+                                event.type == PointerEventType.Press &&
+                                touchShouldExitImmersive(event.changes.none { it.isConsumed })
+                            ) {
+                                immersiveOn = false
                             }
                         }
                     }
@@ -892,7 +914,7 @@ fun PlayerScreen(
                         )
                     }
                     if (song != null) {
-                        IconButton(onClick = { onToggleFavorite(song); keepAwake() }) {
+                        IconButton(onClick = { onToggleFavorite(song); resetIdleTimer() }) {
                             Icon(
                                 imageVector = if (isFavorite) AppIcons.Favorite
                                 else AppIcons.FavoriteBorder,
@@ -901,7 +923,7 @@ fun PlayerScreen(
                             )
                         }
                         IconButton(
-                            onClick = { onToggleDisliked(); keepAwake() },
+                            onClick = { onToggleDisliked(); resetIdleTimer() },
                             enabled = !dislikeChecking,
                         ) {
                             Icon(
@@ -932,7 +954,7 @@ fun PlayerScreen(
                         )
                     }
                     if (song != null) {
-                        IconButton(onClick = { onToggleFavorite(song); keepAwake() }) {
+                        IconButton(onClick = { onToggleFavorite(song); resetIdleTimer() }) {
                             Icon(
                                 imageVector = if (isFavorite) AppIcons.Favorite
                                 else AppIcons.FavoriteBorder,
@@ -941,7 +963,7 @@ fun PlayerScreen(
                             )
                         }
                         IconButton(
-                            onClick = { onToggleDisliked(); keepAwake() },
+                            onClick = { onToggleDisliked(); resetIdleTimer() },
                             enabled = !dislikeChecking,
                         ) {
                             Icon(
