@@ -130,6 +130,65 @@ object OnlineLyrics {
     }
 
 
+    /**
+     * 给本地 / 网盘曲兜底（v1.3.101）：文件侧车、内嵌歌词、本地同名曲都没有时，
+     * 按「歌词默认获取平台」联网搜一次，再把命中的候选交给该候选所属平台的歌词接口。
+     *
+     * 为什么要有这条：此前「歌词默认获取平台」只在 `song.isOnline` 时生效，本地曲走完
+     * 文件链路就直接判无歌词；用户设了酷狗后仍显示「暂无歌词」，点手动「搜索歌词」
+     * 第一条就能取到 —— 同一套匹配与取词能力，只是自动链路没接上。
+     *
+     * 匹配口径与跨平台取词一致（[pickBestCandidate]：歌名严格归一化 + 歌手重合校验），
+     * 宁可不取也不套错词。平台顺序：默认平台优先，其余平台按 [BuiltInSearch.SOURCES]
+     * 顺序兜底；`BuiltInSearch.search` 内部并发搜索，末位平台也能在同一个等待窗口内出结果。
+     */
+    suspend fun fetchForLocal(context: Context, song: Song): Lyrics = withContext(Dispatchers.IO) {
+        if (song.isOnline) return@withContext Lyrics.EMPTY
+        val preferred = runCatching { Prefs(context).lyricFetchSource }
+            .getOrDefault(SettingsDefaults.LYRIC_FETCH_SOURCE)
+        val cacheKey = song.stableKey + "|" + preferred + "|local"
+        synchronized(cache) { cache[cacheKey] }?.let { return@withContext it }
+
+        val keyword = searchKeyword(song.title, song.artist)
+        if (keyword.isEmpty()) return@withContext Lyrics.EMPTY
+        val results = withTimeoutOrNull(TIMEOUT_MS) {
+            runCatchingCancellable {
+                BuiltInSearch.search(
+                    keyword,
+                    sources = lyricPlatformOrder(preferred),
+                    limit = 5,
+                    retries = 1,
+                )
+            }.getOrNull()
+        }.orEmpty()
+
+        for (result in results) {
+            val best = pickBestCandidate(song.title, song.artist, result.tracks) ?: continue
+            val text = withTimeoutOrNull(TIMEOUT_MS) {
+                runCatchingCancellable { fetchFromOwnSource(best) }.getOrNull()
+            }?.takeIf { it.isNotBlank() } ?: continue
+            val lyrics = parse(text)
+            if (lyrics.isEmpty) continue
+            synchronized(cache) { cache[cacheKey] = lyrics }
+            return@withContext lyrics
+        }
+        Lyrics.EMPTY
+    }
+
+    /** 取词搜索词：歌名 + 歌手，去首尾空白、丢空段。 */
+    internal fun searchKeyword(title: String?, artist: String?): String =
+        listOf(title.orEmpty(), artist.orEmpty())
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
+
+    /** 歌词平台尝试顺序：默认平台（合法时）排最前，其余按内置源顺序跟随。 */
+    internal fun lyricPlatformOrder(preferred: String?): List<String> {
+        val head = preferred?.takeIf { it in BuiltInSearch.SOURCES }
+        return if (head == null) BuiltInSearch.SOURCES
+        else listOf(head) + BuiltInSearch.SOURCES.filter { it != head }
+    }
+
     // ---------------------------------------------------------------- 分派
 
     /**
@@ -157,16 +216,16 @@ object OnlineLyrics {
     }
 
     /** 在指定平台按歌名 + 歌手检索候选，挑出最可靠的一首再走该平台自己的歌词接口 */
-    private suspend fun fetchFromPlatform(track: OnlineTrack, source: String): String? {
-        val keyword = listOf(track.title, track.artist)
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .joinToString(" ")
+    private suspend fun fetchFromPlatform(track: OnlineTrack, source: String): String? =
+        fetchFromPlatform(track.title, track.artist, source)
+
+    private suspend fun fetchFromPlatform(title: String?, artist: String?, source: String): String? {
+        val keyword = searchKeyword(title, artist)
         if (keyword.isEmpty()) return null
         val candidates = runCatchingCancellable {
             BuiltInSearch.search(keyword, sources = listOf(source), limit = 5, retries = 1)
         }.getOrNull().orEmpty().flatMap { it.tracks }
-        val best = pickBestCandidate(track, candidates) ?: return null
+        val best = pickBestCandidate(title, artist, candidates) ?: return null
         return fetchFromOwnSource(best)
     }
 
@@ -177,17 +236,24 @@ object OnlineLyrics {
      * 歌名完全相等给最高分；包含关系必须同时有歌手重合才算数（如「晴天 (Live)」vs「晴天」）。
      * 双方都有歌手信息而完全不重合时直接淘汰（不同歌手的同名曲不套词）。
      */
-    internal fun pickBestCandidate(track: OnlineTrack, candidates: List<OnlineTrack>): OnlineTrack? {
+    internal fun pickBestCandidate(track: OnlineTrack, candidates: List<OnlineTrack>): OnlineTrack? =
+        pickBestCandidate(track.title, track.artist, candidates)
+
+    internal fun pickBestCandidate(
+        title: String?,
+        artist: String?,
+        candidates: List<OnlineTrack>,
+    ): OnlineTrack? {
         if (candidates.isEmpty()) return null
-        val wantTitle = normalizeKey(track.title)
+        val wantTitle = normalizeKey(title.orEmpty())
         if (wantTitle.isEmpty()) return null
-        val wantArtists = artistsOf(track.artist)
+        val wantArtists = artistsOf(artist.orEmpty())
         return candidates.mapNotNull { c ->
-            val title = normalizeKey(c.title)
-            if (title.isEmpty()) return@mapNotNull null
+            val candTitle = normalizeKey(c.title)
+            if (candTitle.isEmpty()) return@mapNotNull null
             val titleScore = when {
-                title == wantTitle -> 30
-                title.contains(wantTitle) || wantTitle.contains(title) -> 10
+                candTitle == wantTitle -> 30
+                candTitle.contains(wantTitle) || wantTitle.contains(candTitle) -> 10
                 else -> return@mapNotNull null
             }
             val candArtists = artistsOf(c.artist)

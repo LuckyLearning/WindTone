@@ -164,4 +164,36 @@ class OnlineLyricsTest {
         assertPicked(null, want, listOf(track("kw", "kw-1", "七里香", "周杰伦")))
         assertNull(OnlineLyrics.pickBestCandidate(want, emptyList()))
     }
+
+    // ---------------------------------------------------------------- 本地曲联网取词兜底（v1.3.101）
+
+    /** 关键词统一「歌名 + 歌手」，去首尾空白、丢空段；缺歌手时只搜歌名 */
+    @Test
+    fun buildsSearchKeywordFromTitleAndArtist() {
+        assertEquals("山风山风等等我 万海东", OnlineLyrics.searchKeyword(" 山风山风等等我 ", " 万海东 "))
+        assertEquals("晴天", OnlineLyrics.searchKeyword("晴天", null))
+        assertEquals("晴天", OnlineLyrics.searchKeyword("晴天", "   "))
+        assertEquals("", OnlineLyrics.searchKeyword("", null))
+    }
+
+    /** 默认平台排最前，其余平台按内置源顺序兜底；非法 / 空值回落完整默认顺序 */
+    @Test
+    fun ordersLyricPlatformsWithPreferredFirst() {
+        assertEquals(listOf("kg", "kw", "tx", "mg", "wy"), OnlineLyrics.lyricPlatformOrder("kg"))
+        assertEquals(BuiltInSearch.SOURCES, OnlineLyrics.lyricPlatformOrder("kw"))
+        assertEquals(BuiltInSearch.SOURCES, OnlineLyrics.lyricPlatformOrder(null))
+        assertEquals(BuiltInSearch.SOURCES, OnlineLyrics.lyricPlatformOrder("nope"))
+    }
+
+    /** 本地曲没有 OnlineTrack，直接用「歌名 + 歌手」身份参与同一套严格匹配 */
+    @Test
+    fun matchesLocalSongIdentityAgainstCandidates() {
+        val cands = listOf(
+            track("kg", "kg-dj", "山风山风等等我 (DJ版)", "万海东"),
+            track("kg", "kg-1", "山风山风等等我", "万海东"),
+        )
+        assertEquals("kg-1", OnlineLyrics.pickBestCandidate("山风山风等等我", "万海东", cands)?.songId)
+        assertNull(OnlineLyrics.pickBestCandidate("山风山风等等我", "别的歌手", cands))
+        assertNull(OnlineLyrics.pickBestCandidate("", "万海东", cands))
+    }
 }

@@ -180,8 +180,8 @@ internal fun SettingsLyricsPage(
     //    的 SharedPreferences 里，是刻意不清理的死键，别再当 bug 排查。
 
     // ------------------------------------------------ 歌词获取
-    // 默认平台作用于在线歌词：在线歌曲自动取词与手动搜索歌词都优先走该平台，
-    // 取不到再回退到歌曲所属平台或其它平台。本地曲目仍优先用同名文件 / 内嵌歌词。
+    // 默认平台对本地曲与在线曲都生效：本地曲先读文件 / 内嵌 / 本地同名曲，都没有时
+    // 再按默认平台联网搜词；在线歌曲则按「默认平台 → 歌曲所属平台」取词。手动搜索同样优先。
     SectionTitle(stringResource(R.string.lyric_fetch_section))
     val prefs = remember { Prefs(context) }
     val lyricPlatforms = remember { BuiltInSearch.SOURCES }

@@ -11,6 +11,7 @@ import com.luckylearning.windtone.data.ThemeColorExtractor
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.model.SongSource
 import com.luckylearning.windtone.data.model.TrackFragment
+import com.luckylearning.windtone.data.online.OnlineLyrics
 import com.luckylearning.windtone.lyrics.Lyrics
 import com.luckylearning.windtone.lyrics.LockScreenLyricPublisher
 import com.luckylearning.windtone.overlay.LyricOverlayBridge
@@ -162,6 +163,14 @@ internal fun PlaybackEngine.loadLyrics(song: Song) {
             if (match != null) {
                 raw = runCatchingCancellable { lyricsLoader.load(match) }.getOrDefault(Lyrics.EMPTY)
             }
+        }
+        // v1.3.101：本地 / 网盘曲在文件侧车、内嵌歌词、本地同名曲都没有歌词时，按
+        // 「歌词默认获取平台」联网搜一次（歌名 + 歌手严格匹配，同手动搜索的候选口径）。
+        // 此前这条链路只在在线曲（song.isOnline）上生效，本地曲直接判空 —— 用户设了
+        // 酷狗仍显示「暂无歌词」，点手动搜索第一条就能取到。
+        if (raw.isEmpty && !song.isOnline) {
+            raw = runCatchingCancellable { OnlineLyrics.fetchForLocal(app, song) }
+                .getOrDefault(Lyrics.EMPTY)
         }
         if (seq != lyricsSeq) return@launch
         rawLyrics = raw

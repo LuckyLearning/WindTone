@@ -741,7 +741,7 @@
 
     <!-- Debt 2026-10-25: lyrics empty + Aliyun chrome -->
     <string name="lyrics_none">暂无歌词</string>
-    <string name="lyrics_fetch_order_hint">歌词获取顺序：\n1. 阿里云盘同目录侧车（.lrc / .krc / .yrc / .txt）\n2. 音频同目录的同名歌词文件\n3. 音频文件内嵌歌词（MP3 USLT/SYLT、FLAC/Ogg LYRICS、M4A ©lyr）\n4. 本机曲库同名曲的歌词（仅本地，不联网搜词）\n\n网盘曲若以上都没有，会如实显示本提示；请在云盘同目录放同名歌词，或把歌加入本机曲库。</string>
+    <string name="lyrics_fetch_order_hint">歌词获取顺序：\n1. 阿里云盘同目录侧车（.lrc / .krc / .yrc / .txt）\n2. 音频同目录的同名歌词文件\n3. 音频文件内嵌歌词（MP3 USLT/SYLT、FLAC/Ogg LYRICS、M4A ©lyr）\n4. 本机曲库同名曲的歌词\n5. 按「歌词默认获取平台」在线搜索（歌名 + 歌手匹配，取不到再换其它平台）\n\n以上都没有时会如实显示本提示；可点下方「搜索歌词」手动选择版本或平台。</string>
     <string name="lyrics_search">搜索歌词</string>
     <string name="lyrics_search_sub">当前歌词缺失或不对时，搜平台歌词替换</string>
     <string name="lyrics_search_hint">输入歌名 / 歌手，例：晴天 周杰伦</string>
@@ -2550,7 +2550,7 @@
     <string name="online_discover_source_sub">首页热门歌单、榜单、歌单页与榜单页默认加载该平台；进入页面后仍可临时切换查看其他平台。</string>
     <string name="lyric_fetch_section">歌词获取</string>
     <string name="lyric_source_title">歌词默认获取平台</string>
-    <string name="lyric_source_sub">在线歌曲自动获取歌词、手动搜索歌词时优先使用该平台；取不到时回退到歌曲所属平台。</string>
+    <string name="lyric_source_sub">本地与在线歌曲自动获取歌词、手动搜索歌词时优先使用该平台；取不到再回退到其它平台（同名歌词文件 / 内嵌歌词仍优先）。</string>
     <string name="ss_kw_discover_source">在线歌单 排行榜 默认 平台 音源 酷我 酷狗 QQ 咪咕 网易云 discover source</string>
     <string name="ss_kw_lyric_source">歌词 默认 获取 平台 来源 酷我 酷狗 QQ 咪咕 网易云 lyric source</string>
 
