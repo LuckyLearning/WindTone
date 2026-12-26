@@ -444,6 +444,13 @@ class Prefs private constructor(context: Context) {
             sp.edit().putString(KEY_FOCUS_LOSS_MODE, value).apply()
         }
 
+    /** 暂停时保留音频焦点（车机版默认开，避免被车机默认音乐软件抢占；普通版默认关） */
+    var holdFocusWhenPaused: Boolean
+        get() = sp.getBoolean(KEY_HOLD_FOCUS_WHEN_PAUSED, SettingsDefaults.HOLD_FOCUS_WHEN_PAUSED)
+        set(value) {
+            sp.edit().putBoolean(KEY_HOLD_FOCUS_WHEN_PAUSED, value).apply()
+        }
+
     /** 音效按输出设备自动挂档总开关（默认关） */
     var deviceSchemeEnabled: Boolean
         get() = sp.getBoolean(KEY_DEVICE_SCHEME_ENABLED, SettingsDefaults.DEVICE_SCHEME_ENABLED)

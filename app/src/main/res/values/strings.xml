@@ -593,6 +593,8 @@
     <string name="focus_loss_standard_desc">交给系统默认处理：来电等瞬时打断时暂停，允许闪避时自动压低音量，焦点归还后恢复播放</string>
     <string name="focus_loss_duck_desc">瞬时打断（如导航播报）不暂停，只把音量压到 20%，播报结束自动恢复；长期被其他应用占用时仍暂停</string>
     <string name="focus_loss_keep_desc">忽略音频焦点变化，不暂停也不降低音量；部分系统或车机可能因此直接压制音频输出</string>
+    <string name="pause_hold_focus_title">暂停时保留音频焦点</string>
+    <string name="pause_hold_focus_sub">暂停后不让出焦点，防止车机默认音乐软件自动抢占播放；切到其它音乐应用时仍会正常让出。车机版默认开启</string>
     <string name="choice_option_desc_fmt">%1$s：%2$s</string>
     <string name="device_scheme_enabled">音效按输出设备自动挂档</string>
     <string name="device_scheme_enabled_sub">插上耳机或连上蓝牙设备时，自动套用为它保存的音效方案；拔掉自动还原</string>

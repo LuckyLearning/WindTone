@@ -43,6 +43,21 @@ object AudioFocusPolicy {
     /** Media3 / ExoPlayer 内建闪避音量（AudioFocusManager 用的就是 0.2） */
     const val DUCK_VOLUME = 0.2f
 
+    /**
+     * 用户主动暂停后是否继续持有音频焦点。
+     *
+     * 车机（比亚迪 DiLink）在音频焦点一释放时就拉起默认音乐软件接管媒体会话，
+     * 所以车机版默认开启本项：只要开关开、当前确实握着焦点、且不是失焦等待续播 / 缓冲，
+     * 就继续占着焦点，等用户点继续播放时直接起播，不被抢会话。
+     * 其它应用明确请求长期焦点时仍会收到 `AUDIOFOCUS_LOSS`，由控制器正常让出。
+     */
+    fun shouldHoldFocusWhenPaused(
+        holdSetting: Boolean,
+        hasFocus: Boolean,
+        resumePending: Boolean,
+        isBuffering: Boolean,
+    ): Boolean = holdSetting && hasFocus && !resumePending && !isBuffering
+
     /** 焦点变化后应该做的事 */
     enum class Reaction {
         /** 什么都不做 */

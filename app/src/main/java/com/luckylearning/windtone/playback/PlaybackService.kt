@@ -261,8 +261,10 @@ class PlaybackService : MediaLibraryService() {
         // 且没有前台服务的应用无法再次取得音频焦点。仅保留已经开始播放的这次等待
         // （焦点归还续播 / 静音解除后续播）——否则后台调回音量时可能因拿不到前台而无法自动恢复。
         val waiting = session === mediaSession &&
-            (AudioFocusController.isResumePending || MuteAutoPauseController.isAwaitingUnmute)
-        if (waiting && !startInForegroundRequired) DiagLog.log("FOCUS", "等待续播，保留前台播放服务")
+            (AudioFocusController.isResumePending ||
+                MuteAutoPauseController.isAwaitingUnmute ||
+                AudioFocusController.isFocusHeldWhilePaused)
+        if (waiting && !startInForegroundRequired) DiagLog.log("FOCUS", "等待续播或暂停保留焦点，保留前台播放服务")
         super.onUpdateNotification(session, startInForegroundRequired || waiting)
     }
 

@@ -78,4 +78,41 @@ class AudioFocusPolicyTest {
         // 与 ExoPlayer AudioFocusManager 的闪避音量一致，用户从 STANDARD 切 DUCK 听感连续
         assertEquals(0.2f, AudioFocusPolicy.DUCK_VOLUME, 0f)
     }
+
+    @Test
+    fun pauseHoldFocusKeepsFocusOnlyWhenExplicitlyHeld() {
+        // 开启且确实握着焦点、非等待续播 / 缓冲：暂停继续占着焦点，避免车机默认音乐软件抢占
+        assertEquals(
+            true,
+            AudioFocusPolicy.shouldHoldFocusWhenPaused(
+                holdSetting = true, hasFocus = true, resumePending = false, isBuffering = false,
+            ),
+        )
+        // 开关关闭：按系统规范归还焦点
+        assertEquals(
+            false,
+            AudioFocusPolicy.shouldHoldFocusWhenPaused(
+                holdSetting = false, hasFocus = true, resumePending = false, isBuffering = false,
+            ),
+        )
+        // 已经失焦 / 正在等焦点归还 / 缓冲中：不进入「保留」状态
+        assertEquals(
+            false,
+            AudioFocusPolicy.shouldHoldFocusWhenPaused(
+                holdSetting = true, hasFocus = false, resumePending = false, isBuffering = false,
+            ),
+        )
+        assertEquals(
+            false,
+            AudioFocusPolicy.shouldHoldFocusWhenPaused(
+                holdSetting = true, hasFocus = true, resumePending = true, isBuffering = false,
+            ),
+        )
+        assertEquals(
+            false,
+            AudioFocusPolicy.shouldHoldFocusWhenPaused(
+                holdSetting = true, hasFocus = true, resumePending = false, isBuffering = true,
+            ),
+        )
+    }
 }

@@ -23,6 +23,7 @@ internal const val KEY_VIEW = "library_view"
 
 // ---- 2. 播放 ----
 internal const val KEY_FOCUS_LOSS_MODE = "focus_loss_mode"
+internal const val KEY_HOLD_FOCUS_WHEN_PAUSED = "hold_focus_when_paused"
 internal const val KEY_DEVICE_SCHEME_ENABLED = "device_scheme_enabled"
 internal const val KEY_DEVICE_SCHEME_BINDINGS = "device_scheme_bindings"
 internal const val KEY_DEVICE_SCHEME_CURRENT = "device_scheme_current"

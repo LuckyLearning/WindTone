@@ -495,6 +495,17 @@ internal fun SettingsPlaybackPage(
             })
         },
     )
+    // 暂停时保留焦点：车机默认开，防止一暂停就被车机默认音乐软件接管媒体会话
+    val holdFocusWhenPaused by AudioFocusController.holdFocusWhenPaused.collectAsState()
+    SwitchRow(
+        title = stringResource(R.string.pause_hold_focus_title),
+        subtitle = stringResource(R.string.pause_hold_focus_sub),
+        checked = holdFocusWhenPaused,
+        onCheckedChange = { AudioFocusController.setHoldFocusWhenPaused(it) },
+        onReset = resetAction(holdFocusWhenPaused != SettingsDefaults.HOLD_FOCUS_WHEN_PAUSED) {
+            AudioFocusController.setHoldFocusWhenPaused(SettingsDefaults.HOLD_FOCUS_WHEN_PAUSED)
+        },
+    )
 
     // 音效按输出设备自动挂档（竞品借鉴：Salt Player / Symfonium）：
     // 自包含分区，直接读 Prefs + 引擎（与 BtAutoCarSettingsSection 同先例）

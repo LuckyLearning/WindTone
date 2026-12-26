@@ -165,6 +165,7 @@ class SettingsDefaultsTest {
         check("minSongDurationSec", prefs.minSongDurationSec, SettingsDefaults.MIN_DURATION_SEC)
         check("scanBlocklist", prefs.scanBlocklist, SettingsDefaults.SCAN_BLOCKLIST)
         check("focusLossMode", prefs.focusLossMode, SettingsDefaults.FOCUS_LOSS_MODE)
+        check("holdFocusWhenPaused", prefs.holdFocusWhenPaused, SettingsDefaults.HOLD_FOCUS_WHEN_PAUSED)
         check("deviceSchemeEnabled", prefs.deviceSchemeEnabled, SettingsDefaults.DEVICE_SCHEME_ENABLED)
         check("deviceSchemeBindings", prefs.deviceSchemeBindings, SettingsDefaults.DEVICE_SCHEME_BINDINGS)
         check("deviceSchemeCurrent", prefs.deviceSchemeCurrent, SettingsDefaults.DEVICE_SCHEME_CURRENT)

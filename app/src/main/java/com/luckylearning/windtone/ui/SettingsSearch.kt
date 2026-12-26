@@ -71,6 +71,7 @@ object SettingsSearchCatalog {
         // 具体选项要翻页才找得到；以下与设置页实际行一一对应（标题资源即该行文案）。
         SettingsSearchEntry(R.string.material_you, SettingsPage.APPEARANCE, sectionRes = R.string.theme, keywordsRes = R.string.ss_kw_material_you),
         SettingsSearchEntry(R.string.focus_loss_mode, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_focus_loss),
+        SettingsSearchEntry(R.string.pause_hold_focus_title, SettingsPage.PLAYBACK, sectionRes = R.string.playback_behavior, keywordsRes = R.string.ss_kw_focus_loss),
         SettingsSearchEntry(R.string.scan_blocklist, SettingsPage.LIBRARY, sectionRes = R.string.local_library, keywordsRes = R.string.ss_kw_scan_blocklist),
         SettingsSearchEntry(R.string.full_screen_height, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_position),
         SettingsSearchEntry(R.string.floating_lyric_lines, SettingsPage.OVERLAY, sectionRes = R.string.home_screen_floating_lyrics, keywordsRes = R.string.ss_kw_overlay_lines),

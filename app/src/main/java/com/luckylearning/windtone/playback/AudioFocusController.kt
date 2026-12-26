@@ -8,6 +8,8 @@ import android.os.Build
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.luckylearning.windtone.data.Prefs
+import com.luckylearning.windtone.data.SettingsDefaults
+import com.luckylearning.windtone.diag.DiagLog
 import com.luckylearning.windtone.ui.AppStrings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +26,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * - **STANDARD 档**：因失焦暂停时登记到 [StandardFocusResume]；系统归还焦点
  *   （对方释放）即续播，对方停声却不释放时由它兜底重新申请。
  * - **DUCK / KEEP_PLAYING 档**：只按策略降音量 / 暂停，不自动续播。
+ * - **暂停时保留音频焦点**（[Prefs.holdFocusWhenPaused]，车机版默认开）：用户主动暂停
+ *   不调用 `abandonAudioFocusRequest`，避免车机系统判定音频空闲后拉起默认音乐软件抢占
+ *   媒体会话；此时服务会继续保前台。若其它应用明确请求焦点收到 `AUDIOFOCUS_LOSS`，
+ *   仍正常让出，不妨碍用户主动切到别的播放器。
  *
  * 与 [TrackVolume] / [AudioFx] 同一套「UI 与服务同进程、单例共享」思路：
  * 设置页直接 `AudioFocusController.mode` + `setMode()`，不必穿透
@@ -39,11 +45,18 @@ object AudioFocusController {
     private var standardResume: StandardFocusResume? = null
     /** 当前是否持有音频焦点（归还回调与申请成功都算持有） */
     private var hasFocus = false
+    /** 用户暂停后是否仍刻意握着焦点（供服务保前台、避免车机默认音乐软件抢占） */
+    private var focusHeldWhilePaused = false
     private var onResumeFinished: (() -> Unit)? = null
     private var modeInitialized = false
     val isResumePending: Boolean get() = standardResume?.isPending == true
+    val isFocusHeldWhilePaused: Boolean get() = focusHeldWhilePaused
 
     private val _mode = MutableStateFlow(FocusLossMode.STANDARD)
+    private val _holdFocusWhenPaused = MutableStateFlow(false)
+
+    /** 暂停时保留音频焦点开关（设置页展示用） */
+    val holdFocusWhenPaused: StateFlow<Boolean> get() = _holdFocusWhenPaused.asStateFlow()
 
     /** 当前档位（设置页展示用；服务未起时用全局 ApplicationContext 懒同步一次 Prefs） */
     val mode: StateFlow<FocusLossMode>
@@ -58,8 +71,11 @@ object AudioFocusController {
         if (modeInitialized) return
         val ctx = resolveContext() ?: return
         modeInitialized = true
-        val stored = runCatching { Prefs(ctx).focusLossMode }.getOrDefault("")
+        val prefs = Prefs(ctx)
+        val stored = runCatching { prefs.focusLossMode }.getOrDefault("")
         _mode.value = runCatching { FocusLossMode.valueOf(stored) }.getOrDefault(FocusLossMode.STANDARD)
+        _holdFocusWhenPaused.value = runCatching { prefs.holdFocusWhenPaused }
+            .getOrDefault(SettingsDefaults.HOLD_FOCUS_WHEN_PAUSED)
     }
 
     private val audioManager: AudioManager?
@@ -75,7 +91,11 @@ object AudioFocusController {
             // 永久丢失：对方停声后可能不释放焦点，需要兜底；瞬时丢失只等归还
             standardResume?.arm(watchForSilence = change == AudioManager.AUDIOFOCUS_LOSS)
         }
-        if (change == AudioManager.AUDIOFOCUS_LOSS) hasFocus = false
+        if (change == AudioManager.AUDIOFOCUS_LOSS) {
+            // 别的播放器明确请求了长期焦点，正常让出，不再替车机「占着坑」
+            hasFocus = false
+            focusHeldWhilePaused = false
+        }
         applyReaction(AudioFocusPolicy.react(change, mode))
         if (standard && change == AudioManager.AUDIOFOCUS_GAIN) {
             hasFocus = true
@@ -91,7 +111,10 @@ object AudioFocusController {
         this.player = player
         this.onResumeFinished = onResumeFinished
         this.modeInitialized = true
-        val stored = runCatching { Prefs(context).focusLossMode }.getOrDefault("")
+        val prefs = Prefs(context)
+        val stored = runCatching { prefs.focusLossMode }.getOrDefault("")
+        _holdFocusWhenPaused.value = runCatching { prefs.holdFocusWhenPaused }
+            .getOrDefault(SettingsDefaults.HOLD_FOCUS_WHEN_PAUSED)
         apply(
             runCatching { FocusLossMode.valueOf(stored) }.getOrDefault(FocusLossMode.STANDARD),
         )
@@ -127,6 +150,13 @@ object AudioFocusController {
             modeInitialized = true
         }
         apply(newMode)
+    }
+
+    /** 切换「暂停时保留音频焦点」并立即生效；关掉时若正握着焦点则立刻归还 */
+    fun setHoldFocusWhenPaused(enabled: Boolean) {
+        resolveContext()?.let { Prefs(it).holdFocusWhenPaused = enabled }
+        _holdFocusWhenPaused.value = enabled
+        if (!enabled && focusHeldWhilePaused) abandonFocus()
     }
 
     // ------------------------------------------------------------ 内部实现
@@ -169,18 +199,30 @@ object AudioFocusController {
     /** [PlaybackService] 的 `onIsPlayingChanged` 挂钩：起播要焦点；用户停播才归还焦点 */
     fun onIsPlayingChanged(isPlaying: Boolean) {
         if (isPlaying) {
-            // 焦点归还后续播时已经持有焦点，不必再申请一遍
+            focusHeldWhilePaused = false
+            // 焦点归还后续播、或暂停期间一直握着焦点时，不必再申请一遍
             if (!hasFocus) requestFocus()
             return
         }
         val p = player
+        val buffering = p?.playWhenReady == true && p.playbackState == Player.STATE_BUFFERING
         // 网络短暂缓冲（playWhenReady=true 且 STATE_BUFFERING）不交还焦点、不解除降音，避免反复抖动
-        if (p?.playWhenReady == true && p.playbackState == Player.STATE_BUFFERING) {
-            return
-        }
+        if (buffering) return
         // 标准档因失焦暂停、还在等焦点归还时不能撤请求：
         // 撤了就不再处于系统的焦点栈里，对方释放后系统也就不会通知我们。
         if (isResumePending) return
+        // 用户主动暂停且开启保留：继续持有焦点，车机就不会认为音频已空闲而拉起默认音乐软件。
+        if (AudioFocusPolicy.shouldHoldFocusWhenPaused(
+                holdSetting = _holdFocusWhenPaused.value,
+                hasFocus = hasFocus,
+                resumePending = isResumePending,
+                isBuffering = buffering,
+            )
+        ) {
+            focusHeldWhilePaused = true
+            DiagLog.log("FOCUS", "暂停保留音频焦点，避免车机默认音乐软件抢占")
+            return
+        }
         abandonFocus()
     }
 
@@ -225,6 +267,7 @@ object AudioFocusController {
 
     private fun abandonFocus() {
         hasFocus = false
+        focusHeldWhilePaused = false
         val am = audioManager ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             request26?.let { runCatching { am.abandonAudioFocusRequest(it) } }

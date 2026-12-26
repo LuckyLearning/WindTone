@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.data
 
+import com.luckylearning.windtone.BuildConfig
 import com.luckylearning.windtone.state.PlayMode
 
 
@@ -434,6 +435,12 @@ object SettingsDefaults {
      * STANDARD = Media3 内建（与历史行为一致）。
      */
     const val FOCUS_LOSS_MODE = "STANDARD"
+
+    /**
+     * 暂停时是否继续持有音频焦点：车机版默认开（防止一暂停就被车机默认音乐软件抢走会话），
+     * 普通版默认关（遵循系统规范，暂停即让出焦点）。用户可在「设置 → 播放行为」手动覆盖。
+     */
+    val HOLD_FOCUS_WHEN_PAUSED: Boolean = BuildConfig.BYD_IOT
 
     /**
      * 音效按输出设备自动挂档出厂值：总开关关、无绑定、不在会话、无快照。
