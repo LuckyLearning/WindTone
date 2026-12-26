@@ -9,7 +9,6 @@ import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.ui.theme.LocalUiFormFactor
-import com.luckylearning.windtone.ui.theme.adaptiveDensity
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -180,30 +179,15 @@ fun NowPlayingBar(
     onSeek: (Long) -> Unit,
     onShowQueue: () -> Unit = {},
 ) {
-    val density = adaptiveDensity()
-    if (density.formFactor.isCar) {
-        CarPlayerBar(
-            song = song,
-            isPlaying = isPlaying,
-            progressFlow = progressFlow,
-            isFavorite = isFavorite,
-            onToggleFavorite = onToggleFavorite,
-            onExpand = onExpand,
-            onToggle = onToggle,
-            onNext = onNext,
-            onPrevious = onPrevious,
-            onSeek = onSeek,
-        )
-    } else {
-        // 导航 V2 / Ardot 终稿：手机迷你条改为黑胶封面 + 暂停 + 队列的白色胶囊卡。
-        NavMiniPlayer(
-            song = song,
-            isPlaying = isPlaying,
-            onExpand = onExpand,
-            onToggle = onToggle,
-            onNext = onNext,
-            onPrevious = onPrevious,
-            onShowQueue = onShowQueue,
-        )
-    }
+    // 车机与手机统一使用同一条胶囊迷你播放条（黑胶封面 + 歌名/歌手 + 暂停 + 队列）。
+    // 原先车机专属的 CarPlayerBar 不再渲染。
+    NavMiniPlayer(
+        song = song,
+        isPlaying = isPlaying,
+        onExpand = onExpand,
+        onToggle = onToggle,
+        onNext = onNext,
+        onPrevious = onPrevious,
+        onShowQueue = onShowQueue,
+    )
 }

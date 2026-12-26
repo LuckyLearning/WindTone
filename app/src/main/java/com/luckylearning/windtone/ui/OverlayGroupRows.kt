@@ -61,7 +61,7 @@ internal fun OverlayGroup(
 ) {
     val shape = RoundedCornerShape(14.dp)
     // 展开 / 收起的箭头转 180°，给一次明确的状态反馈（180ms，与全站转场同速，随系统动画缩放）
-    val arrowAngle by animateFloatAsState(
+    val arrowAngle = animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = tween(motionMs(AppVisual.Motion.FastMs)),
         label = "overlayGroupArrow",
@@ -101,7 +101,7 @@ internal fun OverlayGroup(
                         if (expanded) R.string.collapse else R.string.expand,
                     ),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.graphicsLayer { rotationZ = arrowAngle },
+                    modifier = Modifier.graphicsLayer { rotationZ = arrowAngle.value },
                 )
             }
             if (expanded) {

@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
@@ -243,7 +244,8 @@ internal fun MineScreenV2(
                     listOf(R.string.nav2_tab_music, R.string.nav2_tab_playlists)
                         .forEachIndexed { index, res ->
                             val on = segment == index
-                            val underlineAlpha by animateFloatAsState(
+                            // State 只在 graphicsLayer 阶段读：切分段时下划线淡入淡出不重组整页
+                            val underlineAlpha = animateFloatAsState(
                                 targetValue = if (on) 1f else 0f,
                                 animationSpec = tween(
                                     motionMs(AppVisual.Motion.FastMs),
@@ -266,8 +268,9 @@ internal fun MineScreenV2(
                                 Box(
                                     Modifier
                                         .size(width = 28.dp, height = 2.5.dp)
+                                        .graphicsLayer { alpha = underlineAlpha.value }
                                         .clip(CircleShape)
-                                        .background(AccentPink.copy(alpha = underlineAlpha)),
+                                        .background(AccentPink),
                                 )
                             }
                         }

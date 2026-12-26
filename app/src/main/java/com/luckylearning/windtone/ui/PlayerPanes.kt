@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -411,6 +412,8 @@ internal fun CoverLyricPane(
     progressState: State<PlaybackProgress>,
     offsetMs: Int,
     carMode: Boolean,
+    /** 页面当前可见时才驱动呼吸动画：滑走后还每帧缩放封面层是纯浪费 */
+    animate: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -429,20 +432,23 @@ internal fun CoverLyricPane(
     }
 
     // 播放时缓慢呼吸：静止画面有一点生命力（旧封面态同一套参数）。
-    // 暂停时改走一次性动画回到 1f，避免无限动画每帧写状态。
-    val transition = rememberInfiniteTransition(label = "coverBreath")
-    val breath by if (isPlaying) {
-        transition.animateFloat(
-            initialValue = 1f,
-            targetValue = 1.025f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(loopMs(2600)),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "breath",
-        )
-    } else {
-        animateFloatAsState(targetValue = 1f, label = "breathRest")
+    // 只有本页可见且正在播放时才驱动；值以 State 形式留到 graphicsLayer 里读，
+    // 不在组合期读值（原来 `by` 读值会让整个封面页每帧重组，144Hz 下白耗主线程）。
+    val breathState: State<Float> = when {
+        !animate -> remember { mutableFloatStateOf(1f) }
+        isPlaying -> {
+            val transition = rememberInfiniteTransition(label = "coverBreath")
+            transition.animateFloat(
+                initialValue = 1f,
+                targetValue = 1.025f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(loopMs(2600)),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "breath",
+            )
+        }
+        else -> animateFloatAsState(targetValue = 1f, label = "breathRest")
     }
 
     val currentOnToggle by rememberUpdatedState(onToggle)
@@ -472,8 +478,9 @@ internal fun CoverLyricPane(
             Box(
                 modifier = Modifier
                     .graphicsLayer {
-                        scaleX = breath
-                        scaleY = breath
+                        val b = breathState.value
+                        scaleX = b
+                        scaleY = b
                     }
                     .size(coverSide)
                     .drawBehind {

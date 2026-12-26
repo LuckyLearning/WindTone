@@ -13,6 +13,9 @@ import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -60,6 +63,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -384,6 +388,19 @@ fun PlayerScreen(
     //    在 modifier 内部每次重组新建 scope 会让进行中的回弹动画被取消。
     val swipeScope = rememberCoroutineScope()
     val swipeOffset = remember { Animatable(0f) }
+
+    // 打开播放页时先只组合当前页，等展开动画结束再装上另外两页：
+    // 首次进播放页若三页同时组合（信息页整列 + 唱片 + 歌词 LazyColumn），
+    // 动画起手几帧主线程要一次性做完三页组合/测量，实测是「点播放条进播放页卡一下」
+    // 的主要来源。滑动/翻页手势一开始就立刻补齐（paneDragActive），横滑不会闪空页。
+    var otherPanesReady by remember { mutableStateOf(false) }
+    val paneDragActive by remember { derivedStateOf { swipeOffset.value != 0f } }
+    val renderAllPanes = otherPanesReady || paneDragActive
+    LaunchedEffect(Unit) {
+        // 展开动画时长与 NavigationMotion.enterSheetUp 一致；多留一帧余量
+        delay(MotionPrefs.ms(AppVisual.Motion.BaseMs + 40) + 32L)
+        otherPanesReady = true
+    }
 
     // 进入车载模式且停在播放页时，先给满 5 秒再考虑收起
     LaunchedEffect(layoutSpec.isCar) {
@@ -737,6 +754,8 @@ fun PlayerScreen(
                     }
 
                     PlayerPane.entries.forEach { page ->
+                        // 展开动画结束前只组合当前页，避免首次打开同时组合三页
+                        if (page != currentPane && !renderAllPanes) return@forEach
                         Box(
                             Modifier
                                 .fillMaxSize()
@@ -774,6 +793,9 @@ fun PlayerScreen(
                                     progressState = progressState,
                                     offsetMs = state.lyricOffsetMs,
                                     carMode = layoutSpec.isCar,
+                                    // 只有停在图片页时才驱动呼吸动画：页面滑走后还在
+                                    // 每帧缩放封面层是纯浪费（144Hz 车机上尤其明显）
+                                    animate = currentPane == PlayerPane.ART,
                                     modifier = Modifier.fillMaxSize(),
                                 )
 
@@ -803,6 +825,8 @@ fun PlayerScreen(
                                             song = song,
                                             isPlaying = state.isPlaying,
                                             onToggle = onToggle,
+                                            // 只有停在歌词页时才转唱片；在别的页时停掉旋转动画
+                                            animate = currentPane == PlayerPane.LYRICS,
                                             modifier = Modifier
                                                 .weight(0.92f)
                                                 .fillMaxHeight()
@@ -837,20 +861,20 @@ fun PlayerScreen(
                         )
                     }
 
-                    // 播放模式切换提示：浮在页面之上，不参与布局，所以不会顶动其他元素
-                    val hintAlpha by animateFloatAsState(
-                        targetValue = if (modeHintVisible) 1f else 0f,
-                        animationSpec = tween(motionMs(AppVisual.Motion.FastMs)),
-                        label = "playModeHint",
-                    )
-                    if (hintAlpha > 0.01f) {
+                    // 播放模式切换提示：浮在页面之上，不参与布局，所以不会顶动其他元素。
+                    // 用 AnimatedVisibility 自带的淡入淡出：以前在组合期读 animateFloatAsState，
+                    // 每次切播放模式都会把整个播放页逐帧重组 180ms。
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = modeHintVisible,
+                        enter = fadeIn(tween(motionMs(AppVisual.Motion.FastMs))),
+                        exit = fadeOut(tween(motionMs(AppVisual.Motion.FastMs))),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 34.dp),
+                    ) {
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = scheme.surfaceContainerHighest.copy(alpha = 0.92f),
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 34.dp)
-                                .alpha(hintAlpha),
                         ) {
                             Text(
                                 text = modeHint,
@@ -1623,10 +1647,12 @@ internal fun CarVinylPane(
     isPlaying: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 页面当前可见时才旋转：唱片滑出屏幕后停掉这 60/120fps 的常驻动画 */
+    animate: Boolean = true,
 ) {
     val angle = remember { Animatable(0f) }
-    LaunchedEffect(isPlaying) {
-        if (!isPlaying) return@LaunchedEffect
+    LaunchedEffect(isPlaying, animate) {
+        if (!isPlaying || !animate) return@LaunchedEffect
         while (true) {
             angle.animateTo(
                 targetValue = angle.value + 360f,

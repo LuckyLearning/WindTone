@@ -26,12 +26,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.MotionPrefs
 import kotlin.math.roundToInt
@@ -140,7 +143,7 @@ internal fun TabTransitionHost(
         progress.snapTo(0f)
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween<Float>(
+            animationSpec = tween(
                 MotionPrefs.ms(AppVisual.Motion.BaseMs),
                 easing = AppVisual.Motion.Ease,
             ),
@@ -150,42 +153,63 @@ internal fun TabTransitionHost(
 
     BoxWithConstraints(modifier.clipToBounds()) {
         val widthPx = with(density) { maxWidth.toPx() }
-        val p = progress.value.coerceIn(0f, 1f)
         val out = outgoingSlot
 
-        // 不可见槽位：保留组合（remember 状态不丢），但跳过绘制并清掉无障碍语义。
+        // 槽位一旦显示过就保持 mounted（传给页面的 visible 恒为 true）：
+        // 页面里的 `if (visible)` 只做「首次进入前不组合」的门闩，切走不再卸载整页，
+        // 切回来不必重新组合整页、页面内状态也保留。隐藏槽位由外层跳过绘制与触摸。
+        val everMounted = remember { BooleanArray(slotCount) }
+
+        // 每个槽位固定在同一个组合位置：不再按「可见 / 退场 / 不可见」换到不同的 Box
+        // 分支里（那样页面子树会在分支间搬家、被卸载重建，切 Tab 第一帧要重新组合整页）。
+        // 位移在 layout 阶段、透明度在 layer 阶段读 progress —— 动画期间零重组；
+        // 之前在组合期读 progress.value，每帧重组整个宿主，且带动两页内容重走组合，
+        // 实测切 Tab 有几帧 150~250ms 的长帧。
         for (slot in 0 until slotCount) {
-            if (slot == currentSlot || slot == out) continue
+            val active = slot == currentSlot
+            val leaving = slot == out
+            val shown = active || leaving
+            if (shown) everMounted[slot] = true
+            val mounted = everMounted[slot]
             Box(
                 Modifier
                     .fillMaxSize()
-                    .drawWithContent { }
-                    .clearAndSetSemantics { },
+                    .zIndex(if (active) 1f else 0f)
+                    .then(
+                        if (shown) {
+                            // 位移与透明度都走 graphicsLayer（只改图层参数）：
+                            // 若位移用 `Modifier.offset { progress.value }`，每帧读状态会让
+                            // 整个页面子树重新 layout/measure，切 Tab 会掉十几帧 150ms 长帧。
+                            Modifier.graphicsLayer {
+                                val p = progress.value.coerceIn(0f, 1f)
+                                // 进入页从侧边推入；退场页只退 1/4 屏宽，保有前后层次
+                                translationX = if (active) {
+                                    direction * (1f - p) * widthPx
+                                } else {
+                                    -direction * p * widthPx * NavigationMotion.TrailingRatio
+                                }
+                                alpha = if (active) p else 1f - p
+                            }
+                        } else {
+                            Modifier
+                                // 不可见槽位：保留组合（状态与滚动位置不丢），但跳过绘制、
+                                // 清掉无障碍语义，并吞掉穿透下来的触摸（不能点到隐藏页的按钮）
+                                .drawWithContent { }
+                                .clearAndSetSemantics { }
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            awaitPointerEvent(PointerEventPass.Initial)
+                                                .changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
+                        }
+                    ),
                 contentAlignment = Alignment.TopStart,
             ) {
-                content(slot, false)
+                content(slot, mounted)
             }
-        }
-        // 退场页在下层：新页从侧边推入时能看到旧页退 1/4 屏宽的层次感。
-        if (out != null) {
-            val x = -direction * p * widthPx * NavigationMotion.TrailingRatio
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .offset { IntOffset(x.roundToInt(), 0) }
-                    .alpha(1f - p),
-            ) {
-                content(out, true)
-            }
-        }
-        val enterX = direction * (1f - p) * widthPx
-        Box(
-            Modifier
-                .fillMaxSize()
-                .offset { IntOffset(enterX.roundToInt(), 0) }
-                .alpha(p),
-        ) {
-            content(currentSlot, true)
         }
     }
 }

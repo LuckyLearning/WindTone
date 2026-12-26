@@ -423,7 +423,9 @@ private fun LyricLineItem(
     onLongClick: ((Int, Long) -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val alpha by animateFloatAsState(
+    // 透明度只在 graphicsLayer 里读 State：原来 `by` 读值让行内容在 120ms 的过渡里
+    // 每帧重组（换行时相邻两行同时动）
+    val alphaState = animateFloatAsState(
         // v1.3.84：非当前句的淡出从 0.42 提到 0.55 —— 浅色主题下 0.42 的墨字对浅底只有约 2.6:1，
         // 提到 0.55 后约 3.7:1（≥ 3:1 验收口径），深色下也仍与当前句区分明显。
         targetValue = if (active) 1f else 0.55f,
@@ -504,7 +506,7 @@ private fun LyricLineItem(
                 // 实例、更新 LayoutNode，于是这一行每帧重组并**重跑文本布局**
                 // （320ms 动画 × 60fps ≈ 19 帧，换行时两行同时动）。
                 // `graphicsLayer` 只改图层参数，不重组也不重排。
-                modifier = Modifier.graphicsLayer { this.alpha = alpha },
+                modifier = Modifier.graphicsLayer { this.alpha = alphaState.value },
                 color = lineColor,
                 fontSize = (if (active) activeFont else baseFont).sp,
                 fontWeight = FontWeight.Medium,
@@ -516,7 +518,7 @@ private fun LyricLineItem(
                 Text(
                     text = tr,
                     // 同上：走图层快路径，别用 Modifier.alpha
-                    modifier = Modifier.graphicsLayer { this.alpha = if (active) 0.85f else alpha * 0.8f },
+                    modifier = Modifier.graphicsLayer { this.alpha = if (active) 0.85f else alphaState.value * 0.8f },
                     color = translationColor,
                     fontSize = (13 * scale).sp,
                     lineHeight = (18 * scale).sp,

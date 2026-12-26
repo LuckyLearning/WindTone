@@ -39,6 +39,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +54,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -150,6 +153,16 @@ private val LxStackSaver = listSaver<List<LxFrame>, String>(
         }.ifEmpty { LxBackStack.root() }
     },
 )
+
+/** 车载「回到播放页」悬浮按钮：播放页收起后要原路恢复的全屏覆盖层。 */
+private enum class PlayerReturnOverlay {
+    SETTINGS,
+    DOWNLOAD_MANAGER,
+    LIBRARY_STATS,
+    DUPLICATES,
+    CALENDAR,
+    REPORT,
+}
 
 @Composable
 fun MainScreen(
@@ -273,6 +286,41 @@ fun MainScreen(
     // 阿里云盘：从发现页四宫格 / 设置 → 实验室进入的子页。
     var showAliyun by remember { mutableStateOf(false) }
 
+    // ---------------------------------------------------------------- 车载「回到播放页」来源
+    //
+    // 车载模式除播放页外所有页面都有悬浮「播放页」按钮。播放页本身是覆盖层，底层 Tab 状态
+    // 保留，关闭后自然回原页；但设置 / 报告 / 统计等全屏覆盖层在播放页之上，必须先暂时
+    // 收起它们才能看到播放页 —— 这里记下来源，播放页收起后按原路恢复。
+    var playerReturnOverlay by remember { mutableStateOf<PlayerReturnOverlay?>(null) }
+    var playerReturnSettingsPage by remember { mutableStateOf<SettingsPage?>(null) }
+    /** 设置页当前停留的子页（由 SettingsScreen 回调上报）；临时恢复设置页时回到这里。 */
+    var settingsCurrentPage by remember { mutableStateOf(SettingsPage.ROOT) }
+    /** 临时恢复设置页时的一次性初始页：只供重新进入组合时读取。 */
+    var settingsRestorePage by remember { mutableStateOf<SettingsPage?>(null) }
+
+    LaunchedEffect(player.playerExpanded) {
+        if (player.playerExpanded) return@LaunchedEffect
+        // 播放页从展开 → 收起（收起箭头 / 返回键 / 系统返回）：回到进来之前的页面。
+        val target = playerReturnOverlay ?: return@LaunchedEffect
+        playerReturnOverlay = null
+        when (target) {
+            PlayerReturnOverlay.SETTINGS -> {
+                settingsRestorePage = playerReturnSettingsPage
+                playerReturnSettingsPage = null
+                showSettings = true
+            }
+            PlayerReturnOverlay.REPORT -> showReport = true
+            PlayerReturnOverlay.CALENDAR -> showCalendar = true
+            PlayerReturnOverlay.DUPLICATES -> showDuplicates = true
+            PlayerReturnOverlay.LIBRARY_STATS -> showLibraryStats = true
+            PlayerReturnOverlay.DOWNLOAD_MANAGER -> showDownloadManager = true
+        }
+    }
+    // 恢复用的初始页读入后立刻清掉，避免污染下一次正常打开设置。
+    LaunchedEffect(showSettings) {
+        if (showSettings) settingsRestorePage = null
+    }
+
     // 底部四 Tab 常驻导航（导航 V2，手机与车机同构）。
     // 每个 Tab 各自持有一份分区栈：切 Tab 只切 activeTab，不压栈、不清空内部层级，
     // 于是滚动位置、筛选状态与下钻详情页都能在切回来时原样保留。
@@ -289,11 +337,17 @@ fun MainScreen(
     var mineStack by rememberSaveable(stateSaver = LxStackSaver) {
         mutableStateOf(listOf(LxFrame(LxSection.MINE)))
     }
-    val lxStack: List<LxFrame> = when (activeTab) {
-        MainTab.DISCOVER -> discoverStack
-        MainTab.SEARCH -> searchStack
-        MainTab.LIBRARY -> libraryStack
-        MainTab.MINE -> mineStack
+    // 用 derivedStateOf 委托而不是普通 val：传进各页回调的 lambda 捕获到的是稳定的
+    // State 对象（读时取当前 Tab 的栈），切 Tab 时不会因为捕获的栈实例变化而让整个页面失效重组。
+    val lxStack: List<LxFrame> by remember {
+        derivedStateOf {
+            when (activeTab) {
+                MainTab.DISCOVER -> discoverStack
+                MainTab.SEARCH -> searchStack
+                MainTab.LIBRARY -> libraryStack
+                MainTab.MINE -> mineStack
+            }
+        }
     }
     val topSection = lxStack.lastOrNull()?.section ?: LxSection.HOME
     // 发现 Tab 根帧 = 发现页；曲库 Tab 根帧 = 本地曲库；其余（含各 Tab 内下钻）走在线页。
@@ -891,6 +945,14 @@ fun MainScreen(
                 // 否则退出动画第一帧仍按「被盖住」跳过绘制，会在顶部露一帧底色。
                 val underlyingVisible = !player.playerExpanded || !underlyingHidden
 
+                // 在线页槽位（0）是四个 Tab 下钻共用的实例：只在它可见时跟随当前 Tab 的栈，
+                // 切到发现 / 我的 / 曲库根页时冻结在最后展示的那一帧。这样退场动画画的是原页，
+                // 不必在隐藏时跟着主 Tab 栈变化整页重组（也不触发页面内的分区切换副作用）。
+                val heldOnlineStack = remember { mutableStateOf(lxStack) }
+                SideEffect { if (showOnline) heldOnlineStack.value = lxStack }
+                val onlineStack = if (showOnline) lxStack else heldOnlineStack.value
+                val onlinePlace = onlineStack.lastOrNull() ?: LxFrame(LxSection.SEARCH)
+
                 Column(Modifier.weight(1f)) {
                 // 导航 V2：底部四 Tab 与主内容区由 TabTransitionHost 统一驱动横向滑动。
                 // 五个槽位常驻组合，切 Tab 不重建在线页 / 首页 / 曲库的状态与滚动位置；
@@ -904,10 +966,9 @@ fun MainScreen(
                     when (slot) {
                         0 -> {
                     // ---- 在线页：常驻组合，勿挪到条件分支里 ----
-                    val lxPlace = lxStack.lastOrNull() ?: LxFrame(LxSection.SEARCH)
                     OnlinePage(
-                        place = lxPlace,
-                        canPop = LxBackStack.canPop(lxStack),
+                        place = onlinePlace,
+                        canPop = LxBackStack.canPop(onlineStack),
                         onBack = {
                             LxBackStack.back(lxStack)?.let { navigate(it) }
                         },
@@ -1114,10 +1175,16 @@ fun MainScreen(
                             boardsListState = homeBoardListState,
                             songlistState = onlineVm.songlistState,
                             sheetGridState = homeSheetGridState,
-                            sheetSources = onlineCatalog?.songlistIds()?.takeIf { it.isNotEmpty() }
-                                ?: OnlineSonglists.SOURCES,
-                            sheetSourceNames = onlineCatalog?.sources?.associate { it.id to it.name }
-                                ?: BuiltInSearch.SOURCE_NAMES,
+                            // remember：否则每次主界面重组都会生成新的 List / Map，
+                            // 参数按引用比较不相等，把隐藏的发现页也一起拖进重组。
+                            sheetSources = remember(onlineCatalog) {
+                                onlineCatalog?.songlistIds()?.takeIf { it.isNotEmpty() }
+                                    ?: OnlineSonglists.SOURCES
+                            },
+                            sheetSourceNames = remember(onlineCatalog) {
+                                onlineCatalog?.sources?.associate { it.id to it.name }
+                                    ?: BuiltInSearch.SOURCE_NAMES
+                            },
                             sheetSearchHistory = onlineVm.sheetSearchHistory,
                             sheetRecent = homeRecentSheets,
                             sheetSaved = homeSavedSheets,
@@ -1273,6 +1340,32 @@ fun MainScreen(
                 }
             }
 
+            // 车载「回到播放页」：记下进来前处于哪个全屏覆盖层并暂时收起它，
+            // 播放页收起时由上面的 LaunchedEffect 原路恢复；底层 Tab / 歌单详情保持不动。
+            val openPlayerFromAnywhere: () -> Unit = {
+                val target = when {
+                    showSettings -> PlayerReturnOverlay.SETTINGS
+                    showDownloadManager -> PlayerReturnOverlay.DOWNLOAD_MANAGER
+                    showLibraryStats -> PlayerReturnOverlay.LIBRARY_STATS
+                    showDuplicates -> PlayerReturnOverlay.DUPLICATES
+                    showCalendar -> PlayerReturnOverlay.CALENDAR
+                    showReport -> PlayerReturnOverlay.REPORT
+                    else -> null
+                }
+                playerReturnOverlay = target
+                playerReturnSettingsPage = if (target == PlayerReturnOverlay.SETTINGS) settingsCurrentPage else null
+                when (target) {
+                    PlayerReturnOverlay.SETTINGS -> showSettings = false
+                    PlayerReturnOverlay.DOWNLOAD_MANAGER -> showDownloadManager = false
+                    PlayerReturnOverlay.LIBRARY_STATS -> showLibraryStats = false
+                    PlayerReturnOverlay.DUPLICATES -> showDuplicates = false
+                    PlayerReturnOverlay.CALENDAR -> showCalendar = false
+                    PlayerReturnOverlay.REPORT -> showReport = false
+                    null -> Unit
+                }
+                playerVm.openPlayer()
+            }
+
             // 左上角工具抽屉：仅点击左上角按钮打开，贴左全高、设置固定底部，
             // 内容只放低频工具与系统设置，与其它四个 Tab 零重复。
             ToolDrawer(
@@ -1311,6 +1404,9 @@ fun MainScreen(
                     onAddToPlaylist = { addToPlaylistSong = it },
                     // 信息页「所在列表」标签：收起播放页后跳到那份列表（收藏 / 本地歌单 / 在线订阅）
                     onOpenSongList = { target ->
+                        // 这是主动跳到列表页，不该在收起播放页后恢复进来前的覆盖层。
+                        playerReturnOverlay = null
+                        playerReturnSettingsPage = null
                         playerVm.closePlayer()
                         when (target) {
                             SongListTarget.Favorites -> {
@@ -1369,23 +1465,28 @@ fun MainScreen(
                     autoCheckUpdate = autoCheckUpdateOn,
                     crashLogCount = crashLogCount,
                     crashLogText = crashLogText,
-                    initialPage = settingsEntryPage,
+                    initialPage = settingsRestorePage ?: settingsEntryPage,
+                    // 只有车载需要记住设置子页以便从播放页原路返回；手机端不写状态，避免多余重组。
+                    onPageChange = { if (carMode) settingsCurrentPage = it },
                     onClose = {
                         showSettings = false
                         crashLogText = null
                     },
                     // 音源管理唯一入口：关掉设置层，压入音源管理分区。
                     onOpenSources = {
+                        playerReturnOverlay = null
                         showSettings = false
                         navigate(LxBackStack.select(lxStack, LxSection.SOURCES))
                     },
                     onOpenDownloads = {
+                        playerReturnOverlay = null
                         showSettings = false
                         crashLogText = null
                         showDownloadManager = true
                     },
                     // 云盘唯一入口：设置 → 实验室功能；关掉设置层后展示云盘页
                     onOpenAliyun = {
+                        playerReturnOverlay = null
                         showSettings = false
                         crashLogText = null
                         showAliyun = true
@@ -1506,13 +1607,6 @@ fun MainScreen(
                     onOpenReleasePage = updateVm::openReleasePage,
                     onIgnoreUpdate = updateVm::ignoreUpdate,
                     onDismissUpdateDialog = updateVm::dismissUpdateDialog,
-                    // 车载设置页（与手机同一套）顶栏的一步回播放：先收起设置再展开播放页，
-                    // 否则播放页会被设置覆盖层压在下面（层级顺序在 Box 里是固定的）。
-                    onOpenPlayer = {
-                        showSettings = false
-                        crashLogText = null
-                        playerVm.openPlayer()
-                    },
                 )
             }
 
@@ -1601,6 +1695,33 @@ fun MainScreen(
                         showDownloadManager = false
                     },
                 )
+            }
+
+            // 车载「回到播放页」悬浮按钮：只给**没有播放条**的页面用（设置 / 报告 / 下载管理 /
+            // 统计等全屏覆盖层）。底层 Tab、歌单详情等页面底部已有迷你播放条，点播放条即可进
+            // 播放页，再放一个按钮就是重复入口。悬浮在内容之上不占布局；横屏时底部 Tab 已收窄
+            // 居中让出左下角。收起播放页按进来前的来源原路返回（见 openPlayerFromAnywhere）。
+            val fullOverlayOpen = showSettings || showReport || showCalendar || showDuplicates ||
+                showLibraryStats || showDownloadManager
+            // 与上面 NowPlayingBar 的渲染条件对齐：有歌 + 非多选 + 没有全屏覆盖层，才会真的露出播放条
+            val hasMiniPlayerBar = player.current != null && !fullOverlayOpen
+            if (carMode && !player.playerExpanded && !drawerOpen && !library.selecting && !hasMiniPlayerBar) {
+                Button(
+                    onClick = openPlayerFromAnywhere,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 16.dp, bottom = 8.dp)
+                        .height(48.dp),
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Lyrics,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.player))
+                }
             }
 
             // Snackbar 移到顶部：底部已经被迷你条 + 导航栏占满

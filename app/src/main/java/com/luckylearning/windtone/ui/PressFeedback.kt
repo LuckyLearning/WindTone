@@ -37,7 +37,8 @@ internal fun Modifier.pressScale(pressedScale: Float = 0.97f): Modifier = compos
     // 滚动取消按压时用 snap 回到 1，不能再走 spring：spring 会在手指已经滑走之后
     // 继续把这一行的图层缩放好几帧，列表开头就像粘在手指上。
     var snapBack by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
+    // 读 State 而不 `by` 解包：只在 graphicsLayer 阶段读缩放值，按压回弹不触发组合期重组。
+    val scale = animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = if (motionScale <= 0f || snapBack) {
             snap<Float>()
@@ -74,7 +75,7 @@ internal fun Modifier.pressScale(pressedScale: Float = 0.97f): Modifier = compos
             }
         }
         .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+            scaleX = scale.value
+            scaleY = scale.value
         }
 }

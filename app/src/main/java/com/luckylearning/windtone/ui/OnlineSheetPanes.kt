@@ -1916,7 +1916,7 @@ private fun SheetChoiceChip(
     val inverted = picked && !showChevron
     val bg = if (inverted) scheme.inverseSurface else scheme.surfaceContainerHigh
     val fg = if (inverted) scheme.inverseOnSurface else scheme.onSurface
-    val rotation by animateFloatAsState(
+    val rotation = animateFloatAsState(
         targetValue = if (chevronUp) 180f else 0f,
         animationSpec = tween(motionMs(Duration.fastMs)),
         label = "sheetChevron",
@@ -1948,7 +1948,7 @@ private fun SheetChoiceChip(
                 tint = fg,
                 modifier = Modifier
                     .size(SheetChevronSize)
-                    .graphicsLayer { rotationZ = rotation },
+                    .graphicsLayer { rotationZ = rotation.value },
             )
         }
     }

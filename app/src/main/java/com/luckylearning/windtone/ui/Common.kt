@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -838,7 +839,7 @@ private fun EmptyVinyl(size: Dp) {
     val scheme = MaterialTheme.colorScheme
     // 空态唱片轻微呼吸：让「这里什么都没有」也有生命力；关动画时 loopMs 冻结在起点。
     val transition = rememberInfiniteTransition(label = "emptyVinyl")
-    val breath by transition.animateFloat(
+    val breath = transition.animateFloat(
         initialValue = 1f,
         targetValue = 1.04f,
         animationSpec = infiniteRepeatable(
@@ -850,7 +851,12 @@ private fun EmptyVinyl(size: Dp) {
     Box(
         modifier = Modifier
             .size(size)
-            .graphicsLayer { scaleX = breath; scaleY = breath }
+            // 在 layer 阶段读动画值：呼吸动画不触发这个空态块逐帧重组
+            .graphicsLayer {
+                val b = breath.value
+                scaleX = b
+                scaleY = b
+            }
             .clip(CircleShape)
             .background(
                 Brush.linearGradient(
@@ -903,68 +909,11 @@ private fun EmptyVinyl(size: Dp) {
 /** 扫描中的骨架屏：8 行占位 + 微光扫过，替代原来单调的转圈 */
 @Composable
 fun LibrarySkeleton(modifier: Modifier = Modifier) {
-    val shimmer = rememberShimmerBrush()
-    Column(modifier.fillMaxWidth().padding(top = 4.dp)) {
-        repeat(8) { index ->
-            val dim = 1f - (index % 4) * 0.12f
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .alpha(dim)
-                        .background(shimmer)
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(0.62f)
-                            .height(14.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .alpha(dim)
-                            .background(shimmer)
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Box(
-                        Modifier
-                            .fillMaxWidth(0.35f)
-                            .height(11.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .alpha(dim * 0.8f)
-                            .background(shimmer)
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Box(
-                    Modifier
-                        .width(30.dp)
-                        .height(11.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .alpha(dim * 0.8f)
-                        .background(shimmer)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun rememberShimmerBrush(): Brush {
     val scheme = MaterialTheme.colorScheme
     val base = scheme.surfaceContainerHighest
     val highlight = scheme.surfaceContainerLow
-
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val progress by transition.animateFloat(
+    val shimmerProgress = transition.animateFloat(
         initialValue = -1f,
         targetValue = 2f,
         animationSpec = infiniteRepeatable(
@@ -974,12 +923,67 @@ private fun rememberShimmerBrush(): Brush {
         ),
         label = "shimmerOffset",
     )
-    return remember(progress, base, highlight) {
-        Brush.linearGradient(
-            colors = listOf(base, highlight, base),
-            start = Offset(progress * 600f - 300f, 0f),
-            end = Offset(progress * 600f, 300f),
+    // 微光在绘制阶段读进度并现画渐变：以前在组合期读值，骨架屏显示期间整个列表每帧重组。
+    val shimmer: Modifier = Modifier.drawBehind {
+        val progress = shimmerProgress.value
+        drawRect(
+            Brush.linearGradient(
+                colors = listOf(base, highlight, base),
+                start = Offset(progress * 600f - 300f, 0f),
+                end = Offset(progress * 600f, 300f),
+            )
         )
+    }
+    Column(modifier.fillMaxWidth().padding(top = 4.dp)) {
+        repeat(8) { index ->
+            val dim = 1f - (index % 4) * 0.12f
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(scheme.surfaceContainerLow)
+                    .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .alpha(dim)
+                        .then(shimmer)
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(0.62f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .alpha(dim)
+                            .then(shimmer)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth(0.35f)
+                            .height(11.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .alpha(dim * 0.8f)
+                            .then(shimmer)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier
+                        .width(30.dp)
+                        .height(11.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .alpha(dim * 0.8f)
+                        .then(shimmer)
+                )
+            }
+        }
     }
 }
 

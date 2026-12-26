@@ -84,6 +84,7 @@ import com.luckylearning.windtone.playback.PlaylistDownloadManager
 import com.luckylearning.windtone.playback.OnlineSongSaver
 import com.luckylearning.windtone.data.online.source.OnlineSourceRegistry
 import com.luckylearning.windtone.data.online.source.OnlineTrack
+import com.luckylearning.windtone.data.online.script.LxLoadReport
 import com.luckylearning.windtone.data.online.script.LxScript
 import com.luckylearning.windtone.data.online.script.LxScriptStore
 import com.luckylearning.windtone.data.online.script.LxSourceManager
@@ -1722,8 +1723,6 @@ internal fun OnlinePage(
 
     // 导航 V2：子页统一使用 V2 顶栏（返回 + 标题 + 页面动作），标题是歌单 / 榜单 / 歌手名。
     // 音源健康时不再在标题行挤「已加载 N 个平台」，只在未就绪 / 有脚本错误时给可点的状态横幅。
-    val showSourceBanner = place.section != LxSection.SOURCES &&
-        (!sourcesReady || report.errors.isNotEmpty())
     Column(modifier.fillMaxSize()) {
         Nav2SubTopBar(
             title = title,
@@ -1763,13 +1762,14 @@ internal fun OnlinePage(
             },
         )
 
-        if (showSourceBanner) {
-            SourceStatusBanner(
-                ready = sourcesReady,
-                report = report,
-                onManage = { onSelectSection(LxSection.SOURCES) },
-            )
-        }
+        // 音源就绪状态与脚本错误只在横幅自己的作用域里读：以前在 OnlinePage 主体直接读，
+        // 冷启动 awaitReady / 音源刷新写回状态时会把整张在线页正文重组一遍。
+        SourceBannerSlot(
+            section = place.section,
+            ready = { sourcesReady },
+            report = { report },
+            onManage = { onSelectSection(LxSection.SOURCES) },
+        )
 
         AnimatedContent(
             targetState = place,
@@ -2699,6 +2699,28 @@ internal fun OnlinePage(
                     postNotice(AppStrings.s(R.string.pls_created, name))
                 }
             },
+        )
+    }
+}
+
+/**
+ * 音源状态横幅宿主：把 `sourcesReady` / `report` 的读取关在自己的重组作用域里，
+ * 父级 OnlinePage 不需要因为音源就绪状态变化而整页重组。
+ */
+@Composable
+private fun SourceBannerSlot(
+    section: LxSection,
+    ready: () -> Boolean,
+    report: () -> LxLoadReport,
+    onManage: () -> Unit,
+) {
+    val readyNow = ready()
+    val reportNow = report()
+    if (section != LxSection.SOURCES && (!readyNow || reportNow.errors.isNotEmpty())) {
+        SourceStatusBanner(
+            ready = readyNow,
+            report = reportNow,
+            onManage = onManage,
         )
     }
 }

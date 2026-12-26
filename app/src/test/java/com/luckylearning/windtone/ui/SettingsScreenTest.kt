@@ -92,7 +92,6 @@ class SettingsScreenTest {
         onDefaultPlayMode: (PlayMode) -> Unit = {},
         onOpenStats: () -> Unit = {},
         onOpenReport: () -> Unit = {},
-        onOpenPlayer: () -> Unit = {},
         onOpenAliyun: () -> Unit = {},
     ) {
         compose.setContent {
@@ -168,7 +167,6 @@ class SettingsScreenTest {
                     onOpenReport = onOpenReport,
                     onOpenDuplicates = {},
                     onOpenStats = onOpenStats,
-                    onOpenPlayer = onOpenPlayer,
                     minSongDurationSec = 60,
                     onMinSongDurationSec = {},
                     scanBlocklist = emptySet(),
@@ -413,18 +411,13 @@ class SettingsScreenTest {
     }
 
     /**
-     * v1.2.8 起车载与手机共用同一套设置页，**唯一**区别是：车载模式下每一页顶栏都有
-     * 「播放页」，一步回正在播放；手机模式不显示（底部播放条本来就常在）。
+     * 车载「回到播放页」已提升为主界面级悬浮按钮（除播放页外所有页面可见），
+     * 设置页内部不再单独渲染一份，避免同一页面出现两个同功能入口。
      */
     @Test
-    fun carModeShowsPlayerButtonOnEveryPageAndItOpensPlayer() {
-        var opened = 0
-        render(player = PlayerUiState(carMode = true), onOpenPlayer = { opened++ })
-
-        compose.onNodeWithText("播放页").assertIsDisplayed()
-        compose.onNodeWithText("播放页").performClick()
-        compose.waitForIdle()
-        assertEquals("点「播放页」必须回调 onOpenPlayer", 1, opened)
+    fun carModeDoesNotRenderDuplicatePlayerButtonInsideSettings() {
+        render(player = PlayerUiState(carMode = true))
+        compose.onNodeWithText("播放页").assertDoesNotExist()
     }
 
     /** 手机模式没有「播放页」按钮：底部播放条本来就常在，多一个入口是噪音 */

@@ -507,7 +507,6 @@ internal fun SettingsShot(initial: com.luckylearning.windtone.ui.SettingsPage = 
         onOpenReport = {},
         onOpenDuplicates = {},
         onOpenStats = {},
-        onOpenPlayer = {},
         minSongDurationSec = 60,
         onMinSongDurationSec = {},
         scanBlocklist = emptySet(),

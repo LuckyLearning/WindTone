@@ -3,7 +3,6 @@ package com.luckylearning.windtone.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -12,6 +11,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,11 +44,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -55,7 +60,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.R
@@ -68,6 +72,7 @@ import com.luckylearning.windtone.ui.theme.LocalUiFormFactor
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.Spacing
 import com.luckylearning.windtone.ui.theme.UiFormFactor
+import com.luckylearning.windtone.ui.theme.motionMs
 
 /**
  * 导航 V2：底部四 Tab + 左上角点击打开的贴左工具抽屉（手机与车机共用）。
@@ -107,6 +112,18 @@ internal fun BottomTabBar(
     val glassBottom = if (dark) Color(0xFF15171B).copy(alpha = 0.78f) else Color(0xFFEDF0F5).copy(alpha = 0.80f)
     val rimTop = if (dark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.92f)
     val rimBottom = if (dark) Color.White.copy(alpha = 0.05f) else Color(0xFF9AA3B2).copy(alpha = 0.20f)
+    val knobColor = if (dark) Color.White.copy(alpha = 0.15f) else scheme.primary.copy(alpha = 0.12f)
+    val itemPadV = 6.dp
+    // 滑块位置动画只在绘制阶段读取：避免 animateColorAsState 在组合期读值导致切 Tab 时
+    // 整个 Tab 栏每帧重组（实测每帧多 6~14ms）。
+    val knobPos = remember { Animatable(active.ordinal.toFloat()) }
+    val knobDuration = motionMs(AppVisual.Motion.FastMs)
+    LaunchedEffect(active.ordinal) {
+        knobPos.animateTo(
+            targetValue = active.ordinal.toFloat(),
+            animationSpec = tween(knobDuration, easing = AppVisual.Motion.Ease),
+        )
+    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -115,6 +132,8 @@ internal fun BottomTabBar(
     ) {
         Row(
             modifier = Modifier
+                // 车机横屏下收窄居中，给左下角的「播放页」悬浮按钮让出位置。
+                .then(if (car) Modifier.widthIn(max = 560.dp) else Modifier)
                 .fillMaxWidth()
                 .height(barHeight)
                 .shadow(
@@ -126,36 +145,32 @@ internal fun BottomTabBar(
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(glassTop, glassBottom)))
                 .border(1.dp, Brush.verticalGradient(listOf(rimTop, rimBottom)), shape)
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 6.dp)
+                .drawBehind {
+                    val n = MainTab.entries.size
+                    val itemW = size.width / n
+                    val pos = knobPos.value.coerceIn(0f, (n - 1).toFloat())
+                    val top = itemPadV.toPx()
+                    val h = (size.height - top * 2f).coerceAtLeast(0f)
+                    drawRoundRect(
+                        color = knobColor,
+                        topLeft = Offset(pos * itemW, top),
+                        size = Size(itemW, h),
+                        cornerRadius = CornerRadius(h / 2f, h / 2f),
+                    )
+                },
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (tab in MainTab.entries) {
                 val selected = tab == active
-                // 选中色走全站动效令牌：切 Tab 时不再是硬切色块。
-                val tint by animateColorAsState(
-                    targetValue = if (selected) scheme.primary else scheme.onSurfaceVariant,
-                    animationSpec = tween(motionMs(AppVisual.Motion.FastMs), easing = AppVisual.Motion.Ease),
-                    label = "tab-tint",
-                )
-                // 选中项在玻璃上再叠一层高光胶囊，像系统分段控件的选中态。
-                val knob by animateColorAsState(
-                    targetValue = if (selected) {
-                        if (dark) Color.White.copy(alpha = 0.15f) else scheme.primary.copy(alpha = 0.12f)
-                    } else {
-                        Color.Transparent
-                    },
-                    animationSpec = tween(motionMs(AppVisual.Motion.FastMs), easing = AppVisual.Motion.Ease),
-                    label = "tab-knob",
-                )
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .padding(vertical = 6.dp)
+                        .padding(vertical = itemPadV)
                         .clip(RoundedCornerShape(percent = 50))
-                        .background(knob)
                         .pressScale()
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -167,7 +182,7 @@ internal fun BottomTabBar(
                         text = stringResource(tab.labelRes),
                         fontSize = if (car) 15.sp else 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = tint,
+                        color = if (selected) scheme.primary else scheme.onSurfaceVariant,
                         maxLines = 1,
                     )
                 }
@@ -373,24 +388,30 @@ internal fun ToolDrawer(
         stiffness = Spring.StiffnessMediumLow / motionScale,
     )
     val progress = remember { Animatable(0f) }
+    // 只在开关切换时重建内容；动画过程全部在绘制 / layer 阶段读取 progress，
+    // 避免每帧重组整个抽屉（以前在组合期读 progress.value，开合期间主线程每帧都要重组）。
+    var rendered by remember { mutableStateOf(open) }
     LaunchedEffect(open) {
+        if (open) rendered = true
         progress.animateTo(if (open) 1f else 0f, settleSpec)
+        if (!open) rendered = false
     }
-    val p = progress.value
-    if (p <= 0f) return
+    if (!rendered) return
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val panelWidth = minOf(300.dp, maxWidth * 0.85f)
         val panelWidthPx = with(density) { panelWidth.toPx() }
-        val offsetX = (-panelWidthPx * (1f - p)).toInt()
-        val scrimAlpha = 0.42f * p * p
         val shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
         val scheme = MaterialTheme.colorScheme
 
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
+                .graphicsLayer {
+                    val p = progress.value.coerceIn(0f, 1f)
+                    alpha = 0.42f * p * p
+                }
+                .background(Color.Black)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -403,7 +424,10 @@ internal fun ToolDrawer(
             shadowElevation = 0.dp,
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .offset { IntOffset(offsetX, 0) }
+                .graphicsLayer {
+                    val p = progress.value.coerceIn(0f, 1f)
+                    translationX = -panelWidthPx * (1f - p)
+                }
                 .width(panelWidth)
                 .fillMaxHeight(),
         ) {

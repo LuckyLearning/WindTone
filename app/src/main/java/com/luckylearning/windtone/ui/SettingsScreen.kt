@@ -370,13 +370,16 @@ fun SettingsScreen(
     onOpenReleasePage: () -> Unit,
     onIgnoreUpdate: () -> Unit,
     onDismissUpdateDialog: () -> Unit,
-    /** 车载：顶栏「播放页」一步回播放（调用方负责先关设置页）。v1.1.32 引入；
-     *  v1.2.8 起车载与手机用同一套设置页，这个按钮成了两者**唯一**的区别。 */
-    onOpenPlayer: () -> Unit = {},
+    /**
+     * 当前停在哪个子页。由主界面托管：车载「播放页」悬浮按钮会把设置页暂时收起，
+     * 从播放页返回时按这份记录回到原来的子页（从哪里进回哪里）。
+     */
+    onPageChange: (SettingsPage) -> Unit = {},
 ) {
 
     // 当前处于哪一层：主页面 / 音乐库 / 更新 / 关于与诊断
     var page by remember { mutableStateOf(initialPage) }
+    LaunchedEffect(page) { onPageChange(page) }
     val menuContext = LocalContext.current
     val menuStore = remember { SettingsMenuStore(menuContext) }
     var menuOrder by remember { mutableStateOf(menuStore.load()) }
@@ -719,27 +722,8 @@ fun SettingsScreen(
                 }
             }
         }
-        // 车载：常驻「播放页」固定在**左下角**（v1.2.8 用户拍板：驾驶员左手边顺手）。
-        // 放在 Box 覆盖层里不随页面滚动 —— 主页与每个子页都在，一步回正在播放；
-        // 这是车载与手机版设置页的唯一区别，手机不渲染（底部播放条本来就常在）。
-        // 顶栏方案已废弃：右上角离方向盘最远，行车中不好够。
-        if (player.carMode) {
-            Button(
-                onClick = onOpenPlayer,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .navigationBarsPadding()
-                    .padding(start = 20.dp, bottom = 20.dp),
-            ) {
-                Icon(
-                    AppIcons.Lyrics,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(AppStrings.s(R.string.player))
-            }
-        }
+        // 车载「回到播放页」已提升为主界面级悬浮按钮（所有非播放页都可见），
+        // 不再在设置页内部单独渲染一份。
         }
     }
 }

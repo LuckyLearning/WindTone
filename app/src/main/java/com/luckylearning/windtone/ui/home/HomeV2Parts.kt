@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -289,7 +290,8 @@ internal fun HomeV2CategoryChips(
     ) {
         labels.forEachIndexed { index, res ->
             val on = index == active
-            val indicatorProgress by animateFloatAsState(
+            // 只把 State 交给 graphicsLayer 读：切换首页标签时下划线动画不触发组合期重组
+            val indicatorProgress = animateFloatAsState(
                 targetValue = if (on) 1f else 0f,
                 animationSpec = tween(
                     motionMs(AppVisual.Motion.FastMs),
@@ -313,10 +315,15 @@ internal fun HomeV2CategoryChips(
                 Spacer(Modifier.height(3.dp))
                 Box(
                     Modifier
-                        .width(18.dp * indicatorProgress)
+                        .width(18.dp)
                         .height(3.dp)
+                        .graphicsLayer {
+                            val p = indicatorProgress.value
+                            alpha = p
+                            scaleX = p
+                        }
                         .clip(RoundedCornerShape(Radius.pill))
-                        .background(scheme.primary.copy(alpha = indicatorProgress)),
+                        .background(scheme.primary),
                 )
             }
         }
