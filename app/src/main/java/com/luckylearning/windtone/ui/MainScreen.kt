@@ -115,6 +115,7 @@ import com.luckylearning.windtone.state.VirtualPlaylist
 import com.luckylearning.windtone.state.virtualPlaylistInfo
 import com.luckylearning.windtone.ui.home.HomeScreen
 import com.luckylearning.windtone.ui.library.LibraryV2Header
+import com.luckylearning.windtone.ui.library.calendarNeedsLoad
 import com.luckylearning.windtone.ui.mine.MineScreenV2
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 import com.luckylearning.windtone.ui.theme.windGlow
@@ -275,6 +276,17 @@ fun MainScreen(
     var settingsEntryPage by remember { mutableStateOf(SettingsPage.ROOT) }
     var showReport by remember { mutableStateOf(false) }
     var showCalendar by remember { mutableStateOf(false) }
+    // 听歌日历统一入口：抽屉、收听报告、播放页返回三条路径都必须确保当前月已发起加载，
+    // 否则直接进日历时 state?.monthData 为 null，会一直停在「正在统计...」直到手动切月份。
+    fun openCalendar(forceReload: Boolean = false) {
+        showCalendar = true
+        val now = java.util.Calendar.getInstance()
+        val y = now.get(java.util.Calendar.YEAR)
+        val m = now.get(java.util.Calendar.MONTH) + 1
+        if (forceReload || calendarNeedsLoad(library.report?.calendar, y, m)) {
+            lib.loadCalendar(y, m)
+        }
+    }
     var showDuplicates by remember { mutableStateOf(false) }
     // 曲库格式与容量（v1.1.17）：纯本地统计，进入时现算，不落库
     var showLibraryStats by remember { mutableStateOf(false) }
@@ -310,7 +322,7 @@ fun MainScreen(
                 showSettings = true
             }
             PlayerReturnOverlay.REPORT -> showReport = true
-            PlayerReturnOverlay.CALENDAR -> showCalendar = true
+            PlayerReturnOverlay.CALENDAR -> openCalendar()
             PlayerReturnOverlay.DUPLICATES -> showDuplicates = true
             PlayerReturnOverlay.LIBRARY_STATS -> showLibraryStats = true
             PlayerReturnOverlay.DOWNLOAD_MANAGER -> showDownloadManager = true
@@ -1371,7 +1383,7 @@ fun MainScreen(
             ToolDrawer(
                 open = drawerOpen,
                 actions = ToolDrawerActions(
-                    onOpenCalendar = { showCalendar = true },
+                    onOpenCalendar = { openCalendar() },
                     onOpenReport = { showReport = true },
                     onOpenLibraryStats = { showLibraryStats = true },
                     onOpenDuplicates = { showDuplicates = true },
@@ -1622,11 +1634,7 @@ fun MainScreen(
                     onSetDays = lib::setReportDays,
                     onSetFilter = lib::setReportFilter,
                     onPlayTop = { songs -> if (songs.isNotEmpty()) playerVm.playQueue(songs, 0) },
-                    onOpenCalendar = {
-                        showCalendar = true
-                        val z = java.util.Calendar.getInstance()
-                        lib.loadCalendar(z.get(java.util.Calendar.YEAR), z.get(java.util.Calendar.MONTH) + 1)
-                    },
+                    onOpenCalendar = { openCalendar(forceReload = true) },
                 )
             }
 

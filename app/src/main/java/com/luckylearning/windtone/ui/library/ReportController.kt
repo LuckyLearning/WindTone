@@ -17,6 +17,7 @@ import com.luckylearning.windtone.state.CalendarUiState
 import com.luckylearning.windtone.state.ReportUiState
 import com.luckylearning.windtone.state.TopSong
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,6 +38,9 @@ internal class ReportController(private val session: LibrarySession) : ReportAct
 
     private val scope get() = session.scope
 
+    /** 当前在跑的日历加载；切换月份 / 重进日历时取消旧请求，避免旧月份结果覆盖新月份 */
+    private var calendarJob: Job? = null
+
     override fun setReportDays(days: Int) = loadReport(days)
 
     override fun setReportFilter(filter: ReportFilter) = loadReport(filter = filter)
@@ -52,7 +56,8 @@ internal class ReportController(private val session: LibrarySession) : ReportAct
                 ),
             )
         }
-        scope.launch {
+        calendarJob?.cancel()
+        calendarJob = scope.launch {
             val zone = java.util.TimeZone.getDefault()
             val cal = java.util.Calendar.getInstance(zone)
             cal.clear()
@@ -181,8 +186,10 @@ internal class ReportController(private val session: LibrarySession) : ReportAct
             val report = withContext(Dispatchers.Default) {
                 buildListeningReport(buckets, now, span)
             }
-            _library.update {
-                it.copy(
+            _library.update { cur ->
+                val prev = cur.report
+                val filterChanged = prev != null && prev.filter != filter
+                cur.copy(
                     report = ReportUiState(
                         days = span,
                         filter = filter,
@@ -190,8 +197,9 @@ internal class ReportController(private val session: LibrarySession) : ReportAct
                         topPlayed = mergeTops(localTopPlayed, cloudTopPlayed, byPlay = true),
                         topListened = mergeTops(localTopListened, cloudTopListened, byPlay = false),
                         loading = false,
-                        // 换筛选口径后旧日历数据作废，下次打开时按当前筛选重算
-                        calendar = null,
+                        // 只在筛选口径真的变化时作废旧日历。冷启动 loadReport 完成若把
+                        // calendar 清成 null，正在打开的日历页会卡在「正在统计...」不恢复。
+                        calendar = if (filterChanged) null else prev?.calendar,
                     )
                 )
             }
