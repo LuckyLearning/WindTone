@@ -13,12 +13,14 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.view.WindowCompat
 
 /** Apple Music 粉红。只用在选中、主按钮和少量图标上。 */
@@ -262,8 +264,13 @@ fun MusicPlayerTheme(
     // 放在 MaterialTheme 外层，保证所有子屏（含设置子页 / 播放页 / 弹层）都能读到。
     // 动效缩放只在主题根部读一次系统「动画时长缩放」，子屏一律用 motionMs()。
     val motionScale = rememberMotionScale()
+    // 流畅模式：设备判定 + 用户开关合并后的进程级状态；开关一变这里立即重组并下发。
+    val lowPerformance by PerformanceMode.low.collectAsStateWithLifecycle()
     ProvideAdaptiveLayout(carMode = carMode, carHardware = carHardware) {
-        CompositionLocalProvider(LocalMotionScale provides motionScale) {
+        CompositionLocalProvider(
+            LocalMotionScale provides motionScale,
+            LocalLowPerformance provides lowPerformance,
+        ) {
             MaterialTheme(
                 colorScheme = colors,
                 shapes = AppShapes,

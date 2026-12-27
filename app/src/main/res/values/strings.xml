@@ -549,6 +549,10 @@
     <string name="theme_mode_system">跟随系统</string>
     <string name="theme_mode_light">浅色</string>
     <string name="theme_mode_dark">深色</string>
+    <string name="smooth_section">性能与流畅度</string>
+    <string name="smooth_mode">流畅模式</string>
+    <string name="smooth_mode_sub">关闭背景模糊、常驻动画与重阴影，缩短转场，低配车机更跟手</string>
+    <string name="smooth_mode_sub_auto">当前设备性能较低，已自动开启；关闭后可能出现掉帧</string>
     <string name="car">车载</string>
     <string name="car_mode">车载模式</string>
     <string name="bt_auto_car_enabled">蓝牙自动车机</string>

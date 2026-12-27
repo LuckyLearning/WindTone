@@ -46,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -846,17 +847,28 @@ private fun CarProgressBar(
 ) {
     val scheme = MaterialTheme.colorScheme
     var dragFraction by remember { mutableStateOf<Float?>(null) }
-    val progress by progressFlow.collectAsStateWithLifecycle()
+    // 进度读数在绘制阶段取：500ms 一跳的进度更新只重绘 Canvas / 时间文字，不重组外框。
+    val progressState = progressFlow.collectAsStateWithLifecycle()
     val currentOnSeek by rememberUpdatedState(onSeek)
-    val currentDurationMs by rememberUpdatedState(progress.durationMs)
-
-    val drag = dragFraction
-    val played = when {
-        drag != null -> drag
-        progress.durationMs > 0L -> (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f)
-        else -> 0f
+    val commitLatest = rememberUpdatedState<(Float) -> Unit> { f ->
+        dragFraction = null
+        currentOnSeek((f * progressState.value.durationMs).toLong())
     }
-    val shownMs = if (drag != null) (drag * progress.durationMs).toLong() else progress.positionMs
+    val playedText by remember {
+        derivedStateOf {
+            val p = progressState.value
+            val drag = dragFraction
+            val played = when {
+                drag != null -> drag
+                p.durationMs > 0L -> (p.positionMs.toFloat() / p.durationMs).coerceIn(0f, 1f)
+                else -> 0f
+            }
+            formatDuration(if (drag != null) (drag * p.durationMs).toLong() else p.positionMs)
+        }
+    }
+    val durationText by remember {
+        derivedStateOf { formatDuration(progressState.value.durationMs) }
+    }
 
     Column(Modifier.fillMaxWidth()) {
         Canvas(
@@ -865,12 +877,16 @@ private fun CarProgressBar(
                 .height(30.dp)
                 .seekable(
                     onFraction = { dragFraction = it },
-                    onCommit = { f ->
-                        dragFraction = null
-                        currentOnSeek((f * currentDurationMs).toLong())
-                    },
+                    onCommit = { commitLatest.value(it) },
                 ),
         ) {
+            val progress = progressState.value
+            val drag = dragFraction
+            val played = when {
+                drag != null -> drag
+                progress.durationMs > 0L -> (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f)
+                else -> 0f
+            }
             val trackH = 12.dp.toPx()
             val cy = size.height / 2f
             val radius = CornerRadius(trackH / 2f, trackH / 2f)
@@ -899,12 +915,12 @@ private fun CarProgressBar(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = formatDuration(shownMs),
+                text = playedText,
                 fontSize = 16.sp,
                 color = scheme.onSurfaceVariant,
             )
             Text(
-                text = formatDuration(progress.durationMs),
+                text = durationText,
                 fontSize = 16.sp,
                 color = scheme.onSurfaceVariant,
             )

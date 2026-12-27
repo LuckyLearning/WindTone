@@ -10,6 +10,7 @@ import com.luckylearning.windtone.data.DownloadRoute
 import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.data.ThemeMode
 import com.luckylearning.windtone.data.UpdateChecker
+import com.luckylearning.windtone.ui.theme.PerformanceMode
 import com.luckylearning.windtone.data.buildLibraryStats
 import com.luckylearning.windtone.data.formatByteSize
 import com.luckylearning.windtone.overlay.LyricOverlayBridge
@@ -92,6 +93,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.luckylearning.windtone.BuildConfig
 
 /**
@@ -285,6 +287,8 @@ internal fun SettingsAppearancePage(
 ) {
     // 车载模式的长说明从副标题搬进弹窗，副标题只留一行摘要
     var showCarModeInfo by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val lowPerf by PerformanceMode.low.collectAsStateWithLifecycle()
 
 
     // ------------------------------------------------ 主题
@@ -324,6 +328,21 @@ internal fun SettingsAppearancePage(
         onCheckedChange = onMaterialYou,
         onReset = resetAction(materialYou != SettingsDefaults.MATERIAL_YOU) {
             onMaterialYou(SettingsDefaults.MATERIAL_YOU)
+        },
+    )
+
+    // ------------------------------------------------ 性能与流畅度
+    // 流畅模式：低性能设备/车机自动开启（首次安装写入默认值），这里随时可手动开关。
+    SectionTitle(stringResource(R.string.smooth_section))
+    SwitchRow(
+        title = stringResource(R.string.smooth_mode),
+        subtitle = stringResource(
+            if (PerformanceMode.autoLow) R.string.smooth_mode_sub_auto else R.string.smooth_mode_sub,
+        ),
+        checked = lowPerf,
+        onCheckedChange = { PerformanceMode.setUserSmooth(context, it) },
+        onReset = resetAction(lowPerf != SettingsDefaults.SMOOTH_MODE) {
+            PerformanceMode.setUserSmooth(context, SettingsDefaults.SMOOTH_MODE)
         },
     )
 

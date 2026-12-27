@@ -3,7 +3,6 @@ package com.luckylearning.windtone.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,7 +39,6 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.glassContainerColor
 import com.luckylearning.windtone.ui.theme.motionMs
 
@@ -134,6 +132,8 @@ private fun FixedBottomSheet(
         else -> -1f
     }
     val activeHeightPx = manualHeightPx ?: restingHeightPx
+    val dragDismissMs = motionMs(160)
+    val dragSettleMs = motionMs(200)
 
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -142,11 +142,9 @@ private fun FixedBottomSheet(
             decorFitsSystemWindows = false,
         ),
     ) {
-        val scrimAlpha by animateFloatAsState(
-            targetValue = 0.32f,
-            animationSpec = tween(motionMs(AppVisual.Motion.FastMs), easing = AppVisual.Motion.Ease),
-            label = "sheet-scrim",
-        )
+        // 遮罩透明度固定：此前用 animateFloatAsState(target=0.32) 首帧即等于目标值，
+        // 既不会产生渐显动画，又在每次组合时多持有一份动画状态，直接常量更省。
+        val scrimAlpha = 0.32f
         Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier
@@ -225,7 +223,7 @@ private fun FixedBottomSheet(
                                         initialValue = current,
                                         targetValue = target,
                                         animationSpec = tween(
-                                            durationMillis = if (dismissAfter) 160 else 200,
+                                            durationMillis = if (dismissAfter) dragDismissMs else dragSettleMs,
                                             easing = FastOutSlowInEasing,
                                         ),
                                     ) { value, _ -> manualHeightPx = value }

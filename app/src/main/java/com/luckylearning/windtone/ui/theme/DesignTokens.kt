@@ -197,11 +197,13 @@ fun Modifier.windShadow(
     level: Int = 1,
     shape: Shape = RoundedCornerShape(14.dp),
 ): Modifier {
-    val elevation: Dp = when {
+    val fullElevation: Dp = when {
         level >= 3 -> 22.dp
         level == 2 -> 12.dp
         else -> 6.dp
     }
+    // 流畅模式（低性能设备 / 车机）：带色大阴影要额外填一层模糊像素，统一压到 45%。
+    val elevation: Dp = if (PerformanceMode.lowNow) fullElevation * 0.45f else fullElevation
     val tint = if (level >= 3) AppVisual.ShadowTintDeep else AppVisual.ShadowTint
     return shadow(
         elevation = elevation,

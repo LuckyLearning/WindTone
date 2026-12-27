@@ -32,6 +32,20 @@ object MotionPrefs {
     var scale: Float = 1f
         private set
 
+    /**
+     * 低性能模式的时长系数（2026-12-27）：转场整体压到 65%，减少动画期间要画的帧数，
+     * 也更快落位到可操作的静止画面。循环动画（[loopMs]）不乘这个系数。
+     */
+    private const val LOW_PERF_FACTOR = 0.65f
+
+    @Volatile
+    private var lowPerformance: Boolean = false
+
+    /** 由 [PerformanceMode] 调用：低性能设备 / 流畅模式下缩短非循环动画时长。 */
+    internal fun setLowPerformance(low: Boolean) {
+        lowPerformance = low
+    }
+
     /** 读系统动画时长缩放。0 → 归到最小，避免 0 时长动画在 Compose 里的边界行为。 */
     fun readScale(animatorDurationScale: Float): Float =
         if (animatorDurationScale <= 0f || animatorDurationScale.isNaN()) 0f
@@ -46,15 +60,21 @@ object MotionPrefs {
      * 缩放后的时长。**最少 1ms**：0ms 会让部分动画的 `atEnd` 回调在同一帧丢失，
      * 表现为「回弹没落位」「翻页卡在中间」，比慢一点更糟。
      */
-    fun ms(base: Int, value: Float = scale): Int = (base * value).roundToInt().coerceAtLeast(1)
+    fun ms(base: Int, value: Float = scale): Int {
+        val effective = if (lowPerformance) value * LOW_PERF_FACTOR else value
+        return (base * effective).roundToInt().coerceAtLeast(1)
+    }
 
     /**
      * 循环动画专用时长。**关闭动画时不能缩到 1ms**：`infiniteRepeatable` 会以每秒上千帧
      * 反复重组，比不减弱更耗电、更卡。这里改成超长周期（视觉上静止在起点），
      * 一次动画跑一整天，等于冻结。
+     *
+     * 注意这里直接用原始 `value` 而不是 [ms]：低性能模式已经会按 [LocalLowPerformance]
+     * 停掉常驻循环动画，没停的那些也不该被缩短周期（缩短反而转得更快）。
      */
     fun loopMs(base: Int, value: Float = scale): Int =
-        if (value <= 0f) 86_400_000 else ms(base, value)
+        if (value <= 0f) 86_400_000 else (base * value).roundToInt().coerceAtLeast(1)
 }
 
 /** 组合内的缩放系数；在 `MusicPlayerTheme` 根部注入，子屏只读这一份。 */

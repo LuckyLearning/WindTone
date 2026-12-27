@@ -193,6 +193,9 @@ internal const val KEY_DEBUG_UNLOCKED = "settings_debug_unlocked"
 internal const val KEY_THEME_MODE = "theme_mode"
 internal const val KEY_DYNAMIC_THEME = "dynamic_theme"
 internal const val KEY_MATERIAL_YOU = "material_you"
+
+/** 流畅模式（低性能降级）：默认关；低性能设备首次安装自动写入 true */
+internal const val KEY_SMOOTH_MODE = "smooth_mode"
 internal const val KEY_CAR_MODE = "car_mode"
 internal const val KEY_BT_AUTO_CAR_ENABLED = "bt_auto_car_enabled"
 internal const val KEY_BT_AUTO_CAR_ANY_DEVICE = "bt_auto_car_any_device"

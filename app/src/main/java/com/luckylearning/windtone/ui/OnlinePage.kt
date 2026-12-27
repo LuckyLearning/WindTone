@@ -398,22 +398,27 @@ internal fun OnlinePage(
     // 不可见时直接返回：不渲染顶栏 / 内容 / 弹窗，也不跑页面级取数副作用；
     // 所有 remember 状态（歌单详情 / 榜单详情 / 已加载曲目 / 滚动位置）都保留在上面，
     // 切回来原样呈现，不会重新拉第一页、也不会掉回列表页。
-    if (!active) return
-
+    // 一次性加载（搜索历史 / 最近歌单 / 平台目录）放在 active 判断之前：
+    // 这些 remember 状态本来就常驻在页面顶层，以前放在 return 之后，每次切走再切回
+    // 都会被取消并重跑（重读数据库 + 重新探测平台目录），切回搜索 / 歌单页要多等一截。
+    // 它们只在 OnlinePage 第一次进入组合时各跑一次，之后无论 active 怎么变都不重来。
     LaunchedEffect(Unit) {
         searchHistory = withContext(Dispatchers.IO) { SearchHistoryStore.recent(historyDb) }
-    }
-    LaunchedEffect(songlistState.source, songlistState.tagId, songlistState.sort) {
-        onlineVm.persistSelection()
-    }
-    LaunchedEffect(songlistState.query, songlistState.searchActive) {
-        onlineVm.syncQueryState()
     }
     LaunchedEffect(Unit) {
         recentSheets = withContext(Dispatchers.IO) { RecentSheets.list(context) }
     }
     LaunchedEffect(Unit) {
         catalog = OnlineCatalog.load()
+    }
+
+    if (!active) return
+
+    LaunchedEffect(songlistState.source, songlistState.tagId, songlistState.sort) {
+        onlineVm.persistSelection()
+    }
+    LaunchedEffect(songlistState.query, songlistState.searchActive) {
+        onlineVm.syncQueryState()
     }
     LaunchedEffect(onlineVm.discoverSource) { boardSource = onlineVm.discoverSource }
 

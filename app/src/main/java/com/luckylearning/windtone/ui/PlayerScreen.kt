@@ -125,6 +125,7 @@ import com.luckylearning.windtone.data.overlayPresetLabel
 import com.luckylearning.windtone.state.overlayPresetParams
 import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.LocalLowPerformance
 import com.luckylearning.windtone.ui.theme.MotionPrefs
 import com.luckylearning.windtone.ui.theme.motionMs
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
@@ -1442,17 +1443,22 @@ private fun PlayerSystemBars(isCar: Boolean) {
 @Composable
 private fun PlayerCoverBackdrop(song: Song?) {
     val appContext = LocalContext.current.applicationContext
-    var bitmap by remember(song?.stableKey) {
-        mutableStateOf(song?.let { CoverRepository.peek(it, 64) })
+    // 流畅模式（低性能设备 / 车机）：不做全屏 40dp 高斯模糊。RenderEffect 在弱 GPU 上
+    // 要每帧对整屏做一次模糊，是最贵的绘制；改用 160px 小图放大（本身已柔化）再叠深色
+    // 遮罩，观感接近且成本几乎为零。
+    val lowPerf = LocalLowPerformance.current
+    val backdropPx = if (lowPerf) 160 else 64
+    var bitmap by remember(song?.stableKey, backdropPx) {
+        mutableStateOf(song?.let { CoverRepository.peek(it, backdropPx) })
     }
-    LaunchedEffect(song?.stableKey) {
+    LaunchedEffect(song?.stableKey, backdropPx) {
         val current = song ?: return@LaunchedEffect
-        val cached = CoverRepository.peek(current, 64)
+        val cached = CoverRepository.peek(current, backdropPx)
         if (cached != null) {
             bitmap = cached
             return@LaunchedEffect
         }
-        bitmap = runCatching { CoverRepository.cover(appContext, current, 64) }.getOrNull()
+        bitmap = runCatching { CoverRepository.cover(appContext, current, backdropPx) }.getOrNull()
     }
     // 统一主题（v1.3.84）：遮罩与占位底都按当前主题明暗分支取色，浅色主题下不再压黑。
     val scheme = MaterialTheme.colorScheme
@@ -1472,10 +1478,10 @@ private fun PlayerCoverBackdrop(song: Song?) {
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = 1.18f
-                        scaleY = 1.18f
+                        scaleX = if (lowPerf) 1.10f else 1.18f
+                        scaleY = if (lowPerf) 1.10f else 1.18f
                     }
-                    .blur(40.dp),
+                    .then(if (lowPerf) Modifier else Modifier.blur(40.dp)),
             )
         } else {
             Box(
@@ -1652,8 +1658,11 @@ internal fun CarVinylPane(
     animate: Boolean = true,
 ) {
     val angle = remember { Animatable(0f) }
-    LaunchedEffect(isPlaying, animate) {
-        if (!isPlaying || !animate) return@LaunchedEffect
+    // 流畅模式下停掉常驻旋转：唱片每帧都要重新合成整块图层，低端车机 GPU 吃不消；
+    // 静态唱片同样保留黑胶观感。
+    val lowPerf = LocalLowPerformance.current
+    LaunchedEffect(isPlaying, animate, lowPerf) {
+        if (!isPlaying || !animate || lowPerf) return@LaunchedEffect
         while (true) {
             angle.animateTo(
                 targetValue = angle.value + 360f,

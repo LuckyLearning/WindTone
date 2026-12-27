@@ -18,6 +18,13 @@ object SettingsDefaults {
 
     /** Material You 跟随壁纸取色（API 31+）默认关：与封面取色互斥，封面取色优先级更高 */
     const val MATERIAL_YOU = false
+
+    /**
+     * 流畅模式（关闭全屏模糊 / 常驻动画 / 重阴影）：默认关。
+     * 低性能设备（低内存 / 少核 / 老 GPU / 低配车机）首次安装时由
+     * `PerformanceMode.attach` 按判定结果写入 true，之后听用户的。
+     */
+    const val SMOOTH_MODE = false
     const val CAR_MODE = false
 
     /** G7: bluetooth auto car layout (default off) */

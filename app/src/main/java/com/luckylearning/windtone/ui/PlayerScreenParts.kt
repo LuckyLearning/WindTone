@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import com.luckylearning.windtone.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,20 +86,18 @@ internal fun PlaybackSlider(
     fallbackDurationMs: Long,
     onSeekTo: (Long) -> Unit,
 ) {
-    val progress = progressState.value
     val scheme = MaterialTheme.colorScheme
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
 
-    val duration = if (progress.durationMs > 0L) progress.durationMs else fallbackDurationMs
-    val playedFraction = if (dragging) dragFraction
-    else if (duration > 0L) (progress.positionMs.toFloat() / duration).coerceIn(0f, 1f)
-    else 0f
-    val bufferedFraction = if (duration > 0L)
-        (progress.bufferedMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
-
+    // 进度只在 Canvas 的绘制阶段读取（不在组合期解包）：500ms 一跳的进度更新只触发
+    // 重绘，不再重组整个进度条 / 气泡所在的作用域。
+    val durationNow = {
+        progressState.value.durationMs.takeIf { it > 0L } ?: fallbackDurationMs
+    }
     val seekCommit = rememberUpdatedState<(Float) -> Unit> { f ->
         dragging = false
+        val duration = durationNow()
         if (duration > 0L) onSeekTo((f * duration).toLong())
     }
     val seekFraction = rememberUpdatedState<(Float) -> Unit> { f ->
@@ -108,13 +107,15 @@ internal fun PlaybackSlider(
 
     Box {
         if (dragging) {
+            // 只有拖动气泡显示时才在这里读当前时长（拖动中本来就在持续重组）。
+            val duration = durationNow()
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = scheme.primary,
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 Text(
-                    formatDuration((playedFraction * duration).toLong()),
+                    formatDuration((dragFraction * duration).toLong()),
                     color = scheme.onPrimary,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -130,6 +131,13 @@ internal fun PlaybackSlider(
                     onCommit = { seekCommit.value(it) },
                 ),
         ) {
+            val progress = progressState.value
+            val duration = if (progress.durationMs > 0L) progress.durationMs else fallbackDurationMs
+            val playedFraction = if (dragging) dragFraction
+            else if (duration > 0L) (progress.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+            else 0f
+            val bufferedFraction = if (duration > 0L)
+                (progress.bufferedMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
             val cy = size.height / 2f
             val h = if (dragging) 6.dp.toPx() else 4.dp.toPx()
             val r = h / 2f
@@ -188,10 +196,17 @@ internal fun TimeLabel(
     fallbackDurationMs: Long,
     showPosition: Boolean,
 ) {
-    val progress = progressState.value
-    val duration = if (progress.durationMs > 0L) progress.durationMs else fallbackDurationMs
+    // 派生到「显示字符串」：位置 500ms 跳一次，但文字只在秒数变化时才更新，
+    // 未变化时 derivedStateOf 不会通知 Text 重组。
+    val text by remember(showPosition, fallbackDurationMs) {
+        derivedStateOf {
+            val progress = progressState.value
+            val duration = if (progress.durationMs > 0L) progress.durationMs else fallbackDurationMs
+            formatDuration(if (showPosition) progress.positionMs else duration)
+        }
+    }
     Text(
-        text = formatDuration(if (showPosition) progress.positionMs else duration),
+        text = text,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

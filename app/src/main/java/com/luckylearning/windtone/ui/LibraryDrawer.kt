@@ -28,12 +28,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.state.LibraryView
-import androidx.compose.ui.unit.IntOffset
 import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalMotionScale
@@ -115,9 +117,9 @@ internal fun LibraryDrawer(
         if (!opener.dragging) expand.animateTo(if (open) 1f else 0f, settleSpec)
     }
 
-    val progress = expand.value
-    val visible = progress > 0f
-    val offsetX = (-drawerWidthPx * (1f - progress)).toInt()
+    // 只在 0 边界变化时重组（抽屉挂载 / 卸载）；progress 本身交给
+    // graphicsLayer / drawBehind 在绘制阶段读，拖动与开合不再逐帧重组整棵抽屉。
+    val visible by remember { derivedStateOf { expand.value > 0f } }
 
     Box(modifier.fillMaxSize()) {
         if (visible) {
@@ -125,13 +127,15 @@ internal fun LibraryDrawer(
             // 深色 .62 / 浅色 .34（效果图 --dim 两套主题各一个值）。
             // 用实际绘制亮度反推明暗，而非 isSystemInDarkTheme —— 主题可由封面取色派生。
             val darkScrim = MaterialTheme.colorScheme.background.luminance() < 0.5f
-            // 二次曲线：起步不瞬间压暗，接近全开才到设计稿的 --dim 值。
-            val scrimProgress = progress * progress
-            val scrimColor = Color.Black.copy(alpha = (if (darkScrim) 0.62f else 0.34f) * scrimProgress)
+            val dim = if (darkScrim) 0.62f else 0.34f
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(scrimColor)
+                    .drawBehind {
+                        // 二次曲线：起步不瞬间压暗，接近全开才到设计稿的 --dim 值。
+                        val p = expand.value
+                        drawRect(Color.Black.copy(alpha = dim * p * p))
+                    }
                     // indication = null：遮罩是"挡板"不是按钮，不要点出涟漪
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -145,7 +149,9 @@ internal fun LibraryDrawer(
             Box(
                 Modifier
                     .align(Alignment.CenterStart)
-                    .offset { IntOffset(offsetX, 0) }
+                    .graphicsLayer {
+                        translationX = -drawerWidthPx * (1f - expand.value)
+                    }
             ) {
                 DrawerPanel(
                     currentView = currentView,

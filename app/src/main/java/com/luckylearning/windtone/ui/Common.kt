@@ -52,6 +52,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -90,6 +92,7 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.CoverRepository
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.LocalLowPerformance
 import com.luckylearning.windtone.ui.theme.loopMs
 import com.luckylearning.windtone.ui.theme.isDarkScheme
 import com.luckylearning.windtone.ui.theme.windShadow
@@ -423,20 +426,26 @@ internal fun NowPlayingBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
     val label = stringResource(
         if (isPlaying) R.string.cd_now_playing_indicator else R.string.tile_paused,
     )
-    val transition = rememberInfiniteTransition(label = "nowPlayingBars")
     val periods = remember { intArrayOf(620, 780, 900) }
     val starts = remember { floatArrayOf(0.35f, 0.6f, 0.45f) }
     val paused = remember { floatArrayOf(0.34f, 0.62f, 0.46f) }
-    val scales = periods.indices.map { i ->
-        transition.animateFloat(
-            initialValue = starts[i],
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(loopMs(periods[i]), easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "nowPlayingBar$i",
-        )
+    // 流畅模式（低性能设备 / 车机）不启动这个常驻循环动画：列表里「正在播放」行
+    // 的跳动竖条每帧都在改缩放，弱 GPU / CPU 上不值得；给静态高度即可。
+    val scales: List<State<Float>>? = if (LocalLowPerformance.current) {
+        null
+    } else {
+        val transition = rememberInfiniteTransition(label = "nowPlayingBars")
+        periods.indices.map { i ->
+            transition.animateFloat(
+                initialValue = starts[i],
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(loopMs(periods[i]), easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "nowPlayingBar$i",
+            )
+        }
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -451,7 +460,7 @@ internal fun NowPlayingBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
                     .width(2.5.dp)
                     .height(12.dp)
                     .graphicsLayer {
-                        val anim = scales[i].value
+                        val anim = scales?.get(i)?.value ?: 0.72f
                         scaleY = if (isPlaying) anim else paused[i]
                         transformOrigin = TransformOrigin(0.5f, 1f)
                     }
@@ -612,29 +621,18 @@ private fun MiniProgressBar(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val progress by progressFlow.collectAsStateWithLifecycle()
+    // 进度只在 Canvas 的绘制阶段读取（不在组合期解包）：500ms 一跳的进度更新只触发
+    // 重绘，不再重组整个进度条组件、也不重建 Canvas 的绘制 lambda。
+    val progressState = progressFlow.collectAsStateWithLifecycle()
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val scheme = MaterialTheme.colorScheme
-
-    val drag = dragFraction
-    val played: Float
-    val buffered: Float
-    if (drag != null) {
-        played = drag
-        buffered = 1f
-    } else if (progress.durationMs > 0L) {
-        played = (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f)
-        buffered = (progress.bufferedMs.toFloat() / progress.durationMs).coerceIn(played, 1f)
-    } else {
-        played = 0f
-        buffered = 0f
-    }
+    val dragging = dragFraction != null
 
     // pointerInput 的 block 只执行一次，闭包会捕获「当时的」lambda 实例。
     // 用 rememberUpdatedState 包一层，确保拖动结束读到的总是最新的时长。
     val commitLatest = rememberUpdatedState<(Float) -> Unit> { f ->
         dragFraction = null
-        onSeek((f * progress.durationMs).toLong())
+        onSeek((f * progressState.value.durationMs).toLong())
     }
     val fractionLatest = rememberUpdatedState<(Float) -> Unit> { f -> dragFraction = f }
 
@@ -646,7 +644,21 @@ private fun MiniProgressBar(
                 onCommit = { commitLatest.value(it) },
             ),
     ) {
-        val trackH = 2.5.dp.toPx() * (if (dragFraction != null) 1.6f else 1f)
+        val progress = progressState.value
+        val drag = dragFraction
+        val played: Float
+        val buffered: Float
+        if (drag != null) {
+            played = drag
+            buffered = 1f
+        } else if (progress.durationMs > 0L) {
+            played = (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f)
+            buffered = (progress.bufferedMs.toFloat() / progress.durationMs).coerceIn(played, 1f)
+        } else {
+            played = 0f
+            buffered = 0f
+        }
+        val trackH = 2.5.dp.toPx() * (if (dragging) 1.6f else 1f)
         // 贴在浮条上沿，读起来是一条细进度，点按区域仍是整条 16dp。
         val cy = trackH / 2f
         val radius = trackH / 2f
@@ -672,7 +684,7 @@ private fun MiniProgressBar(
                 size = Size(size.width * played, trackH),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
             )
-            if (dragFraction != null) {
+            if (dragging) {
                 drawCircle(
                     color = scheme.primary,
                     radius = 6.dp.toPx(),
@@ -838,22 +850,27 @@ fun EmptyHint(
 private fun EmptyVinyl(size: Dp) {
     val scheme = MaterialTheme.colorScheme
     // 空态唱片轻微呼吸：让「这里什么都没有」也有生命力；关动画时 loopMs 冻结在起点。
-    val transition = rememberInfiniteTransition(label = "emptyVinyl")
-    val breath = transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(loopMs(2600), easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "emptyBreath",
-    )
+    // 流畅模式（低性能设备 / 车机）不启动常驻循环动画：空态也每帧唤醒合成太浪费。
+    val breathState: State<Float> = if (LocalLowPerformance.current) {
+        remember { mutableFloatStateOf(1f) }
+    } else {
+        val transition = rememberInfiniteTransition(label = "emptyVinyl")
+        transition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.04f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(loopMs(2600), easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "emptyBreath",
+        )
+    }
     Box(
         modifier = Modifier
             .size(size)
             // 在 layer 阶段读动画值：呼吸动画不触发这个空态块逐帧重组
             .graphicsLayer {
-                val b = breath.value
+                val b = breathState.value
                 scaleX = b
                 scaleY = b
             }
@@ -912,27 +929,32 @@ fun LibrarySkeleton(modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val base = scheme.surfaceContainerHighest
     val highlight = scheme.surfaceContainerLow
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val shimmerProgress = transition.animateFloat(
-        initialValue = -1f,
-        targetValue = 2f,
-        animationSpec = infiniteRepeatable(
-            // shimmer 是循环动画，周期需长于普通转场；时长仍受系统减弱动效缩放。
-            animation = tween(loopMs(AppVisual.Motion.SlowMs * 4), easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "shimmerOffset",
-    )
     // 微光在绘制阶段读进度并现画渐变：以前在组合期读值，骨架屏显示期间整个列表每帧重组。
-    val shimmer: Modifier = Modifier.drawBehind {
-        val progress = shimmerProgress.value
-        drawRect(
-            Brush.linearGradient(
-                colors = listOf(base, highlight, base),
-                start = Offset(progress * 600f - 300f, 0f),
-                end = Offset(progress * 600f, 300f),
-            )
+    // 流畅模式不启动循环动画，直接画静态占位块（骨架屏只在扫描时短暂出现，静态也够用）。
+    val shimmer: Modifier = if (LocalLowPerformance.current) {
+        Modifier.drawBehind { drawRect(base) }
+    } else {
+        val transition = rememberInfiniteTransition(label = "shimmer")
+        val shimmerProgress = transition.animateFloat(
+            initialValue = -1f,
+            targetValue = 2f,
+            animationSpec = infiniteRepeatable(
+                // shimmer 是循环动画，周期需长于普通转场；时长仍受系统减弱动效缩放。
+                animation = tween(loopMs(AppVisual.Motion.SlowMs * 4), easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "shimmerOffset",
         )
+        Modifier.drawBehind {
+            val progress = shimmerProgress.value
+            drawRect(
+                Brush.linearGradient(
+                    colors = listOf(base, highlight, base),
+                    start = Offset(progress * 600f - 300f, 0f),
+                    end = Offset(progress * 600f, 300f),
+                )
+            )
+        }
     }
     Column(modifier.fillMaxWidth().padding(top = 4.dp)) {
         repeat(8) { index ->

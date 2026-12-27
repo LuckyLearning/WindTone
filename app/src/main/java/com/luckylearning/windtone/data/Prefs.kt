@@ -749,6 +749,21 @@ class Prefs private constructor(context: Context) {
             sp.edit().putBoolean(KEY_LYRIC_TAP_SEEKS, value).apply()
         }
 
+    /** 是否已经存过「流畅模式」选择（用来区分「首次安装」与「用户主动关掉」）。 */
+    val hasSmoothMode: Boolean
+        get() = sp.contains(KEY_SMOOTH_MODE)
+
+    /**
+     * 流畅模式（默认关）：关闭全屏模糊、常驻呼吸 / 旋转动画、重阴影并缩短转场时长，
+     * 低性能车机更跟手。首次安装时由 [com.luckylearning.windtone.ui.theme.PerformanceMode]
+     * 按设备判定写入默认值，之后用户在「设置 → 外观」自由开关。
+     */
+    var smoothMode: Boolean
+        get() = sp.getBoolean(KEY_SMOOTH_MODE, SettingsDefaults.SMOOTH_MODE)
+        set(value) {
+            sp.edit().putBoolean(KEY_SMOOTH_MODE, value).apply()
+        }
+
     /** 车机播放页歌词页隐藏右侧旋转封面（默认关） */
     var carHideVinyl: Boolean
         get() = sp.getBoolean(KEY_CAR_HIDE_VINYL, SettingsDefaults.CAR_HIDE_VINYL)

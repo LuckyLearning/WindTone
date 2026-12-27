@@ -61,6 +61,10 @@ class MusicApp : Application() {
         step("discover-cache") {
             com.luckylearning.windtone.data.online.OnlineDiscoverCache.attach(this)
         }
+        // 性能分级：低性能设备 / 车机首次安装自动开启「流畅模式」；必须在首帧组合前就绪。
+        step("performance-mode") {
+            com.luckylearning.windtone.ui.theme.PerformanceMode.attach(this)
+        }
         step("channel") { ensureNotificationChannel() }
         step("lyric-overlay") { restoreLyricOverlay() }
         step("update-log") {

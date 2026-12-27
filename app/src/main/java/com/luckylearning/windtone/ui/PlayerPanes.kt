@@ -63,6 +63,7 @@ import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.lyrics.Lyrics
 import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.LocalLowPerformance
 import com.luckylearning.windtone.ui.theme.windShadow
 import com.luckylearning.windtone.ui.theme.loopMs
 import java.text.SimpleDateFormat
@@ -434,8 +435,10 @@ internal fun CoverLyricPane(
     // 播放时缓慢呼吸：静止画面有一点生命力（旧封面态同一套参数）。
     // 只有本页可见且正在播放时才驱动；值以 State 形式留到 graphicsLayer 里读，
     // 不在组合期读值（原来 `by` 读值会让整个封面页每帧重组，144Hz 下白耗主线程）。
+    // 流畅模式下不做呼吸缩放（低端车机省掉一层每帧缩放的合成）。
+    val animateNow = animate && !LocalLowPerformance.current
     val breathState: State<Float> = when {
-        !animate -> remember { mutableFloatStateOf(1f) }
+        !animateNow -> remember { mutableFloatStateOf(1f) }
         isPlaying -> {
             val transition = rememberInfiniteTransition(label = "coverBreath")
             transition.animateFloat(

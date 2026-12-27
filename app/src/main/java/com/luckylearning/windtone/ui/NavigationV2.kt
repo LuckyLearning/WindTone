@@ -66,6 +66,7 @@ import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.ui.theme.AppTypography
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.LocalLowPerformance
 import com.luckylearning.windtone.ui.theme.LocalMotionScale
 import com.luckylearning.windtone.ui.theme.motionMs
 import com.luckylearning.windtone.ui.theme.LocalUiFormFactor
@@ -107,6 +108,7 @@ internal fun BottomTabBar(
     val shape = RoundedCornerShape(percent = 50)
     val barHeight = if (car) 56.dp else 52.dp
     val clearance = if (car) 8.dp else 10.dp
+    val lowPerf = LocalLowPerformance.current
     val dark = scheme.background.luminance() < 0.5f
     val glassTop = if (dark) Color(0xFF2C2F37).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.86f)
     val glassBottom = if (dark) Color(0xFF15171B).copy(alpha = 0.78f) else Color(0xFFEDF0F5).copy(alpha = 0.80f)
@@ -137,7 +139,8 @@ internal fun BottomTabBar(
                 .fillMaxWidth()
                 .height(barHeight)
                 .shadow(
-                    elevation = if (dark) 18.dp else 14.dp,
+                    // 流畅模式：底栏常驻，阴影压到 4dp 减少弱 GPU 的填充开销
+                    elevation = if (lowPerf) 4.dp else if (dark) 18.dp else 14.dp,
                     shape = shape,
                     ambientColor = Color.Black.copy(alpha = if (dark) 0.55f else 0.18f),
                     spotColor = Color.Black.copy(alpha = if (dark) 0.65f else 0.22f),
@@ -260,6 +263,7 @@ internal fun NavMiniPlayer(
 ) {
     if (song == null) return
     val scheme = MaterialTheme.colorScheme
+    val lowPerf = LocalLowPerformance.current
     val shape = RoundedCornerShape(28.dp)
     Box(
         modifier = modifier
@@ -271,7 +275,7 @@ internal fun NavMiniPlayer(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
-                .shadow(elevation = 8.dp, shape = shape, clip = false)
+                .shadow(elevation = if (lowPerf) 3.dp else 8.dp, shape = shape, clip = false)
                 .clip(shape)
                 .background(scheme.surface)
                 .clickable(onClick = onExpand)

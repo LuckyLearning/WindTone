@@ -61,6 +61,7 @@ class SettingsDefaultsTest {
         check("dynamicTheme", prefs.dynamicTheme, SettingsDefaults.DYNAMIC_THEME)
         check("materialYou", prefs.materialYou, SettingsDefaults.MATERIAL_YOU)
         check("carMode", prefs.carMode, SettingsDefaults.CAR_MODE)
+        check("smoothMode", prefs.smoothMode, SettingsDefaults.SMOOTH_MODE)
         check("btAutoCarEnabled", prefs.btAutoCarEnabled, SettingsDefaults.BT_AUTO_CAR_ENABLED)
         check("btAutoCarAnyDevice", prefs.btAutoCarAnyDevice, SettingsDefaults.BT_AUTO_CAR_ANY_DEVICE)
         check("btAutoCarDevices", prefs.btAutoCarDevices, SettingsDefaults.BT_AUTO_CAR_DEVICES)
