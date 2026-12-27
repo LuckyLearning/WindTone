@@ -111,7 +111,26 @@ class PlaybackStore(private val db: MusicDb) {
         val source = runCatching { SongSource.valueOf(row.source) }.getOrDefault(SongSource.MEDIA_STORE)
         return StoredSongRef(row.id, source)
     }
+
+    /**
+     * 按稳定键批量回查已入库歌曲（mediaId → 主键 / 来源）。
+     *
+     * 车机浏览树 / 开机恢复等路径起播的在线曲可能尚未进内存 [SongIndex]，
+     * 队列落盘前用这一批查询补主键，否则整条在线队列会被静默丢掉。
+     */
+    suspend fun findByMediaIds(mediaIds: Collection<String>): Map<String, StoredSongRef> {
+        if (mediaIds.isEmpty()) return emptyMap()
+        val dao = db.songDao()
+        val rows = mediaIds.distinct().chunked(SQLITE_MAX_BIND_PARAMS).flatMap { dao.byUrisChunk(it) }
+        return rows.associate { row ->
+            val source = runCatching { SongSource.valueOf(row.source) }
+                .getOrDefault(SongSource.MEDIA_STORE)
+            row.uri to StoredSongRef(row.id, source)
+        }
+    }
 }
+
+private const val SQLITE_MAX_BIND_PARAMS = 900
 
 /** 统计回查数据库时用的轻量引用 */
 data class StoredSongRef(val id: Long, val source: SongSource)

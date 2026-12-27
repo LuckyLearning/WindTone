@@ -89,6 +89,13 @@ interface SongDao {
     suspend fun byUri(uri: String): SongEntity?
 
     /**
+     * 按稳定键（uri）批量取行，供播放队列落盘时内存索引未命中的在线曲回表补主键。
+     * 顺序不保证，调用方按自己的 mediaId 列表还原。
+     */
+    @Query("SELECT * FROM songs WHERE uri IN (:uris)")
+    suspend fun byUrisChunk(uris: List<String>): List<SongEntity>
+
+    /**
      * 按主键批量取行（一次 SQL），**不保证返回顺序**——顺序由调用方按自己的 id 列表还原。
      *
      * 车机浏览树用它一次取回一个歌单 / 一个虚拟歌单的全部曲目：

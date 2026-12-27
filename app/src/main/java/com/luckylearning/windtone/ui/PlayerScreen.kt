@@ -370,7 +370,8 @@ fun PlayerScreen(
 
     /**
      * 只重置空闲计时、不退出沉浸态（v1.3.100）：
-     * 歌名行的收藏 / 不喜欢在沉浸态里也常驻，点它们不应该把整行收掉。
+     * 歌名行的收藏 / 不喜欢点击时只刷新空闲计时。v1.3.104 起沉浸态不再显示这两颗按钮，
+     * 完整界面里点它们仍走这里，避免把用户当前界面状态重置掉。
      */
     val resetIdleTimer: () -> Unit = {
         lastActionAt = System.currentTimeMillis()
@@ -888,11 +889,11 @@ fun PlayerScreen(
             }
 
             // ------------------------------------------- 歌名行（手机 / 车机通用）
-            // 效果图 ⑫ 的 p-nowrow：歌名 + 歌手 + 红心，贴在进度条正上方。
+            // 效果图 ⑫ 的 p-nowrow：歌名 + 歌手（完整界面另带红心 / 不喜欢），贴在进度条正上方。
             // 手机版与车机版都有这一行 —— 车机沉浸态下顶栏 / 控制键 / 状态行全部收起，
-            // 这一行是唯一保留的歌曲标识（效果图 ⑫D 的红框保留项）；
-            // 手机版顶栏中间是留空的，歌名同样靠这一行显示（早先误把它做成车机专属，
-            // 导致手机版顶栏空一截、歌名消失，已修回）。
+            // 这一行是唯一保留的歌曲标识；
+            // v1.3.104 起：沉浸态（隐藏下去）只留歌名 / 歌手，收藏与不喜欢两颗按钮一并隐藏，
+            // 手机与车机一致；要操作它们点空白处恢复完整界面即可。
             if (layoutSpec.nowRowAlways || immersive) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
@@ -937,7 +938,7 @@ fun PlayerScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (song != null) {
+                    if (!immersive && song != null) {
                         IconButton(onClick = { onToggleFavorite(song); resetIdleTimer() }) {
                             Icon(
                                 imageVector = if (isFavorite) AppIcons.Favorite
@@ -960,7 +961,7 @@ fun PlayerScreen(
                         }
                     }
                 } else {
-                    // 手机：标题占满 + 红心贴右（效果图 ⑫）。
+                    // 手机：标题占满 + 红心贴右（完整界面；沉浸态只留歌名 / 歌手）。
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = song?.title ?: stringResource(R.string.player_not_playing),
@@ -977,7 +978,7 @@ fun PlayerScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (song != null) {
+                    if (!immersive && song != null) {
                         IconButton(onClick = { onToggleFavorite(song); resetIdleTimer() }) {
                             Icon(
                                 imageVector = if (isFavorite) AppIcons.Favorite

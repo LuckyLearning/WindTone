@@ -1170,6 +1170,9 @@ class PlaybackEngine(
             is RestorePlan.Restore -> {
                 val song = plan.songs[plan.index]
                 currentQueue = plan.songs
+                // 开机时内存 SongIndex 是空的，恢复出来的在线曲必须先记进索引，
+                // 否则后续切模式 / 切歌落盘会因 idOf 落空把队列与当前曲抹掉。
+                index.remember(plan.songs)
                 c.setMediaItems(
                     plan.songs.map { PlaybackConnection.toMediaItem(it) },
                     plan.index,

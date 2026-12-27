@@ -54,10 +54,8 @@ import kotlinx.coroutines.withContext
  */
 internal fun PlaybackEngine.saveQueue() {
     val c = controller ?: return
-    val rows = (0 until c.mediaItemCount).mapNotNull { i ->
-        index.idOf(c.getMediaItemAt(i).mediaId)?.let { QueueSongEntity(position = i, songId = it) }
-    }
-    val state = snapshotPlayerState(c)
+    val mediaIds = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }
+    val currentMediaId = c.currentMediaItem?.mediaId
     val aliyunItems = currentQueue.mapNotNull { song ->
         val id = TrackFragment.parse(song.uri.fragment) ?: return@mapNotNull null
         val record = aliyunTracks.get(id.first, id.second)
@@ -69,9 +67,17 @@ internal fun PlaybackEngine.saveQueue() {
             parentFileId = record?.parentFileId.orEmpty(),
         )
     }
-    val aliyunIndex = currentQueue.indexOfFirst { TrackFragment.parse(it.uri.fragment) != null && it.stableKey == c.currentMediaItem?.mediaId }
+    val aliyunIndex = currentQueue.indexOfFirst { TrackFragment.parse(it.uri.fragment) != null && it.stableKey == currentMediaId }
     scope.launch {
         withContext(Dispatchers.IO) {
+            // 内存 SongIndex 只由本地曲库刷新与 UI playQueue 填充；车机浏览树起播、
+            // 开机恢复等路径的在线曲可能还没进索引。若直接 idOf 落空，整条在线队列
+            // 与 currentSongId 会被写成空，重启后只能兜底播本地曲库第一首。
+            val idOf = idResolverFor(mediaIds + listOfNotNull(currentMediaId))
+            val rows = mediaIds.mapIndexedNotNull { i, mid ->
+                idOf(mid)?.let { QueueSongEntity(position = i, songId = it) }
+            }
+            val state = snapshotPlayerState(c, idOf)
             runCatchingCancellable { store.saveQueueAndState(rows, state) }
             runCatchingCancellable {
                 if (aliyunItems.isEmpty()) aliyunTracks.saveQueue(null)
@@ -85,6 +91,22 @@ internal fun PlaybackEngine.saveQueue() {
             }
         }
     }
+}
+
+/**
+ * mediaId → 曲库主键的解析器（须在 IO 线程调用）。
+ *
+ * 内存索引未命中的项按 stableKey 回表并写回 [SongIndex]，
+ * 保证在线曲 / 车机浏览树起播的曲目也能正确落进 queue_songs 与 player_state。
+ */
+private suspend fun PlaybackEngine.idResolverFor(mediaIds: Collection<String>): (String) -> Long? {
+    val missing = mediaIds.filter { it.isNotEmpty() && index.idOf(it) == null }.distinct()
+    if (missing.isNotEmpty()) {
+        runCatchingCancellable { store.findByMediaIds(missing) }
+            .getOrDefault(emptyMap())
+            .forEach { (mid, ref) -> index.remember(mid, ref.id, ref.source) }
+    }
+    return { mid -> index.idOf(mid) }
 }
 
 internal suspend fun PlaybackEngine.restoreAliyunQueue(c: MediaController): Boolean {
@@ -370,15 +392,22 @@ internal fun PlaybackEngine.enrichAliyun(song: Song) {
 /** 只写播放态（队列没变、只是切了循环 / 随机模式时用） */
 internal fun PlaybackEngine.savePlayerState() {
     val c = controller ?: return
-    val state = snapshotPlayerState(c)
+    val currentMediaId = c.currentMediaItem?.mediaId
     scope.launch {
-        withContext(Dispatchers.IO) { runCatchingCancellable { store.saveState(state) } }
+        withContext(Dispatchers.IO) {
+            val idOf = idResolverFor(listOfNotNull(currentMediaId))
+            val state = snapshotPlayerState(c, idOf)
+            runCatchingCancellable { store.saveState(state) }
+        }
     }
 }
 
-internal fun PlaybackEngine.snapshotPlayerState(c: MediaController) = PlayerStateEntity(
+internal fun PlaybackEngine.snapshotPlayerState(
+    c: MediaController,
+    idOf: (String) -> Long? = { index.idOf(it) },
+) = PlayerStateEntity(
     id = 1,
-    currentSongId = c.currentMediaItem?.mediaId?.let { index.idOf(it) },
+    currentSongId = c.currentMediaItem?.mediaId?.let(idOf),
     positionMs = c.currentPosition.coerceAtLeast(0L),
     shuffle = c.shuffleModeEnabled,
     // 队尾守卫临时收掉循环时不把 OFF 落盘：用户选中的模式必须原样恢复
