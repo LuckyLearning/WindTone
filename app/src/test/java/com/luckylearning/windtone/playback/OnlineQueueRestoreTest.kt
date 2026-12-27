@@ -82,7 +82,7 @@ class OnlineQueueRestoreTest {
         assertTrue(
             "saveQueue / savePlayerState 必须通过 idResolverFor 解析 mediaId",
             queue.contains("val idOf = idResolverFor(mediaIds + listOfNotNull(currentMediaId))") &&
-                queue.contains("val idOf = idResolverFor(listOfNotNull(currentMediaId))"),
+                queue.contains("val idOf = idResolverFor(listOfNotNull(stateSnapshot.currentMediaId))"),
         )
         assertTrue(
             "内存索引未命中时按 stableKey 回表并写回 SongIndex",
@@ -91,7 +91,7 @@ class OnlineQueueRestoreTest {
         )
         assertTrue(
             "落盘播放态与队列行都用回表后的解析器",
-            queue.contains("val state = snapshotPlayerState(c, idOf)") &&
+            queue.contains("val state = stateSnapshot.toEntity(idOf)") &&
                 queue.contains("idOf(mid)?.let { QueueSongEntity(position = i, songId = it) }"),
         )
         val engine = source("src/main/java/com/luckylearning/windtone/playback/PlaybackEngine.kt")
@@ -99,6 +99,56 @@ class OnlineQueueRestoreTest {
             "断点续播恢复出的曲目（含在线曲）要补进 SongIndex",
             engine.contains("index.remember(plan.songs)"),
         )
+    }
+
+    @Test
+    fun `源码契约 _ MediaController 读取全部在主线程，IO 块只做回表与落盘`() {
+        val queue = source("src/main/java/com/luckylearning/windtone/playback/PlaybackEngineQueue.kt")
+        val ioBodies = Regex("withContext\\(Dispatchers\\.IO\\)\\s*\\{").findAll(queue).map { m ->
+            var depth = 0
+            var end = m.range.last
+            for (i in m.range.last until queue.length) {
+                when (queue[i]) {
+                    '{' -> depth++
+                    '}' -> {
+                        depth--
+                        if (depth == 0) { end = i; break }
+                    }
+                }
+            }
+            queue.substring(m.range.last, end + 1)
+        }.toList()
+        assertTrue("应能定位到 saveQueue / savePlayerState 的 IO 块", ioBodies.size >= 2)
+        val forbidden = listOf(
+            "c.currentMediaItem", "c.currentPosition", "c.shuffleModeEnabled",
+            "c.repeatMode", "c.mediaItemCount", "c.getMediaItemAt", "controller.",
+        )
+        ioBodies.forEachIndexed { idx, body ->
+            forbidden.forEach { call ->
+                assertFalse("第 $idx 个 IO 块不得调用 $call（MediaController 要求主线程）", body.contains(call))
+            }
+        }
+        assertTrue(
+            "播放态原始值必须在主线程先抓快照",
+            queue.contains("val stateSnapshot = playerStateSnapshot(c)"),
+        )
+    }
+
+    @Test
+    fun `播放态快照组装实体时按解析器回填当前曲主键`() {
+        val snapshot = PlayerStateSnapshot(
+            currentMediaId = "lx:kw:100",
+            positionMs = 12_345L,
+            shuffle = true,
+            repeatMode = 2,
+        )
+        val entity = snapshot.toEntity { if (it == "lx:kw:100") 42L else null }
+        assertEquals(42L, entity.currentSongId)
+        assertEquals(12_345L, entity.positionMs)
+        assertTrue(entity.shuffle)
+        assertEquals(2, entity.repeatMode)
+        assertEquals(1, entity.id)
+        assertNull(snapshot.copy(currentMediaId = null).toEntity { 42L }.currentSongId)
     }
 
     @Test

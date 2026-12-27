@@ -54,8 +54,11 @@ import kotlinx.coroutines.withContext
  */
 internal fun PlaybackEngine.saveQueue() {
     val c = controller ?: return
+    // MediaController 的所有读取必须在主线程完成（v1.3.105：曾在 IO 线程读导致
+    // IllegalStateException: MediaController method is called from a wrong thread）。
     val mediaIds = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }
-    val currentMediaId = c.currentMediaItem?.mediaId
+    val stateSnapshot = playerStateSnapshot(c)
+    val currentMediaId = stateSnapshot.currentMediaId
     val aliyunItems = currentQueue.mapNotNull { song ->
         val id = TrackFragment.parse(song.uri.fragment) ?: return@mapNotNull null
         val record = aliyunTracks.get(id.first, id.second)
@@ -77,7 +80,7 @@ internal fun PlaybackEngine.saveQueue() {
             val rows = mediaIds.mapIndexedNotNull { i, mid ->
                 idOf(mid)?.let { QueueSongEntity(position = i, songId = it) }
             }
-            val state = snapshotPlayerState(c, idOf)
+            val state = stateSnapshot.toEntity(idOf)
             runCatchingCancellable { store.saveQueueAndState(rows, state) }
             runCatchingCancellable {
                 if (aliyunItems.isEmpty()) aliyunTracks.saveQueue(null)
@@ -85,7 +88,7 @@ internal fun PlaybackEngine.saveQueue() {
                     AliyunQueueSnapshot(
                         items = aliyunItems,
                         index = aliyunIndex.coerceAtLeast(0),
-                        positionMs = c.currentPosition.coerceAtLeast(0L),
+                        positionMs = stateSnapshot.positionMs,
                     ),
                 )
             }
@@ -392,25 +395,38 @@ internal fun PlaybackEngine.enrichAliyun(song: Song) {
 /** 只写播放态（队列没变、只是切了循环 / 随机模式时用） */
 internal fun PlaybackEngine.savePlayerState() {
     val c = controller ?: return
-    val currentMediaId = c.currentMediaItem?.mediaId
+    // 同上：MediaController 必须在调用方（主）线程读取，IO 线程只做落盘与回表。
+    val stateSnapshot = playerStateSnapshot(c)
     scope.launch {
         withContext(Dispatchers.IO) {
-            val idOf = idResolverFor(listOfNotNull(currentMediaId))
-            val state = snapshotPlayerState(c, idOf)
+            val idOf = idResolverFor(listOfNotNull(stateSnapshot.currentMediaId))
+            val state = stateSnapshot.toEntity(idOf)
             runCatchingCancellable { store.saveState(state) }
         }
     }
 }
 
-internal fun PlaybackEngine.snapshotPlayerState(
-    c: MediaController,
-    idOf: (String) -> Long? = { index.idOf(it) },
-) = PlayerStateEntity(
-    id = 1,
-    currentSongId = c.currentMediaItem?.mediaId?.let(idOf),
+/** 在主线程抓取播放态原始值；IO 线程只拿这份快照组装实体，不再碰 [MediaController] */
+internal data class PlayerStateSnapshot(
+    val currentMediaId: String?,
+    val positionMs: Long,
+    val shuffle: Boolean,
+    val repeatMode: Int,
+)
+
+internal fun PlaybackEngine.playerStateSnapshot(c: MediaController): PlayerStateSnapshot = PlayerStateSnapshot(
+    currentMediaId = c.currentMediaItem?.mediaId,
     positionMs = c.currentPosition.coerceAtLeast(0L),
     shuffle = c.shuffleModeEnabled,
     // 队尾守卫临时收掉循环时不把 OFF 落盘：用户选中的模式必须原样恢复
     repeatMode = queueEndSavedRepeat ?: c.repeatMode,
+)
+
+internal fun PlayerStateSnapshot.toEntity(idOf: (String) -> Long?): PlayerStateEntity = PlayerStateEntity(
+    id = 1,
+    currentSongId = currentMediaId?.let(idOf),
+    positionMs = positionMs,
+    shuffle = shuffle,
+    repeatMode = repeatMode,
     updatedAt = System.currentTimeMillis(),
 )
