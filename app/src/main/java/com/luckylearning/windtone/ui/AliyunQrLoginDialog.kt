@@ -36,6 +36,7 @@ import com.luckylearning.windtone.data.aliyun.AliyunEndpoints
 import com.luckylearning.windtone.data.aliyun.AliyunQrCode
 import com.luckylearning.windtone.data.aliyun.AliyunQrLogin
 import com.luckylearning.windtone.data.aliyun.AliyunQrLogin.ScanStatus
+import com.luckylearning.windtone.data.crypto.TokenStorageException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -92,6 +93,7 @@ internal fun AliyunQrLoginDialog(
         session = null
         failed = null
         status = null
+        saving = false
         waitedSeconds = 0
         val ticker = launch {
             while (isActive) {
@@ -146,6 +148,11 @@ internal fun AliyunQrLoginDialog(
                 pollFailures++
                 pollError = e.message
                 status = null
+            } catch (e: TokenStorageException) {
+                saving = false
+                failed = e.message ?: context.getString(R.string.aqr_gen_failed)
+                session = null
+                return@LaunchedEffect
             }
             delay(AliyunQrLogin.POLL_INTERVAL_MS)
         }

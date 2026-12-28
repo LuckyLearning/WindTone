@@ -4,11 +4,14 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
+import java.io.IOException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+class TokenStorageException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /**
  * 用 Android Keystore 加密本地敏感字符串（云盘 refresh token）。
@@ -35,20 +38,22 @@ object TokenCipher {
     private const val IV_BYTES = 12
     private const val TAG_BITS = 128
 
-    /** 明文 → 可落盘字符串；Keystore 不可用时退回原文（绝不因为加密失败让用户登不上） */
-    fun encrypt(plain: String): String = try {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        val iv = cipher.iv
-        val cipherText = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
-        val payload = ByteArray(iv.size + cipherText.size).also {
-            System.arraycopy(iv, 0, it, 0, iv.size)
-            System.arraycopy(cipherText, 0, it, iv.size, cipherText.size)
+    /** 明文 → 可落盘字符串；Keystore 不可用时拒绝保存，绝不退回明文。 */
+    fun encrypt(plain: String): String {
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key())
+            val iv = cipher.iv
+            val cipherText = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+            val payload = ByteArray(iv.size + cipherText.size).also {
+                System.arraycopy(iv, 0, it, 0, iv.size)
+                System.arraycopy(cipherText, 0, it, iv.size, cipherText.size)
+            }
+            return PREFIX + Base64.encodeToString(payload, Base64.NO_WRAP)
+        } catch (e: Exception) {
+            Log.e(TAG, "Keystore encryption failed; token was not stored", e)
+            throw TokenStorageException("无法安全保存阿里云盘令牌，请重试", e)
         }
-        PREFIX + Base64.encodeToString(payload, Base64.NO_WRAP)
-    } catch (t: Throwable) {
-        Log.w(TAG, "Keystore 不可用，退回明文存储", t)
-        plain
     }
 
     /**

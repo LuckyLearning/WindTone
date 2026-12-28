@@ -3,6 +3,7 @@ package com.luckylearning.windtone.data.aliyun
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import com.luckylearning.windtone.data.crypto.TokenStorageException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,7 +34,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class AliyunAuthSourceTest {
 
-    private fun auth() = AliyunAuth(ApplicationProvider.getApplicationContext<Context>())
+    private fun auth() = AliyunAuth(ApplicationProvider.getApplicationContext<Context>()) { it }
 
     private val token = AliyunToken(accessToken = "at", refreshToken = "rt", expiresAt = 0L)
 
@@ -217,12 +218,12 @@ class AliyunAuthSourceTest {
     }
 
     @Test
-    fun plaintextMigrationIsAttemptedAtMostOncePerTokenWhenKeystoreUnavailable() {
+    fun plaintextMigrationClearsLegacyTokenWhenEncryptionFails() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val sp = ctx.getSharedPreferences("aliyundrive_auth", Context.MODE_PRIVATE)
-        val a = auth()
+        val a = AliyunAuth(ctx) { throw TokenStorageException("test encryption failure") }
         a.signOut()
-        // 直接写入历史明文（Robolectric 无 AndroidKeyStore，encrypt 会退回明文）
+        // 直接写入历史明文；若无法安全迁移，必须清除而不是继续使用。
         sp.edit()
             .putString("access_token", "plain-at")
             .putString("refresh_token", "plain-rt")
@@ -236,12 +237,32 @@ class AliyunAuthSourceTest {
         sp.registerOnSharedPreferenceChangeListener(listener)
         try {
             repeat(5) {
-                assertTrue(a.isLoggedIn())
+                assertFalse(a.isLoggedIn())
             }
-            assertTrue("Keystore 不可用时同一明文最多尝试迁移一次，不能每次读取都 commit", changeCount <= 1)
+            assertNull(sp.getString("access_token", null))
+            assertNull(sp.getString("refresh_token", null))
+            assertEquals("旧明文只清理一次", 1, changeCount)
         } finally {
             sp.unregisterOnSharedPreferenceChangeListener(listener)
             a.signOut()
         }
+    }
+
+    @Test
+    fun qrLoginDoesNotPersistTokensWhenEncryptionFails() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val sp = ctx.getSharedPreferences("aliyundrive_auth", Context.MODE_PRIVATE)
+        sp.edit().clear().commit()
+        val a = AliyunAuth(ctx) { throw TokenStorageException("test encryption failure") }
+
+        try {
+            a.saveFromQrLogin("new-at", "new-rt", 7_200L)
+            throw AssertionError("令牌加密失败时不应完成登录")
+        } catch (e: TokenStorageException) {
+            assertEquals("test encryption failure", e.message)
+        }
+
+        assertNull(sp.getString("access_token", null))
+        assertNull(sp.getString("refresh_token", null))
     }
 }

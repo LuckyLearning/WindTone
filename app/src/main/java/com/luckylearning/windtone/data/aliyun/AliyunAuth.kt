@@ -1,10 +1,12 @@
 package com.luckylearning.windtone.data.aliyun
 
 import android.content.Context
+import android.util.Log
 import com.luckylearning.windtone.BuildConfig
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.UserFacingCopy
 import com.luckylearning.windtone.data.crypto.TokenCipher
+import com.luckylearning.windtone.data.crypto.TokenStorageException
 import com.luckylearning.windtone.ui.AppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -106,7 +108,10 @@ sealed interface AliyunExchange {
  *  · 刷新必须**串行**（[refreshMutex]）。并发拿同一个旧令牌去换，服务端会连着轮换两次，
  *    而我们只能保存其中一个 —— 另一个在服务端生效但本地没存，同样表现为永久失效。
  */
-class AliyunAuth(context: Context) {
+class AliyunAuth internal constructor(
+    context: Context,
+    private val encryptToken: (String) -> String = TokenCipher::encrypt,
+) {
 
     private val sp = context.applicationContext
         .getSharedPreferences("aliyundrive_auth", Context.MODE_PRIVATE)
@@ -124,19 +129,25 @@ class AliyunAuth(context: Context) {
         val refresh = TokenCipher.decrypt(refreshRaw).orEmpty()
         val expiresAt = sp.getLong(KEY_EXPIRES_AT, 0L)
         // 历史明文 → 顺手迁移成密文（同一次 commit，避免两处状态不一致）。
-        // Keystore 不可用的设备/测试环境上 encrypt 会退回明文，同一份值只尝试迁移一次，
-        // 避免每次主线程调 isLoggedIn() 都触发同步 commit()。
+        // 若安全迁移失败，清掉无法保护的旧令牌并要求重新授权，避免继续使用/保存明文。
         if (TokenCipher.isPlaintext(refreshRaw) || TokenCipher.isPlaintext(accessRaw)) {
             val migrationKey = "${accessRaw.orEmpty()}|${refreshRaw.orEmpty()}"
-            if (markMigrationAttempt(migrationKey)) {
+            if (!markMigrationAttempt(migrationKey)) return null
+            try {
                 save(
-                    AliyunToken(
-                        accessToken = at,
-                        refreshToken = refresh,
-                        expiresAt = expiresAt,
-                    ),
+                    AliyunToken(at, refresh, expiresAt),
                     tokenSource(),
                 )
+            } catch (e: TokenStorageException) {
+                Log.e(TAG, "Unable to protect legacy cloud tokens; clearing them", e)
+                val cleared = sp.edit()
+                    .remove(KEY_ACCESS)
+                    .remove(KEY_REFRESH)
+                    .remove(KEY_EXPIRES_AT)
+                    .remove(KEY_SOURCE)
+                    .commit()
+                if (!cleared) Log.e(TAG, "Unable to clear unprotected legacy cloud tokens")
+                return null
             }
         }
         return AliyunToken(
@@ -181,7 +192,11 @@ class AliyunAuth(context: Context) {
             if (authEpoch.get() != myEpoch) {
                 return@withContext AliyunExchange.Failed("登录状态已变更")
             }
-            save(exchange.token, resolvedSource)
+            try {
+                save(exchange.token, resolvedSource)
+            } catch (e: TokenStorageException) {
+                return@withContext AliyunExchange.Failed(e.message ?: AppStrings.s(R.string.aa_refresh_failed))
+            }
         }
         exchange
     }
@@ -255,8 +270,12 @@ class AliyunAuth(context: Context) {
                 if (authEpoch.get() != epochBefore || currentToken()?.refreshToken != recheck.refreshToken) {
                     return@withLock Result.failure(IOException("登录状态已变更"))
                 }
-                save(result.token, resolvedSource)
-                Result.success(result.token.accessToken)
+                try {
+                    save(result.token, resolvedSource)
+                    Result.success(result.token.accessToken)
+                } catch (e: TokenStorageException) {
+                    Result.failure(e)
+                }
             }
             is AliyunExchange.Failed -> Result.failure(IOException(result.reason))
         }
@@ -266,12 +285,15 @@ class AliyunAuth(context: Context) {
     // 理由同上：令牌落盘宁可多花几十毫秒，也不能丢 —— 丢了就得重新扫码登录。
     @Suppress("ApplySharedPref")
     fun save(token: AliyunToken, source: AliyunTokenSource = tokenSource()) {
-        sp.edit()
-            .putString(KEY_ACCESS, TokenCipher.encrypt(token.accessToken))
-            .putString(KEY_REFRESH, TokenCipher.encrypt(token.refreshToken))
+        val encryptedAccess = encryptToken(token.accessToken)
+        val encryptedRefresh = encryptToken(token.refreshToken)
+        val saved = sp.edit()
+            .putString(KEY_ACCESS, encryptedAccess)
+            .putString(KEY_REFRESH, encryptedRefresh)
             .putLong(KEY_EXPIRES_AT, token.expiresAt)
             .putString(KEY_SOURCE, source.stored)
             .commit()
+        if (!saved) throw TokenStorageException("无法安全保存阿里云盘令牌，请重试")
     }
 
     /**
@@ -403,6 +425,8 @@ class AliyunAuth(context: Context) {
     }
 
     private companion object {
+        const val TAG = "AliyunAuth"
+
         /**
          * 刷新互斥锁：同一时刻只允许一个协程换令牌。
          *
