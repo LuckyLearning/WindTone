@@ -264,12 +264,13 @@ fun MusicPlayerTheme(
     // 放在 MaterialTheme 外层，保证所有子屏（含设置子页 / 播放页 / 弹层）都能读到。
     // 动效缩放只在主题根部读一次系统「动画时长缩放」，子屏一律用 motionMs()。
     val motionScale = rememberMotionScale()
-    // 流畅模式：设备判定 + 用户开关合并后的进程级状态；开关一变这里立即重组并下发。
-    val lowPerformance by PerformanceMode.low.collectAsStateWithLifecycle()
+    // 流畅模式：设备判定 + 用户开关 + 六项子开关合并后的状态；任一开关一变这里立即重组并下发。
+    val smoothFlags by PerformanceMode.flags.collectAsStateWithLifecycle()
     ProvideAdaptiveLayout(carMode = carMode, carHardware = carHardware) {
         CompositionLocalProvider(
             LocalMotionScale provides motionScale,
-            LocalLowPerformance provides lowPerformance,
+            LocalLowPerformance provides smoothFlags.low,
+            LocalSmoothFlags provides smoothFlags,
         ) {
             MaterialTheme(
                 colorScheme = colors,

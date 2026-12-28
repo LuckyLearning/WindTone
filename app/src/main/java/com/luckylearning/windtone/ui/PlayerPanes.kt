@@ -64,6 +64,7 @@ import com.luckylearning.windtone.lyrics.Lyrics
 import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalLowPerformance
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import com.luckylearning.windtone.ui.theme.windShadow
 import com.luckylearning.windtone.ui.theme.loopMs
 import java.text.SimpleDateFormat
@@ -144,7 +145,7 @@ internal fun SongInfoPane(
         // 头部：小封面 + 歌名 / 歌手 / 专辑。标签信息区已撤（年、流派、音轨等大多取不到，
         // 单占一屏只是空行），这三项是「这是哪首歌」的最小完整信息，直接挂在封面右侧。
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CoverArt(song = song, size = artSize, cornerRadius = 12.dp)
+            CoverArt(song = song, size = artSize, cornerRadius = 12.dp, keepInSmooth = true)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -437,6 +438,7 @@ internal fun CoverLyricPane(
     // 不在组合期读值（原来 `by` 读值会让整个封面页每帧重组，144Hz 下白耗主线程）。
     // 流畅模式下不做呼吸缩放（低端车机省掉一层每帧缩放的合成）。
     val animateNow = animate && !LocalLowPerformance.current
+    val fxOff = LocalSmoothFlags.current.fxOff
     val breathState: State<Float> = when {
         !animateNow -> remember { mutableFloatStateOf(1f) }
         isPlaying -> {
@@ -486,21 +488,27 @@ internal fun CoverLyricPane(
                         scaleY = b
                     }
                     .size(coverSide)
-                    .drawBehind {
-                        val glowRadius = size.minDimension * 0.80f
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    AppVisual.WindSoftStops[0].copy(alpha = 0.30f),
-                                    AppVisual.WindSoftStops[1].copy(alpha = 0.12f),
-                                    Color.Transparent,
-                                ),
-                                center = center,
-                                radius = glowRadius,
-                            ),
-                            radius = glowRadius,
-                        )
-                    },
+                    .then(
+                        if (fxOff) {
+                            Modifier
+                        } else {
+                            Modifier.drawBehind {
+                                val glowRadius = size.minDimension * 0.80f
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            AppVisual.WindSoftStops[0].copy(alpha = 0.30f),
+                                            AppVisual.WindSoftStops[1].copy(alpha = 0.12f),
+                                            Color.Transparent,
+                                        ),
+                                        center = center,
+                                        radius = glowRadius,
+                                    ),
+                                    radius = glowRadius,
+                                )
+                            }
+                        }
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
@@ -509,7 +517,7 @@ internal fun CoverLyricPane(
                         .windShadow(level = 3, shape = RoundedCornerShape(24.dp))
                         .clip(RoundedCornerShape(24.dp)),
                 ) {
-                    CoverArt(song = song, size = coverSide, cornerRadius = 24.dp)
+                    CoverArt(song = song, size = coverSide, cornerRadius = 24.dp, keepInSmooth = true)
                 }
             }
             Spacer(Modifier.height(if (carMode) 22.dp else 18.dp))

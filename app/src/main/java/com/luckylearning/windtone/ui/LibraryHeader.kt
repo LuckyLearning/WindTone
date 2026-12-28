@@ -1,4 +1,6 @@
 package com.luckylearning.windtone.ui
+import com.luckylearning.windtone.ui.theme.topBarGlassBgAdaptive
+import com.luckylearning.windtone.ui.theme.glassBorderAdaptive
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -218,6 +220,7 @@ internal fun LibraryHeader(
     // 顶栏与列表之间没有任何视觉分界，页面整屏是平的。
     // 底边只画一条发丝线、不上投影 —— 投影会在列表滚动时显脏。
     val headerDark = isDarkScheme()
+    val headerLineColor = glassBorderAdaptive(headerDark)
     // 手机把「本地音乐」收到菜单和右侧工具同一行。这一行已经有四个操作按钮，
     // 外边距收到跟顶栏一样的 4dp，标题才不会在 360dp 上被挤出省略号。
     // 平板有侧栏，标题仍放在按钮行下面，外边距保持 10dp。
@@ -228,11 +231,11 @@ internal fun LibraryHeader(
             // 顶栏用 topBarGlassBg（低不透明度）而不是 glassBg（94%）：
             // 顶栏底下只有页面底色，没有内容穿过，用高不透明度会把风之渐变光晕整块盖掉，
             // 顶栏变成一块白板。浮层（抽屉 / 弹层 / 迷你条）才需要 glassBg 压得住。
-            .background(AppVisual.topBarGlassBg(headerDark))
+            .background(topBarGlassBgAdaptive(headerDark))
             .drawBehind {
                 val y = size.height - 0.5.dp.toPx()
                 drawLine(
-                    color = AppVisual.glassBorder(headerDark),
+                    color = headerLineColor,
                     start = Offset(0f, y),
                     end = Offset(size.width, y),
                     strokeWidth = 1.dp.toPx(),

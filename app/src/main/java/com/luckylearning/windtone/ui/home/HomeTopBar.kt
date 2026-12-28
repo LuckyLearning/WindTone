@@ -1,4 +1,5 @@
 package com.luckylearning.windtone.ui.home
+import com.luckylearning.windtone.ui.theme.topBarGlassBgAdaptive
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -43,7 +44,7 @@ internal fun HomeTopBar(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = density.rowMin)
-            .background(AppVisual.topBarGlassBg(dark))
+            .background(topBarGlassBgAdaptive(dark))
             .padding(horizontal = Spacing.s),
     ) {
         IconButton(onClick = onOpenDrawer) {

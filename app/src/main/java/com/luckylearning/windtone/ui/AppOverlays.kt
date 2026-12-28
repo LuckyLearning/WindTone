@@ -22,6 +22,8 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.BorderStroke
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.Radius
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
+import com.luckylearning.windtone.ui.theme.glassBorderAdaptive
 import com.luckylearning.windtone.ui.theme.glassContainerColor
 import com.luckylearning.windtone.ui.theme.isDarkScheme
 
@@ -47,10 +49,11 @@ internal fun AppMenu(
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 12.dp,
-    border: BorderStroke? = BorderStroke(1.dp, AppVisual.glassBorder(isDarkScheme())),
+    border: BorderStroke? = BorderStroke(1.dp, glassBorderAdaptive(isDarkScheme())),
     properties: PopupProperties = PopupProperties(focusable = true),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val fxOff = LocalSmoothFlags.current.fxOff
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
@@ -58,10 +61,10 @@ internal fun AppMenu(
         offset = offset,
         scrollState = scrollState,
         shape = shape,
-        containerColor = containerColor,
-        tonalElevation = tonalElevation,
-        shadowElevation = shadowElevation,
-        border = border,
+        containerColor = if (fxOff) MaterialTheme.colorScheme.surface else containerColor,
+        tonalElevation = if (fxOff) 0.dp else tonalElevation,
+        shadowElevation = if (fxOff) 0.dp else shadowElevation,
+        border = if (fxOff) null else border,
         properties = properties,
     ) {
         CompositionLocalProvider(
@@ -92,6 +95,7 @@ internal fun AppDialog(
     tonalElevation: Dp = 0.dp,
     properties: DialogProperties = DialogProperties(),
 ) {
+    val fxOff = LocalSmoothFlags.current.fxOff
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = confirmButton,
@@ -101,11 +105,11 @@ internal fun AppDialog(
         title = title,
         text = text,
         shape = shape,
-        containerColor = containerColor,
+        containerColor = if (fxOff) MaterialTheme.colorScheme.surface else containerColor,
         iconContentColor = iconContentColor,
         titleContentColor = titleContentColor,
         textContentColor = textContentColor,
-        tonalElevation = tonalElevation,
+        tonalElevation = if (fxOff) 0.dp else tonalElevation,
         properties = properties,
     )
 }

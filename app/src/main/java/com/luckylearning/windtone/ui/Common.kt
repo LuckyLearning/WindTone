@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -93,6 +94,9 @@ import com.luckylearning.windtone.data.CoverRepository
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalLowPerformance
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
+import com.luckylearning.windtone.ui.theme.glassBgAdaptive
+import com.luckylearning.windtone.ui.theme.glassBorderAdaptive
 import com.luckylearning.windtone.ui.theme.loopMs
 import com.luckylearning.windtone.ui.theme.isDarkScheme
 import com.luckylearning.windtone.ui.theme.windShadow
@@ -146,25 +150,34 @@ fun CoverArt(
     cornerRadius: Dp = 10.dp,
     circular: Boolean = false,
     fillContainer: Boolean = false,
+    /** 播放页中心封面即使开启「不加载封面」也保留（用户拍板：列表等关，播放页留） */
+    keepInSmooth: Boolean = false,
 ) {
     val appContext = LocalContext.current.applicationContext
     val density = LocalDensity.current
+    // 流畅模式「不加载封面」：不查缓存、不发解码 / 在线封面请求，只保留确定性渐变 + 首字。
+    // 读 CompositionLocal 而不是快照：切换子开关后已挂载的封面立即恢复 / 关闭。
+    val coverOff = LocalSmoothFlags.current.coverOff && !keepInSmooth
     // 大屏（车机）上封面尺寸不适合写死 dp，允许调用方传 fillContainer 让父级决定边长；
     // 仍按 400dp 起步，避免父级尺寸尚未测量时解出过小的位图。
     val decodeDp = if (fillContainer && size < 400.dp) 400.dp else size
     // 解码尺寸 = 显示尺寸：roundToPx() 已经是物理像素，**不能再乘倍率**。
     // 旧实现乘 2（= 4 倍面积），播放页封面 803px 会解成 1606px（5.2MB），
     // 列表 143px 解成 286px。余量只给大图，由 targetPxFor 统一处理。
-    val targetPx = CoverRepository.targetPxFor(with(density) { decodeDp.roundToPx() })
+    val targetPx = if (coverOff) 0 else CoverRepository.targetPxFor(with(density) { decodeDp.roundToPx() })
 
     // 初值直接同步取内存位图缓存：命中时首帧就画图，不再经历
     // 「先画占位 → LaunchedEffect 调度 → 再重组画图」这一轮闪烁与开销。
     // 旧实现无条件 `bitmap = null`，快速下滑时每一行都闪一下并多吃一轮重组。
-    var bitmap by remember(song?.stableKey, targetPx) {
-        mutableStateOf(song?.let { CoverRepository.peek(it, targetPx) })
+    var bitmap by remember(song?.stableKey, targetPx, coverOff) {
+        mutableStateOf(if (coverOff) null else song?.let { CoverRepository.peek(it, targetPx) })
     }
 
-    LaunchedEffect(song?.stableKey, targetPx) {
+    LaunchedEffect(song?.stableKey, targetPx, coverOff) {
+        if (coverOff) {
+            bitmap = null
+            return@LaunchedEffect
+        }
         val s = song ?: return@LaunchedEffect
         // 首帧已命中缓存就不必再发请求（cover() 也会同步命中，但省一次协程调度与重组）。
         if (CoverRepository.peek(s, targetPx) != null) return@LaunchedEffect
@@ -521,10 +534,10 @@ fun MiniPlayer(
     // 也可由封面取色派生 —— 这两种情况下系统明暗与画出来的明暗都不一定一致。
     val dark = isDarkScheme()
     Surface(
-        color = AppVisual.glassBg(dark),
+        color = glassBgAdaptive(dark),
         shape = MaterialTheme.shapes.large,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, AppVisual.glassBorder(dark)),
+        border = BorderStroke(1.dp, glassBorderAdaptive(dark)),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = if (large) 10.dp else 16.dp, vertical = 8.dp)
@@ -865,6 +878,7 @@ private fun EmptyVinyl(size: Dp) {
             label = "emptyBreath",
         )
     }
+    val fxOff = LocalSmoothFlags.current.fxOff
     Box(
         modifier = Modifier
             .size(size)
@@ -876,12 +890,16 @@ private fun EmptyVinyl(size: Dp) {
             }
             .clip(CircleShape)
             .background(
-                Brush.linearGradient(
-                    listOf(
-                        scheme.primaryContainer,
-                        scheme.secondaryContainer,
+                if (fxOff) {
+                    SolidColor(scheme.surfaceContainerHigh)
+                } else {
+                    Brush.linearGradient(
+                        listOf(
+                            scheme.primaryContainer,
+                            scheme.secondaryContainer,
+                        )
                     )
-                )
+                }
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -899,7 +917,7 @@ private fun EmptyVinyl(size: Dp) {
             }
             drawCircle(
                 // v2：唱片 hub 用风之渐变（对应设计稿 .vinyl .hub{background:var(--grad-brand)}）
-                brush = AppVisual.WindGradient,
+                brush = if (fxOff) SolidColor(scheme.primary) else AppVisual.WindGradient,
                 radius = r * 0.20f,
                 center = c,
             )

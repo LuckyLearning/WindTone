@@ -16,6 +16,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import com.luckylearning.windtone.ui.theme.LocalMotionScale
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import kotlin.math.hypot
 
 /**
@@ -32,6 +33,9 @@ import kotlin.math.hypot
  * - 系统关闭动画时 [snap] 直接跳变，不留「按下去弹不回来」的残影。
  */
 internal fun Modifier.pressScale(pressedScale: Float = 0.97f): Modifier = composed {
+    // 流畅模式「关闭按压回弹」：直接返回原 Modifier，不挂 pointerInput / graphicsLayer，
+    // 连动画状态都不创建。读 CompositionLocal 以支持子开关切换后立即恢复 / 关闭。
+    if (LocalSmoothFlags.current.pressOff) return@composed this
     val motionScale = LocalMotionScale.current
     var pressed by remember { mutableStateOf(false) }
     // 滚动取消按压时用 snap 回到 1，不能再走 spring：spring 会在手指已经滑走之后

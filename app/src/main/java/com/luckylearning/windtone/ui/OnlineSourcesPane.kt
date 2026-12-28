@@ -1,6 +1,10 @@
 package com.luckylearning.windtone.ui
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
+
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.expandVertically
@@ -327,10 +331,11 @@ internal fun SourceManagerPage(
                 )
             }
             val result = catalog
+            val navInstant = LocalSmoothFlags.current.navInstant
             AnimatedVisibility(
                 visible = result != null,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = if (navInstant) EnterTransition.None else fadeIn() + expandVertically(),
+                exit = if (navInstant) ExitTransition.None else fadeOut() + shrinkVertically(),
             ) {
                 if (result != null) {
                     val selectableIds = result.entries

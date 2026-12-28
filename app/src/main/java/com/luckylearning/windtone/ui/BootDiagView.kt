@@ -1,4 +1,5 @@
 package com.luckylearning.windtone.ui
+import com.luckylearning.windtone.data.Prefs
 
 import android.app.Activity
 import android.content.ClipData
@@ -112,6 +113,9 @@ object BootDiagView {
         )
         content.addView(
             section(ctx, ctx.getString(R.string.boot_diag_section_screen), screenInfo(ctx)),
+        )
+        content.addView(
+            section(ctx, ctx.getString(R.string.boot_diag_section_smooth), smoothInfo(ctx)),
         )
 
         // insets 必须等 View 挂上去才拿得到，先占位、post 里回填
@@ -268,6 +272,24 @@ object BootDiagView {
             append(ctx.getString(R.string.boot_diag_unavailable, it.javaClass.simpleName))
         }
     }.trimEnd()
+
+    /** 流畅模式总开关与六项子开关（纯读 Prefs，不依赖主题 / 组合）。 */
+    private fun smoothInfo(ctx: Context): String {
+        val p = Prefs(ctx)
+        if (!p.smoothMode) return ctx.getString(R.string.pf_smooth_off)
+        val active = buildList {
+            if (p.smoothNoCover) add(ctx.getString(R.string.smooth_no_cover))
+            if (p.smoothNoPress) add(ctx.getString(R.string.smooth_no_press))
+            if (p.smoothInstantNav) add(ctx.getString(R.string.smooth_instant_nav))
+            if (p.smoothNoLyricAnim) add(ctx.getString(R.string.smooth_no_lyric_anim))
+            if (p.smoothInstantSwipe) add(ctx.getString(R.string.smooth_instant_swipe))
+            if (p.smoothNoFx) add(ctx.getString(R.string.smooth_no_fx))
+        }
+        return ctx.getString(
+            R.string.pf_smooth_on,
+            active.joinToString(" / ").ifEmpty { ctx.getString(R.string.pf_smooth_none) },
+        )
+    }
 
     private fun screenInfo(ctx: Context): String {
         val dm = ctx.resources.displayMetrics

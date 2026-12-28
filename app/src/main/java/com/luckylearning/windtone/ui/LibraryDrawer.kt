@@ -49,6 +49,9 @@ import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalMotionScale
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
+import com.luckylearning.windtone.ui.theme.glassBgAdaptive
+import com.luckylearning.windtone.ui.theme.glassBorderAdaptive
 import com.luckylearning.windtone.ui.theme.isDarkScheme
 import com.luckylearning.windtone.ui.theme.windShadow
 
@@ -98,7 +101,8 @@ internal fun LibraryDrawer(
     val expand = remember { Animatable(0f) }
     // dampingRatio=1 不过冲（抽屉弹过头很难看）；系统关闭动画时直接 snap，尊重减弱动效。
     val motionScale = LocalMotionScale.current
-    val settleSpec: AnimationSpec<Float> = if (motionScale <= 0f) snap() else spring(
+    val navInstant = LocalSmoothFlags.current.navInstant
+    val settleSpec: AnimationSpec<Float> = if (navInstant || motionScale <= 0f) snap() else spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = Spring.StiffnessMediumLow / motionScale,
     )
@@ -113,7 +117,7 @@ internal fun LibraryDrawer(
     // dragging 是状态，松手那一帧一定会重组并跑到这里；以前它是普通字段，
     // 松手不改 progress 就没有重组，expand 停在手指离开的位置，抽屉半开卡死。
     // 转回纵向时 progress 被清零、dragging 归零，这里同样从半开位置 spring 收回，不另做 snap。
-    LaunchedEffect(open, opener.dragging) {
+    LaunchedEffect(open, opener.dragging, navInstant) {
         if (!opener.dragging) expand.animateTo(if (open) 1f else 0f, settleSpec)
     }
 
@@ -188,10 +192,10 @@ private fun DrawerPanel(
     val panelDark = isDarkScheme()
     val panelShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
     Surface(
-        color = AppVisual.glassBg(panelDark),
+        color = glassBgAdaptive(panelDark),
         shape = panelShape,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, AppVisual.glassBorder(panelDark)),
+        border = BorderStroke(1.dp, glassBorderAdaptive(panelDark)),
         modifier = Modifier
             .width(280.dp)
             .fillMaxHeight()

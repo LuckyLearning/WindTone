@@ -4,6 +4,7 @@ import android.content.Context
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.BootTrace
 import com.luckylearning.windtone.ui.AppStrings
+import com.luckylearning.windtone.ui.theme.PerformanceMode
 
 /**
  * 轻量性能埋点（A3）：冷启动 / 首帧复用 [BootTrace]；悬浮窗挂载单独记一次耗时。
@@ -128,5 +129,24 @@ object PerfMarks {
             else -> AppStrings.s(R.string.pf_overlay_never)
         }
         appendLine(AppStrings.s(R.string.pf_overlay, overlayDetail))
+        val flags = PerformanceMode.flagsNow
+        val smoothDetail = if (!flags.low) {
+            AppStrings.s(R.string.pf_smooth_off)
+        } else {
+            val active = buildList {
+                if (flags.coverOff) add(AppStrings.s(R.string.smooth_no_cover))
+                if (flags.pressOff) add(AppStrings.s(R.string.smooth_no_press))
+                if (flags.navInstant) add(AppStrings.s(R.string.smooth_instant_nav))
+                if (flags.lyricAnimOff) add(AppStrings.s(R.string.smooth_no_lyric_anim))
+                if (flags.swipeInstant) add(AppStrings.s(R.string.smooth_instant_swipe))
+                if (flags.fxOff) add(AppStrings.s(R.string.smooth_no_fx))
+            }
+            AppStrings.s(
+                R.string.pf_smooth_on,
+                active.joinToString(" / ").ifEmpty { AppStrings.s(R.string.pf_smooth_none) },
+            )
+        }
+        appendLine(AppStrings.s(R.string.pf_smooth, smoothDetail))
+        appendLine(FrameStats.buildReport())
     }.trimEnd()
 }

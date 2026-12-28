@@ -1,4 +1,5 @@
 package com.luckylearning.windtone.ui.library
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -201,12 +202,13 @@ internal fun LibraryV2Header(
             val cardBrush = remember {
                 Brush.linearGradient(listOf(Color(0xFF3C4B64), Color(0xFF6E85AB)))
             }
+            val fxOff = LocalSmoothFlags.current.fxOff
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .height(58.dp)
                     .clip(RoundedCornerShape(Radius.m))
-                    .background(cardBrush)
+                    .background(if (fxOff) SolidColor(Color(0xFF3C4B64)) else cardBrush)
                     .pressScale()
                     .clickable(role = Role.Button, onClick = onOpenRecentlyAdded)
                     .padding(start = 14.dp, top = 10.dp),

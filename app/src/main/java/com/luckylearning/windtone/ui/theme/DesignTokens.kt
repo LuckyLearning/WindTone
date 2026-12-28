@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -193,20 +194,22 @@ object AppVisual {
  *
  * @param level 1=轻浮起（卡片）/ 2=浮层（迷你条、菜单）/ 3=模态（弹窗、Sheet）
  */
+@Composable
 fun Modifier.windShadow(
     level: Int = 1,
     shape: Shape = RoundedCornerShape(14.dp),
 ): Modifier {
+    // 流畅模式且未放回「视觉特效」子开关时，阴影直接不挂（连 shadow modifier 都不建）。
+    // 读 CompositionLocal 而不是进程快照：子开关切换后，已挂载的卡片立即跟着重组生效。
+    if (LocalSmoothFlags.current.fxOff) return this
     val fullElevation: Dp = when {
         level >= 3 -> 22.dp
         level == 2 -> 12.dp
         else -> 6.dp
     }
-    // 流畅模式（低性能设备 / 车机）：带色大阴影要额外填一层模糊像素，统一压到 45%。
-    val elevation: Dp = if (PerformanceMode.lowNow) fullElevation * 0.45f else fullElevation
     val tint = if (level >= 3) AppVisual.ShadowTintDeep else AppVisual.ShadowTint
     return shadow(
-        elevation = elevation,
+        elevation = fullElevation,
         shape = shape,
         clip = false,
         ambientColor = tint,
@@ -224,7 +227,7 @@ fun Modifier.windShadow(
  */
 @Composable
 fun Modifier.windGlow(strength: Float = 1f): Modifier {
-    if (strength <= 0f) return this
+    if (strength <= 0f || LocalSmoothFlags.current.fxOff) return this
     val primary = MaterialTheme.colorScheme.primary
     val peak = AppVisual.glowAlpha(isDarkScheme()) * strength
     if (peak <= 0f) return this
@@ -243,6 +246,42 @@ fun Modifier.windGlow(strength: Float = 1f): Modifier {
 @Composable
 fun isDarkScheme(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
+/** 品牌渐变画刷：流畅特效关闭时退化为纯 primary，避免大面积渐变逐像素插值。 */
+@Composable
+fun windGradientBrush(): Brush =
+    if (LocalSmoothFlags.current.fxOff) SolidColor(MaterialTheme.colorScheme.primary)
+    else AppVisual.WindGradient
+
+/** 播放键 / 主要操作渐变：流畅特效关闭时退化为纯 primary。 */
+@Composable
+fun windActionGradientBrush(): Brush =
+    if (LocalSmoothFlags.current.fxOff) SolidColor(MaterialTheme.colorScheme.primary)
+    else AppVisual.ActionGradient
+
 /** 玻璃容器底色（弹层 / 浮层直接用 `containerColor = glassContainerColor()`）。 */
 @Composable
-fun glassContainerColor(): Color = AppVisual.glassBg(isDarkScheme())
+fun glassContainerColor(): Color =
+    if (LocalSmoothFlags.current.fxOff) MaterialTheme.colorScheme.surface
+    else AppVisual.glassBg(isDarkScheme())
+
+// ============================================================ 流畅模式自适应视觉入口
+// 原始 AppVisual.glass* 保持纯函数签名（截图测试与单测直接调用）；UI 统一改走下面几个
+// 组合函数，在「关闭阴影 / 玻璃 / 渐变」子开关生效时换成不透明纯色 / 无描边。
+
+/** 玻璃底：流畅特效关闭时改为不透明 surface，避免每帧混合半透明层。 */
+@Composable
+fun glassBgAdaptive(dark: Boolean): Color =
+    if (LocalSmoothFlags.current.fxOff) MaterialTheme.colorScheme.surface
+    else AppVisual.glassBg(dark)
+
+/** 玻璃描边：流畅特效关闭时不画描边（返回 Transparent，调用处仍可保留 BorderStroke）。 */
+@Composable
+fun glassBorderAdaptive(dark: Boolean): Color =
+    if (LocalSmoothFlags.current.fxOff) Color.Transparent
+    else AppVisual.glassBorder(dark)
+
+/** 顶栏玻璃底：流畅特效关闭时改为不透明页面底色。 */
+@Composable
+fun topBarGlassBgAdaptive(dark: Boolean): Color =
+    if (LocalSmoothFlags.current.fxOff) MaterialTheme.colorScheme.background
+    else AppVisual.topBarGlassBg(dark)

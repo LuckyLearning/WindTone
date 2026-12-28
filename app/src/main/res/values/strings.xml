@@ -551,8 +551,20 @@
     <string name="theme_mode_dark">深色</string>
     <string name="smooth_section">性能与流畅度</string>
     <string name="smooth_mode">流畅模式</string>
-    <string name="smooth_mode_sub">关闭背景模糊、常驻动画与重阴影，缩短转场，低配车机更跟手</string>
+    <string name="smooth_mode_sub">关闭封面加载、模糊、常驻动画、重阴影与页面转场，低配车机更跟手</string>
     <string name="smooth_mode_sub_auto">当前设备性能较低，已自动开启；关闭后可能出现掉帧</string>
+    <string name="smooth_no_cover">不加载封面</string>
+    <string name="smooth_no_cover_sub">列表、首页、在线页与迷你条只画首字和确定性渐变；播放页保留中心封面，关闭背景大图</string>
+    <string name="smooth_no_press">关闭按压回弹</string>
+    <string name="smooth_no_press_sub">列表行、卡片与按钮按下不再缩放回弹，减少跟手图层重绘</string>
+    <string name="smooth_instant_nav">页面即时切换</string>
+    <string name="smooth_instant_nav_sub">切换 Tab、进入子页、打开覆盖层与抽屉时不做滑动 / 淡入动画</string>
+    <string name="smooth_no_lyric_anim">简化歌词动画</string>
+    <string name="smooth_no_lyric_anim_sub">当前句不做透明度过渡（保留放大字号），自动滚动仅保留约 120ms 的短定位</string>
+    <string name="smooth_instant_swipe">播放页松手切页</string>
+    <string name="smooth_instant_swipe_sub">三页横滑时不跟手拖动，松手后直接切到目标页</string>
+    <string name="smooth_no_fx">关闭阴影与玻璃</string>
+    <string name="smooth_no_fx_sub">关闭带色阴影、半透明玻璃、渐变与光晕，改用不透明纯色底</string>
     <string name="car">车载</string>
     <string name="car_mode">车载模式</string>
     <string name="bt_auto_car_enabled">蓝牙自动车机</string>
@@ -1829,6 +1841,15 @@
     <string name="pf_overlay_ok_nocost">已挂载（未采到耗时）</string>
     <string name="pf_overlay_fail_nocost">挂载失败（未采到耗时）</string>
     <string name="pf_overlay_never">本进程尚未挂载过</string>
+    <string name="pf_smooth">流畅模式：%1$s</string>
+    <string name="pf_smooth_off">关闭（完整效果）</string>
+    <string name="pf_smooth_on">开启 · 降级项：%1$s</string>
+    <string name="pf_smooth_none">无（全部放回）</string>
+    <string name="pf_frame_sec">帧率采样：%1$d 帧 / %2$d ms · 平均 %3$.1f fps · P50 %4$.1f / P95 %5$.1f / P99 %6$.1f ms · 最大 %7$.1f ms · 掉帧 %8$d · 卡顿帧 %9$d</string>
+    <string name="pf_frame_none">帧率采样：尚未采样（点「重新采样」约 1 秒）</string>
+    <string name="pf_frame_sample">重新采样</string>
+    <string name="smooth_diag_title">流畅模式与帧率（当前采样）</string>
+    <string name="boot_diag_section_smooth">流畅模式</string>
 
     <!-- i18n 第 25 批：ForensicsScript (fs_*) -->
     <string name="fs_title"># WindTone 一键取证</string>

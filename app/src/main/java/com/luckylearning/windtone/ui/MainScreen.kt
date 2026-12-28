@@ -109,6 +109,7 @@ import com.luckylearning.windtone.data.online.source.OnlineSourceRegistry
 import com.luckylearning.windtone.data.runCatchingCancellable
 import com.luckylearning.windtone.diag.HomeLoadTrace
 import com.luckylearning.windtone.state.GroupInfo
+import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.state.VirtualPlaylist
@@ -117,6 +118,7 @@ import com.luckylearning.windtone.ui.home.HomeScreen
 import com.luckylearning.windtone.ui.library.LibraryV2Header
 import com.luckylearning.windtone.ui.library.calendarNeedsLoad
 import com.luckylearning.windtone.ui.mine.MineScreenV2
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 import com.luckylearning.windtone.ui.theme.windGlow
 
@@ -172,15 +174,60 @@ fun MainScreen(
     updateVm: UpdateViewModel,
     settings: SettingsViewModel,
 ) {
-    val library by lib.library.collectAsStateWithLifecycle()
-    val player by playerVm.player.collectAsStateWithLifecycle()
-    val update by updateVm.update.collectAsStateWithLifecycle()
+    // P2-13（流畅模式）：顶层**不再** `by` 解包 PlayerUiState / LibraryUiState。
+    // `by` 会在声明处立刻读一次 State 值，把整个 MainScreen 挂成订阅者——歌词加载、
+    // 队列变化、扫描状态文本这类与主屏无关的变化都会让整屏（含覆盖层）重组。
+    // 这里改成持有 State，并只给主屏真正要读的字段建 derivedStateOf（先做等值比较，
+    // 值没变就不触发重组）；其余读取点放在事件回调 / LaunchedEffect 协程体 / 各子页
+    // 内容 lambda 里按需读 `.value`，把重组范围收窄到该子作用域。
+    val libraryState = lib.library.collectAsStateWithLifecycle()
+    val playerState = playerVm.player.collectAsStateWithLifecycle()
+    val updateState = updateVm.update.collectAsStateWithLifecycle()
+    val playerExpanded by remember { derivedStateOf { playerState.value.playerExpanded } }
+    val playerIsPlaying by remember { derivedStateOf { playerState.value.isPlaying } }
+    val currentSong by remember { derivedStateOf { playerState.value.current } }
+    val currentKey by remember { derivedStateOf { playerState.value.current?.stableKey } }
+    val carMode by remember { derivedStateOf { playerState.value.carMode } }
+    val audioInfo by remember { derivedStateOf { playerState.value.audioInfo } }
+    val audioInfoLoading by remember { derivedStateOf { playerState.value.audioInfoLoading } }
+    val playerQueue by remember { derivedStateOf { playerState.value.queue } }
+    val queueOrigin by remember { derivedStateOf { playerState.value.queueOrigin } }
+    val recentPlayed by remember { derivedStateOf { playerState.value.recentPlayed } }
+    val updateMessage by remember { derivedStateOf { updateState.value.message } }
+    val librarySongs by remember { derivedStateOf { libraryState.value.songs } }
+    val libraryFormatFilter by remember { derivedStateOf { libraryState.value.formatFilter } }
+    val libraryScanScope by remember { derivedStateOf { libraryState.value.scanScope } }
+    val libraryScanning by remember { derivedStateOf { libraryState.value.scanning } }
+    val libraryStatusText by remember { derivedStateOf { libraryState.value.statusText } }
+    val libraryLoaded by remember { derivedStateOf { libraryState.value.libraryLoaded } }
+    val playlistsLoaded by remember { derivedStateOf { libraryState.value.playlistsLoaded } }
+    val libraryView by remember { derivedStateOf { libraryState.value.view } }
+    val libraryPlaylists by remember { derivedStateOf { libraryState.value.playlists } }
+    val selectedPlaylist by remember { derivedStateOf { libraryState.value.selectedPlaylist } }
+    val selecting by remember { derivedStateOf { libraryState.value.selecting } }
+    val selectionCount by remember { derivedStateOf { libraryState.value.selection.size } }
+    val favoriteUris by remember { derivedStateOf { libraryState.value.favoriteUris } }
+    val librarySelectedGroup by remember { derivedStateOf { libraryState.value.selectedGroup } }
+    val libraryExtraRecent by remember { derivedStateOf { libraryState.value.extraRecent } }
+    val libraryFolders by remember { derivedStateOf { libraryState.value.folders } }
+    // 智能列表只依赖这五份内存列表；单独抽出来，扫描进度之类与它无关的字段变化不重算。
+    val virtualSource by remember {
+        derivedStateOf {
+            val s = libraryState.value
+            LibraryUiState(
+                extraFavorites = s.extraFavorites,
+                extraRecent = s.extraRecent,
+                extraRecentlyAdded = s.extraRecentlyAdded,
+                extraMostPlayed = s.extraMostPlayed,
+                extraDownloads = s.extraDownloads,
+            )
+        }
+    }
+    // 流畅模式细分标志：主屏只关心「页面即时切换」，读一次即可让所有覆盖层的进入 / 退出
+    // 动画参数随子开关实时重组（已挂载的 AnimatedVisibility 也能立即切换）。
+    val smooth = LocalSmoothFlags.current
+    val navInstant = smooth.navInstant
     LaunchedEffect(Unit) { HomeLoadTrace.once("main:first-compose") }
-    // 明暗模式（v1.2.5）：设置页里改档要立刻反映到选中态，所以读同一条流，
-    // 而不是像其它只写 SharedPreferences 的偏好那样用一次性快照 + 本地 state 兜。
-    val themeMode by playerVm.themeMode.collectAsStateWithLifecycle()
-    // 诊断页的「数据与存储」快照：null 表示尚未刷新过，进诊断子页时才拉一次
-    val maintenanceReport by settings.maintenanceReport.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val uiScope = rememberCoroutineScope()
@@ -208,7 +255,6 @@ fun MainScreen(
     // 用户在设置里打开车载模式后界面毫无变化（除了几个要等 5 秒才出现的细节），
     // 看起来就像「这个开关没用」——这是本轮重设计的起点，见 docs/design/设计-车载模式.md。
     // 这里直接改 Activity 的方向；Activity 声明了 configChanges，不会重建、不会打断播放。
-    val carMode = player.carMode
     LaunchedEffect(carMode) {
         activity?.requestedOrientation = if (carMode) {
             ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
@@ -283,7 +329,7 @@ fun MainScreen(
         val now = java.util.Calendar.getInstance()
         val y = now.get(java.util.Calendar.YEAR)
         val m = now.get(java.util.Calendar.MONTH) + 1
-        if (forceReload || calendarNeedsLoad(library.report?.calendar, y, m)) {
+        if (forceReload || calendarNeedsLoad(libraryState.value.report?.calendar, y, m)) {
             lib.loadCalendar(y, m)
         }
     }
@@ -310,8 +356,8 @@ fun MainScreen(
     /** 临时恢复设置页时的一次性初始页：只供重新进入组合时读取。 */
     var settingsRestorePage by remember { mutableStateOf<SettingsPage?>(null) }
 
-    LaunchedEffect(player.playerExpanded) {
-        if (player.playerExpanded) return@LaunchedEffect
+    LaunchedEffect(playerExpanded) {
+        if (playerExpanded) return@LaunchedEffect
         // 播放页从展开 → 收起（收起箭头 / 返回键 / 系统返回）：回到进来之前的页面。
         val target = playerReturnOverlay ?: return@LaunchedEffect
         playerReturnOverlay = null
@@ -383,8 +429,8 @@ fun MainScreen(
     }
     /** 歌单详情退场动画期间保留的最后一份歌单信息（避免内容先于动画消失）。 */
     var lastPlaylist by remember { mutableStateOf<PlaylistInfo?>(null) }
-    LaunchedEffect(library.selectedPlaylist) {
-        if (library.selectedPlaylist != null) lastPlaylist = library.selectedPlaylist
+    LaunchedEffect(selectedPlaylist) {
+        selectedPlaylist?.let { lastPlaylist = it }
     }
     // 发现页页内标签（推荐 / 排行榜 / 歌单 / 最近播放）：托管在主界面，
     // 下钻歌单 / 榜单详情再返回仍停在原标签；切标签只换内容区，不压栈、不换整页。
@@ -450,7 +496,7 @@ fun MainScreen(
     fun selectTab(tab: MainTab) {
         // 歌单详情（PlaylistDetail）是跨 Tab 的内容区覆盖层：切 Tab 时收掉，
         // 否则切到别的 Tab 后它还盖在上面（从哪进、回哪去就对不上了）。
-        if (tab != activeTab && library.selectedPlaylist != null) lib.closePlaylist()
+        if (tab != activeTab && libraryState.value.selectedPlaylist != null) lib.closePlaylist()
         showAliyun = false
         activeTab = tab
     }
@@ -490,21 +536,21 @@ fun MainScreen(
      * 里露过面，2026-12-08 把列表全部收进「我的」之后搬到这里，本地音乐只剩曲库浏览。
      * 「从未播放」「很久没听」曾在这里，2026-12-09 用户反馈实际用不上，已删除。
      */
-    val recallVirtuals = remember(library) {
+    val recallVirtuals = remember(virtualSource) {
         listOf(
             VirtualPlaylist.RECENTLY_ADDED,
             VirtualPlaylist.MOST_PLAYED,
-        ).map { virtualPlaylistInfo(it, library) }
+        ).map { virtualPlaylistInfo(it, virtualSource) }
     }
     /** 智能列表 → 曲目：同样从曲库内存里取，不查库、不发请求 */
-    val songsOfVirtual: (Long) -> List<Song> = remember(library) {
+    val songsOfVirtual: (Long) -> List<Song> = remember(virtualSource) {
         { id ->
             when (id) {
-                VirtualPlaylist.FAVORITES -> library.extraFavorites
-                VirtualPlaylist.RECENT -> library.extraRecent
-                VirtualPlaylist.RECENTLY_ADDED -> library.extraRecentlyAdded
-                VirtualPlaylist.MOST_PLAYED -> library.extraMostPlayed
-                VirtualPlaylist.DOWNLOADS -> library.extraDownloads
+                VirtualPlaylist.FAVORITES -> virtualSource.extraFavorites
+                VirtualPlaylist.RECENT -> virtualSource.extraRecent
+                VirtualPlaylist.RECENTLY_ADDED -> virtualSource.extraRecentlyAdded
+                VirtualPlaylist.MOST_PLAYED -> virtualSource.extraMostPlayed
+                VirtualPlaylist.DOWNLOADS -> virtualSource.extraDownloads
                 else -> emptyList()
             }
         }
@@ -546,7 +592,7 @@ fun MainScreen(
     var canDrawOverlay by remember { mutableStateOf(playerVm.canDrawOverlay()) }
 
     // 桌面悬浮窗的运行状态：服务起没起来、失败在哪一步（见 LyricOverlayService 的上报）
-    val overlayHealth by playerVm.overlayHealth.collectAsStateWithLifecycle()
+    val overlayHealthState = playerVm.overlayHealth.collectAsStateWithLifecycle()
 
     LaunchedEffect(showSettings) {
         if (showSettings) crashLogCount = settings.crashLogCount()
@@ -628,8 +674,8 @@ fun MainScreen(
     }
 
     // 更新流程的提示（已是最新 / 检查失败 / 下载失败）复用同一条顶部 Snackbar
-    LaunchedEffect(update.message) {
-        update.message?.takeIf { it.isNotBlank() }?.let {
+    LaunchedEffect(updateMessage) {
+        updateMessage?.takeIf { it.isNotBlank() }?.let {
             snackbarHostState.showSnackbar(it)
             updateVm.consumeUpdateMessage()
         }
@@ -649,30 +695,31 @@ fun MainScreen(
     val shortcutAction by AppShortcut.pending.collectAsStateWithLifecycle()
     LaunchedEffect(
         shortcutAction,
-        library.libraryLoaded,
-        library.playlistsLoaded,
-        library.songs.size,
-        library.scanning,
+        libraryLoaded,
+        playlistsLoaded,
+        librarySongs.size,
+        libraryScanning,
     ) {
         val action = shortcutAction ?: return@LaunchedEffect
+        val libNow = libraryState.value
         val ready = AppShortcut.canRun(
             action = action,
-            songsLoaded = library.libraryLoaded,
-            hasSongs = library.songs.isNotEmpty(),
-            scanning = library.scanning,
-            playlistsLoaded = library.playlistsLoaded,
+            songsLoaded = libNow.libraryLoaded,
+            hasSongs = libNow.songs.isNotEmpty(),
+            scanning = libNow.scanning,
+            playlistsLoaded = libNow.playlistsLoaded,
         )
         if (!ready) return@LaunchedEffect
         AppShortcut.consumePending()
-        if (library.songs.isEmpty()) snackbarHostState.showSnackbar(context.getString(R.string.ms_shortcut_empty_library))
+        if (libNow.songs.isEmpty()) snackbarHostState.showSnackbar(context.getString(R.string.ms_shortcut_empty_library))
         when (action) {
             AppShortcut.PLAY_ALL -> {
-                val queue = applyLibraryFormatFilter(library.songs, library.formatFilter)
+                val queue = applyLibraryFormatFilter(libNow.songs, libNow.formatFilter)
                 playerVm.playQueue(queue, 0)
             }
 
             AppShortcut.SHUFFLE -> {
-                val queue = applyLibraryFormatFilter(library.songs, library.formatFilter)
+                val queue = applyLibraryFormatFilter(libNow.songs, libNow.formatFilter)
                 playerVm.playShuffled(queue)
             }
 
@@ -708,14 +755,14 @@ fun MainScreen(
     //  · 点歌（OpenUri）其实不依赖曲库 —— 不在库里就走临时曲，所以立刻可执行；
     //  · 语音搜索必须在曲库装载完之后才有得搜，否则搜出来是空，用户以为没这首歌。
     val externalRequest by ExternalMedia.pending.collectAsStateWithLifecycle()
-    LaunchedEffect(externalRequest, library.libraryLoaded, library.songs.size) {
+    LaunchedEffect(externalRequest, libraryLoaded, librarySongs.size) {
         val request = externalRequest ?: return@LaunchedEffect
         when (request) {
             is ExternalRequest.OpenUri -> {
                 ExternalMedia.consumePending()
                 // 曲库里已有同一首（同一个 uri）就用库里的那份 —— 它有封面缓存、
                 // 歌词、收藏状态；找不到才退化成临时曲。
-                val hit = library.songs.firstOrNull { it.uri.toString() == request.uri }
+                val hit = libraryState.value.songs.firstOrNull { it.uri.toString() == request.uri }
                     ?: withContext(Dispatchers.IO) {
                         ExternalMedia.transientSong(context, request.uri)
                     }
@@ -726,11 +773,12 @@ fun MainScreen(
 
             is ExternalRequest.SearchSong -> {
                 // 曲库还没装载完就等（结论没出来之前搜索必然为空）
-                if (!library.libraryLoaded) return@LaunchedEffect
+                val libNow = libraryState.value
+                if (!libNow.libraryLoaded) return@LaunchedEffect
                 ExternalMedia.consumePending()
                 // 全库搜索是几十毫秒级的过滤，别堵在 LaunchedEffect 的主线程上
                 val hits = withContext(Dispatchers.Default) {
-                    LibrarySearch.search(library.songs, request.query)
+                    LibrarySearch.search(libNow.songs, request.query)
                 }
                 if (hits.isEmpty()) {
                     snackbarHostState.showSnackbar(context.getString(R.string.ms_search_not_found, request.query))
@@ -769,26 +817,26 @@ fun MainScreen(
     //     后注册的 BackHandler 逐级消费，不会一次退穿到桌面。
     // 本地音乐是一帧：退栈就是返回上一层（「我的」或点开它的那个分区）。
     // 曲库内部的详情（歌单 / 分组）注册得更晚，先由它们消费，最后才退这一帧。
-    BackHandler(enabled = !player.playerExpanded && showLocalLibrary && LxBackStack.canPop(lxStack)) {
+    BackHandler(enabled = !playerExpanded && showLocalLibrary && LxBackStack.canPop(lxStack)) {
         LxBackStack.back(lxStack)?.let { navigate(it) }
     }
-    BackHandler(enabled = !player.playerExpanded && showAliyun) { showAliyun = false }
+    BackHandler(enabled = !playerExpanded && showAliyun) { showAliyun = false }
     val tabAtRoot = (showHome || showOnline || showLocalLibrary || showMineV2) &&
         !LxBackStack.canPop(lxStack)
-    BackHandler(enabled = tabAtRoot && !player.playerExpanded && !drawerOpen) {
+    BackHandler(enabled = tabAtRoot && !playerExpanded && !drawerOpen) {
         (context as? Activity)?.moveTaskToBack(true)
     }
 
     // 抽屉在覆盖层之下：先注册；设置 / 报告等盖在它上面时，后注册者优先把返回收走。
     // 2026-11-25：旧顺序把抽屉写在设置之后，导致「从抽屉进设置再按返回」先收抽屉、
     // 设置页还盖着 —— 看起来就是返回没反应。顺序按真实层级排。
-    BackHandler(enabled = !player.playerExpanded && drawerOpen) { drawerOpen = false }
+    BackHandler(enabled = !playerExpanded && drawerOpen) { drawerOpen = false }
 
-    BackHandler(enabled = !player.playerExpanded && library.selecting) { lib.exitSelection() }
-    BackHandler(enabled = !player.playerExpanded && !library.selecting && library.selectedPlaylist != null) { lib.closePlaylist() }
+    BackHandler(enabled = !playerExpanded && selecting) { lib.exitSelection() }
+    BackHandler(enabled = !playerExpanded && !selecting && selectedPlaylist != null) { lib.closePlaylist() }
     BackHandler(
-        enabled = !player.playerExpanded && !library.selecting && library.selectedPlaylist == null &&
-            library.selectedGroup != null,
+        enabled = !playerExpanded && !selecting && selectedPlaylist == null &&
+            librarySelectedGroup != null,
     ) { lib.closeGroup() }
 
     // 覆盖层（设置 / 报告 / 日历 / 重复清理 / 统计）可以在播放页之上打开
@@ -806,7 +854,7 @@ fun MainScreen(
     // 播放页：只有它上面**没有任何覆盖层**时才消费返回，避免「关掉播放页、设置还盖着」。
     val overlayAbovePlayer = showSettings || showReport || showCalendar || showDuplicates ||
         showLibraryStats || showDownloadManager
-    BackHandler(enabled = player.playerExpanded && !overlayAbovePlayer) { playerVm.closePlayer() }
+    BackHandler(enabled = playerExpanded && !overlayAbovePlayer) { playerVm.closePlayer() }
 
     // 一级列表的滚动位置托管：按视图各存一份，切视图（歌曲↔专辑↔歌手↔文件夹↔歌单）
     // 或进详情再返回时，列表都回到用户之前滚动到的位置。
@@ -824,32 +872,32 @@ fun MainScreen(
             // P2-4：主内容区的分支收敛到纯函数（MainNavigation.kt），便于单测与扩展。
             when (
                 mainRouteOf(
-                    scanScope = library.scanScope,
-                    songsEmpty = library.songs.isEmpty(),
-                    scanning = library.scanning,
-                    hasSelectedGroup = library.selectedGroup != null,
+                    scanScope = libraryScanScope,
+                    songsEmpty = librarySongs.isEmpty(),
+                    scanning = libraryScanning,
+                    hasSelectedGroup = librarySelectedGroup != null,
                 )
             ) {
                 // 首次进入 / 移除全部目录后：等待用户指定扫描范围，不自动扫任何位置
                 MainRoute.SCAN_SETUP ->
                     ScanSetupView(
-                        scanning = library.scanning,
-                        statusText = library.statusText,
+                        scanning = libraryScanning,
+                        statusText = libraryStatusText,
                         onFullScan = requestFullScan,
                         onPickFolder = pickFolderAsScope,
                         modifier = Modifier.fillMaxSize(),
                         carMode = carMode,
                     )
 
-                MainRoute.SCANNING -> ScanningState(library.statusText)
+                MainRoute.SCANNING -> ScanningState(libraryStatusText)
 
                 // 歌单详情不在主内容区里：它是覆盖层（见文件下方），
                 // 这样「我的」页与曲库页两个入口都能打开同一份实现。
 
                 MainRoute.GROUP_DETAIL -> GroupDetail(
                     playerVm = playerVm,
-                    library = library,
-                    player = player,
+                    library = libraryState.value,
+                    player = playerState.value,
                     onBack = lib::closeGroup,
                     onSongLongPress = { actionSong = it },
                     carMode = carMode,
@@ -858,15 +906,15 @@ fun MainScreen(
                 // 一级列表：用 view 作为 key，每个视图各记一份滚动位置，互不干扰。
                 // 详情页（PlaylistDetail / GroupDetail）刻意留在这层之外 —— 每次进
                 // 详情都从顶部开始，符合「打开一个新的分组 / 歌单」的预期。
-                MainRoute.LIBRARY -> listStateHolder.SaveableStateProvider(library.view.name) {
+                MainRoute.LIBRARY -> listStateHolder.SaveableStateProvider(libraryView.name) {
                     // 本地音乐只做曲库浏览：「歌单」这个视图已经移出（列表全部在「我的」）。
                     // 旧会话里若还停在 PLAYLIST，按歌曲列表渲染，并顺手把状态归位。
-                    val browserView = if (library.view == LibraryView.PLAYLIST) LibraryView.SONGS else library.view
+                    val browserView = if (libraryView == LibraryView.PLAYLIST) LibraryView.SONGS else libraryView
                     when (browserView) {
                         LibraryView.SONGS -> SongsList(
                             playerVm = playerVm,
-                            library = library,
-                            player = player,
+                            library = libraryState.value,
+                            player = playerState.value,
                             granted = granted,
                             onSongLongPress = { actionSong = it },
                             onEnterSelection = lib::enterSelection,
@@ -887,9 +935,9 @@ fun MainScreen(
                         )
 
                         else -> GroupListView(
-                            library = library,
+                            library = libraryState.value,
                             onOpen = lib::openGroup,
-                            canRemove = library.view == LibraryView.FOLDER,
+                            canRemove = libraryView == LibraryView.FOLDER,
                             onRemove = { folderRemoveConfirmGroup = it },
                             carMode = carMode,
                             granted = granted,
@@ -942,10 +990,15 @@ fun MainScreen(
                 // 现在改为只停画（drawWithContent 跳过 drawContent），组合与已测量的
                 // 列表节点保留；重新露出只是把缓存的绘制结果再画一遍，不再重挂。
                 var underlyingHidden by remember { mutableStateOf(false) }
-                LaunchedEffect(player.playerExpanded) {
-                    if (player.playerExpanded) {
+                LaunchedEffect(playerExpanded, navInstant) {
+                    if (playerExpanded) {
                         // 再次进入播放页：当前曲歌词为空时补一次（在线曲首屏最容易落空）
                         playerVm.ensureLyrics()
+                        if (navInstant) {
+                            // 流畅模式（4a）：播放页一帧铺满，底层同帧停画，不等展开动画。
+                            underlyingHidden = true
+                            return@LaunchedEffect
+                        }
                         underlyingHidden = false
                         delay(PLAYER_EXPAND_ANIM_MS)
                         underlyingHidden = true
@@ -955,7 +1008,8 @@ fun MainScreen(
                 }
                 // 收起时用 `!playerExpanded` 当场放行，不等上面 effect 回来再写一次状态：
                 // 否则退出动画第一帧仍按「被盖住」跳过绘制，会在顶部露一帧底色。
-                val underlyingVisible = !player.playerExpanded || !underlyingHidden
+                // 即时模式下展开态直接判不可见，不经过 320ms 延迟。
+                val underlyingVisible = !playerExpanded || (!navInstant && !underlyingHidden)
 
                 // 在线页槽位（0）是四个 Tab 下钻共用的实例：只在它可见时跟随当前 Tab 的栈，
                 // 切到发现 / 我的 / 曲库根页时冻结在最后展示的那一帧。这样退场动画画的是原页，
@@ -1005,8 +1059,8 @@ fun MainScreen(
                         songsOfVirtual = songsOfVirtual,
                         // 「我的」页的真实歌单（自建 + 从平台收进）：以前这一页只读
                         // `OnlineLists.summaries`，纯本地自建列表根本不出现。
-                        localPlaylists = library.playlists,
-                        playlistsLoaded = library.playlistsLoaded,
+                        localPlaylists = libraryPlaylists,
+                        playlistsLoaded = playlistsLoaded,
                         onReloadPlaylists = lib::reloadPlaylists,
                         // 点开走全屏 PlaylistDetail：改名 / 删除 / 拖动 / 去重因此重新可达
                         onOpenPlaylist = { lib.openPlaylist(it) },
@@ -1020,18 +1074,18 @@ fun MainScreen(
                         onPlayNextAll = { playerVm.playNextAll(it) },
                         onEnqueueAll = { playerVm.enqueue(it) },
                         onReloadOnlineSource = playerVm::reloadOnlineSource,
-                        currentKey = player.current?.stableKey,
-                        isPlaying = player.isPlaying,
+                        currentKey = currentKey,
+                        isPlaying = playerIsPlaying,
                         onOpenDrawer = { drawerOpen = true },
-                        playerExpanded = player.playerExpanded,
+                        playerExpanded = playerExpanded,
                         // 详情打开时必须让位给 closePlaylist（见 onlineBackEnabled 注释）
                         backEnabled = onlineBackEnabled(
                             drawerOpen = drawerOpen,
                             settingsOpen = showSettings || showDownloadManager,
-                            playerExpanded = player.playerExpanded,
-                            playlistDetailOpen = library.selectedPlaylist != null,
+                            playerExpanded = playerExpanded,
+                            playlistDetailOpen = selectedPlaylist != null,
                         ),
-                        favoriteKeys = library.favoriteUris,
+                        favoriteKeys = favoriteUris,
                         onOpenLocal = { selectTab(MainTab.LIBRARY) },
                         onNewPlaylist = { newPlaylistDialog = true },
                         requestedVirtual = pendingVirtual,
@@ -1046,7 +1100,7 @@ fun MainScreen(
                         active = visible,
                         onOpenSettings = { showSettings = true },
                         onOpenDownloadManager = { showDownloadManager = true },
-                        localSongs = library.songs,
+                        localSongs = librarySongs,
                         onPlayLocal = { songs, index ->
                             playerVm.setQueueOrigin(context.getString(R.string.lib_title_local_music))
                             playerVm.playQueue(songs, index)
@@ -1057,13 +1111,13 @@ fun MainScreen(
                     }
                     2 -> if (visible) {
                     MineScreenV2(
-                        library = library,
+                        library = libraryState.value,
                         onOpenVirtual = ::openVirtualFromOutside,
                         onOpenPlaylist = lib::openPlaylist,
                         onOpenDownloadManager = { showDownloadManager = true },
                         onNewPlaylist = { newPlaylistDialog = true },
                         onHeartMode = {
-                            val favs = library.extraFavorites
+                            val favs = libraryState.value.extraFavorites
                             if (favs.isNotEmpty()) {
                                 playerVm.setQueueOrigin(context.getString(R.string.info_playlist_favorites))
                                 playerVm.playShuffled(favs)
@@ -1131,7 +1185,7 @@ fun MainScreen(
                         // 歌单 / 最近播放）是页内标签，切换只换内容区、不换整页、不压栈。
                         val tabGroups = remember(onlineCatalog) { onlineBoardGroups(onlineCatalog) }
                         HomeScreen(
-                            library = library,
+                            library = libraryState.value,
                             listState = homeListState,
                             tab = homeTab,
                             onSelectTab = { homeTab = it },
@@ -1170,10 +1224,12 @@ fun MainScreen(
                             onRequestScan = requestFullScan,
                             onOpenScanScope = { showScanScope = true },
                             onContinuePlay = {
-                                if (player.current == null) {
-                                    val queue = applyLibraryFormatFilter(library.songs, library.formatFilter)
+                                val playerNow = playerState.value
+                                if (playerNow.current == null) {
+                                    val libNow = libraryState.value
+                                    val queue = applyLibraryFormatFilter(libNow.songs, libNow.formatFilter)
                                     if (queue.isNotEmpty()) playerVm.playShuffled(queue) else playerVm.openPlayer()
-                                } else if (!player.isPlaying) {
+                                } else if (!playerNow.isPlaying) {
                                     playerVm.togglePlay()
                                 } else {
                                     playerVm.openPlayer()
@@ -1202,9 +1258,9 @@ fun MainScreen(
                             sheetSaved = homeSavedSheets,
                             onSheetSearchSubmitted = { q -> onlineVm.rememberQuery(q) },
                             onClearSheetSearchHistory = { onlineVm.clearSearchHistory() },
-                            recent = library.extraRecent,
-                            currentKey = player.current?.stableKey,
-                            isPlaying = player.isPlaying,
+                            recent = libraryExtraRecent,
+                            currentKey = currentKey,
+                            isPlaying = playerIsPlaying,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -1223,7 +1279,7 @@ fun MainScreen(
                         onOpenDrawer = { drawerOpen = true },
                         // 抽屉开着时云盘页不拦返回键：返回键优先收抽屉（云盘页在子目录
                         // 里会拦返回逐级回上级，两个 BackHandler 后注册者优先，必须让位）
-                        backEnabled = !drawerOpen && !showSettings && !player.playerExpanded,
+                        backEnabled = !drawerOpen && !showSettings && !playerExpanded,
                         modifier = Modifier.fillMaxSize(),
                     )
                     }
@@ -1241,14 +1297,15 @@ fun MainScreen(
                     onOpenReport = { showReport = true },
                 )
                 LibraryV2Header(
-                    library = library,
+                    library = libraryState.value,
                     granted = granted,
                     tools = tools,
                     onQuery = lib::setQuery,
                     onSubmitSearch = lib::submitSearch,
                     onSelectView = lib::setView,
                     onRandomPlay = {
-                        val queue = applyLibraryFormatFilter(library.songs, library.formatFilter)
+                        val libNow = libraryState.value
+                        val queue = applyLibraryFormatFilter(libNow.songs, libNow.formatFilter)
                         if (queue.isNotEmpty()) playerVm.playShuffled(queue)
                     },
                     onOpenRecentlyAdded = {
@@ -1274,9 +1331,9 @@ fun MainScreen(
                             else Modifier.clearAndSetSemantics { }
                         )
                 ) {
-                    if (library.selecting) {
+                    if (selecting) {
                         SelectionBar(
-                            count = library.selection.size,
+                            count = selectionCount,
                             onExit = lib::exitSelection,
                             onSelectAll = lib::selectAllVisible,
                             onInvert = lib::invertSelection,
@@ -1300,19 +1357,19 @@ fun MainScreen(
                     // 退场动画期间 library.selectedPlaylist 已置 null，用 lastPlaylist
                     // 让详情内容留到滑出结束，避免动画中先闪成空白。
                     AnimatedVisibility(
-                        visible = library.selectedPlaylist != null,
-                        enter = NavigationMotion.enterDrill(),
-                        exit = NavigationMotion.exitDrill(),
+                        visible = selectedPlaylist != null,
+                        enter = NavigationMotion.enterDrill(instant = navInstant),
+                        exit = NavigationMotion.exitDrill(instant = navInstant),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        val info = library.selectedPlaylist ?: lastPlaylist
+                        val info = selectedPlaylist ?: lastPlaylist
                         if (info != null) {
                             Box(Modifier.fillMaxSize()) {
                                 PlaylistDetail(
                                     lib = lib,
                                     playerVm = playerVm,
-                                    library = library,
-                                    player = player,
+                                    library = libraryState.value,
+                                    player = playerState.value,
                                     playlist = info,
                                     onBack = lib::closePlaylist,
                                     carMode = carMode,
@@ -1321,16 +1378,16 @@ fun MainScreen(
                         }
                     }
 
-                if (!library.selecting && underlyingVisible) {
+                if (!selecting && underlyingVisible) {
                     // UI v2 阶段四：一套播放回调、一个统一入口；手机也拿到收藏键，
                     // 平板按密度表启用大尺寸呈现态。放进 Column 而不是浮在最上层，
                     // 这样列表不会被它遮住，Snackbar 也不会和它打架。
                     NowPlayingBar(
-                        song = player.current,
-                        isPlaying = player.isPlaying,
+                        song = currentSong,
+                        isPlaying = playerIsPlaying,
                         progressFlow = playerVm.progress,
-                        isFavorite = player.current?.let { it.stableKey in library.favoriteUris } == true,
-                        onToggleFavorite = { player.current?.let { lib.toggleFavorite(it) } },
+                        isFavorite = currentSong?.let { it.stableKey in favoriteUris } == true,
+                        onToggleFavorite = { playerState.value.current?.let { lib.toggleFavorite(it) } },
                         onExpand = playerVm::openPlayer,
                         onToggle = playerVm::togglePlay,
                         onNext = playerVm::next,
@@ -1399,19 +1456,19 @@ fun MainScreen(
 
             // ---------------------------------------------------------------- 播放页 / 设置页 / 报告 / 重复清理覆盖在最上层（v1.1.14 起没有双栏，播放页一律全屏覆盖）
             AnimatedVisibility(
-                visible = player.playerExpanded,
-                enter = NavigationMotion.enterSheetUp(),
-                exit = NavigationMotion.exitSheetDown(),
+                visible = playerExpanded,
+                enter = NavigationMotion.enterSheetUp(instant = navInstant),
+                exit = NavigationMotion.exitSheetDown(instant = navInstant),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 PlayerPane(
                     playerVm = playerVm,
-                    player = player,
-                    library = library,
+                    player = playerState.value,
+                    library = libraryState.value,
                     lib = lib,
                     canDrawOverlay = canDrawOverlay,
                     onShowQueue = { playerVm.refreshQueue(); showQueue = true },
-                    onShowAudioInfo = { player.current?.let { infoSong = it; playerVm.inspectAudio(it) } },
+                    onShowAudioInfo = { playerState.value.current?.let { infoSong = it; playerVm.inspectAudio(it) } },
                     // 播放页「加入列表…」：与曲库长按菜单同一个弹层
                     onAddToPlaylist = { addToPlaylistSong = it },
                     // 信息页「所在列表」标签：收起播放页后跳到那份列表（收藏 / 本地歌单 / 在线订阅）
@@ -1426,7 +1483,7 @@ fun MainScreen(
                                 openVirtualFromOutside(VirtualPlaylist.FAVORITES)
                             }
                             is SongListTarget.LocalPlaylist -> {
-                                val info = library.playlists.firstOrNull { it.id == target.id }
+                                val info = libraryState.value.playlists.firstOrNull { it.id == target.id }
                                     ?: PlaylistInfo(id = target.id, name = target.name, songCount = 0)
                                 lib.openPlaylist(info)
                             }
@@ -1452,8 +1509,8 @@ fun MainScreen(
 
             AnimatedVisibility(
                 visible = showSettings,
-                enter = NavigationMotion.enterDrill(),
-                exit = NavigationMotion.exitDrill(),
+                enter = NavigationMotion.enterDrill(instant = navInstant),
+                exit = NavigationMotion.exitDrill(instant = navInstant),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 // 这两个偏好只写 SharedPreferences、不走 StateFlow，直接读方法
@@ -1464,13 +1521,17 @@ fun MainScreen(
                 var autoCheckUpdateOn by remember { mutableStateOf(updateVm.autoCheckUpdateEnabled()) }
                 // 悬浮窗状态只在本层可见时订阅：离开设置页就取消，改字号不会波及主界面
                 val overlayStyle by playerVm.overlay.collectAsStateWithLifecycle()
+                // 明暗模式与「数据与存储」快照同样移进设置层再订阅，主界面不再跟着重组
+                // （明暗模式设置页改档立刻反映到选中态，读同一条流）。
+                val themeMode by playerVm.themeMode.collectAsStateWithLifecycle()
+                val maintenanceReport by settings.maintenanceReport.collectAsStateWithLifecycle()
                 // 下载线路同样只存在 SharedPreferences 里，用本地 state 兜住显示
                 var downloadRouteOn by remember { mutableStateOf(updateVm.downloadRoute()) }
                 SettingsScreen(
-                    library = library,
-                    player = player,
+                    library = libraryState.value,
+                    player = playerState.value,
                     overlay = overlayStyle,
-                    update = update,
+                    update = updateState.value,
                     themeMode = themeMode,
                     dynamicTheme = dynamicThemeOn,
                     materialYou = materialYouOn,
@@ -1565,7 +1626,7 @@ fun MainScreen(
                     onOverlayEditing = playerVm::setOverlayEditing,
                     onOverlayPreview = playerVm::previewOverlay,
                     canDrawOverlay = canDrawOverlay,
-                    overlayHealth = overlayHealth,
+                    overlayHealth = overlayHealthState.value,
                     onLyricScale = playerVm::setLyricScale,
                     onLyricTapSeeks = playerVm::setLyricTapSeeks,
                     onCarHideVinyl = playerVm::setCarHideVinyl,
@@ -1624,12 +1685,12 @@ fun MainScreen(
 
             AnimatedVisibility(
                 visible = showReport,
-                enter = NavigationMotion.enterDrill(),
-                exit = NavigationMotion.exitDrill(),
+                enter = NavigationMotion.enterDrill(instant = navInstant),
+                exit = NavigationMotion.exitDrill(instant = navInstant),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 ListeningReportScreen(
-                    state = library.report,
+                    state = libraryState.value.report,
                     onClose = { showReport = false },
                     onSetDays = lib::setReportDays,
                     onSetFilter = lib::setReportFilter,
@@ -1641,12 +1702,12 @@ fun MainScreen(
 
             AnimatedVisibility(
                 visible = showCalendar,
-                enter = NavigationMotion.enterDrill(),
-                exit = NavigationMotion.exitDrill(),
+                enter = NavigationMotion.enterDrill(instant = navInstant),
+                exit = NavigationMotion.exitDrill(instant = navInstant),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 ListenCalendarScreen(
-                    state = library.report?.calendar,
+                    state = libraryState.value.report?.calendar,
                     onClose = { showCalendar = false },
                     onLoadMonth = lib::loadCalendar,
                 )
@@ -1654,12 +1715,12 @@ fun MainScreen(
 
             AnimatedVisibility(
                 visible = showDuplicates,
-                enter = NavigationMotion.enterDrill(),
-                exit = NavigationMotion.exitDrill(),
+                enter = NavigationMotion.enterDrill(instant = navInstant),
+                exit = NavigationMotion.exitDrill(instant = navInstant),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 DuplicateCleanupScreen(
-                    state = library,
+                    state = libraryState.value,
                     onClose = { showDuplicates = false },
                     onScan = lib::scanDuplicates,
                     onClean = lib::cleanDuplicates,
@@ -1672,20 +1733,20 @@ fun MainScreen(
             // 曲库本来就在内存里，几百到几万首的聚合是毫秒级的事。
             AnimatedVisibility(
                 visible = showLibraryStats,
-                enter = NavigationMotion.enterDrill(),
-                exit = NavigationMotion.exitDrill(),
+                enter = NavigationMotion.enterDrill(instant = navInstant),
+                exit = NavigationMotion.exitDrill(instant = navInstant),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LibraryStatsScreen(
-                    stats = remember(library.songs) { buildLibraryStats(library.songs) },
+                    stats = remember(librarySongs) { buildLibraryStats(librarySongs) },
                     onClose = { showLibraryStats = false },
                 )
             }
 
             AnimatedVisibility(
                 visible = showDownloadManager,
-                enter = NavigationMotion.enterDrill(),
-                exit = NavigationMotion.exitDrill(),
+                enter = NavigationMotion.enterDrill(instant = navInstant),
+                exit = NavigationMotion.exitDrill(instant = navInstant),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 DownloadManagerPage(
@@ -1712,8 +1773,8 @@ fun MainScreen(
             val fullOverlayOpen = showSettings || showReport || showCalendar || showDuplicates ||
                 showLibraryStats || showDownloadManager
             // 与上面 NowPlayingBar 的渲染条件对齐：有歌 + 非多选 + 没有全屏覆盖层，才会真的露出播放条
-            val hasMiniPlayerBar = player.current != null && !fullOverlayOpen
-            if (carMode && !player.playerExpanded && !drawerOpen && !library.selecting && !hasMiniPlayerBar) {
+            val hasMiniPlayerBar = currentSong != null && !fullOverlayOpen
+            if (carMode && !playerExpanded && !drawerOpen && !selecting && !hasMiniPlayerBar) {
                 Button(
                     onClick = openPlayerFromAnywhere,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -1747,10 +1808,10 @@ fun MainScreen(
             actionSong?.let { song ->
                 SongActionsSheet(
                     song = song,
-                    isFavorite = song.stableKey in library.favoriteUris,
+                    isFavorite = song.stableKey in favoriteUris,
                     carMode = carMode,
                     // 删除文件入口只在文件夹视图开放（歌曲视图的操作以播放管理为主，避免误删）
-                    canDelete = library.view == LibraryView.FOLDER,
+                    canDelete = libraryView == LibraryView.FOLDER,
                     onDismiss = { actionSong = null },
                     onToggleFavorite = { lib.toggleFavorite(song) },
                     onPlayNext = { playerVm.playNext(song) },
@@ -1831,7 +1892,7 @@ fun MainScreen(
             }
 
             if (bulkDeleteConfirm) {
-                val count = library.selection.size
+                val count = selectionCount
                 AppDialog(
                     onDismissRequest = { bulkDeleteConfirm = false },
                     title = { Text(stringResource(R.string.ms_bulk_delete_title, count)) },
@@ -1864,8 +1925,8 @@ fun MainScreen(
             infoSong?.let { song ->
                 SongInfoSheet(
                     song = song,
-                    info = player.audioInfo,
-                    loading = player.audioInfoLoading,
+                    info = audioInfo,
+                    loading = audioInfoLoading,
                     onDismiss = {
                         infoSong = null
                         playerVm.clearAudioInfo()
@@ -1875,7 +1936,7 @@ fun MainScreen(
 
             addToPlaylistSong?.let { song ->
                 AddToPlaylistSheet(
-                    playlists = library.playlists,
+                    playlists = libraryPlaylists,
                     song = song,
                     onDismiss = { addToPlaylistSong = null },
                     onPick = { lib.addToPlaylist(it.id, song) },
@@ -1885,9 +1946,9 @@ fun MainScreen(
 
             if (showBulkAddToPlaylist) {
                 AddToPlaylistSheet(
-                    playlists = library.playlists,
+                    playlists = libraryPlaylists,
                     song = null,
-                    count = library.selection.size,
+                    count = selectionCount,
                     onDismiss = { showBulkAddToPlaylist = false },
                     onPick = {
                         lib.bulkAddToPlaylist(it.id, it.name)
@@ -1948,10 +2009,10 @@ fun MainScreen(
 
             if (saveQueueAsPlaylist) {
                 SaveQueueAsPlaylistDialog(
-                    count = player.queue.size,
+                    count = playerQueue.size,
                     onDismiss = { saveQueueAsPlaylist = false },
                     onSave = { name ->
-                        lib.createPlaylistFromQueue(name, player.queue.map { it.mediaId })
+                        lib.createPlaylistFromQueue(name, playerQueue.map { it.mediaId })
                         saveQueueAsPlaylist = false
                     },
                 )
@@ -1959,8 +2020,8 @@ fun MainScreen(
 
             if (showScanScope) {
                 ScanScopeSheet(
-                    current = library.scanScope,
-                    folders = library.folders,
+                    current = libraryScanScope,
+                    folders = libraryFolders,
                     onFullScan = { showScanScope = false; requestFullScan() },
                     onPickFolder = { showScanScope = false; pickFolderAsScope() },
                     onUseFolders = { showScanScope = false; lib.setScanScope(ScanScope.FOLDERS) },
@@ -1972,9 +2033,9 @@ fun MainScreen(
 
             if (showQueue) {
                 QueueSheet(
-                    queue = player.queue,
-                    origin = player.queueOrigin,
-                    isPlaying = player.isPlaying,
+                    queue = playerQueue,
+                    origin = queueOrigin,
+                    isPlaying = playerIsPlaying,
                     onClose = { showQueue = false },
                     onJump = { playerVm.jumpToQueue(it) },
                     onRemove = { playerVm.removeQueueItem(it) },
@@ -1985,7 +2046,7 @@ fun MainScreen(
                     },
                     onClear = { playerVm.clearQueue() },
                     onShuffleOrder = { playerVm.shuffleQueueOrder() },
-                    recentPlayed = player.recentPlayed,
+                    recentPlayed = recentPlayed,
                     onReplayRecent = playerVm::replayRecent,
                     onPlayNextRecent = { showQueue = false; playerVm.playNext(it) },
                     carMode = carMode,
@@ -2003,12 +2064,13 @@ fun MainScreen(
 @Composable
 private fun CompactSnackbar(data: SnackbarData) {
     val hasAction = data.visuals.actionLabel != null
+    val fxOff = LocalSmoothFlags.current.fxOff
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.inverseSurface,
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-        tonalElevation = 4.dp,
-        shadowElevation = 6.dp,
+        tonalElevation = if (fxOff) 0.dp else 4.dp,
+        shadowElevation = if (fxOff) 0.dp else 6.dp,
         modifier = Modifier
             .padding(horizontal = 24.dp)
             .widthIn(max = 340.dp),

@@ -103,6 +103,70 @@ class PerformanceModeTest {
         assertEquals(1, MotionPrefs.ms(200, 0f))
     }
 
+    @Test
+    fun subSwitchesDefaultOnAndUnfoldIntoFlags() {
+        // 总开关关闭时六项全部不生效（哪怕子开关默认是开）
+        PerformanceMode.setUserSmooth(context, false)
+        assertEquals(SmoothFlags.Off, PerformanceMode.flags.value)
+        assertEquals(SmoothFlags.Off, PerformanceMode.flagsNow)
+
+        // 打开总开关：六个子开关默认全开
+        PerformanceMode.setUserSmooth(context, true)
+        val all = PerformanceMode.flags.value
+        assertTrue(all.low)
+        assertTrue(all.coverOff)
+        assertTrue(all.pressOff)
+        assertTrue(all.navInstant)
+        assertTrue(all.lyricAnimOff)
+        assertTrue(all.swipeInstant)
+        assertTrue(all.fxOff)
+        assertEquals(all, PerformanceMode.flagsNow)
+
+        // 单独关掉「封面」只影响 coverOff，其余降级仍在
+        PerformanceMode.setUserNoCover(context, false)
+        assertFalse(Prefs(context).smoothNoCover)
+        val noCover = PerformanceMode.flags.value
+        assertFalse(noCover.coverOff)
+        assertTrue(noCover.navInstant)
+        assertTrue(noCover.fxOff)
+        assertEquals(noCover, PerformanceMode.flagsNow)
+
+        // 单独关掉视觉特效
+        PerformanceMode.setUserNoFx(context, false)
+        assertFalse(Prefs(context).smoothNoFx)
+        assertFalse(PerformanceMode.flags.value.fxOff)
+        assertTrue(PerformanceMode.flags.value.coverOff == false)
+
+        // 关总开关后所有降级立即退出（不会残留子开关的半套降级）
+        PerformanceMode.setUserSmooth(context, false)
+        assertEquals(SmoothFlags.Off, PerformanceMode.flags.value)
+        assertEquals(SmoothFlags.Off, PerformanceMode.flagsNow)
+        assertFalse(PerformanceMode.lowNow)
+    }
+
+    @Test
+    fun subSwitchSettersWriteRawKeys() {
+        PerformanceMode.setUserSmooth(context, true)
+        PerformanceMode.setUserNoPress(context, false)
+        PerformanceMode.setUserInstantNav(context, false)
+        PerformanceMode.setUserNoLyricAnim(context, false)
+        PerformanceMode.setUserInstantSwipe(context, false)
+        PerformanceMode.setUserNoFx(context, false)
+        assertFalse(Prefs(context).smoothNoPress)
+        assertFalse(Prefs(context).smoothInstantNav)
+        assertFalse(Prefs(context).smoothNoLyricAnim)
+        assertFalse(Prefs(context).smoothInstantSwipe)
+        assertFalse(Prefs(context).smoothNoFx)
+        val f = PerformanceMode.flags.value
+        assertTrue(f.low)
+        assertTrue(f.coverOff)
+        assertFalse(f.pressOff)
+        assertFalse(f.navInstant)
+        assertFalse(f.lyricAnimOff)
+        assertFalse(f.swipeInstant)
+        assertFalse(f.fxOff)
+    }
+
     private fun rawPreferences() =
         context.getSharedPreferences("music_player_prefs", Context.MODE_PRIVATE)
 }

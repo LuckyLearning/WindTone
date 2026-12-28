@@ -132,22 +132,25 @@ class AliyunAuth internal constructor(
         // 若安全迁移失败，清掉无法保护的旧令牌并要求重新授权，避免继续使用/保存明文。
         if (TokenCipher.isPlaintext(refreshRaw) || TokenCipher.isPlaintext(accessRaw)) {
             val migrationKey = "${accessRaw.orEmpty()}|${refreshRaw.orEmpty()}"
-            if (!markMigrationAttempt(migrationKey)) return null
-            try {
-                save(
-                    AliyunToken(at, refresh, expiresAt),
-                    tokenSource(),
-                )
-            } catch (e: TokenStorageException) {
-                Log.e(TAG, "Unable to protect legacy cloud tokens; clearing them", e)
-                val cleared = sp.edit()
-                    .remove(KEY_ACCESS)
-                    .remove(KEY_REFRESH)
-                    .remove(KEY_EXPIRES_AT)
-                    .remove(KEY_SOURCE)
-                    .commit()
-                if (!cleared) Log.e(TAG, "Unable to clear unprotected legacy cloud tokens")
-                return null
+            // 同一个明文值只尝试迁移一次；若之前已尝试过（例如注入的加密器是恒等映射，
+            // 迁移后读回来仍是明文），仍应照常返回已解出的令牌，不能把有效登录态判成未登录。
+            if (markMigrationAttempt(migrationKey)) {
+                try {
+                    save(
+                        AliyunToken(at, refresh, expiresAt),
+                        tokenSource(),
+                    )
+                } catch (e: TokenStorageException) {
+                    Log.e(TAG, "Unable to protect legacy cloud tokens; clearing them", e)
+                    val cleared = sp.edit()
+                        .remove(KEY_ACCESS)
+                        .remove(KEY_REFRESH)
+                        .remove(KEY_EXPIRES_AT)
+                        .remove(KEY_SOURCE)
+                        .commit()
+                    if (!cleared) Log.e(TAG, "Unable to clear unprotected legacy cloud tokens")
+                    return null
+                }
             }
         }
         return AliyunToken(

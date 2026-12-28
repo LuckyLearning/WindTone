@@ -14,6 +14,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
@@ -86,6 +88,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -126,11 +129,13 @@ import com.luckylearning.windtone.state.overlayPresetParams
 import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalLowPerformance
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import com.luckylearning.windtone.ui.theme.MotionPrefs
 import com.luckylearning.windtone.ui.theme.motionMs
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 import com.luckylearning.windtone.ui.theme.adaptiveFormFactor
 import com.luckylearning.windtone.ui.theme.windShadow
+import com.luckylearning.windtone.ui.theme.windActionGradientBrush
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -362,6 +367,8 @@ fun PlayerScreen(
     // 结果来自主题根部注入的统一判据（含设备识别），不再只看手拨的 carMode。
     // 定义在最前面，保证下面 LaunchedEffect / 手势 / 控制行都能读到。
     val layoutSpec = PlayerLayoutSpec.from(adaptiveFormFactor(), adaptiveDensity(), carM)
+    // 流畅模式细分标志：播放页只读取一次，随主题根部的 CompositionLocal 重组。
+    val smooth = LocalSmoothFlags.current
 
     /** 任意交互：立刻退出沉浸态，并让 5 秒从头计起 */
     val keepAwake: () -> Unit = {
@@ -399,6 +406,12 @@ fun PlayerScreen(
     val paneDragActive by remember { derivedStateOf { swipeOffset.value != 0f } }
     val renderAllPanes = otherPanesReady || paneDragActive
     LaunchedEffect(Unit) {
+        if (smooth.navInstant) {
+            // 即时展开：不等待 260ms 转场，下一帧就把其余页装上，避免横滑切页时目标页还没组合。
+            withFrameNanos { }
+            otherPanesReady = true
+            return@LaunchedEffect
+        }
         // 展开动画时长与 NavigationMotion.enterSheetUp 一致；多留一帧余量
         delay(MotionPrefs.ms(AppVisual.Motion.BaseMs + 40) + 32L)
         otherPanesReady = true
@@ -536,9 +549,12 @@ fun PlayerScreen(
     PlayerSystemBars(isCar = layoutSpec.isCar)
     val scheme = MaterialTheme.colorScheme
     val darkPlayer = isDarkPlayerTheme(scheme.background)
-    // 渐变每次重组都新建（1 个 List + 2 次 lerp + 1 个 Brush），按配色缓存住
-    val bgBrush = remember(scheme, darkPlayer) {
-        Brush.verticalGradient(colors = playerBgStops(scheme.background, scheme.primary, darkPlayer))
+    // 渐变每次重组都新建（1 个 List + 2 次 lerp + 1 个 Brush），按配色缓存住；
+    // 流畅模式关闭渐变后改为纯色画刷，省掉整屏渐变逐像素插值。
+    val fxOff = smooth.fxOff
+    val bgBrush = remember(scheme, darkPlayer, fxOff) {
+        if (fxOff) SolidColor(scheme.background)
+        else Brush.verticalGradient(colors = playerBgStops(scheme.background, scheme.primary, darkPlayer))
     }
     Box(Modifier.fillMaxSize()) {
         // 手机：封面模糊铺满，再压一层与主题同向的遮罩，保证歌词可读。
@@ -724,6 +740,7 @@ fun PlayerScreen(
                             currentPane = { PlayerPane.of(visualPaneState.intValue) },
                             // 切歌归位：默认回图片页；开启「播放页默认进入歌词页」后回歌词页
                             skipPane = { PlayerPane.entry(state.defaultLyricsPane) },
+                            onDragStarted = { if (!otherPanesReady) otherPanesReady = true },
                             onSettle = { result ->
                                 keepAwake()
                                 when (result) {
@@ -868,8 +885,10 @@ fun PlayerScreen(
                     // 每次切播放模式都会把整个播放页逐帧重组 180ms。
                     androidx.compose.animation.AnimatedVisibility(
                         visible = modeHintVisible,
-                        enter = fadeIn(tween(motionMs(AppVisual.Motion.FastMs))),
-                        exit = fadeOut(tween(motionMs(AppVisual.Motion.FastMs))),
+                        enter = if (smooth.navInstant) EnterTransition.None
+                        else fadeIn(tween(motionMs(AppVisual.Motion.FastMs))),
+                        exit = if (smooth.navInstant) ExitTransition.None
+                        else fadeOut(tween(motionMs(AppVisual.Motion.FastMs))),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 34.dp),
@@ -1093,8 +1112,8 @@ fun PlayerScreen(
                                 .windShadow(level = 3, shape = CircleShape)
                                 .clip(CircleShape)
                                 .background(
-                                    if (layoutSpec.isCar) AppVisual.ActionGradient
-                                    else Brush.linearGradient(listOf(scheme.primary, scheme.primary)),
+                                    if (layoutSpec.isCar) windActionGradientBrush()
+                                    else SolidColor(scheme.primary),
                                 )
                                 // 规范 v2「播放键按压回弹」：主键是全页最常按的一颗，
                                 // 只靠 ripple 在渐变底上几乎看不出来。
@@ -1443,15 +1462,28 @@ private fun PlayerSystemBars(isCar: Boolean) {
 @Composable
 private fun PlayerCoverBackdrop(song: Song?) {
     val appContext = LocalContext.current.applicationContext
-    // 流畅模式（低性能设备 / 车机）：不做全屏 40dp 高斯模糊。RenderEffect 在弱 GPU 上
-    // 要每帧对整屏做一次模糊，是最贵的绘制；改用 160px 小图放大（本身已柔化）再叠深色
-    // 遮罩，观感接近且成本几乎为零。
+    val smooth = LocalSmoothFlags.current
+    // 流畅模式「不加载封面」：播放页背景大图也一并关闭，不读位图、不模糊、不叠遮罩渐变。
+    // 「关闭阴影与玻璃」生效时直接纯色背景；只关闭封面时退回主题渐变占位。
+    val coverOff = smooth.coverOff
+    val fxOff = smooth.fxOff
+    val scheme = MaterialTheme.colorScheme
+    if (fxOff) {
+        Box(Modifier.fillMaxSize().background(scheme.background))
+        return
+    }
+    // 低性能模式下不做全屏 40dp 高斯模糊。RenderEffect 在弱 GPU 上要每帧对整屏做一次
+    // 模糊，是最贵的绘制；保留低配模式时用 160px 小图放大（本身已柔化）再叠深色遮罩。
     val lowPerf = LocalLowPerformance.current
     val backdropPx = if (lowPerf) 160 else 64
-    var bitmap by remember(song?.stableKey, backdropPx) {
-        mutableStateOf(song?.let { CoverRepository.peek(it, backdropPx) })
+    var bitmap by remember(song?.stableKey, backdropPx, coverOff) {
+        mutableStateOf(if (coverOff) null else song?.let { CoverRepository.peek(it, backdropPx) })
     }
-    LaunchedEffect(song?.stableKey, backdropPx) {
+    LaunchedEffect(song?.stableKey, backdropPx, coverOff) {
+        if (coverOff) {
+            bitmap = null
+            return@LaunchedEffect
+        }
         val current = song ?: return@LaunchedEffect
         val cached = CoverRepository.peek(current, backdropPx)
         if (cached != null) {
@@ -1461,14 +1493,13 @@ private fun PlayerCoverBackdrop(song: Song?) {
         bitmap = runCatching { CoverRepository.cover(appContext, current, backdropPx) }.getOrNull()
     }
     // 统一主题（v1.3.84）：遮罩与占位底都按当前主题明暗分支取色，浅色主题下不再压黑。
-    val scheme = MaterialTheme.colorScheme
     val dark = isDarkPlayerTheme(scheme.background)
     val scrimColor = playerScrimColor(dark, scheme.background)
     val scrimAlphas = playerScrimAlphas(dark)
     // clipToBounds：blur(40dp) 的 RenderEffect 会把模糊边缘画到节点外，播放页下滑收起时
     // 在页顶露出一条浅色光带；裁在背景自己的边界内，光带随页面一起走。
     Box(Modifier.fillMaxSize().clipToBounds().background(scrimColor)) {
-        val bmp = bitmap
+        val bmp = if (coverOff) null else bitmap
         if (bmp != null) {
             val image = remember(bmp) { bmp.asImageBitmap() }
             Image(
@@ -1661,6 +1692,7 @@ internal fun CarVinylPane(
     // 流畅模式下停掉常驻旋转：唱片每帧都要重新合成整块图层，低端车机 GPU 吃不消；
     // 静态唱片同样保留黑胶观感。
     val lowPerf = LocalLowPerformance.current
+    val fxOff = LocalSmoothFlags.current.fxOff
     LaunchedEffect(isPlaying, animate, lowPerf) {
         if (!isPlaying || !animate || lowPerf) return@LaunchedEffect
         while (true) {
@@ -1692,23 +1724,25 @@ internal fun CarVinylPane(
             Canvas(Modifier.fillMaxSize()) {
                 val radius = size.minDimension / 2f
                 drawCircle(AppVisual.Player.VinylDisc, radius = radius)
-                // 细密同心纹：黑胶的"沟槽"。透明度压得很低，只是让深色盘面有层次
-                val rings = 18
-                val ringStroke = Stroke(width = 1.dp.toPx())
-                for (i in 1..rings) {
-                    val r = radius * (0.58f + 0.42f * i / rings)
+                if (!fxOff) {
+                    // 细密同心纹：黑胶的"沟槽"。透明度压得很低，只是让深色盘面有层次
+                    val rings = 18
+                    val ringStroke = Stroke(width = 1.dp.toPx())
+                    for (i in 1..rings) {
+                        val r = radius * (0.58f + 0.42f * i / rings)
+                        drawCircle(
+                            color = AppVisual.Player.VinylHighlight.copy(alpha = 0.05f),
+                            radius = r,
+                            style = ringStroke,
+                        )
+                    }
+                    // 外沿高光：让盘面从背景里"浮"出来
                     drawCircle(
-                        color = AppVisual.Player.VinylHighlight.copy(alpha = 0.05f),
-                        radius = r,
+                        color = AppVisual.Player.VinylHighlight.copy(alpha = 0.10f),
+                        radius = radius - 1.dp.toPx(),
                         style = ringStroke,
                     )
                 }
-                // 外沿高光：让盘面从背景里"浮"出来
-                drawCircle(
-                    color = AppVisual.Player.VinylHighlight.copy(alpha = 0.10f),
-                    radius = radius - 1.dp.toPx(),
-                    style = ringStroke,
-                )
             }
             // 中心贴纸（封面）
             CoverArt(
@@ -1716,6 +1750,7 @@ internal fun CarVinylPane(
                 size = side * 0.54f,
                 modifier = Modifier.size(side * 0.54f),
                 circular = true,
+                keepInSmooth = true,
             )
             // 轴孔
             Box(

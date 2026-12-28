@@ -1,4 +1,6 @@
 package com.luckylearning.windtone.ui
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
+
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -358,10 +360,11 @@ internal fun SongsList(
 
         // 正在播放的歌曲滚出屏幕后，一键跳回（多选态下让位给底部操作栏）
         if (currentIndex > 0 && !library.selecting) {
+            val fxOff = LocalSmoothFlags.current.fxOff
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
-                shadowElevation = 6.dp,
+                shadowElevation = if (fxOff) 0.dp else 6.dp,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = 16.dp)

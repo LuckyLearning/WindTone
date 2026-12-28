@@ -1,4 +1,6 @@
 package com.luckylearning.windtone.ui.home
+import com.luckylearning.windtone.ui.theme.windGradientBrush
+import com.luckylearning.windtone.ui.theme.topBarGlassBgAdaptive
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -70,7 +72,7 @@ internal fun HomeV2TopBar(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = density.rowMin)
-            .background(AppVisual.topBarGlassBg(dark))
+            .background(topBarGlassBgAdaptive(dark))
             .padding(horizontal = Spacing.s, vertical = Spacing.s),
     ) {
         Icon(
@@ -145,7 +147,7 @@ internal fun HomeV2Banner(
             .fillMaxWidth()
             .height(100.dp)
             .clip(shape)
-            .background(AppVisual.WindGradient)
+            .background(windGradientBrush())
             .pressScale()
             .clickable(role = Role.Button, onClick = onClick)
             .padding(start = 18.dp, end = 18.dp, top = 14.dp),

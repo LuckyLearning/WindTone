@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import com.luckylearning.windtone.ui.theme.glassContainerColor
 import com.luckylearning.windtone.ui.theme.motionMs
 
@@ -132,6 +133,8 @@ private fun FixedBottomSheet(
         else -> -1f
     }
     val activeHeightPx = manualHeightPx ?: restingHeightPx
+    val smooth = LocalSmoothFlags.current
+    val navInstant = smooth.navInstant
     val dragDismissMs = motionMs(160)
     val dragSettleMs = motionMs(200)
 
@@ -159,7 +162,7 @@ private fun FixedBottomSheet(
             )
             AnimatedVisibility(
                 visible = true,
-                enter = NavigationMotion.enterSheetUp(),
+                enter = NavigationMotion.enterSheetUp(instant = navInstant),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
                 val sheetModifier = if (activeHeightPx > 0f) {
@@ -219,21 +222,32 @@ private fun FixedBottomSheet(
                                         else -> base
                                     }
                                     val dismissAfter = target == 0f
-                                    animate(
-                                        initialValue = current,
-                                        targetValue = target,
-                                        animationSpec = tween(
-                                            durationMillis = if (dismissAfter) dragDismissMs else dragSettleMs,
-                                            easing = FastOutSlowInEasing,
-                                        ),
-                                    ) { value, _ -> manualHeightPx = value }
-                                    if (dismissAfter) {
-                                        onDismissRequest()
-                                    } else if (target == base) {
-                                        // 回落到默认高度：fixedHeight 回到固定高度，其余回到自适应
-                                        manualHeightPx = null
+                                    if (navInstant) {
+                                        // 流畅模式：松手直接落位 / 关闭，不逐帧重写高度。
+                                        if (dismissAfter) {
+                                            onDismissRequest()
+                                        } else if (target == base) {
+                                            manualHeightPx = null
+                                        } else {
+                                            manualHeightPx = target
+                                        }
                                     } else {
-                                        manualHeightPx = target
+                                        animate(
+                                            initialValue = current,
+                                            targetValue = target,
+                                            animationSpec = tween(
+                                                durationMillis = if (dismissAfter) dragDismissMs else dragSettleMs,
+                                                easing = FastOutSlowInEasing,
+                                            ),
+                                        ) { value, _ -> manualHeightPx = value }
+                                        if (dismissAfter) {
+                                            onDismissRequest()
+                                        } else if (target == base) {
+                                            // 回落到默认高度：fixedHeight 回到固定高度，其余回到自适应
+                                            manualHeightPx = null
+                                        } else {
+                                            manualHeightPx = target
+                                        }
                                     }
                                 },
                             ),

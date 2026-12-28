@@ -138,8 +138,10 @@ class LayoutContractTest {
             main.contains("requestedOrientation"),
         )
         assertTrue(
-            "车载分支必须由 player.carMode 驱动",
-            Regex("""val carMode = player\.carMode""").containsMatchIn(main),
+            "车载分支必须由播放状态的 carMode 驱动（v1.3.107 起经 derivedStateOf 读取 playerState）",
+            Regex(
+                """val carMode = player\.carMode|val carMode by remember \{ derivedStateOf \{ playerState\.value\.carMode \} \}""",
+            ).containsMatchIn(main),
         )
 
         val nav = sourceFile("src/main/java/com/luckylearning/windtone/ui/NavigationV2.kt").readText()

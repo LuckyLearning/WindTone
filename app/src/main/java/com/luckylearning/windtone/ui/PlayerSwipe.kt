@@ -12,6 +12,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.dp
 import com.luckylearning.windtone.data.PlayerPane
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import com.luckylearning.windtone.ui.theme.MotionPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -218,6 +219,8 @@ internal fun Modifier.playerSwipePages(
     onSettle: (PageSwipe) -> Unit,
     /** 越过首尾页切歌后归位的目标页；默认图片页，开启「默认进入歌词页」时传歌词页 */
     skipPane: () -> PlayerPane = { PlayerPane.ART },
+    /** 手势开始（用于流畅模式下立即补齐其余两页的组合，松手切页不闪空） */
+    onDragStarted: (() -> Unit)? = null,
 ): Modifier {
     // 每次重组都把最新的 lambda 实例塞进这个 State；pointerInput 里读 .value，
     // 于是既不用把页号写进 key（那会在翻页瞬间重建 pointerInput、丢掉手势状态），
@@ -225,6 +228,8 @@ internal fun Modifier.playerSwipePages(
     val paneLatest = rememberUpdatedState(currentPane)
     val settleLatest = rememberUpdatedState(onSettle)
     val skipPaneLatest = rememberUpdatedState(skipPane)
+    val dragStartLatest = rememberUpdatedState(onDragStarted)
+    val instantLatest = rememberUpdatedState(LocalSmoothFlags.current.swipeInstant)
 
     return pointerInput(Unit) {
         val tracker = VelocityTracker()
@@ -254,6 +259,7 @@ internal fun Modifier.playerSwipePages(
         }
         detectHorizontalDragGestures(
             onDragStart = {
+                dragStartLatest.value?.invoke()
                 tracking = false
                 val unfinished = pendingCommit
                 if (unfinished != null) {
@@ -278,7 +284,7 @@ internal fun Modifier.playerSwipePages(
                 accum += dragAmount
                 tracker.addPosition(change.uptimeMillis, change.position)
                 change.consume()
-                if (tracking) {
+                if (tracking && !instantLatest.value) {
                     follow.trySend(
                         PlayerSwipe.followPx(accum, size.width.toFloat(), paneAtStart),
                     )
@@ -295,7 +301,18 @@ internal fun Modifier.playerSwipePages(
                 val result = PlayerSwipe.resolvePage(accum, width, vx, paneAtStart, maxThresholdPx)
 
                 if (result is PageSwipe.Stay) {
-                    scope.launch { offset.animateTo(0f, settle) }
+                    if (instantLatest.value) {
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(0f) }
+                    } else {
+                        scope.launch { offset.animateTo(0f, settle) }
+                    }
+                } else if (instantLatest.value) {
+                    // 流畅模式（5b）：松手直接切页，不跟手、不滑出 / 滑入。
+                    // 同步提交后立刻把位移归零；两者同一帧，视觉上就是直接换页。
+                    settleLatest.value(result)
+                    pendingCommit = null
+                    pendingPane = null
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(0f) }
                 } else {
                     // 同步登记提交动作；动画协程正常跑完会自己调一次，被打断则由
                     // onDragStart 补交。committed 防「两边都调到」导致 Skip 切两首歌。
@@ -350,7 +367,11 @@ internal fun Modifier.playerSwipePages(
             },
             onDragCancel = {
                 tracking = false
-                scope.launch { offset.animateTo(0f, settle) }
+                if (instantLatest.value) {
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(0f) }
+                } else {
+                    scope.launch { offset.animateTo(0f, settle) }
+                }
             },
         )
         }

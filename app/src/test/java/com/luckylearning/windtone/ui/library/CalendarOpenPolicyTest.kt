@@ -49,7 +49,10 @@ class CalendarOpenPolicyTest {
         val main = sourceFile("src/main/java/com/luckylearning/windtone/ui/MainScreen.kt").readText()
         assertTrue(
             "统一入口必须按月发起 loadCalendar",
-            main.contains("if (forceReload || calendarNeedsLoad(library.report?.calendar, y, m))") &&
+            (
+                main.contains("if (forceReload || calendarNeedsLoad(library.report?.calendar, y, m))") ||
+                    main.contains("if (forceReload || calendarNeedsLoad(libraryState.value.report?.calendar, y, m))")
+                ) &&
                 main.contains("lib.loadCalendar(y, m)"),
         )
         assertTrue("工具抽屉入口必须走 openCalendar", main.contains("onOpenCalendar = { openCalendar() }"))

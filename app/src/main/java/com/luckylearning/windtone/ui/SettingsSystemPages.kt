@@ -1,4 +1,6 @@
 package com.luckylearning.windtone.ui
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
+import com.luckylearning.windtone.diag.FrameStats
 
 import androidx.compose.ui.res.stringResource
 import com.luckylearning.windtone.R
@@ -216,6 +218,33 @@ internal fun SettingsDiagnosisPage(
     // 开机自启的落盘证据（v1.1.27）：进页面读一次，随时可手动刷新
     var bootInfo by remember { mutableStateOf<BootStatus.Snapshot?>(null) }
     LaunchedEffect(Unit) { bootInfo = BootStatus.snapshot(context) }
+    // 流畅模式与帧率：只在诊断页可见时按需采样，离开页面即自动取消，不常驻帧回调。
+    val smoothNow = LocalSmoothFlags.current
+    val activity = remember(context) { context.findActivity() }
+    val refreshHz = remember(activity) {
+        runCatching { activity?.windowManager?.defaultDisplay?.refreshRate ?: 60f }
+            .getOrDefault(60f)
+    }
+    var frameSnapshot by remember { mutableStateOf(FrameStats.snapshot()) }
+    // 采样按需触发（点「重新采样」才挂 60 帧回调）：既不在诊断页常驻帧回调，
+    // 也避免 Compose 测试的 idle 永远等不到队列清空。
+    val frameScope = rememberCoroutineScope()
+    val smoothItems = listOfNotNull(
+        stringResource(R.string.smooth_no_cover).takeIf { smoothNow.coverOff },
+        stringResource(R.string.smooth_no_press).takeIf { smoothNow.pressOff },
+        stringResource(R.string.smooth_instant_nav).takeIf { smoothNow.navInstant },
+        stringResource(R.string.smooth_no_lyric_anim).takeIf { smoothNow.lyricAnimOff },
+        stringResource(R.string.smooth_instant_swipe).takeIf { smoothNow.swipeInstant },
+        stringResource(R.string.smooth_no_fx).takeIf { smoothNow.fxOff },
+    )
+    val smoothDetail = if (!smoothNow.low) {
+        stringResource(R.string.pf_smooth_off)
+    } else {
+        stringResource(
+            R.string.pf_smooth_on,
+            smoothItems.joinToString(" / ").ifEmpty { stringResource(R.string.pf_smooth_none) },
+        )
+    }
 
     if (!player.debugUnlocked) {
         SectionTitle(stringResource(R.string.debug))
@@ -243,6 +272,31 @@ internal fun SettingsDiagnosisPage(
             checked = true,
             onCheckedChange = { if (!it) onDebugUnlocked(false) },
         )
+        // 流畅模式与帧率：直接给当前生效项，点「重新采样」抓约 1 秒帧间隔。
+        DebugLabel(stringResource(R.string.smooth_diag_title))
+        Text(
+            text = stringResource(R.string.pf_smooth, smoothDetail),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(bottom = 8.dp),
+        ) {
+            Text(
+                text = FrameStats.format(frameSnapshot),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = {
+                    frameScope.launch {
+                        frameSnapshot = FrameStats.sample(frames = 60, refreshHz = refreshHz)
+                    }
+                },
+            ) { Text(stringResource(R.string.pf_frame_sample)) }
+        }
         // ------------------------------------------------ 前台应用记录（v1.1.29）
         //
         // 「悬浮窗按应用隐藏」的仪表盘（设计见 docs/design/设计-悬浮窗按应用隐藏.md）。

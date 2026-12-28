@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -67,6 +68,7 @@ import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.ui.theme.AppTypography
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalLowPerformance
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import com.luckylearning.windtone.ui.theme.LocalMotionScale
 import com.luckylearning.windtone.ui.theme.motionMs
 import com.luckylearning.windtone.ui.theme.LocalUiFormFactor
@@ -109,9 +111,12 @@ internal fun BottomTabBar(
     val barHeight = if (car) 56.dp else 52.dp
     val clearance = if (car) 8.dp else 10.dp
     val lowPerf = LocalLowPerformance.current
+    val smooth = LocalSmoothFlags.current
+    val fxOff = smooth.fxOff
+    val navInstant = smooth.navInstant
     val dark = scheme.background.luminance() < 0.5f
-    val glassTop = if (dark) Color(0xFF2C2F37).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.86f)
-    val glassBottom = if (dark) Color(0xFF15171B).copy(alpha = 0.78f) else Color(0xFFEDF0F5).copy(alpha = 0.80f)
+    val glassTop = if (fxOff) scheme.surface else if (dark) Color(0xFF2C2F37).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.86f)
+    val glassBottom = if (fxOff) scheme.surface else if (dark) Color(0xFF15171B).copy(alpha = 0.78f) else Color(0xFFEDF0F5).copy(alpha = 0.80f)
     val rimTop = if (dark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.92f)
     val rimBottom = if (dark) Color.White.copy(alpha = 0.05f) else Color(0xFF9AA3B2).copy(alpha = 0.20f)
     val knobColor = if (dark) Color.White.copy(alpha = 0.15f) else scheme.primary.copy(alpha = 0.12f)
@@ -120,11 +125,15 @@ internal fun BottomTabBar(
     // 整个 Tab 栏每帧重组（实测每帧多 6~14ms）。
     val knobPos = remember { Animatable(active.ordinal.toFloat()) }
     val knobDuration = motionMs(AppVisual.Motion.FastMs)
-    LaunchedEffect(active.ordinal) {
-        knobPos.animateTo(
-            targetValue = active.ordinal.toFloat(),
-            animationSpec = tween(knobDuration, easing = AppVisual.Motion.Ease),
-        )
+    LaunchedEffect(active.ordinal, navInstant) {
+        if (navInstant) {
+            knobPos.snapTo(active.ordinal.toFloat())
+        } else {
+            knobPos.animateTo(
+                targetValue = active.ordinal.toFloat(),
+                animationSpec = tween(knobDuration, easing = AppVisual.Motion.Ease),
+            )
+        }
     }
     Box(
         contentAlignment = Alignment.Center,
@@ -138,16 +147,25 @@ internal fun BottomTabBar(
                 .then(if (car) Modifier.widthIn(max = 560.dp) else Modifier)
                 .fillMaxWidth()
                 .height(barHeight)
-                .shadow(
-                    // 流畅模式：底栏常驻，阴影压到 4dp 减少弱 GPU 的填充开销
-                    elevation = if (lowPerf) 4.dp else if (dark) 18.dp else 14.dp,
-                    shape = shape,
-                    ambientColor = Color.Black.copy(alpha = if (dark) 0.55f else 0.18f),
-                    spotColor = Color.Black.copy(alpha = if (dark) 0.65f else 0.22f),
+                .then(
+                    if (fxOff) {
+                        Modifier
+                    } else {
+                        Modifier.shadow(
+                            // 流畅模式：底栏常驻，阴影压到 4dp 减少弱 GPU 的填充开销
+                            elevation = if (lowPerf) 4.dp else if (dark) 18.dp else 14.dp,
+                            shape = shape,
+                            ambientColor = Color.Black.copy(alpha = if (dark) 0.55f else 0.18f),
+                            spotColor = Color.Black.copy(alpha = if (dark) 0.65f else 0.22f),
+                        )
+                    }
                 )
                 .clip(shape)
-                .background(Brush.verticalGradient(listOf(glassTop, glassBottom)))
-                .border(1.dp, Brush.verticalGradient(listOf(rimTop, rimBottom)), shape)
+                .background(if (fxOff) SolidColor(scheme.surface) else Brush.verticalGradient(listOf(glassTop, glassBottom)))
+                .then(
+                    if (fxOff) Modifier
+                    else Modifier.border(1.dp, Brush.verticalGradient(listOf(rimTop, rimBottom)), shape)
+                )
                 .padding(horizontal = 6.dp)
                 .drawBehind {
                     val n = MainTab.entries.size
@@ -264,6 +282,7 @@ internal fun NavMiniPlayer(
     if (song == null) return
     val scheme = MaterialTheme.colorScheme
     val lowPerf = LocalLowPerformance.current
+    val fxOff = LocalSmoothFlags.current.fxOff
     val shape = RoundedCornerShape(28.dp)
     Box(
         modifier = modifier
@@ -275,7 +294,10 @@ internal fun NavMiniPlayer(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
-                .shadow(elevation = if (lowPerf) 3.dp else 8.dp, shape = shape, clip = false)
+                .then(
+                    if (fxOff) Modifier
+                    else Modifier.shadow(elevation = if (lowPerf) 3.dp else 8.dp, shape = shape, clip = false)
+                )
                 .clip(shape)
                 .background(scheme.surface)
                 .clickable(onClick = onExpand)
@@ -387,7 +409,8 @@ internal fun ToolDrawer(
 ) {
     val density = LocalDensity.current
     val motionScale = LocalMotionScale.current
-    val settleSpec: AnimationSpec<Float> = if (motionScale <= 0f) snap() else spring(
+    val navInstant = LocalSmoothFlags.current.navInstant
+    val settleSpec: AnimationSpec<Float> = if (navInstant || motionScale <= 0f) snap() else spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = Spring.StiffnessMediumLow / motionScale,
     )
@@ -395,7 +418,7 @@ internal fun ToolDrawer(
     // 只在开关切换时重建内容；动画过程全部在绘制 / layer 阶段读取 progress，
     // 避免每帧重组整个抽屉（以前在组合期读 progress.value，开合期间主线程每帧都要重组）。
     var rendered by remember { mutableStateOf(open) }
-    LaunchedEffect(open) {
+    LaunchedEffect(open, navInstant) {
         if (open) rendered = true
         progress.animateTo(if (open) 1f else 0f, settleSpec)
         if (!open) rendered = false

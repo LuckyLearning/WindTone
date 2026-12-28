@@ -1,4 +1,5 @@
 package com.luckylearning.windtone.ui
+import com.luckylearning.windtone.ui.theme.windGradientBrush
 
 import android.content.Context
 import android.content.Intent
@@ -772,7 +773,7 @@ private fun NotLoggedInBody(
                 .size(84.dp)
                 .windShadow(level = 3, shape = CircleShape)
                 .clip(CircleShape)
-                .background(AppVisual.WindGradient),
+                .background(windGradientBrush()),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -807,7 +808,7 @@ private fun NotLoggedInBody(
                 .height(48.dp)
                 .windShadow(level = 2, shape = CircleShape)
                 .clip(CircleShape)
-                .background(AppVisual.WindGradient)
+                .background(windGradientBrush())
                 .clickable(onClick = onScan),
         ) {
             Icon(AppIcons.Cloud, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -914,7 +915,7 @@ private fun LoggedInBody(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(AppVisual.WindGradient),
+                        .background(windGradientBrush()),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(AppIcons.Cloud, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -1085,7 +1086,7 @@ private fun LoggedInBody(
                     .alpha(if (enabled) 1f else 0.5f)
                     .windShadow(level = 2, shape = CircleShape)
                     .clip(CircleShape)
-                    .background(AppVisual.WindGradient)
+                    .background(windGradientBrush())
                     .clickable(enabled = enabled, onClick = onPlayAll)
                     .padding(horizontal = 16.dp),
             ) {

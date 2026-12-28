@@ -1,4 +1,5 @@
 package com.luckylearning.windtone.ui
+import com.luckylearning.windtone.ui.theme.glassBgAdaptive
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
@@ -192,7 +193,7 @@ internal fun CommentSheet(
     Box(
         Modifier
             .fillMaxSize()
-            .background(AppVisual.glassBg(dark)),
+            .background(glassBgAdaptive(dark)),
     ) {
         Column(Modifier.fillMaxSize()) {
             // 顶栏：返回 + 标题 + 总数 + 切歌提示

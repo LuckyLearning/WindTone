@@ -1,4 +1,5 @@
 package com.luckylearning.windtone.ui
+import com.luckylearning.windtone.ui.theme.glassBorderAdaptive
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -283,7 +284,7 @@ internal fun SearchBody(
         Surface(
             shape = RoundedCornerShape(Radius.l),
             color = glassContainerColor(),
-            border = BorderStroke(1.dp, AppVisual.glassBorder(isDarkScheme())),
+            border = BorderStroke(1.dp, glassBorderAdaptive(isDarkScheme())),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp)

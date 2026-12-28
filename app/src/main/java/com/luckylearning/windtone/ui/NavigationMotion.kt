@@ -36,7 +36,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import com.luckylearning.windtone.ui.theme.MotionPrefs
+import com.luckylearning.windtone.ui.theme.PerformanceMode
 import kotlin.math.roundToInt
 
 /**
@@ -68,8 +70,15 @@ internal object NavigationMotion {
         easing = AppVisual.Motion.Ease,
     )
 
+    /** 流畅模式「页面即时切换」：默认读进程快照，调用方也可显式传组合内读到的值。 */
+    private fun instant(instant: Boolean) = instant || PerformanceMode.flagsNow.navInstant
+
+    private val instantTransform: ContentTransform
+        get() = EnterTransition.None togetherWith ExitTransition.None
+
     /** 页内横向切换（首页四分类 / 「我的」音乐与歌单分段 / 在线分区）。 */
-    fun section(forward: Boolean): ContentTransform {
+    fun section(forward: Boolean, instant: Boolean = false): ContentTransform {
+        if (instant(instant)) return instantTransform
         val enter = slideInHorizontally(slideSpec()) { width ->
             val d = (width * SectionEnterRatio).toInt()
             if (forward) d else -d
@@ -82,27 +91,37 @@ internal object NavigationMotion {
     }
 
     /** 全屏覆盖层「下钻」：从右侧滑入、旧层只退 1/4 并淡出。 */
-    fun drill(): ContentTransform = enterDrill() togetherWith exitDrill()
+    fun drill(instant: Boolean = false): ContentTransform =
+        if (instant(instant)) instantTransform else enterDrill(false) togetherWith exitDrill(false)
 
-    fun enterDrill(): EnterTransition =
-        slideInHorizontally(slideSpec()) { it } + fadeIn(fadeSpec())
+    fun enterDrill(instant: Boolean = false): EnterTransition {
+        if (instant(instant)) return EnterTransition.None
+        return slideInHorizontally(slideSpec()) { it } + fadeIn(fadeSpec())
+    }
 
-    fun exitDrill(): ExitTransition =
-        slideOutHorizontally(slideSpec()) { width -> -(width * TrailingRatio).toInt() } +
+    fun exitDrill(instant: Boolean = false): ExitTransition {
+        if (instant(instant)) return ExitTransition.None
+        return slideOutHorizontally(slideSpec()) { width -> -(width * TrailingRatio).toInt() } +
             fadeOut(fadeSpec())
+    }
 
     /** 播放页 / 底部弹层：从底部上推并淡入。 */
-    fun sheetUp(): ContentTransform = enterSheetUp() togetherWith exitSheetDown()
+    fun sheetUp(instant: Boolean = false): ContentTransform =
+        if (instant(instant)) instantTransform else enterSheetUp(false) togetherWith exitSheetDown(false)
 
-    fun enterSheetUp(): EnterTransition =
-        slideInVertically(
+    fun enterSheetUp(instant: Boolean = false): EnterTransition {
+        if (instant(instant)) return EnterTransition.None
+        return slideInVertically(
             tween(MotionPrefs.ms(AppVisual.Motion.BaseMs + 40), easing = AppVisual.Motion.Ease),
         ) { it } + fadeIn(fadeSpec())
+    }
 
-    fun exitSheetDown(): ExitTransition =
-        slideOutVertically(
+    fun exitSheetDown(instant: Boolean = false): ExitTransition {
+        if (instant(instant)) return ExitTransition.None
+        return slideOutVertically(
             tween(MotionPrefs.ms(AppVisual.Motion.BaseMs), easing = AppVisual.Motion.Ease),
         ) { it } + fadeOut(fadeSpec())
+    }
 }
 
 /**
@@ -129,12 +148,20 @@ internal fun TabTransitionHost(
     content: @Composable (slot: Int, visible: Boolean) -> Unit,
 ) {
     val density = LocalDensity.current
+    val navInstant = LocalSmoothFlags.current.navInstant
     val progress = remember { Animatable(1f) }
     var currentSlot by remember { mutableIntStateOf(targetSlot) }
     var outgoingSlot by remember { mutableStateOf<Int?>(null) }
     var direction by remember { mutableFloatStateOf(1f) }
 
-    LaunchedEffect(targetSlot) {
+    LaunchedEffect(targetSlot, navInstant) {
+        if (navInstant) {
+            // 即时切换：不保留退场页、不跑滑动动画，一帧内切到目标槽位。
+            outgoingSlot = null
+            currentSlot = targetSlot
+            progress.snapTo(1f)
+            return@LaunchedEffect
+        }
         if (targetSlot == currentSlot) return@LaunchedEffect
         val previous = currentSlot
         outgoingSlot = previous

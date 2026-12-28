@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -62,6 +63,7 @@ import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.AccentPink
 import com.luckylearning.windtone.ui.theme.AppTypography
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.Spacing
 import com.luckylearning.windtone.ui.theme.motionMs
@@ -98,6 +100,7 @@ internal fun MineScreenV2(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val fxOff = LocalSmoothFlags.current.fxOff
     val headerBrush = remember {
         Brush.linearGradient(listOf(Color(0xFF7A0F24), Color(0xFFC21F3D), AccentPink))
     }
@@ -113,7 +116,7 @@ internal fun MineScreenV2(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(204.dp)
-                .background(headerBrush)
+                .background(if (fxOff) SolidColor(Color(0xFF7A0F24)) else headerBrush)
                 .padding(start = 10.dp, end = 18.dp, top = 10.dp, bottom = 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {

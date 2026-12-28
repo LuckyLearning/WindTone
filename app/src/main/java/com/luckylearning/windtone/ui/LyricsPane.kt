@@ -2,8 +2,10 @@ package com.luckylearning.windtone.ui
 import com.luckylearning.windtone.state.PlaybackProgress
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.motionTweenFloat
 import androidx.compose.foundation.background
@@ -278,6 +280,7 @@ private fun SyncedLyrics(
 ) {
     val listState = rememberSmoothLazyListState()
     val density = LocalDensity.current
+    val lyricAnimOff = LocalSmoothFlags.current.lyricAnimOff
     var userPausedUntil by remember { mutableLongStateOf(0L) }
     var programmatic by remember { mutableStateOf(false) }
 
@@ -343,22 +346,56 @@ private fun SyncedLyrics(
                     val itemHeight = measured ?: with(density) {
                         ((30f * scale).sp.toPx() + 16.dp.toPx()).toInt()
                     }
-                    val target = -lyricAnchorTopPx(viewportH.toFloat(), itemHeight.toFloat(), lineStepPx)
-                    listState.animateScrollToItem(index, target.toInt())
-                    if (measured == null) {
-                        // 大跨度跳转（点歌词 / 拖动进度）：滚到之后按实测高度补一次到位，
-                        // 避免多行当前句落点偏一截。
-                        withFrameNanos { }
-                        val info = listState.layoutInfo.visibleItemsInfo
-                            .firstOrNull { it.index == index } ?: return@collect
-                        val desiredTop = lyricAnchorTopPx(
-                            viewportH.toFloat(),
-                            info.size.toFloat(),
-                            lineStepPx,
-                        )
-                        val delta = info.offset - desiredTop
-                        if (kotlin.math.abs(delta) > 1f) {
-                            listState.animateScrollBy(delta)
+                    val anchorTop = lyricAnchorTopPx(viewportH.toFloat(), itemHeight.toFloat(), lineStepPx)
+                    val target = -anchorTop
+                    if (lyricAnimOff) {
+                        // 流畅模式（3b）：不走默认 300ms+ 的 spring 滚动，改为约 120ms 的短动画。
+                        // 当前句可见时直接按实测坐标算位移，一次平滑落位；大跨度跳转按平均行高
+                        // 分几步逼近（每步仍 120ms），最后仍偏得离谱才瞬时补正。
+                        val desiredTop = anchorTop
+                        var attempts = 0
+                        while (attempts < 4) {
+                            val visible = listState.layoutInfo.visibleItemsInfo
+                            val info = visible.firstOrNull { it.index == index }
+                            val delta = if (info != null) {
+                                info.offset - desiredTop
+                            } else {
+                                val first = visible.firstOrNull() ?: break
+                                val avg = visible.map { it.size }.average().toFloat().takeIf { it > 1f }
+                                    ?: itemHeight.toFloat()
+                                first.offset + (index - first.index) * avg - desiredTop
+                            }
+                            if (kotlin.math.abs(delta) <= 1f) break
+                            listState.animateScrollBy(
+                                delta,
+                                tween(120, easing = AppVisual.Motion.Ease),
+                            )
+                            attempts++
+                        }
+                        val finalInfo = listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.index == index }
+                        if (finalInfo == null ||
+                            kotlin.math.abs(finalInfo.offset - desiredTop) > 2f
+                        ) {
+                            listState.scrollToItem(index, target.toInt())
+                        }
+                    } else {
+                        listState.animateScrollToItem(index, target.toInt())
+                        if (measured == null) {
+                            // 大跨度跳转（点歌词 / 拖动进度）：滚到之后按实测高度补一次到位，
+                            // 避免多行当前句落点偏一截。
+                            withFrameNanos { }
+                            val info = listState.layoutInfo.visibleItemsInfo
+                                .firstOrNull { it.index == index } ?: return@collect
+                            val desiredTop = lyricAnchorTopPx(
+                                viewportH.toFloat(),
+                                info.size.toFloat(),
+                                lineStepPx,
+                            )
+                            val delta = info.offset - desiredTop
+                            if (kotlin.math.abs(delta) > 1f) {
+                                listState.animateScrollBy(delta)
+                            }
                         }
                     }
                 } catch (_: Throwable) {
@@ -423,13 +460,15 @@ private fun LyricLineItem(
     onLongClick: ((Int, Long) -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val lyricAnimOff = LocalSmoothFlags.current.lyricAnimOff
     // 透明度只在 graphicsLayer 里读 State：原来 `by` 读值让行内容在 120ms 的过渡里
-    // 每帧重组（换行时相邻两行同时动）
+    // 每帧重组（换行时相邻两行同时动）。流畅模式（2b）用 snap 直接跳到目标透明度，
+    // 保留当前句放大字号，只去掉过渡动画。
     val alphaState = animateFloatAsState(
         // v1.3.84：非当前句的淡出从 0.42 提到 0.55 —— 浅色主题下 0.42 的墨字对浅底只有约 2.6:1，
         // 提到 0.55 后约 3.7:1（≥ 3:1 验收口径），深色下也仍与当前句区分明显。
         targetValue = if (active) 1f else 0.55f,
-        animationSpec = motionTweenFloat(AppVisual.Motion.LyricMs),
+        animationSpec = if (lyricAnimOff) snap() else motionTweenFloat(AppVisual.Motion.LyricMs),
         label = "lyricAlpha",
     )
 
