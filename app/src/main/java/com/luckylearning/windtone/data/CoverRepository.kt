@@ -334,10 +334,16 @@ object CoverRepository {
      * ⚠️ 在线分支**不能**先落负缓存再下载：下载本身有网络延迟，若先写空值，
      * 并发的列表项请求会命中空值直接显示占位图。这里只在下载有结果时写缓存。
      */
-    suspend fun loadRaw(context: Context, song: Song): ByteArray? = withContext(rawDispatcher) {
+    suspend fun loadRaw(
+        context: Context,
+        song: Song,
+        /** false：在线歌缓存未命中时不解析地址、不下载封面（流畅模式「不加载封面」时传入） */
+        allowOnlineFetch: Boolean = true,
+    ): ByteArray? = withContext(rawDispatcher) {
         val key = song.stableKey
         cache.get(key)?.let { return@withContext it.takeIf { b -> b.isNotEmpty() } }
         if (song.isOnline) {
+            if (!allowOnlineFetch) return@withContext null
             val online = OnlineCover.bytes(context, song)
             if (online != null && online.isNotEmpty()) cache.put(key, online)
             return@withContext online

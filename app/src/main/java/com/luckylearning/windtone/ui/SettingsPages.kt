@@ -345,7 +345,7 @@ internal fun SettingsAppearancePage(
             PerformanceMode.setUserSmooth(context, SettingsDefaults.SMOOTH_MODE)
         },
     )
-    // 流畅模式的子开关：只在总开关打开时出现（关闭时整组隐藏，不在页面上堆无意义的项）。
+    // 流畅模式只保留「不加载封面」一个子开关，其余五项降级已并入总开关固定生效。
     if (lowPerf) {
         SwitchRow(
             title = stringResource(R.string.smooth_no_cover),
@@ -354,51 +354,6 @@ internal fun SettingsAppearancePage(
             onCheckedChange = { PerformanceMode.setUserNoCover(context, it) },
             onReset = resetAction(smoothFlags.coverOff != SettingsDefaults.SMOOTH_NO_COVER) {
                 PerformanceMode.setUserNoCover(context, SettingsDefaults.SMOOTH_NO_COVER)
-            },
-        )
-        SwitchRow(
-            title = stringResource(R.string.smooth_no_press),
-            subtitle = stringResource(R.string.smooth_no_press_sub),
-            checked = smoothFlags.pressOff,
-            onCheckedChange = { PerformanceMode.setUserNoPress(context, it) },
-            onReset = resetAction(smoothFlags.pressOff != SettingsDefaults.SMOOTH_NO_PRESS) {
-                PerformanceMode.setUserNoPress(context, SettingsDefaults.SMOOTH_NO_PRESS)
-            },
-        )
-        SwitchRow(
-            title = stringResource(R.string.smooth_instant_nav),
-            subtitle = stringResource(R.string.smooth_instant_nav_sub),
-            checked = smoothFlags.navInstant,
-            onCheckedChange = { PerformanceMode.setUserInstantNav(context, it) },
-            onReset = resetAction(smoothFlags.navInstant != SettingsDefaults.SMOOTH_INSTANT_NAV) {
-                PerformanceMode.setUserInstantNav(context, SettingsDefaults.SMOOTH_INSTANT_NAV)
-            },
-        )
-        SwitchRow(
-            title = stringResource(R.string.smooth_no_lyric_anim),
-            subtitle = stringResource(R.string.smooth_no_lyric_anim_sub),
-            checked = smoothFlags.lyricAnimOff,
-            onCheckedChange = { PerformanceMode.setUserNoLyricAnim(context, it) },
-            onReset = resetAction(smoothFlags.lyricAnimOff != SettingsDefaults.SMOOTH_NO_LYRIC_ANIM) {
-                PerformanceMode.setUserNoLyricAnim(context, SettingsDefaults.SMOOTH_NO_LYRIC_ANIM)
-            },
-        )
-        SwitchRow(
-            title = stringResource(R.string.smooth_instant_swipe),
-            subtitle = stringResource(R.string.smooth_instant_swipe_sub),
-            checked = smoothFlags.swipeInstant,
-            onCheckedChange = { PerformanceMode.setUserInstantSwipe(context, it) },
-            onReset = resetAction(smoothFlags.swipeInstant != SettingsDefaults.SMOOTH_INSTANT_SWIPE) {
-                PerformanceMode.setUserInstantSwipe(context, SettingsDefaults.SMOOTH_INSTANT_SWIPE)
-            },
-        )
-        SwitchRow(
-            title = stringResource(R.string.smooth_no_fx),
-            subtitle = stringResource(R.string.smooth_no_fx_sub),
-            checked = smoothFlags.fxOff,
-            onCheckedChange = { PerformanceMode.setUserNoFx(context, it) },
-            onReset = resetAction(smoothFlags.fxOff != SettingsDefaults.SMOOTH_NO_FX) {
-                PerformanceMode.setUserNoFx(context, SettingsDefaults.SMOOTH_NO_FX)
             },
         )
     }

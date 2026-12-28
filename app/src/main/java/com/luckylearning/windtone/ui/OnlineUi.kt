@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.data.online.OnlineCover
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.Spacing
 import com.luckylearning.windtone.ui.theme.windShadow
@@ -213,10 +214,16 @@ internal fun LxCover(
     initialSize: TextUnit = 28.sp,
     staggerMs: Long = 0L,
 ) {
-    var bitmap by remember(cacheKey, url) {
-        mutableStateOf(OnlineCover.peekThumb(url, targetPx))
+    // 流畅模式「不加载封面」：不查缓存、不发网络请求，只保留确定性渐变 + 首字。
+    val coverOff = LocalSmoothFlags.current.coverOff
+    var bitmap by remember(cacheKey, url, coverOff) {
+        mutableStateOf(if (coverOff) null else OnlineCover.peekThumb(url, targetPx))
     }
-    LaunchedEffect(cacheKey, url, targetPx) {
+    LaunchedEffect(cacheKey, url, targetPx, coverOff) {
+        if (coverOff) {
+            bitmap = null
+            return@LaunchedEffect
+        }
         if (bitmap?.isRecycled == false || url.isNullOrBlank()) return@LaunchedEffect
         if (staggerMs > 0L) delay(staggerMs)
         OnlineCover.thumbUrl(url, targetPx)?.let { bitmap = it }
@@ -242,10 +249,16 @@ internal fun LxTrackCover(
     staggerMs: Long = 0L,
 ) {
     val context = LocalContext.current
-    var bitmap by remember(track.stableKey) {
-        mutableStateOf(OnlineCover.peekTrack(track.stableKey, targetPx))
+    // 同 [LxCover]：不加载封面时不查缓存、不发请求，仅画渐变 + 首字。
+    val coverOff = LocalSmoothFlags.current.coverOff
+    var bitmap by remember(track.stableKey, coverOff) {
+        mutableStateOf(if (coverOff) null else OnlineCover.peekTrack(track.stableKey, targetPx))
     }
-    LaunchedEffect(track.stableKey, targetPx) {
+    LaunchedEffect(track.stableKey, targetPx, coverOff) {
+        if (coverOff) {
+            bitmap = null
+            return@LaunchedEffect
+        }
         if (bitmap != null) return@LaunchedEffect
         if (staggerMs > 0L) delay(staggerMs)
         OnlineCover.thumb(context, track, targetPx)?.let { bitmap = it }

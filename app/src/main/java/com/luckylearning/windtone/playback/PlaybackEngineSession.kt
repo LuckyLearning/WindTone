@@ -249,7 +249,12 @@ internal fun PlaybackEngine.applySleepFade(remainingMs: Long) {
 internal fun PlaybackEngine.loadArtwork(song: Song) {
     artworkJob?.cancel()
     artworkJob = scope.launch {
-        val bytes = CoverRepository.loadRaw(app, song) ?: run {
+        // 流畅模式「不加载封面」：通知栏 / 锁屏 / 取色不再为在线封面发网络请求（内存缓存命中仍可用）。
+        val bytes = CoverRepository.loadRaw(
+            app,
+            song,
+            allowOnlineFetch = !com.luckylearning.windtone.ui.theme.PerformanceMode.flagsNow.coverOff,
+        ) ?: run {
             _themeSeed.value = null
             return@launch
         }

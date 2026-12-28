@@ -44,8 +44,8 @@ data class SmoothFlags(
  *
  * 车机 / 入门机的 SoC 与 GPU 比手机弱得多：全屏 40dp 背景模糊、60/120fps 的常驻旋转 /
  * 呼吸动画、带色大阴影、骨架屏微光这些效果在高端手机上几乎看不见成本，在低端车机上却是
- * 实打实的掉帧来源。这里把「设备够不够强」收成一个进程级总开关，再在下面挂六项可单独
- * 放回的子开关（封面 / 按压 / 转场 / 歌词动画 / 横滑 / 视觉特效）：
+ * 实打实的掉帧来源。这里把「设备够不够强」收成一个进程级总开关，总开关自带五项固定降级
+ * （按压 / 转场 / 歌词动画 / 横滑 / 视觉特效），只额外保留「不加载封面」一个可单独放回的子开关：
  *
  *  - 启动时 [attach] 判定设备档位；**首次安装**（还没有 `smooth_mode` 键）时把默认值写成
  *    判定结果，之后完全听用户的（设置 → 外观 → 流畅模式），避免「判定错了还关不掉」；
@@ -115,51 +115,17 @@ object PerformanceMode {
         apply(readFlags(Prefs(app)))
     }
 
-    /** 子开关：关闭按压回弹。 */
-    fun setUserNoPress(context: Context, enabled: Boolean) {
-        val app = context.applicationContext ?: context
-        Prefs(app).smoothNoPress = enabled
-        apply(readFlags(Prefs(app)))
-    }
-
-    /** 子开关：页面 / 弹层即时切换。 */
-    fun setUserInstantNav(context: Context, enabled: Boolean) {
-        val app = context.applicationContext ?: context
-        Prefs(app).smoothInstantNav = enabled
-        apply(readFlags(Prefs(app)))
-    }
-
-    /** 子开关：歌词取消过渡与长滚动动画。 */
-    fun setUserNoLyricAnim(context: Context, enabled: Boolean) {
-        val app = context.applicationContext ?: context
-        Prefs(app).smoothNoLyricAnim = enabled
-        apply(readFlags(Prefs(app)))
-    }
-
-    /** 子开关：播放页横滑松手直接切页。 */
-    fun setUserInstantSwipe(context: Context, enabled: Boolean) {
-        val app = context.applicationContext ?: context
-        Prefs(app).smoothInstantSwipe = enabled
-        apply(readFlags(Prefs(app)))
-    }
-
-    /** 子开关：关闭阴影 / 玻璃 / 渐变。 */
-    fun setUserNoFx(context: Context, enabled: Boolean) {
-        val app = context.applicationContext ?: context
-        Prefs(app).smoothNoFx = enabled
-        apply(readFlags(Prefs(app)))
-    }
-
+    /** 开启流畅模式后固定生效的五项降级与「不加载封面」合并成同一份快照。 */
     private fun readFlags(prefs: Prefs): SmoothFlags {
         if (!prefs.smoothMode) return SmoothFlags.Off
         return SmoothFlags(
             low = true,
             coverOff = prefs.smoothNoCover,
-            pressOff = prefs.smoothNoPress,
-            navInstant = prefs.smoothInstantNav,
-            lyricAnimOff = prefs.smoothNoLyricAnim,
-            swipeInstant = prefs.smoothInstantSwipe,
-            fxOff = prefs.smoothNoFx,
+            pressOff = true,
+            navInstant = true,
+            lyricAnimOff = true,
+            swipeInstant = true,
+            fxOff = true,
         )
     }
 

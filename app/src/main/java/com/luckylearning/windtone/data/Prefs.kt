@@ -764,35 +764,13 @@ class Prefs private constructor(context: Context) {
             sp.edit().putBoolean(KEY_SMOOTH_MODE, value).apply()
         }
 
-    /** 流畅模式子开关：关闭列表 / 首页 / 在线 / 迷你条等处的封面加载（默认开，仅流畅模式下生效） */
+    /**
+     * 流畅模式子开关：关闭列表 / 首页 / 在线 / 迷你条等处的封面加载（默认开，仅流畅模式下生效）。
+     * 其余五项降级（按压 / 转场 / 歌词动画 / 横滑 / 视觉特效）随总开关固定生效，不再单独存储。
+     */
     var smoothNoCover: Boolean
         get() = sp.getBoolean(KEY_SMOOTH_NO_COVER, SettingsDefaults.SMOOTH_NO_COVER)
         set(value) { sp.edit().putBoolean(KEY_SMOOTH_NO_COVER, value).apply() }
-
-    /** 流畅模式子开关：关闭按压回弹缩放（默认开，仅流畅模式下生效） */
-    var smoothNoPress: Boolean
-        get() = sp.getBoolean(KEY_SMOOTH_NO_PRESS, SettingsDefaults.SMOOTH_NO_PRESS)
-        set(value) { sp.edit().putBoolean(KEY_SMOOTH_NO_PRESS, value).apply() }
-
-    /** 流畅模式子开关：页面 / 弹层 / 抽屉即时切换（默认开，仅流畅模式下生效） */
-    var smoothInstantNav: Boolean
-        get() = sp.getBoolean(KEY_SMOOTH_INSTANT_NAV, SettingsDefaults.SMOOTH_INSTANT_NAV)
-        set(value) { sp.edit().putBoolean(KEY_SMOOTH_INSTANT_NAV, value).apply() }
-
-    /** 流畅模式子开关：歌词取消透明度过渡，自动滚动只保留极短定位（默认开，仅流畅模式下生效） */
-    var smoothNoLyricAnim: Boolean
-        get() = sp.getBoolean(KEY_SMOOTH_NO_LYRIC_ANIM, SettingsDefaults.SMOOTH_NO_LYRIC_ANIM)
-        set(value) { sp.edit().putBoolean(KEY_SMOOTH_NO_LYRIC_ANIM, value).apply() }
-
-    /** 流畅模式子开关：播放页三页横滑松手直接切页，不跟手（默认开，仅流畅模式下生效） */
-    var smoothInstantSwipe: Boolean
-        get() = sp.getBoolean(KEY_SMOOTH_INSTANT_SWIPE, SettingsDefaults.SMOOTH_INSTANT_SWIPE)
-        set(value) { sp.edit().putBoolean(KEY_SMOOTH_INSTANT_SWIPE, value).apply() }
-
-    /** 流畅模式子开关：关闭阴影 / 玻璃 / 渐变光晕（默认开，仅流畅模式下生效） */
-    var smoothNoFx: Boolean
-        get() = sp.getBoolean(KEY_SMOOTH_NO_FX, SettingsDefaults.SMOOTH_NO_FX)
-        set(value) { sp.edit().putBoolean(KEY_SMOOTH_NO_FX, value).apply() }
 
     /** 车机播放页歌词页隐藏右侧旋转封面（默认关） */
     var carHideVinyl: Boolean

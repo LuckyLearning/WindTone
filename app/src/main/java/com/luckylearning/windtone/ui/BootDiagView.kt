@@ -273,17 +273,18 @@ object BootDiagView {
         }
     }.trimEnd()
 
-    /** 流畅模式总开关与六项子开关（纯读 Prefs，不依赖主题 / 组合）。 */
+    /** 流畅模式总开关与降级项（纯读 Prefs，不依赖主题 / 组合）。 */
     private fun smoothInfo(ctx: Context): String {
         val p = Prefs(ctx)
         if (!p.smoothMode) return ctx.getString(R.string.pf_smooth_off)
         val active = buildList {
             if (p.smoothNoCover) add(ctx.getString(R.string.smooth_no_cover))
-            if (p.smoothNoPress) add(ctx.getString(R.string.smooth_no_press))
-            if (p.smoothInstantNav) add(ctx.getString(R.string.smooth_instant_nav))
-            if (p.smoothNoLyricAnim) add(ctx.getString(R.string.smooth_no_lyric_anim))
-            if (p.smoothInstantSwipe) add(ctx.getString(R.string.smooth_instant_swipe))
-            if (p.smoothNoFx) add(ctx.getString(R.string.smooth_no_fx))
+            // 其余五项随总开关固定生效，无需读取单独偏好。
+            add(ctx.getString(R.string.smooth_no_press))
+            add(ctx.getString(R.string.smooth_instant_nav))
+            add(ctx.getString(R.string.smooth_no_lyric_anim))
+            add(ctx.getString(R.string.smooth_instant_swipe))
+            add(ctx.getString(R.string.smooth_no_fx))
         }
         return ctx.getString(
             R.string.pf_smooth_on,

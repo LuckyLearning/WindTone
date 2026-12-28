@@ -197,13 +197,8 @@ internal const val KEY_MATERIAL_YOU = "material_you"
 /** 流畅模式（低性能降级）：默认关；低性能设备首次安装自动写入 true */
 internal const val KEY_SMOOTH_MODE = "smooth_mode"
 
-/** 流畅模式子开关（默认开；仅在流畅模式开启时生效，允许逐项放回完整效果） */
+/** 流畅模式子开关（默认开；仅在流畅模式开启时生效）：目前仅「不加载封面」可单独配置 */
 internal const val KEY_SMOOTH_NO_COVER = "smooth_no_cover"
-internal const val KEY_SMOOTH_NO_PRESS = "smooth_no_press"
-internal const val KEY_SMOOTH_INSTANT_NAV = "smooth_instant_nav"
-internal const val KEY_SMOOTH_NO_LYRIC_ANIM = "smooth_no_lyric_anim"
-internal const val KEY_SMOOTH_INSTANT_SWIPE = "smooth_instant_swipe"
-internal const val KEY_SMOOTH_NO_FX = "smooth_no_fx"
 internal const val KEY_CAR_MODE = "car_mode"
 internal const val KEY_BT_AUTO_CAR_ENABLED = "bt_auto_car_enabled"
 internal const val KEY_BT_AUTO_CAR_ANY_DEVICE = "bt_auto_car_any_device"

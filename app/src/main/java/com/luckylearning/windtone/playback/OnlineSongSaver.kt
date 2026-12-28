@@ -136,7 +136,11 @@ object OnlineSongSaver {
                     // 封面、标签与歌词都内嵌进音频本身：一个文件自带全部信息。
                     // 封面或歌词取不到（网络失败 / 音源没有）也不影响音频落盘。
                     val cover = runCatchingCancellable {
-                        com.luckylearning.windtone.data.CoverRepository.loadRaw(app, song)
+                        com.luckylearning.windtone.data.CoverRepository.loadRaw(
+                            app,
+                            song,
+                            allowOnlineFetch = !com.luckylearning.windtone.ui.theme.PerformanceMode.flagsNow.coverOff,
+                        )
                     }.getOrNull()
                     copyToDirectory(app, song, key, treeUri, lyrics, cover)
                 }.onFailure {
@@ -201,7 +205,11 @@ object OnlineSongSaver {
             if (isCacheComplete(app, key)) {
                 onProgress?.invoke(1f)
                 val cover = runCatchingCancellable {
-                    com.luckylearning.windtone.data.CoverRepository.loadRaw(app, song)
+                    com.luckylearning.windtone.data.CoverRepository.loadRaw(
+                        app,
+                        song,
+                        allowOnlineFetch = !com.luckylearning.windtone.ui.theme.PerformanceMode.flagsNow.coverOff,
+                    )
                 }.getOrNull()
                 copyToDirectory(app, song, key, treeUri, null, cover)
                 return@withContext DownloadedIndex.localUriFor(app, song.stableKey) != null
@@ -281,7 +289,11 @@ object OnlineSongSaver {
             }
             if (cancelled()) throw CancellationException("下载已取消")
             val cover = runCatchingCancellable {
-                com.luckylearning.windtone.data.CoverRepository.loadRaw(context, song)
+                com.luckylearning.windtone.data.CoverRepository.loadRaw(
+                    context,
+                    song,
+                    allowOnlineFetch = !com.luckylearning.windtone.ui.theme.PerformanceMode.flagsNow.coverOff,
+                )
             }.getOrNull()
             val hasTags = AudioTags.writeFile(raw, tagged, meta, cover)
             val payload = if (hasTags) tagged else raw

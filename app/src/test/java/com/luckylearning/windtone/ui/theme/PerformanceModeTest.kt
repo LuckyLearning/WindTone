@@ -105,12 +105,12 @@ class PerformanceModeTest {
 
     @Test
     fun subSwitchesDefaultOnAndUnfoldIntoFlags() {
-        // 总开关关闭时六项全部不生效（哪怕子开关默认是开）
+        // 总开关关闭时所有降级项都不生效（哪怕子开关默认是开）
         PerformanceMode.setUserSmooth(context, false)
         assertEquals(SmoothFlags.Off, PerformanceMode.flags.value)
         assertEquals(SmoothFlags.Off, PerformanceMode.flagsNow)
 
-        // 打开总开关：六个子开关默认全开
+        // 打开总开关：五项固定降级与封面默认全部生效
         PerformanceMode.setUserSmooth(context, true)
         val all = PerformanceMode.flags.value
         assertTrue(all.low)
@@ -122,7 +122,23 @@ class PerformanceModeTest {
         assertTrue(all.fxOff)
         assertEquals(all, PerformanceMode.flagsNow)
 
-        // 单独关掉「封面」只影响 coverOff，其余降级仍在
+        // 旧版遗留的五个子开关键（例如关掉视觉特效）不再影响结果：五项始终跟随总开关
+        rawPreferences().edit()
+            .putBoolean("smooth_no_press", false)
+            .putBoolean("smooth_instant_nav", false)
+            .putBoolean("smooth_no_lyric_anim", false)
+            .putBoolean("smooth_instant_swipe", false)
+            .putBoolean("smooth_no_fx", false)
+            .commit()
+        PerformanceMode.attach(context)
+        val legacy = PerformanceMode.flags.value
+        assertTrue(legacy.pressOff)
+        assertTrue(legacy.navInstant)
+        assertTrue(legacy.lyricAnimOff)
+        assertTrue(legacy.swipeInstant)
+        assertTrue(legacy.fxOff)
+
+        // 唯一可单独放回的「不加载封面」：关掉只影响 coverOff，其余降级仍在
         PerformanceMode.setUserNoCover(context, false)
         assertFalse(Prefs(context).smoothNoCover)
         val noCover = PerformanceMode.flags.value
@@ -131,13 +147,7 @@ class PerformanceModeTest {
         assertTrue(noCover.fxOff)
         assertEquals(noCover, PerformanceMode.flagsNow)
 
-        // 单独关掉视觉特效
-        PerformanceMode.setUserNoFx(context, false)
-        assertFalse(Prefs(context).smoothNoFx)
-        assertFalse(PerformanceMode.flags.value.fxOff)
-        assertTrue(PerformanceMode.flags.value.coverOff == false)
-
-        // 关总开关后所有降级立即退出（不会残留子开关的半套降级）
+        // 关总开关后所有降级立即退出（不会残留任何一层降级）
         PerformanceMode.setUserSmooth(context, false)
         assertEquals(SmoothFlags.Off, PerformanceMode.flags.value)
         assertEquals(SmoothFlags.Off, PerformanceMode.flagsNow)
@@ -145,26 +155,15 @@ class PerformanceModeTest {
     }
 
     @Test
-    fun subSwitchSettersWriteRawKeys() {
+    fun coverSwitchSetterWritesRawKey() {
         PerformanceMode.setUserSmooth(context, true)
-        PerformanceMode.setUserNoPress(context, false)
-        PerformanceMode.setUserInstantNav(context, false)
-        PerformanceMode.setUserNoLyricAnim(context, false)
-        PerformanceMode.setUserInstantSwipe(context, false)
-        PerformanceMode.setUserNoFx(context, false)
-        assertFalse(Prefs(context).smoothNoPress)
-        assertFalse(Prefs(context).smoothInstantNav)
-        assertFalse(Prefs(context).smoothNoLyricAnim)
-        assertFalse(Prefs(context).smoothInstantSwipe)
-        assertFalse(Prefs(context).smoothNoFx)
-        val f = PerformanceMode.flags.value
-        assertTrue(f.low)
-        assertTrue(f.coverOff)
-        assertFalse(f.pressOff)
-        assertFalse(f.navInstant)
-        assertFalse(f.lyricAnimOff)
-        assertFalse(f.swipeInstant)
-        assertFalse(f.fxOff)
+        PerformanceMode.setUserNoCover(context, false)
+        assertFalse(Prefs(context).smoothNoCover)
+        assertEquals("false", rawPreferences().getAll()["smooth_no_cover"].toString())
+        assertTrue(PerformanceMode.flags.value.low)
+        assertFalse(PerformanceMode.flags.value.coverOff)
+        assertTrue(PerformanceMode.flags.value.pressOff)
+        assertTrue(PerformanceMode.flags.value.fxOff)
     }
 
     private fun rawPreferences() =

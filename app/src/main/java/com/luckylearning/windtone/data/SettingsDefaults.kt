@@ -27,15 +27,10 @@ object SettingsDefaults {
     const val SMOOTH_MODE = false
 
     /**
-     * 流畅模式的六项子开关（默认全开，仅在流畅模式开启时生效）。
-     * 关掉某一项即可在流畅模式下单独恢复对应效果，无需退出流畅模式。
+     * 流畅模式唯一可单独配置的子开关（默认开，仅流畅模式开启时生效）。
+     * 其余降级项（按压 / 转场 / 歌词动画 / 横滑 / 视觉特效）随总开关固定生效。
      */
     const val SMOOTH_NO_COVER = true
-    const val SMOOTH_NO_PRESS = true
-    const val SMOOTH_INSTANT_NAV = true
-    const val SMOOTH_NO_LYRIC_ANIM = true
-    const val SMOOTH_INSTANT_SWIPE = true
-    const val SMOOTH_NO_FX = true
     const val CAR_MODE = false
 
     /** G7: bluetooth auto car layout (default off) */
