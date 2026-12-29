@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import com.luckylearning.windtone.R
 
 import android.content.Context
+import android.os.Build
 import android.widget.Toast
 import com.luckylearning.windtone.data.formatByteSize
 import com.luckylearning.windtone.data.BootStatus
@@ -222,8 +223,15 @@ internal fun SettingsDiagnosisPage(
     val smoothNow = LocalSmoothFlags.current
     val activity = remember(context) { context.findActivity() }
     val refreshHz = remember(activity) {
-        runCatching { activity?.windowManager?.defaultDisplay?.refreshRate ?: 60f }
-            .getOrDefault(60f)
+        runCatching {
+            val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                activity?.display
+            } else {
+                @Suppress("DEPRECATION")
+                activity?.windowManager?.defaultDisplay
+            }
+            display?.refreshRate ?: 60f
+        }.getOrDefault(60f)
     }
     var frameSnapshot by remember { mutableStateOf(FrameStats.snapshot()) }
     // 采样按需触发（点「重新采样」才挂 60 帧回调）：既不在诊断页常驻帧回调，

@@ -97,9 +97,7 @@ object TrackLoudnessAnalyzer {
             } else {
                 channelCount
             }
-            pcmEncoding = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
-                f.containsKey(MediaFormat.KEY_PCM_ENCODING)
-            ) {
+            pcmEncoding = if (f.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
                 f.getInteger(MediaFormat.KEY_PCM_ENCODING)
             } else {
                 AudioFormat.ENCODING_PCM_16BIT

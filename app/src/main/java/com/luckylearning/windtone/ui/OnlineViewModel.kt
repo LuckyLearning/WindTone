@@ -129,14 +129,19 @@ internal class OnlineViewModel(
                 "home:cache-read",
                 "cost=${cost}ms sheets=${loaded.sheets.size} boards=${loaded.boards.size}",
             )
+            // 读盘期间平台可能已被切换：旧平台的缓存不能再写回，否则会覆盖新平台状态
+            if (discoverSource != source) return@launch
             homeCacheApplied = true
             homeCacheSavedAt = loaded.savedAtMs
-            homeOnline = HomeOnlineUiState(
-                sheets = loaded.sheets,
-                boards = loaded.boards,
+            // 合并而不是整体覆盖：读盘期间若某个模块请求已先返回，保留新内容与加载状态
+            val cur = homeOnline
+            homeOnline = cur.copy(
+                sheets = cur.sheets.ifEmpty { loaded.sheets },
+                boards = cur.boards.ifEmpty { loaded.boards },
                 expectedBoards = loaded.expectedBoards,
-                boardStates = loaded.expectedBoards.associate {
-                    HomeOnlineDiscovery.boardKey(it) to HomeOnlineModuleState()
+                boardStates = loaded.expectedBoards.associate { board ->
+                    val key = HomeOnlineDiscovery.boardKey(board)
+                    key to (cur.boardStates[key] ?: HomeOnlineModuleState())
                 },
                 cacheReady = true,
             )
