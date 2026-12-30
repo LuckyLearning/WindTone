@@ -10,7 +10,7 @@ parent: 开发文档
 
 > **读者**：在本仓库新开上下文接手的 AI 助手，也适用于新人开发者
 > **目标**：一份读完即可直接改代码、提交、发版
-> **当前版本**：v1.3.109（versionCode 283）
+> **当前版本**：v1.3.110（versionCode 284）
 > **最后更新**：2026-12-30（校准能力全景与前景检测链路；清理 HLS 依赖、proguard 死规则、Prefs 旧键迁移与 SceneStash v1 兼容）
 
 ---
@@ -61,7 +61,7 @@ LibraryViewModel   PlayerViewModel     UpdateViewModel    SettingsViewModel
 | 包名 / namespace | `com.luckylearning.windtone`（普通 debug 加 `.debug`；车机版固定伪装为 `com.netease.cloudmusic.iot`，debug 也不加后缀） |
 | 版本号定义 | **`app/build.gradle.kts` 顶部** `appVersionName` / `appVersionCode`（单一来源；CI 按固定文本格式解析） |
 | 依赖与插件版本 | **`gradle/libs.versions.toml`**（Version Catalog）；构建脚本只写 `libs.*` 访问器 |
-| 当前版本 | `1.3.109` / code `283` |
+| 当前版本 | `1.3.110` / code `284` |
 | minSdk / targetSdk / compileSdk | 24 / 35 / 35 |
 | Java / Kotlin / AGP / Gradle | Java 17 编译目标（**JDK 21 运行**，GraalVM 会挂）/ Kotlin 2.0.21 / AGP 8.7.2 / Wrapper 8.9 |
 | 签名库 | `.toolchain/keystore/windtone.jks`（alias `windtone`），本地与 CI 同一套；证书 SHA-256 `75EAECCD…6E7398` |

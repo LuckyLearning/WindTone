@@ -73,7 +73,7 @@ import androidx.compose.material3.ColorScheme
  *
  * 为什么不继续拆：播放页主体（沉浸态计时、三页横滑、顶栏、歌名行、控制行）
  * 共享 20+ 个局部状态，硬抽出来要穿几十个参数，可读性反而更差——
- * 那部分留在 PlayerScreen.kt 里（见 docs/数据层重构规划.md §13）。
+ * 那部分留在 PlayerScreen.kt 里（见 docs/archive/数据层重构规划.md §13）。
  */
 
 

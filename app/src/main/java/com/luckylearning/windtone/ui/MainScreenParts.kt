@@ -12,7 +12,7 @@ package com.luckylearning.windtone.ui
  *
  * 为什么不继续拆：`MainScreen` 主体是四路状态（library / player / update / maintenance）
  * 的编排中枢， DeepLink、权限申请、抽屉、各类 BackHandler 全在里面，
- * 硬抽要穿几十个参数 —— 那部分留在 MainScreen.kt（见 docs/数据层重构规划.md §13）。
+ * 硬抽要穿几十个参数 —— 那部分留在 MainScreen.kt（见 docs/archive/数据层重构规划.md §13）。
  */
 
 import androidx.compose.foundation.horizontalScroll
