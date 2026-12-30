@@ -24,7 +24,7 @@
 #
 #  退出码：0 = 全通过；1 = 验签失败 / 版本串不符 / 下载失败
 # ===================================================================
-import sys, os, re, io, json, zipfile, hashlib, tempfile, urllib.request
+import sys, os, re, io, json, zipfile, hashlib, tempfile, subprocess, base64
 
 GOLDEN = "75eaeccd7cab0db4e30170f52091b3bf80ac0f1d6f89235433ebe2b5876e7398".lower()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -49,19 +49,60 @@ def u64(b, off):
     return int.from_bytes(b[off:off + 8], "little")
 
 
-def download(tag, token, repo, target):
+def curl_get(url, token=None, accept=None):
+    """走 curl 用系统 CA 池：本机 Python 自带 CA 可能过期（2026-12-30 实测 SSL 失败）。"""
+    cmd = ["curl", "-fsSL", "--connect-timeout", "20", "--max-time", "180",
+           "--retry", "3", "--retry-all-errors", "--retry-delay", "2"]
+    if token:
+        cmd += ["-H", f"Authorization: Bearer {token}"]
+    if accept:
+        cmd += ["-H", f"Accept: {accept}"]
+    cmd.append(url)
+    try:
+        return subprocess.check_output(cmd, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError as e:
+        # 不把 cmd 带进异常文本：里面含 Authorization Bearer token
+        lines = e.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise RuntimeError(f"curl 下载失败：{lines[-1] if lines else e.returncode}") from None
+
+
+def download(tag, token, repo, target, expect=None):
     url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
-    d = json.load(urllib.request.urlopen(req, timeout=60))
+    d = json.loads(curl_get(url, token))
     assets = [x for x in d["assets"] if target in x["name"]]
     if not assets:
         sys.exit(f"Release {tag} 里没有名字含 {target} 的资产")
     asset = assets[0]
+    errors = []
+    # 应用内更新读的是公共分发仓 LuckyLearning/Release，优先验证用户实际会拿到的包；
+    # 也避开 github.com/releases/download 与 assets API 偶发 502/超时。
+    if repo == "LuckyLearning/WindTone" and expect:
+        path = f"WindTone/v{expect}/{asset['name']}"
+        try:
+            return asset["name"], curl_get(
+                f"https://raw.githubusercontent.com/LuckyLearning/Release/main/{path}")
+        except RuntimeError as e:
+            errors.append(f"raw: {e}")
+        # 兜底：raw CDN 抖动时走 contents → git/blobs base64（实测同样可拿到整包）
+        try:
+            meta = json.loads(curl_get(
+                f"https://api.github.com/repos/{repo.replace('WindTone', 'Release')}/contents/{path}",
+                token))
+            blob = json.loads(curl_get(
+                f"https://api.github.com/repos/{repo.replace('WindTone', 'Release')}/git/blobs/{meta['sha']}",
+                token))
+            return asset["name"], base64.b64decode(blob["content"])
+        except (RuntimeError, KeyError, ValueError) as e:
+            errors.append(f"blobs: {e}")
     # 私有仓库不能用 browser_download_url（404），要走 assets API + octet-stream
-    req2 = urllib.request.Request(
-        f"https://api.github.com/repos/{repo}/releases/assets/{asset['id']}",
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/octet-stream"})
-    return asset["name"], urllib.request.urlopen(req2, timeout=300).read()
+    try:
+        data = curl_get(
+            f"https://api.github.com/repos/{repo}/releases/assets/{asset['id']}",
+            token, accept="application/octet-stream")
+        return asset["name"], data
+    except RuntimeError as e:
+        errors.append(f"assets: {e}")
+    sys.exit("下载失败：" + "；".join(errors))
 
 
 def find_eocd(data):
@@ -142,7 +183,7 @@ def main():
         print(f"读取缓存 {cache}（{len(data)} 字节）")
     else:
         print(f"下载 {tag} 的 {target} 包 ...")
-        name, data = download(tag, token, repo, target)
+        name, data = download(tag, token, repo, target, expect)
         print(f"  {name}：{len(data)} 字节")
         open(cache, "wb").write(data)
 
