@@ -35,7 +35,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -351,7 +350,7 @@ internal fun SearchBody(
                     modifier = Modifier.height(40.dp),
                 ) {
                     if (searching) {
-                        CircularProgressIndicator(
+                        AppProgressIndicator(
                             modifier = Modifier.size(14.dp),
                             strokeWidth = 2.dp,
                             color = LocalContentColor.current,
@@ -482,7 +481,7 @@ internal fun SearchBody(
                             ) {
                                 TextButton(onClick = { onLoadMore(group) }, enabled = !loading) {
                                     if (loading) {
-                                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                                        AppProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                                         Spacer(Modifier.width(8.dp))
                                     }
                                     Text(

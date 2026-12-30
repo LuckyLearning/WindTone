@@ -94,8 +94,7 @@ sealed interface UpdateCheckResult {
  *
  * ## 数据从哪来（v1.1.30 起）
  *
- * 更新链路读**公共分发仓库** LuckyLearning/Release 里的静态文件
- * 所以更新链路改为读**公共分发仓库** `LuckyLearning/Release` 里的静态文件：
+ * 更新链路读**公共分发仓库** `LuckyLearning/Release` 里的静态文件：
  *
  * ```
  * https://raw.githubusercontent.com/LuckyLearning/Release/main/WindTone/latest.json
@@ -105,8 +104,7 @@ sealed interface UpdateCheckResult {
  * `latest.json` 由发布流水线生成（`scripts/publish-release-repo.sh`）。它同时给出
  * **每个包的大小与 SHA-256**，所以下载校验从「大小粗校验」升级成「大小 + 摘要」双校验。
  *
- * 好处：① 不需要任何鉴权；② `raw.githubusercontent.com` 是 CDN，不计入 REST API
- * 每小时 60 次的配额（以前用 Atom + API 就是为了躲这个限制，现在整条链路都不碰 API）。
+ * 好处：① 不需要任何鉴权；② 静态文件走 CDN，不消耗 GitHub REST API 配额。
  *
  * ## 关于「镜像 / 代理」（重要）
  *

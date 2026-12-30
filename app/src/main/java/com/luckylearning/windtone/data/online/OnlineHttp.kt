@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
  *
  * ## 播放链路不经过这里
  *
- * `ExoPlayer` 用自己的 HTTP 栈（见 `docs/规划-在线音乐与音源接入.md` D4），
+ * `ExoPlayer` 用自己的 HTTP 栈（见 `docs/archive/规划-在线音乐与音源接入.md` D4），
  * 本类只服务「发现 / 元数据 / 脚本」这些旁路请求。
  */
 object OnlineHttp {

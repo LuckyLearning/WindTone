@@ -55,14 +55,32 @@ object AppVisual {
     val ShadowTintDeep = Color(0x80000000)
 
     // ============================================================ 动效
-    /** 时长 / 曲线。对应 --dur-1/2/3 与 --ease。 */
+    /**
+     * 全站动效的唯一时长 / 曲线真源（对应 `docs/ui/07-spec.html` 的 --dur-* / --ease）。
+     *
+     * 语义分档（苹果式「快、轻、不抢戏」）：
+     * - [TapMs]：高频按压 / 图标微缩放 / 进度气泡，反复操作要几乎无感；
+     * - [FastMs]：颜色、选中态、图标交换、展开折叠、遮罩淡入淡出；
+     * - [BaseMs]：页面 / Tab / 弹层转场；
+     * - [SlowMs]：仅用于骨架微光等长周期，不用于交互；
+     * - [LyricMs]：歌词行切换，短于 Fast 以免盖过唱词节奏。
+     *
+     * 所有时长必须经 [motionMs] / [MotionPrefs.ms] 缩放，所有 `tween` 用这里的曲线，
+     * 禁止在业务屏里另写魔法毫秒或裸 `FastOutSlowInEasing`。
+     */
     object Motion {
+        const val TapMs = 90
         const val FastMs = 180
         const val BaseMs = 260
         const val SlowMs = 400
         /** 歌词行切换淡入淡出：规范 07-spec 明确 120ms，短于 Fast 以免盖过唱词节奏。 */
         const val LyricMs = 120
+        /** 标准减速曲线：起步果断、落位绵长，全站入场 / 落位统一用它。 */
         val Ease: Easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+        /** 双向互换曲线：展开↔收起、图标↔图标、页面前进↔返回共用，保证来回对称。 */
+        val EaseInOut: Easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+        /** 线性：仅用于进度插值与循环旋转。 */
+        val Linear: Easing = Easing { it }
     }
 
     // ============================================================ 播放页固定深色部件

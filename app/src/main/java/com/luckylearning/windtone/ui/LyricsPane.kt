@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import com.luckylearning.windtone.ui.theme.Radius
+import com.luckylearning.windtone.ui.theme.MotionPrefs
 import com.luckylearning.windtone.ui.theme.motionTweenFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -368,7 +369,7 @@ private fun SyncedLyrics(
                             if (kotlin.math.abs(delta) <= 1f) break
                             listState.animateScrollBy(
                                 delta,
-                                tween(120, easing = AppVisual.Motion.Ease),
+                                tween(MotionPrefs.ms(AppVisual.Motion.LyricMs), easing = AppVisual.Motion.Ease),
                             )
                             attempts++
                         }

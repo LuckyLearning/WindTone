@@ -70,47 +70,19 @@ class SortOrderPrefsTest {
         assertEquals(SortOrder.ALBUM, LibraryView.ALBUM.defaultSort)
     }
 
-    /** 老数据的全局键只在「本视图还没写过新键」时生效，且**读多少次都不会被清掉** */
+    /** 「恢复默认」= 删掉本视图的覆盖，回到该视图的默认值 */
     @Test
-    fun legacyGlobalKeyIsHonouredUntilAViewWritesItsOwn() {
-        rawPreferences().edit().putString("sort", SortOrder.ARTIST.name).commit()
-
-        // 全新 Prefs：模拟升级后第一次启动
-        val upgraded = Prefs(context)
-        assertEquals(
-            SortOrder.ARTIST,
-            upgraded.sortOrder(LibraryView.SONGS.name, LibraryView.SONGS.defaultSort),
-        )
-
-        upgraded.setSortOrder(LibraryView.SONGS.name, SortOrder.DURATION)
+    fun resetDropsTheViewOverrideAndFallsBackToDefault() {
+        prefs.setSortOrder(LibraryView.SONGS.name, SortOrder.DURATION)
         assertEquals(
             SortOrder.DURATION,
-            upgraded.sortOrder(LibraryView.SONGS.name, LibraryView.SONGS.defaultSort),
+            prefs.sortOrder(LibraryView.SONGS.name, LibraryView.SONGS.defaultSort),
         )
-        // 另一个视图仍读得到旧键 —— 回落是「新键没写过就读它」，不是「读一次就消费掉」
-        assertEquals(
-            SortOrder.ARTIST,
-            upgraded.sortOrder(LibraryView.FOLDER.name, LibraryView.FOLDER.defaultSort),
-        )
-    }
-
-    /** 「恢复默认」= 删掉本视图的覆盖，回落链条重新生效（订单：新键 → 旧键 → 默认值） */
-    @Test
-    fun resetDropsTheOverlayAndFallsBackAgain() {
-        rawPreferences().edit().putString("sort", SortOrder.ARTIST.name).commit()
-        prefs.setSortOrder(LibraryView.SONGS.name, SortOrder.DURATION)
 
         prefs.resetSortOrder(LibraryView.SONGS.name)
 
         assertEquals(
-            SortOrder.ARTIST,
-            prefs.sortOrder(LibraryView.SONGS.name, LibraryView.SONGS.defaultSort),
-        )
-
-        // 旧键也没有时，才轮到各视图的默认值
-        rawPreferences().edit().remove("sort").commit()
-        assertEquals(
-            SortOrder.TITLE,
+            LibraryView.SONGS.defaultSort,
             prefs.sortOrder(LibraryView.SONGS.name, LibraryView.SONGS.defaultSort),
         )
     }
@@ -151,8 +123,8 @@ class SortOrderPrefsTest {
     /**
      * 同一个枚举在不同视图里叫不同名字：「按标题」在文件夹视图里其实是「按文件夹名」。
      *
-     * i18n 之后文案来自 `res/values-zh`，这里断言的是**资源映射**（枚举 → 资源 id），
-     * 与语言无关，也不依赖 Android 资源环境。
+     * 文案来自 `res/values`（中文单语），这里断言的是**资源映射**（枚举 → 资源 id），
+     * 不依赖 Android 资源环境。
      */
     @Test
     fun labelFollowsTheView() {

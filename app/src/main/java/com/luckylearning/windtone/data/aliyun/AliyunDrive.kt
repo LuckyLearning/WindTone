@@ -153,7 +153,7 @@ object AliyunRules {
  *  · 直链**没有批量接口**，一个文件一次请求，调用方按需取；
  *  · 直链本身公开可播（带 4 小时有效期签名），不需要 UA 伪装、不需要拼 token ——
  *    所以播放/缓存层（OnlineMediaCache / CachePrefetcher）对它零改动，
- *    稳定缓存键复用 fragment `wt=<fileId>` 机制（见 panCacheKey）。
+ *    稳定缓存键走 fragment `ay=<盘>/<文件>`（见 TrackFragment），听过的歌二刷秒出。
  */
 class AliyunDrive(
     private val tokenProvider: suspend () -> String?,

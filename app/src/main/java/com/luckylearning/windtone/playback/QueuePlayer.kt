@@ -27,6 +27,14 @@ interface QueuePlayer {
     fun prepare()
     fun play()
     fun pause()
+    /**
+     * 立刻停止当前播放（保留队列）。切到另一张歌单 / 新队列前调用：
+     * MediaController 的 setMediaItems 是跨 Binder 异步落到服务端的（在线曲还要
+     * 现取直链），不先停掉的话旧歌会继续出声，而界面已经按乐观时间线换成了新歌
+     * （2026-12-30 反馈：「显示新歌曲还放旧歌」）。
+     * 默认退化为 pause，真实控制器覆写为 Player.stop()。
+     */
+    fun stop() = pause()
     fun seekTo(ms: Long)
     fun seekToNextMediaItem()
     fun seekToPreviousMediaItem()
@@ -57,6 +65,7 @@ class MediaControllerQueuePlayer(private val c: MediaController) : QueuePlayer {
     override fun prepare() = c.prepare()
     override fun play() = c.play()
     override fun pause() = c.pause()
+    override fun stop() = c.stop()
     override fun seekTo(ms: Long) = c.seekTo(ms)
     override fun seekToNextMediaItem() = c.seekToNextMediaItem()
     override fun seekToPreviousMediaItem() = c.seekToPreviousMediaItem()

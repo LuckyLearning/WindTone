@@ -95,7 +95,8 @@ class QueueManagerTest {
         val (m, p) = fixture(songs)
         m.playQueue(songs, 1)
 
-        assertEquals("setMediaItems 应收到 3 首且起始下标 1", "setMediaItems(3,1)", p.events.first())
+        assertEquals("切新队列前应先停掉旧播放", "stop", p.events.first())
+        assertEquals("setMediaItems 应收到 3 首且起始下标 1", "setMediaItems(3,1)", p.events[1])
         assertTrue(p.events.contains("prepare"))
         assertTrue(p.events.contains("play"))
         assertEquals(1, p.host.started.size)
@@ -104,6 +105,7 @@ class QueueManagerTest {
         assertEquals(3, p.host.started[0].third)
         assertEquals(songs, p.host.currentQueue)
         assertEquals(1, p.host.persistCount)
+        assertEquals("新队列起播前应作废旧队列异步任务", 1, p.host.queueSwitchCount)
     }
 
     @Test
@@ -147,7 +149,8 @@ class QueueManagerTest {
         val songs = listOf(song("A"), song("B"))
         val (m, p) = fixture()
         m.playQueue(songs, 1, 90_000L)
-        assertEquals("setMediaItems(2,1,90000)", p.events.first())
+        assertEquals("stop", p.events.first())
+        assertEquals("setMediaItems(2,1,90000)", p.events[1])
         assertEquals(listOf(songs[0].stableKey, songs[1].stableKey), p.host.currentQueue.map { it.stableKey })
     }
 
@@ -156,7 +159,7 @@ class QueueManagerTest {
         val songs = listOf(song("A"), song("B"), song("C"))
         val (m, p) = fixture(songs)
         m.playQueue(songs, 99)
-        assertEquals("setMediaItems(3,2)", p.events.first())
+        assertEquals("setMediaItems(3,2)", p.events[1])
     }
 
     @Test
@@ -553,6 +556,7 @@ class QueueManagerTest {
         override fun prepare() { events.add("prepare") }
         override fun play() { isPlaying = true; events.add("play") }
         override fun pause() { isPlaying = false; events.add("pause") }
+        override fun stop() { isPlaying = false; events.add("stop") }
         override fun seekTo(ms: Long) { currentPosition = ms; events.add("seekTo($ms)") }
         override fun seekToNextMediaItem() { events.add("next") }
         override fun seekToPreviousMediaItem() { events.add("prev") }
@@ -582,7 +586,9 @@ class QueueManagerTest {
         var library: List<Song> = emptyList()
         var libraryPlaybackStarted = 0
         var defaultMode: PlayMode = SettingsDefaults.DEFAULT_PLAY_MODE
+        var queueSwitchCount: Int = 0
 
+        override fun beginQueueSwitch() { queueSwitchCount++ }
         override fun knownQueue(): List<Song> = currentQueue.toList()
         override fun setCurrentQueue(queue: List<Song>) { currentQueue.clear(); currentQueue.addAll(queue) }
         override fun notifyQueueSize(size: Int) { queueSize = size }

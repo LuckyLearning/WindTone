@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -164,8 +163,8 @@ internal fun PlaylistDownloadSheet(
             )
             if (task != null) {
                 Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { task.overallProgress },
+                AppLinearProgress(
+                    progress = task.overallProgress,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(4.dp))

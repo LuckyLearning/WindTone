@@ -95,9 +95,11 @@ import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalLowPerformance
 import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
+import com.luckylearning.windtone.ui.theme.MotionPrefs
 import com.luckylearning.windtone.ui.theme.glassBgAdaptive
 import com.luckylearning.windtone.ui.theme.glassBorderAdaptive
 import com.luckylearning.windtone.ui.theme.loopMs
+import com.luckylearning.windtone.ui.theme.motionSpec
 import com.luckylearning.windtone.ui.theme.isDarkScheme
 import com.luckylearning.windtone.ui.theme.windShadow
 import kotlinx.coroutines.delay
@@ -594,8 +596,8 @@ fun MiniPlayer(
                 }
                 if (onToggleFavorite != null) {
                     IconButton(onClick = onToggleFavorite, modifier = Modifier.size(btnSize)) {
-                        Icon(
-                            imageVector = if (isFavorite) AppIcons.Favorite else AppIcons.FavoriteBorder,
+                        AnimatedIcon(
+                            icon = if (isFavorite) AppIcons.Favorite else AppIcons.FavoriteBorder,
                             contentDescription = stringResource(
                                 if (isFavorite) R.string.cd_unfavorite else R.string.cd_favorite
                             ),
@@ -605,8 +607,8 @@ fun MiniPlayer(
                     }
                 }
                 IconButton(onClick = onToggle, modifier = Modifier.size(btnSize)) {
-                    Icon(
-                        imageVector = if (isPlaying) AppIcons.Pause else Icons.Filled.PlayArrow,
+                    AnimatedIcon(
+                        icon = if (isPlaying) AppIcons.Pause else Icons.Filled.PlayArrow,
                         contentDescription = stringResource(
                             if (isPlaying) R.string.cd_pause else R.string.cd_play
                         ),
@@ -634,12 +636,20 @@ private fun MiniProgressBar(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 进度只在 Canvas 的绘制阶段读取（不在组合期解包）：500ms 一跳的进度更新只触发
-    // 重绘，不再重组整个进度条组件、也不重建 Canvas 的绘制 lambda。
+    // 进度只在 Canvas 的绘制阶段读取（不在组合期解包）：500ms 一跳的进度经
+    // rememberSmoothProgress 插值为连续推进，既不重组进度条，也不一跳一跳地颤。
     val progressState = progressFlow.collectAsStateWithLifecycle()
+    val smoothFraction = rememberSmoothProgress(progressState)
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val scheme = MaterialTheme.colorScheme
     val dragging = dragFraction != null
+    val dragVis = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(dragging) {
+        dragVis.animateTo(
+            targetValue = if (dragging) 1f else 0f,
+            animationSpec = MotionPrefs.spec<Float>(AppVisual.Motion.FastMs, AppVisual.Motion.Ease),
+        )
+    }
 
     // pointerInput 的 block 只执行一次，闭包会捕获「当时的」lambda 实例。
     // 用 rememberUpdatedState 包一层，确保拖动结束读到的总是最新的时长。
@@ -665,13 +675,14 @@ private fun MiniProgressBar(
             played = drag
             buffered = 1f
         } else if (progress.durationMs > 0L) {
-            played = (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f)
+            played = smoothFraction.value
             buffered = (progress.bufferedMs.toFloat() / progress.durationMs).coerceIn(played, 1f)
         } else {
             played = 0f
             buffered = 0f
         }
-        val trackH = 2.5.dp.toPx() * (if (dragging) 1.6f else 1f)
+        val vis = dragVis.value
+        val trackH = 2.5.dp.toPx() * (1f + 0.6f * vis)
         // 贴在浮条上沿，读起来是一条细进度，点按区域仍是整条 16dp。
         val cy = trackH / 2f
         val radius = trackH / 2f
@@ -697,10 +708,10 @@ private fun MiniProgressBar(
                 size = Size(size.width * played, trackH),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
             )
-            if (dragging) {
+            if (vis > 0.01f) {
                 drawCircle(
                     color = scheme.primary,
-                    radius = 6.dp.toPx(),
+                    radius = 6.dp.toPx() * vis,
                     center = Offset(size.width * played, cy),
                 )
             }

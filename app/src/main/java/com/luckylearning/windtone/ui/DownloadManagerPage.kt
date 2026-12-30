@@ -35,7 +35,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -606,19 +605,21 @@ private fun DmTabItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.clickable(onClick = onClick).padding(top = 8.dp),
     ) {
-        Text(
+        AnimatedTintText(
             text = if (count > 0) "$label $count" else label,
+            active = selected,
+            activeColor = scheme.primary,
+            inactiveColor = scheme.onSurfaceVariant,
+            fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) scheme.primary else scheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(6.dp))
-        Box(
-            Modifier
-                .width(if (selected) 28.dp else 0.dp)
-                .height(2.5.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(if (selected) scheme.primary else Color.Transparent),
+        AnimatedTabIndicator(
+            active = selected,
+            width = 28.dp,
+            height = 2.5.dp,
+            color = scheme.primary,
+            modifier = Modifier.clip(RoundedCornerShape(2.dp)),
         )
         Spacer(Modifier.height(2.dp))
     }
@@ -845,8 +846,8 @@ private fun DownloadTaskCard(
             }
         }
         Spacer(Modifier.height(6.dp))
-        LinearProgressIndicator(
-            progress = { task.overallProgress },
+        AppLinearProgress(
+            progress = task.overallProgress,
             modifier = Modifier.fillMaxWidth(),
             color = when (task.state) {
                 PlaylistDownloadManager.State.RUNNING, PlaylistDownloadManager.State.COMPLETED -> scheme.primary
@@ -1009,8 +1010,8 @@ internal fun DownloadTrackCard(
                 }
                 if (running) {
                     Spacer(Modifier.height(6.dp))
-                    LinearProgressIndicator(
-                        progress = { progress.progress.coerceIn(0f, 1f) },
+                    AppLinearProgress(
+                        progress = progress.progress.coerceIn(0f, 1f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(3.dp)

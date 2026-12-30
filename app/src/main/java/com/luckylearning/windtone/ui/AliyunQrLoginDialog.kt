@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -227,11 +226,11 @@ private fun QrLoginContent(
                 TextButton(onClick = onOpenWebTool) { Text(stringResource(R.string.aqr_web_token)) }
             }
             saving -> {
-                CircularProgressIndicator(Modifier.size(48.dp))
+                AppProgressIndicator(Modifier.size(48.dp))
                 Text(stringResource(R.string.aqr_saving), modifier = Modifier.padding(top = 12.dp))
             }
             session == null -> {
-                CircularProgressIndicator(Modifier.size(48.dp))
+                AppProgressIndicator(Modifier.size(48.dp))
                 Text(
                     if (waitedSeconds > 3) stringResource(R.string.aqr_generating_waited, waitedSeconds)
                     else stringResource(R.string.aqr_generating),

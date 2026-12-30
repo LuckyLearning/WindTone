@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -258,7 +257,7 @@ internal fun CommentSheet(
                 when {
                     track == null -> CommentPlaceholder(stringResource(R.string.comment_no_song))
                     loading && comments.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        CircularProgressIndicator()
+                        AppProgressIndicator()
                     }
                     error != null && comments.isEmpty() -> {
                         val message = error ?: textFailed
@@ -286,7 +285,7 @@ internal fun CommentSheet(
                         item {
                             Box(Modifier.fillMaxWidth().padding(10.dp), Alignment.Center) {
                                 when {
-                                    loading -> CircularProgressIndicator(Modifier.size(20.dp))
+                                    loading -> AppProgressIndicator(Modifier.size(20.dp))
                                     page >= maxPage -> Text(
                                         stringResource(R.string.comment_end),
                                         style = MaterialTheme.typography.labelMedium,

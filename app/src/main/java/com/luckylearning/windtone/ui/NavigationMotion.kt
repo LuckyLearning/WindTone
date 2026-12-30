@@ -61,13 +61,13 @@ internal object NavigationMotion {
     private const val SectionEnterRatio = 0.18f
     private const val SectionExitRatio = 0.08f
 
-    private fun slideSpec() = tween<IntOffset>(
-        MotionPrefs.ms(AppVisual.Motion.BaseMs),
-        easing = AppVisual.Motion.Ease,
+    private fun slideSpec() = MotionPrefs.spec<IntOffset>(
+        AppVisual.Motion.BaseMs,
+        AppVisual.Motion.Ease,
     )
-    private fun fadeSpec() = tween<Float>(
-        MotionPrefs.ms(AppVisual.Motion.FastMs),
-        easing = AppVisual.Motion.Ease,
+    private fun fadeSpec() = MotionPrefs.spec<Float>(
+        AppVisual.Motion.FastMs,
+        AppVisual.Motion.Ease,
     )
 
     /** 流畅模式「页面即时切换」：默认读进程快照，调用方也可显式传组合内读到的值。 */
@@ -90,19 +90,30 @@ internal object NavigationMotion {
         return enter togetherWith exit
     }
 
-    /** 全屏覆盖层「下钻」：从右侧滑入、旧层只退 1/4 并淡出。 */
-    fun drill(instant: Boolean = false): ContentTransform =
-        if (instant(instant)) instantTransform else enterDrill(false) togetherWith exitDrill(false)
+    /** 全屏覆盖层「下钻 / 返回」：前进从右推入，返回从左推入；旧层只退 1/4 并淡出。 */
+    fun drill(forward: Boolean = true, instant: Boolean = false): ContentTransform =
+        if (instant(instant)) instantTransform
+        else enterDrill(forward, false) togetherWith exitDrill(forward, false)
 
-    fun enterDrill(instant: Boolean = false): EnterTransition {
-        if (instant(instant)) return EnterTransition.None
-        return slideInHorizontally(slideSpec()) { it } + fadeIn(fadeSpec())
+    /** 标题只做淡入淡出：与返回键同栏，不横向滑过按钮、不撑动栏宽。 */
+    fun titleFade(instant: Boolean = false): ContentTransform {
+        if (instant(instant)) return instantTransform
+        val spec = MotionPrefs.spec<Float>(AppVisual.Motion.FastMs, AppVisual.Motion.Ease)
+        return fadeIn(spec) togetherWith fadeOut(spec)
     }
 
-    fun exitDrill(instant: Boolean = false): ExitTransition {
+    fun enterDrill(forward: Boolean = true, instant: Boolean = false): EnterTransition {
+        if (instant(instant)) return EnterTransition.None
+        return slideInHorizontally(slideSpec()) { width -> if (forward) width else -width } +
+            fadeIn(fadeSpec())
+    }
+
+    fun exitDrill(forward: Boolean = true, instant: Boolean = false): ExitTransition {
         if (instant(instant)) return ExitTransition.None
-        return slideOutHorizontally(slideSpec()) { width -> -(width * TrailingRatio).toInt() } +
-            fadeOut(fadeSpec())
+        return slideOutHorizontally(slideSpec()) { width ->
+            val back = (width * TrailingRatio).toInt()
+            if (forward) -back else back
+        } + fadeOut(fadeSpec())
     }
 
     /** 播放页 / 底部弹层：从底部上推并淡入。 */
@@ -112,14 +123,14 @@ internal object NavigationMotion {
     fun enterSheetUp(instant: Boolean = false): EnterTransition {
         if (instant(instant)) return EnterTransition.None
         return slideInVertically(
-            tween(MotionPrefs.ms(AppVisual.Motion.BaseMs + 40), easing = AppVisual.Motion.Ease),
+            MotionPrefs.spec<IntOffset>(AppVisual.Motion.BaseMs + 40, AppVisual.Motion.Ease),
         ) { it } + fadeIn(fadeSpec())
     }
 
     fun exitSheetDown(instant: Boolean = false): ExitTransition {
         if (instant(instant)) return ExitTransition.None
         return slideOutVertically(
-            tween(MotionPrefs.ms(AppVisual.Motion.BaseMs), easing = AppVisual.Motion.Ease),
+            MotionPrefs.spec<IntOffset>(AppVisual.Motion.BaseMs, AppVisual.Motion.Ease),
         ) { it } + fadeOut(fadeSpec())
     }
 }
@@ -170,9 +181,9 @@ internal fun TabTransitionHost(
         progress.snapTo(0f)
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(
-                MotionPrefs.ms(AppVisual.Motion.BaseMs),
-                easing = AppVisual.Motion.Ease,
+            animationSpec = MotionPrefs.spec<Float>(
+                AppVisual.Motion.BaseMs,
+                AppVisual.Motion.Ease,
             ),
         )
         outgoingSlot = null

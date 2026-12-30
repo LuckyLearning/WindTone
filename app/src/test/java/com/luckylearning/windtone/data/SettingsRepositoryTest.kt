@@ -157,6 +157,9 @@ class SettingsRepositoryTest {
 
         settings.setCarHideVinyl(true)
         assert(prefs.carHideVinyl)
+
+        settings.setLyricAutoHide(false)
+        assert(!prefs.lyricAutoHide)
     }
 
     @Test

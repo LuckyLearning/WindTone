@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -323,7 +322,7 @@ internal fun OnlineTrackDetail(
                                         Modifier.fillMaxWidth().padding(vertical = 12.dp),
                                         horizontalArrangement = Arrangement.Center,
                                     ) {
-                                        CircularProgressIndicator(
+                                        AppProgressIndicator(
                                             Modifier.height(18.dp).width(18.dp),
                                             strokeWidth = 2.dp,
                                         )

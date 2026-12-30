@@ -389,15 +389,11 @@ class Prefs private constructor(context: Context) {
      *
      * 之前是全局一份：在「专辑」里改成按歌手，切回「歌曲」也跟着变了。两个视图的
      * 排序诉求本来就不同（歌曲看标题、专辑看专辑名），共用一份只会互相打架。
-     *
-     * 旧的全局键 [KEY_SORT] 作兼容回落：新键还没写过时读它，老用户既有选择会被各
-     * 视图继承一次，之后各自独立。默认值由调用方按视图给（见 `LibraryView.defaultSort`）。
+     * 默认值由调用方按视图给（见 `LibraryView.defaultSort`）。
      */
     fun sortOrder(viewName: String, default: SortOrder): SortOrder {
         val perView = KEY_SORT_PREFIX + viewName
-        val raw = sp.getString(perView, null)
-            ?: sp.getString(KEY_SORT, null)
-            ?: return default
+        val raw = sp.getString(perView, null) ?: return default
         return runCatching { SortOrder.valueOf(raw) }.getOrDefault(default)
     }
 
@@ -772,6 +768,13 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_SMOOTH_NO_COVER, SettingsDefaults.SMOOTH_NO_COVER)
         set(value) { sp.edit().putBoolean(KEY_SMOOTH_NO_COVER, value).apply() }
 
+    /** 歌词页无操作自动隐藏（默认开） */
+    var lyricAutoHide: Boolean
+        get() = sp.getBoolean(KEY_LYRIC_AUTO_HIDE, SettingsDefaults.LYRIC_AUTO_HIDE)
+        set(value) {
+            sp.edit().putBoolean(KEY_LYRIC_AUTO_HIDE, value).apply()
+        }
+
     /** 车机播放页歌词页隐藏右侧旋转封面（默认关） */
     var carHideVinyl: Boolean
         get() = sp.getBoolean(KEY_CAR_HIDE_VINYL, SettingsDefaults.CAR_HIDE_VINYL)
@@ -785,23 +788,10 @@ class Prefs private constructor(context: Context) {
      * 落盘而不是用 `remember`：播放页是覆盖层，收起后整棵子树离开组合，
      * `remember` 的状态会一起丢——用户每次打开播放页都被拨回默认页，
      * 对习惯停在某些页的人来说就是每次都要多点一下。
-     *
-     * 迁移：v1.2.54 及以前只有一个布尔 [KEY_LYRICS_PANE]（true = 歌词 / false = 封面）。
-     * 新键不存在而旧键存在时按「true → 歌词页 / false → 图片页」换算，
-     * 老用户升级后仍停在自己习惯的那一页；换算只发生在读取时，不额外写盘。
      */
     var playerPane: Int
-        get() {
-            if (sp.contains(KEY_PLAYER_PANE)) {
-                return sp.getInt(KEY_PLAYER_PANE, SettingsDefaults.PLAYER_PANE)
-                    .coerceIn(0, SettingsDefaults.PLAYER_PANE_COUNT - 1)
-            }
-            if (sp.contains(KEY_LYRICS_PANE)) {
-                val legacyLyrics = sp.getBoolean(KEY_LYRICS_PANE, true)
-                return if (legacyLyrics) PlayerPane.LYRICS.index else PlayerPane.ART.index
-            }
-            return SettingsDefaults.PLAYER_PANE
-        }
+        get() = sp.getInt(KEY_PLAYER_PANE, SettingsDefaults.PLAYER_PANE)
+            .coerceIn(0, SettingsDefaults.PLAYER_PANE_COUNT - 1)
         set(value) {
             val v = value.coerceIn(0, SettingsDefaults.PLAYER_PANE_COUNT - 1)
             sp.edit().putInt(KEY_PLAYER_PANE, v).apply()
@@ -1207,7 +1197,7 @@ class Prefs private constructor(context: Context) {
                 return stored.coerceAtLeast(SettingsDefaults.OVERLAY_FONT_MIN_SP)
             }
             // 整数四舍五入：20 × 62 / 100 = 12.4 → 12
-            val derived = (lyricOverlayTextSp * legacyTitlePercent() + 50) / 100
+            val derived = (lyricOverlayTextSp * lyricOverlayTitlePercent + 50) / 100
             return derived.coerceAtLeast(SettingsDefaults.OVERLAY_FONT_MIN_SP)
         }
         set(value) {
@@ -1216,52 +1206,26 @@ class Prefs private constructor(context: Context) {
         }
 
     /**
-     * 旧「标题占正文的百分比」（v1.1.51 口径）—— **只读，仅供迁移**。
+     * 「标题占正文的百分比」（v1.1.51 口径）—— 预设组合仍按「标题是正文的 62%」表达。
      *
-     * 新代码一律用 [lyricOverlayTitleSp]；保留它是为了把老用户调过的百分比
-     * 换算成磅值后不丢观感，以及预设组合仍然按「标题是正文的 62%」表达。
+     * 界面已改用绝对磅值 [lyricOverlayTitleSp]，这里只保留百分比读取。
      */
     val lyricOverlayTitlePercent: Int
-        get() = legacyTitlePercent()
-
-    private fun legacyTitlePercent(): Int {
-        val stored = sp.getInt(KEY_LYRIC_OVERLAY_TITLE_PERCENT, Int.MIN_VALUE)
-        val raw = when {
-            stored != Int.MIN_VALUE -> stored
-            // 更老的用户：按当时的 0/1/2 档换算（0.55 / 0.62 / 0.78）
-            sp.contains(KEY_LYRIC_OVERLAY_TITLE_SCALE) -> SettingsDefaults.OVERLAY_TITLE_PERCENT_BY_SCALE[
-                sp.getInt(KEY_LYRIC_OVERLAY_TITLE_SCALE, 0).coerceIn(0, 2),
-            ]
-            else -> SettingsDefaults.OVERLAY_TITLE_PERCENT
-        }
-        return raw.coerceIn(
-            SettingsDefaults.OVERLAY_TITLE_PERCENT_RANGE.first,
-            SettingsDefaults.OVERLAY_TITLE_PERCENT_RANGE.last,
-        )
-    }
+        get() = sp.getInt(KEY_LYRIC_OVERLAY_TITLE_PERCENT, SettingsDefaults.OVERLAY_TITLE_PERCENT)
+            .coerceIn(
+                SettingsDefaults.OVERLAY_TITLE_PERCENT_RANGE.first,
+                SettingsDefaults.OVERLAY_TITLE_PERCENT_RANGE.last,
+            )
 
     /**
      * 悬浮歌词正文字号（sp）。
      *
      * v1.1.51 起从「小 / 中 / 大」三档改成任意值；v1.2.54 起
      * **取消 12–60 的上限**（用户要求「字号用磅、不设区间」），只保证 ≥1。
-     *
-     * v1.1.50 之前存的是 0/1/2 三档。**迁移**：新键没写过时按旧档位换算
-     * （16 / 20 / 25sp），老用户升级后字号一模一样，不必重设。
      */
     var lyricOverlayTextSp: Int
-        get() {
-            val stored = sp.getInt(KEY_LYRIC_OVERLAY_TEXT_SP, Int.MIN_VALUE)
-            val raw = when {
-                stored != Int.MIN_VALUE -> stored
-                // 老用户：0/1/2 档换算成 16 / 20 / 25sp，升级后字号一模一样
-                sp.contains(KEY_LYRIC_OVERLAY_TEXT_SCALE) -> SettingsDefaults.OVERLAY_TEXT_SP_BY_SCALE[
-                    sp.getInt(KEY_LYRIC_OVERLAY_TEXT_SCALE, 1).coerceIn(0, 2),
-                ]
-                else -> SettingsDefaults.OVERLAY_TEXT_SP
-            }
-            return raw.coerceAtLeast(SettingsDefaults.OVERLAY_FONT_MIN_SP)
-        }
+        get() = sp.getInt(KEY_LYRIC_OVERLAY_TEXT_SP, SettingsDefaults.OVERLAY_TEXT_SP)
+            .coerceAtLeast(SettingsDefaults.OVERLAY_FONT_MIN_SP)
         set(value) {
             val v = value.coerceAtLeast(SettingsDefaults.OVERLAY_FONT_MIN_SP)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_TEXT_SP, v).apply()
@@ -1270,23 +1234,11 @@ class Prefs private constructor(context: Context) {
     /**
      * 背景不透明度（%，v1.1.51 起背景只由「颜色 + 不透明度」两项决定）。
      *
-     * **迁移**：新键没写过时——
-     *  - 老用户开着「自定义背景」→ 用他当时设的 [KEY_LYRIC_OVERLAY_BG_ALPHA] 默认值；
-     *  - 没开（走旧三档）→ 按 无 / 半透明 / 实底 换算成 0 / 55 / 89%。
      * 0% 即无底板，文字自动换硬描边，不再需要一个「无底板」开关。
      */
     var lyricOverlayBgAlphaPercent: Int
-        get() {
-            // 新键写过就以它为准；否则按旧数据换算一次（不写回，保持读取无副作用）
-            if (sp.contains(KEY_LYRIC_OVERLAY_BG_ALPHA)) {
-                return sp.getInt(KEY_LYRIC_OVERLAY_BG_ALPHA, SettingsDefaults.OVERLAY_BG_ALPHA_PERCENT)
-                    .coerceIn(0, 100)
-            }
-            val custom = sp.getBoolean(KEY_LYRIC_OVERLAY_CUSTOM_BG, false)
-            if (custom) return SettingsDefaults.OVERLAY_BG_ALPHA_PERCENT
-            val backdrop = sp.getInt(KEY_LYRIC_OVERLAY_BACKDROP, 1).coerceIn(0, 2)
-            return SettingsDefaults.OVERLAY_BG_ALPHA_BY_BACKDROP[backdrop]
-        }
+        get() = sp.getInt(KEY_LYRIC_OVERLAY_BG_ALPHA, SettingsDefaults.OVERLAY_BG_ALPHA_PERCENT)
+            .coerceIn(0, 100)
         set(value) {
             val v = value.coerceIn(0, 100)
             sp.edit().putInt(KEY_LYRIC_OVERLAY_BG_ALPHA, v).apply()

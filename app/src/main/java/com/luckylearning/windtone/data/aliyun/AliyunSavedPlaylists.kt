@@ -13,7 +13,7 @@ import java.util.UUID
  *
  * 关键设计：歌单里存的是 **fileId 引用**，不是直链 —— 阿里的下载直链只有 4 小时
  * 有效期，存直链的歌单过夜就全失效。播放时按 fileId 现取直链（走 AliyunDrive.downloadUrl），
- * 稳定缓存键 `wt=<fileId>` 照旧命中，听过的歌二刷秒出。
+ * 稳定缓存键 `ay=<盘>/<文件>` 照旧命中，听过的歌二刷秒出。
  */
 data class AliyunPlaylist(
     val id: String,

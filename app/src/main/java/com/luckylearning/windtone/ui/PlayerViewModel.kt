@@ -282,11 +282,17 @@ class PlayerViewModel(private val app: Application) :
         val target = queue.getOrNull(startIndex)
         val identity = target?.let { DislikeIdentity.of(it.title, it.artist) }
         if (identity != null && player.value.skipDisliked) {
-            viewModelScope.launch {
-                if (container.dislikes.isDisliked(identity)) {
-                    _pendingDislikePlay.value = PendingDislikePlay(identity, target.title, queue, startIndex)
-                } else {
-                    engine.playQueue(queue, startIndex)
+            // 已命中缓存的直接走同步分支：起播不必先等一次协程调度 + 数据库查询，
+            // 切歌单时旧歌能更早停下。未命中才回落到异步查询。
+            when (container.dislikes.peekDisliked(identity)) {
+                true -> _pendingDislikePlay.value = PendingDislikePlay(identity, target.title, queue, startIndex)
+                false -> engine.playQueue(queue, startIndex)
+                null -> viewModelScope.launch {
+                    if (container.dislikes.isDisliked(identity)) {
+                        _pendingDislikePlay.value = PendingDislikePlay(identity, target.title, queue, startIndex)
+                    } else {
+                        engine.playQueue(queue, startIndex)
+                    }
                 }
             }
             return

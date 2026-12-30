@@ -176,12 +176,19 @@ internal fun SelectionBar(
                         tint = scheme.onSurface,
                     )
                 }
-                Text(
-                    if (hasSelection) stringResource(R.string.ms_selected_count, count)
-                    else stringResource(R.string.ms_select_songs),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                val countLabel = if (hasSelection) stringResource(R.string.ms_selected_count, count)
+                else stringResource(R.string.ms_select_songs)
+                androidx.compose.animation.AnimatedContent(
+                    targetState = countLabel,
+                    transitionSpec = { iconSwapTransform() },
+                    label = "selection-count",
+                ) { label ->
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onSelectAll) { Text(stringResource(R.string.ms_select_all)) }
                 TextButton(onClick = onInvert) { Text(stringResource(R.string.ms_invert_selection)) }
@@ -220,7 +227,11 @@ internal fun SelectionBar(
                         { dangerOpen = !dangerOpen },
                     )
                 }
-                if (!carMode || dangerOpen) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !carMode || dangerOpen,
+                    enter = rowRevealEnter(),
+                    exit = rowRevealExit(),
+                ) {
                     SelectionAction(
                         AppIcons.VisibilityOff,
                         stringResource(R.string.ms_remove_from_library),

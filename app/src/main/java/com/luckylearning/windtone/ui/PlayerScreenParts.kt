@@ -2,12 +2,15 @@ package com.luckylearning.windtone.ui
 
 import com.luckylearning.windtone.state.PlaybackProgress
 import com.luckylearning.windtone.state.PlayMode
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.data.model.Song
+import com.luckylearning.windtone.ui.theme.AppVisual
+import com.luckylearning.windtone.ui.theme.MotionPrefs
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.TextButton
@@ -89,9 +94,17 @@ internal fun PlaybackSlider(
     val scheme = MaterialTheme.colorScheme
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
+    val smoothFraction = rememberSmoothProgress(progressState, fallbackDurationMs)
+    val dragVis = remember { Animatable(0f) }
+    LaunchedEffect(dragging) {
+        dragVis.animateTo(
+            targetValue = if (dragging) 1f else 0f,
+            animationSpec = MotionPrefs.spec<Float>(AppVisual.Motion.FastMs, AppVisual.Motion.Ease),
+        )
+    }
 
-    // 进度只在 Canvas 的绘制阶段读取（不在组合期解包）：500ms 一跳的进度更新只触发
-    // 重绘，不再重组整个进度条 / 气泡所在的作用域。
+    // 进度只在 Canvas 的绘制阶段读取（不在组合期解包）：500ms 一跳的进度被插值成
+    // 连续推进；拖动时的轨道变粗、圆点放大与气泡出现走同一条 180ms 曲线，不再瞬跳。
     val durationNow = {
         progressState.value.durationMs.takeIf { it > 0L } ?: fallbackDurationMs
     }
@@ -106,13 +119,16 @@ internal fun PlaybackSlider(
     }
 
     Box {
-        if (dragging) {
-            // 只有拖动气泡显示时才在这里读当前时长（拖动中本来就在持续重组）。
+        AnimatedVisibility(
+            visible = dragging,
+            enter = appearEnter(slideDp = 4, baseMs = AppVisual.Motion.TapMs + 30),
+            exit = appearExit(slideDp = 4, baseMs = AppVisual.Motion.TapMs + 20),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
             val duration = durationNow()
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = scheme.primary,
-                modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 Text(
                     formatDuration((dragFraction * duration).toLong()),
@@ -133,13 +149,16 @@ internal fun PlaybackSlider(
         ) {
             val progress = progressState.value
             val duration = if (progress.durationMs > 0L) progress.durationMs else fallbackDurationMs
-            val playedFraction = if (dragging) dragFraction
-            else if (duration > 0L) (progress.positionMs.toFloat() / duration).coerceIn(0f, 1f)
-            else 0f
+            val vis = dragVis.value
+            val playedFraction = if (vis > 0.001f) {
+                smoothFraction.value + (dragFraction - smoothFraction.value) * vis
+            } else {
+                smoothFraction.value
+            }
             val bufferedFraction = if (duration > 0L)
-                (progress.bufferedMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
+                (progress.bufferedMs.toFloat() / duration).coerceIn(playedFraction, 1f) else 0f
             val cy = size.height / 2f
-            val h = if (dragging) 6.dp.toPx() else 4.dp.toPx()
+            val h = (4f + 2f * vis).dp.toPx()
             val r = h / 2f
             val radius = CornerRadius(r, r)
 
@@ -166,21 +185,21 @@ internal fun PlaybackSlider(
                 )
             }
             val thumbX = size.width * playedFraction
-            if (dragging) {
+            if (vis > 0.01f) {
                 drawCircle(
-                    color = scheme.primary.copy(alpha = 0.22f),
-                    radius = 15.dp.toPx(),
+                    color = scheme.primary.copy(alpha = 0.22f * vis),
+                    radius = 15.dp.toPx() * vis,
                     center = Offset(thumbX, cy),
                 )
             }
             drawCircle(
                 color = scheme.primary,
-                radius = if (dragging) 9.dp.toPx() else 6.dp.toPx(),
+                radius = (6f + 3f * vis).dp.toPx(),
                 center = Offset(thumbX, cy),
             )
             drawCircle(
                 color = scheme.onPrimary,
-                radius = if (dragging) 3.5.dp.toPx() else 2.2.dp.toPx(),
+                radius = (2.2f + 1.3f * vis).dp.toPx(),
                 center = Offset(thumbX, cy),
             )
         }

@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1331,21 +1332,31 @@ fun MainScreen(
                             else Modifier.clearAndSetSemantics { }
                         )
                 ) {
-                    if (selecting) {
-                        SelectionBar(
-                            count = selectionCount,
-                            onExit = lib::exitSelection,
-                            onSelectAll = lib::selectAllVisible,
-                            onInvert = lib::invertSelection,
-                            onAddToPlaylist = { showBulkAddToPlaylist = true },
-                            onFavorite = { lib.bulkSetFavorite(true) },
-                            onEnqueue = lib::bulkAddToQueue,
-                            onRemoveFromLibrary = { lib.bulkRemoveFromLibrary() },
-                            onDeleteFiles = { bulkDeleteConfirm = true },
-                            carMode = carMode,
-                        )
-                    } else {
-                        listArea()
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = selecting,
+                        transitionSpec = {
+                            appearEnter(slideDp = 12, instant = navInstant) togetherWith
+                                appearExit(slideDp = 6, instant = navInstant)
+                        },
+                        contentAlignment = Alignment.BottomCenter,
+                        label = "library-selection",
+                    ) { inSelection ->
+                        if (inSelection) {
+                            SelectionBar(
+                                count = selectionCount,
+                                onExit = lib::exitSelection,
+                                onSelectAll = lib::selectAllVisible,
+                                onInvert = lib::invertSelection,
+                                onAddToPlaylist = { showBulkAddToPlaylist = true },
+                                onFavorite = { lib.bulkSetFavorite(true) },
+                                onEnqueue = lib::bulkAddToQueue,
+                                onRemoveFromLibrary = { lib.bulkRemoveFromLibrary() },
+                                onDeleteFiles = { bulkDeleteConfirm = true },
+                                carMode = carMode,
+                            )
+                        } else {
+                            listArea()
+                        }
                     }
                 }
                         }
@@ -1630,6 +1641,7 @@ fun MainScreen(
                     onLyricScale = playerVm::setLyricScale,
                     onLyricTapSeeks = playerVm::setLyricTapSeeks,
                     onCarHideVinyl = playerVm::setCarHideVinyl,
+                    onLyricAutoHide = playerVm::setLyricAutoHide,
                     onAutoResume = playerVm::setAutoResume,
                     onAutoPlayOnBoot = playerVm::setAutoPlayOnBoot,
                     onQueueEndPause = playerVm::setQueueEndPause,

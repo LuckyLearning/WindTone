@@ -90,8 +90,8 @@ class SceneStashTest {
         assertNull(SceneStash.decode(pack("v2", "1", "p", "b", "0", "y", "0", "r", "s", "0")))
         assertNull(SceneStash.decode(pack("v2", "1", "p", "b", "0", "0", "z", "r", "s", "0")))
         assertNull(SceneStash.decode(pack("v2", "1", "p", "b", "0", "0", "0", "r", "s", "ms")))
-        // 老 v1 快照同样校验数字列
-        assertNull(SceneStash.decode(pack("v1", "1", "p", "b", "0", "0", "0", "r", "s", "1.0", "0", "ms")))
+        // 旧版本号的快照不再兼容，一律按无快照
+        assertNull(SceneStash.decode(pack("v1", "1", "p", "b", "0", "0", "0", "r", "s", "0")))
     }
 
     @Test
@@ -145,27 +145,14 @@ class SceneStashTest {
     }
 
     @Test
-    fun `老 v1 快照忽略速度变调两列仍可解码`() {
+    fun `旧 v1 快照不再兼容 按无快照处理`() {
         val sep = '\u001f'
         // 旧版落盘：v1 + enabled/preset/bands/bass/virtual/loudness/reverb/scheme/speed/pitch/sleep
         val raw = listOf(
             "v1", "1", "bass_boost", "100,0,-50", "400", "100", "200",
             "off", "vocal", "1.25", "-2", "90000",
         ).joinToString(sep.toString())
-        val back = SceneStash.decode(raw)!!
-        assertTrue(back.enabled)
-        assertEquals("bass_boost", back.presetId)
-        assertEquals("100,0,-50", back.bandsCsv)
-        assertEquals(400, back.bass)
-        assertEquals(100, back.virtual)
-        assertEquals(200, back.loudness)
-        assertEquals("off", back.reverbId)
-        assertEquals("vocal", back.schemeId)
-        assertEquals(90_000L, back.sleepRemainingMs)
-        // 重新编码一律升级为 v2，不再带速度/变调列
-        val upgraded = SceneStash.encode(back)
-        assertTrue(upgraded.startsWith("v2" + sep))
-        assertEquals(back, SceneStash.decode(upgraded))
+        assertNull(SceneStash.decode(raw))
     }
 
     @Test

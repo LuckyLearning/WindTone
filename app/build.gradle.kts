@@ -102,9 +102,9 @@ val abiSplitsActive = abiSplitsEnabled
 /**
  * Room schema 导出目录。
  *
- * 手写 Migration 的 DDL 必须与 Room 运行时期望的结构**完全一致**，
- * `app/schemas/<数据库类>/<版本>.json` 里存着权威的建表语句与索引。
- * 改表时对照它写迁移，能避免"装到真机上才报 schema 不匹配"。schema 文件入库。
+ * `app/schemas/<数据库类>/<版本>.json` 是各版本表结构的快照，入库备查。
+ * 本项目**不做跨版本数据兼容**：`MusicDb` 只挂 `fallbackToDestructiveMigration()`，
+ * 改表只把 `version + 1` 并重导快照，不写 Migration（结构对不上就整库重建）。
  */
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
@@ -182,7 +182,7 @@ android {
         // 仪器化测试跑在模拟器/真机上；JVM 单测（Robolectric）不需要它
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // 应用内更新：源码仓库是**私有**的，安装包改由公共分发仓库
+        // 应用内更新：安装包由公共分发仓库
         // LuckyLearning/Release 按 <软件>/<版本> 目录分发（只保留最近 5 个版本）。
         // 普通版与车机版（-PbydIot=true）都读同一份 WindTone/latest.json：
         // 普通版取 assets，车机版取可选字段 bydIotAssets，各 1 个 arm64-v8a 包；
@@ -340,8 +340,8 @@ android {
  *    `WindTone-v<版本>-byd-iot-debug.apk`（四 ABI 混合包）
  *    （发版时普通版 + 车机版共 2 个包，同目录 / 同一批 Release 资产）
  *
- * 命名必须与 GitHub Releases 里的资产名一致 —— 应用内更新（UpdateChecker）在
- * Atom 通道下拿不到资产列表，只能按这套规则推导下载地址。
+ * 命名必须与 GitHub Releases 与 `latest.json` 里的资产名一致 —— 应用内更新
+ * （UpdateChecker）按包名从清单里选取对应资产。
  */
 androidComponents {
     onVariants(selector().all()) { variant ->
@@ -399,7 +399,6 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.common)
-    implementation(libs.androidx.media3.exoplayer.hls)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
@@ -415,7 +414,7 @@ dependencies {
 
     // 在线音源域（搜索 / 取直链 / 歌词 / 封面）与自定义源脚本的 request 桥。
     // 选它的理由是可取消 + 二进制响应 + 超时三件事都要自己写，且写不好就是长期负债；
-    // **播放链路不经过它**，仍走 Media3 内置 HTTP 栈（见 docs/规划-在线音乐与音源接入.md D4）。
+    // **播放链路不经过它**，仍走 Media3 内置 HTTP 栈（见 docs/archive/规划-在线音乐与音源接入.md D4）。
     implementation(libs.okhttp)
     // 洛雪 v2 自定义源脚本运行时。wrapper AAR 自带 armeabi-v7a / arm64-v8a / x86 / x86_64 四套 so。
     implementation(libs.quickjs)

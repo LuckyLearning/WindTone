@@ -98,3 +98,18 @@ title: 文档删除与归档记录
 |---|---|---|---|---|---|
 | 2026-12-24 | 删除（代码） | `app/src/main/java/com/luckylearning/windtone/ui/home/HomeResumeCard.kt` | — | 首页顶栏去掉分隔线并移除顶部续播卡片（用户要求） | 续播入口统一由底部迷你播放条承担；`HomeScreen` 不再传 `player / progressFlow / onOpenPlayer / onTogglePlay`，测试同步 |
 | 2026-12-24 | 删除（临时文档） | `WindTone_DISLIKE_AUDIT.md`（仓库根目录） | 并入 `docs/features/功能-不喜欢.md` | 根目录临时阶段 0 审计稿，按 docs 归类规则收编 | 审计内容作为功能文档第 4 节保留 |
+
+## 2026-12-30 历史包袱清理（依赖 / 规则 / 迁移链 / 文档校准）
+
+| 日期（Asia/Shanghai (UTC+8)） | 动作 | 原路径 / 对象 | 现路径 | 原因 | 替代 / 备注 |
+|---|---|---|---|---|---|
+| 2026-12-30 | 删除（依赖） | `app/build.gradle.kts` 的 `media3-exoplayer-hls` + `gradle/libs.versions.toml` 条目 | — | v1.1.37 专为在线 M3U/M3U8/PLS 流式播放引入；v1.3.36 已删整链，全仓零 HLS 引用 | 在线播放仍走 Media3 内置 HTTP 栈 |
+| 2026-12-30 | 删除（规则） | `app/proguard-rules.pro` 的 `-keep class ...overlay.ForegroundAppService` | — | 无障碍服务于 v1.3.51 整体删除，类已不存在 | 其余组件 keep 规则不变 |
+| 2026-12-30 | 删除（图标） | `ui/AppIcons.kt` 的 `Accessibility` 矢量图标 | — | 播放页「前台识别状态」按钮随无障碍链路删除，图标零引用 | — |
+| 2026-12-30 | 删除（兼容代码 + 测试） | Prefs 旧键迁移链：`KEY_SORT`（v1.1.4）、`KEY_LYRICS_PANE`（v1.2.54）、`KEY_LYRIC_OVERLAY_TITLE_SCALE` / `TEXT_SCALE` / `BACKDROP` / `CUSTOM_BG`（v1.1.51）及 `SettingsDefaults` 三张换算表 | — | 与「不做跨版本数据兼容」口径冲突；均已跨 60+ 版本，无保留价值 | `OverlayLegacyMigrationTest.kt` 整个删除（2 条 360 开关用例移入 `OverlayStylePrefsTest`）；`KEY_LYRIC_OVERLAY_TITLE_PERCENT` 仍供预设组合使用，保留 |
+| 2026-12-30 | 删除（兼容代码） | `playback/SceneStash.kt` 的 `v1` 快照解码分支（12 列，忽略 speed/pitch） | — | 瞬时快照兼容，随不做跨版本兼容一并移除 | `v2` 编解码与容错不变；`SceneStashTest` 旧版本号用例改为断言返回 null |
+| 2026-12-30 | 删除（兼容代码） | `OnlineMediaCache.panCacheKey` / `wt=` 百度网盘缓存键分支（含 `ParallelDownloadRegistry.keyOf`、`PlaybackEngine` 诊断 #wt、`OnlineMediaCacheKeyTest` 对应用例） | — | 百度网盘 2026-10-25 移除；阿里云盘实际用 `#ay=`，`wt=` 无任何现网写入方 | 缓存键只剩 `#ay=`（云盘）与 `#lx:`（在线音源） |
+| 2026-12-30 | 删除（CI） | `.github/workflows/android-release.yml` 两处 `BAIDU_APP_KEY` / `BAIDU_SECRET_KEY` 注入 | — | 百度网盘已移除，代码无读取方 | GitHub Secrets 可在仓库设置里同步删除 |
+| 2026-12-30 | 删除（脚本） | `scripts/verify_apk.py` 的 `anylyric-v` tag 分支与示例 | — | AnyLyric 已于 2026-11-16 独立成仓并使用自家脚本 | 仅保留 `v*` tag |
+| 2026-12-30 | 注释校准 | Room「写迁移」、源码仓库「私有」、Atom 更新通道、`values-zh`、百度沿革等过时注释；失效文档路径改指 `docs/archive/` 与 `docs/reference/` | — | 描述已与现行实现不符 | 纯注释，不改行为 |
+| 2026-12-30 | 文档校准 | `guide/AI开发指南.md`（版本对齐 v1.3.109、删 A-B 循环、前景检测改 UsageStats + `PanoStateReader`）、`ui/03-sheets.html`（删 A-B 循环分组）、`guide/真机验证清单.md` C-94（改 v1.3.51+ 无无障碍口径）、`design/方案-混淆与加固.md`、`design/设计-悬浮歌词预设化.md`、`design/设计-车载模式.md` | — | 文档与现行实现不一致 | 历史评估/设计记录保留原文，仅加日期校准注记 |

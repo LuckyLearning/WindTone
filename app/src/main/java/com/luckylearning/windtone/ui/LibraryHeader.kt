@@ -45,7 +45,6 @@ import com.luckylearning.windtone.ui.theme.LocalUiFormFactor
 import com.luckylearning.windtone.ui.theme.isDarkScheme
 import com.luckylearning.windtone.data.applyLibraryFormatFilter
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -537,7 +536,7 @@ internal fun LibraryHeader(
                 modifier = Modifier.weight(1f),
             )
             if (library.scanning) {
-                CircularProgressIndicator(
+                AppProgressIndicator(
                     modifier = Modifier.size(16.dp),
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -796,7 +795,7 @@ internal fun ScanSetupView(
             val scanningLabel = stringResource(R.string.lib_scanning)
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
+                AppProgressIndicator(
                     modifier = Modifier.size(if (carMode) 20.dp else 15.dp),
                     strokeWidth = 2.dp,
                     color = scheme.primary,
@@ -825,7 +824,7 @@ internal fun ScanningState(status: String) {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
-            CircularProgressIndicator(
+            AppProgressIndicator(
                 modifier = Modifier.size(16.dp),
                 strokeWidth = 2.dp,
                 color = MaterialTheme.colorScheme.primary,

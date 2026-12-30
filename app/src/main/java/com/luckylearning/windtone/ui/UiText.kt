@@ -9,14 +9,12 @@ import com.luckylearning.windtone.state.LibraryView
 import com.luckylearning.windtone.state.PlayMode
 
 /**
- * 枚举 → 展示文案的**唯一解析处**（i18n 批次）。
+ * 枚举 → 展示文案的**唯一解析处**（原 i18n 批次产物；项目已改中文单语）。
  *
  * 为什么不在枚举里直接写中文：`enum class X(val label: String)` 会把界面文案
- * 钉死在数据层，既没法走 `values-zh` / 后续多语言，也让 `data/` 包沾上 UI 关注点。
+ * 钉死在数据层，也让 `data/` 包沾上 UI 关注点。
  * 这里用「枚举值 → 资源 id」的**纯函数** [labelRes] 收口映射（JVM 单测可直接断言，
  * 不需要 Android 资源环境），再用 `@Composable` 的 `displayName()` 取字符串。
- *
- * 新增语言时只需改 `res/values-xx/strings.xml`，本文件不用动。
  */
 
 internal fun LibraryView.labelRes(): Int = when (this) {

@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -95,6 +94,7 @@ import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.Duration
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.motionMs
+import com.luckylearning.windtone.ui.theme.motionSpec
 import com.luckylearning.windtone.ui.theme.glassContainerColor
 import com.luckylearning.windtone.ui.theme.Spacing
 import kotlinx.coroutines.launch
@@ -1278,7 +1278,7 @@ private fun SheetGrid(
                         Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        AppProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     }
                 }
             }
@@ -1590,7 +1590,7 @@ internal fun SheetDetailPane(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(vertical = 4.dp),
                             ) {
-                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                AppProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     stringResource(R.string.online_detail_replace_searching),
@@ -1918,7 +1918,7 @@ private fun SheetChoiceChip(
     val fg = if (inverted) scheme.inverseOnSurface else scheme.onSurface
     val rotation = animateFloatAsState(
         targetValue = if (chevronUp) 180f else 0f,
-        animationSpec = tween(motionMs(Duration.fastMs)),
+        animationSpec = motionSpec<Float>(Duration.fastMs, AppVisual.Motion.EaseInOut),
         label = "sheetChevron",
     )
     Row(
@@ -2137,7 +2137,7 @@ private fun SheetHeaderActions(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             ) {
                 if (saving) {
-                    CircularProgressIndicator(
+                    AppProgressIndicator(
                         Modifier.size(14.dp),
                         strokeWidth = 2.dp,
                         color = MaterialTheme.colorScheme.onPrimary,

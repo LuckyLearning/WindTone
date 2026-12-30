@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.R
+import com.luckylearning.windtone.ui.AnimatedTintText
 import com.luckylearning.windtone.ui.AppIcons
 import com.luckylearning.windtone.ui.pressScale
 import com.luckylearning.windtone.ui.theme.AppTypography
@@ -308,11 +309,15 @@ internal fun HomeV2CategoryChips(
                     .clickable(role = Role.Button, onClick = { onSelect(index) })
                     .padding(top = 6.dp, bottom = 4.dp),
             ) {
-                Text(
+                // 字号与字重固定：13↔15sp 会让整排 chip 宽度变化、切标签时整行重排；
+                // 选中态靠颜色插值 + 下划线说明，苹果式克制且零跳动。
+                AnimatedTintText(
                     text = stringResource(res),
-                    fontSize = if (on) 15.sp else 13.sp,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                    color = if (on) scheme.onBackground else scheme.onSurfaceVariant,
+                    active = on,
+                    activeColor = scheme.onBackground,
+                    inactiveColor = scheme.onSurfaceVariant,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(3.dp))
                 Box(

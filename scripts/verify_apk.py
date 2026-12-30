@@ -17,7 +17,6 @@
 #    python scripts/verify_apk.py v1.3.92 Owner/Repo
 #    python scripts/verify_apk.py v1.3.92 Owner/Repo v1.3.92-arm64-v8a
 #    python scripts/verify_apk.py v1.3.92 LuckyLearning/WindTone byd-iot-arm64-v8a com.netease.cloudmusic.iot
-#    python scripts/verify_apk.py anylyric-v0.2.8    # AnyLyric 同样适用（自动剥离 anylyric-v 前缀取版本串）
 #
 #  第 3 个参数是资产文件名关键字，第 4 个可选参数是期望包名（如在清单 AndroidManifest 里
 #  核对伪装包名 com.netease.cloudmusic.iot），不给则只校签名与版本串。
@@ -168,13 +167,8 @@ def main():
     repo = sys.argv[2] if len(sys.argv) > 2 else "LuckyLearning/WindTone"
     target = sys.argv[3] if len(sys.argv) > 3 else "arm64-v8a"
     expect_pkg = sys.argv[4] if len(sys.argv) > 4 else None
-    # tag 可能是 WindTone 的 v1.2.x，也可能是 AnyLyric 的 anylyric-v0.2.x
-    if tag.startswith("anylyric-v"):
-        expect = tag[len("anylyric-v"):]
-    elif tag.startswith("v"):
-        expect = tag[1:]
-    else:
-        expect = tag
+    # tag 形如 v1.2.x；剥离前缀得版本串
+    expect = tag[1:] if tag.startswith("v") else tag
 
     token = read_token()
     cache = os.path.join(tempfile.gettempdir(), f"wt_{tag}_{target}.apk")

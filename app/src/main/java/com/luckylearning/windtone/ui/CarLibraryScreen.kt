@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +73,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -363,7 +363,7 @@ internal fun CarLibraryHeader(
             if (toolsActions != null) {
                 CarIconButton(onClick = toolsActions.onRescan) {
                     if (library.scanning) {
-                        CircularProgressIndicator(
+                        AppProgressIndicator(
                             modifier = Modifier.size(32.dp),
                             color = scheme.primary,
                         )
@@ -675,14 +675,16 @@ private fun CarNavItem(
                 tint = if (selected) scheme.primary else accent,
                 modifier = Modifier.size(m.railIcon),
             )
-            Text(
+            AnimatedTintText(
                 text = label,
+                active = selected,
+                activeColor = scheme.onBackground,
+                inactiveColor = scheme.onSurfaceVariant,
                 fontSize = m.railLabelSp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) scheme.onBackground else scheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
+                style = TextStyle(textAlign = TextAlign.Center),
             )
         }
     }

@@ -99,6 +99,7 @@ class SettingsDefaultsTest {
         // v1.1.23：点歌词跳转默认关闭（车机上滑动歌词会被误判成点击而跳进度）
         check("lyricTapSeeks", prefs.lyricTapSeeks, SettingsDefaults.LYRIC_TAP_SEEKS)
         check("carHideVinyl", prefs.carHideVinyl, SettingsDefaults.CAR_HIDE_VINYL)
+        check("lyricAutoHide", prefs.lyricAutoHide, SettingsDefaults.LYRIC_AUTO_HIDE)
         check("carVoiceDebug", prefs.carVoiceDebug, SettingsDefaults.CAR_VOICE_DEBUG)
         check("openPlayerOnLaunch", prefs.openPlayerOnLaunch, SettingsDefaults.OPEN_PLAYER_ON_LAUNCH)
         check("defaultLyricsPane", prefs.defaultLyricsPane, SettingsDefaults.DEFAULT_LYRICS_PANE)

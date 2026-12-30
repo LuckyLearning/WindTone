@@ -11,8 +11,6 @@ internal const val KEY_LAST_SCAN_AT = "last_scan_at"
 internal const val KEY_DEEP_SCAN = "deep_scan"
 internal const val KEY_SCAN_BLOCKLIST = "scan_blocklist"
 internal const val KEY_MIN_DURATION_SEC = "min_song_duration_sec"
-/** 旧的**全局**排序键：v1.1.4 起排序按视图各存一份，它只作老数据兼容回落 */
-internal const val KEY_SORT = "sort"
 
 /** 排序方向（升序 / 降序）：v1.3.76 新增，作用于当前排序方式 */
 internal const val KEY_SORT_ASCENDING = "sort_ascending"
@@ -46,6 +44,8 @@ internal const val KEY_LYRIC_SCALE = "lyric_scale"
 internal const val KEY_LYRIC_TAP_SEEKS = "lyric_tap_seeks"
 /** 车机播放页歌词页隐藏右侧旋转封面，让歌词占满宽度（默认关） */
 internal const val KEY_CAR_HIDE_VINYL = "car_hide_vinyl"
+/** 歌词页无操作自动隐藏（收起顶栏与控制键，默认开） */
+internal const val KEY_LYRIC_AUTO_HIDE = "lyric_auto_hide"
 internal const val KEY_OVERLAY_HANDLES = "overlay_handles"
 internal const val KEY_OVERLAY_HANDLE_COLLAPSE = "overlay_handle_collapse"
 internal const val KEY_OVERLAY_HANDLE_PLAY_PAUSE = "overlay_handle_play_pause"
@@ -71,8 +71,7 @@ internal const val KEY_ONLINE_SAVE_DIRECTORY_URI = "online_save_directory_uri"
 internal const val KEY_ONLINE_AUTO_UPDATE_SUBSCRIPTIONS = "online_auto_update_subscriptions"
 internal const val KEY_ONLINE_AUTO_UPDATE_WIFI_ONLY = "online_auto_update_wifi_only"
 internal const val KEY_ONLINE_PLAYLIST_DOWNLOAD_WIFI_ONLY = "online_playlist_download_wifi_only"
-internal const val KEY_LYRICS_PANE = "lyrics_pane_visible"
-/** 播放页中部页序号（0 信息 / 1 图片 / 2 歌词，v1.2.55）。旧布尔键只读作迁移。 */
+/** 播放页中部页序号（0 信息 / 1 图片 / 2 歌词，v1.2.55）。 */
 internal const val KEY_PLAYER_PANE = "player_pane"
 /** 打开应用默认进入播放页（默认关） */
 internal const val KEY_OPEN_PLAYER_ON_LAUNCH = "open_player_on_launch"
@@ -114,16 +113,10 @@ internal const val KEY_LYRIC_OVERLAY_Y = "lyric_overlay_y"
 internal const val KEY_LYRIC_OVERLAY_LINES = "lyric_overlay_lines"
 internal const val KEY_LYRIC_OVERLAY_TITLE = "lyric_overlay_show_title"
 
-/** 字号（sp）与标题占正文的百分比，v1.1.51 起取代下面的 scale 两键 */
+/** 字号（sp）与标题占正文的百分比（v1.1.51 起取代旧的档位键） */
 internal const val KEY_LYRIC_OVERLAY_TEXT_SP = "lyric_overlay_text_sp"
 internal const val KEY_LYRIC_OVERLAY_TITLE_PERCENT = "lyric_overlay_title_percent"
 
-/** 旧字号档位（0/1/2）—— 只读，用于迁移；别再写 */
-internal const val KEY_LYRIC_OVERLAY_TITLE_SCALE = "lyric_overlay_title_scale"
-internal const val KEY_LYRIC_OVERLAY_TEXT_SCALE = "lyric_overlay_text_scale"
-
-/** 旧底板三档 —— 只读，用于迁移 */
-internal const val KEY_LYRIC_OVERLAY_BACKDROP = "lyric_overlay_backdrop"
 internal const val KEY_LYRIC_OVERLAY_PAUSE_MODE = "lyric_overlay_pause_mode"
 internal const val KEY_LYRIC_OVERLAY_ALIGN = "lyric_overlay_align"
 internal const val KEY_LYRIC_OVERLAY_WIDTH = "lyric_overlay_width_percent"
@@ -138,9 +131,6 @@ internal const val KEY_LYRIC_OVERLAY_Y_PCT = "lyric_overlay_y_percent"
 internal const val KEY_LYRIC_OVERLAY_FULL_Y_PCT = "lyric_overlay_full_y_percent"
 internal const val KEY_LYRIC_OVERLAY_BG_COLOR = "lyric_overlay_bg_color"
 internal const val KEY_LYRIC_OVERLAY_BG_ALPHA = "lyric_overlay_bg_alpha_percent"
-
-/** 旧「自定义背景」开关 —— 只读，用于迁移（v1.1.51 起背景始终可自定义） */
-internal const val KEY_LYRIC_OVERLAY_CUSTOM_BG = "lyric_overlay_custom_bg"
 internal const val KEY_LYRIC_OVERLAY_FULL_OFFSET = "lyric_overlay_full_offset_percent"
 
 // ---- 样式细节（v1.1.52）----
@@ -226,9 +216,7 @@ internal const val KEY_UPDATE_READY_APK_VERSION = "update_ready_apk_version"
  *  - [KEY_LYRIC_OVERLAY_FULL_HEIGHT]：单条字幕 ↔ 全屏歌词的**形态**切换，
  *    等同于换布局，不是换皮肤，两套形态各有自己的尺寸键（那几个键是分两套的）；
  *  - [KEY_LYRIC_OVERLAY_DISPLAY_ID]：输出屏幕（拔屏 / 换屏是硬件事实，不该被主题改）；
- *  - 侧钮四键（`overlay_handle_*`）：车载模式的按键布局，同理；
- *  - 三个迁移用的旧键（`*_scale` / `*_backdrop` / `*_custom_bg`）：只读，不参与分流，
- *    夜间回落读到的就是白天那次迁移结果，正是想要的。
+ *  - 侧钮四键（`overlay_handle_*`）：车载模式的按键布局，同理。
  */
 internal val STYLE_KEYS: Set<String> = setOf(
     // 正文与标题

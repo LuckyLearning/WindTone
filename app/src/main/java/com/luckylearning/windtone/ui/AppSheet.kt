@@ -1,9 +1,9 @@
 package com.luckylearning.windtone.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -23,11 +23,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,9 +42,11 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
+import com.luckylearning.windtone.ui.theme.MotionPrefs
 import com.luckylearning.windtone.ui.theme.glassContainerColor
-import com.luckylearning.windtone.ui.theme.motionMs
+import com.luckylearning.windtone.ui.theme.motionOff
 
 /**
  * 弹窗内部滚动区的限高档（UI v2 · 阶段六）。
@@ -134,35 +139,55 @@ private fun FixedBottomSheet(
     }
     val activeHeightPx = manualHeightPx ?: restingHeightPx
     val smooth = LocalSmoothFlags.current
-    val navInstant = smooth.navInstant
-    val dragDismissMs = motionMs(160)
-    val dragSettleMs = motionMs(200)
+    val navInstant = smooth.navInstant || motionOff()
+    val dragDismissMs = AppVisual.Motion.FastMs
+    val dragSettleMs = AppVisual.Motion.FastMs + 20
+
+    // 弹层进入 / 退出都走同一套动效：以前只有 enter、没有 exit，返回键或点遮罩时
+    // Dialog 被直接移除，面板与遮罩在同一帧凭空消失。现在先播退场，再通知外部卸载。
+    var shown by remember { mutableStateOf(false) }
+    val dismissLatest = rememberUpdatedState(onDismissRequest)
+    LaunchedEffect(Unit) { shown = true }
+    LaunchedEffect(shown, navInstant) {
+        if (!shown) {
+            delay(MotionPrefs.ms(AppVisual.Motion.BaseMs + 40).toLong())
+            dismissLatest.value()
+        }
+    }
+    val dismiss: () -> Unit = {
+        if (navInstant) dismissLatest.value() else shown = false
+    }
 
     Dialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = dismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
         ),
     ) {
-        // 遮罩透明度固定：此前用 animateFloatAsState(target=0.32) 首帧即等于目标值，
-        // 既不会产生渐显动画，又在每次组合时多持有一份动画状态，直接常量更省。
         val scrimAlpha = 0.32f
         Box(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = scrimAlpha))
-                    .semantics { testTag = "fixed-sheet-scrim" }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismissRequest,
-                    ),
-            )
             AnimatedVisibility(
-                visible = true,
+                visible = shown,
+                enter = fadeIn(MotionPrefs.spec(AppVisual.Motion.FastMs, AppVisual.Motion.Ease)),
+                exit = fadeOut(MotionPrefs.spec(AppVisual.Motion.FastMs, AppVisual.Motion.Ease)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = scrimAlpha))
+                        .semantics { testTag = "fixed-sheet-scrim" }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = dismiss,
+                        ),
+                )
+            }
+            AnimatedVisibility(
+                visible = shown,
                 enter = NavigationMotion.enterSheetUp(instant = navInstant),
+                exit = NavigationMotion.exitSheetDown(instant = navInstant),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
                 val sheetModifier = if (activeHeightPx > 0f) {
@@ -225,7 +250,7 @@ private fun FixedBottomSheet(
                                     if (navInstant) {
                                         // 流畅模式：松手直接落位 / 关闭，不逐帧重写高度。
                                         if (dismissAfter) {
-                                            onDismissRequest()
+                                            dismiss()
                                         } else if (target == base) {
                                             manualHeightPx = null
                                         } else {
@@ -235,13 +260,13 @@ private fun FixedBottomSheet(
                                         animate(
                                             initialValue = current,
                                             targetValue = target,
-                                            animationSpec = tween(
-                                                durationMillis = if (dismissAfter) dragDismissMs else dragSettleMs,
-                                                easing = FastOutSlowInEasing,
+                                            animationSpec = MotionPrefs.spec(
+                                                if (dismissAfter) dragDismissMs else dragSettleMs,
+                                                AppVisual.Motion.Ease,
                                             ),
                                         ) { value, _ -> manualHeightPx = value }
                                         if (dismissAfter) {
-                                            onDismissRequest()
+                                            dismiss()
                                         } else if (target == base) {
                                             // 回落到默认高度：fixedHeight 回到固定高度，其余回到自适应
                                             manualHeightPx = null

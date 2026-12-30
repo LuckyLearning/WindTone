@@ -17,11 +17,8 @@
 #
 # 但有几类东西**必须按名字保留**，否则升级会直接把用户已有状态弄坏：
 #
-#  1. 无障碍服务：组件名会被系统写进 `ENABLED_ACCESSIBILITY_SERVICES`。
-#     类名一变，用户升级后系统记的还是旧名 → 服务等于被关掉（而且用户无从理解）。
-#  2. 桌面小组件 / 磁贴：组件名同样被系统登记在 AppWidgetManager 与 TileService 里。
-#  3. Application / Activity / 广播 / 前台服务：由 manifest 与系统实例化。
--keep class com.luckylearning.windtone.overlay.ForegroundAppService { *; }
+#  1. 桌面小组件 / 磁贴：组件名被系统登记在 AppWidgetManager 与 TileService 里。
+#  2. Application / Activity / 广播 / 前台服务：由 manifest 与系统实例化。
 -keepnames class com.luckylearning.windtone.MusicApp
 -keepnames class com.luckylearning.windtone.MainActivity
 -keepnames class com.luckylearning.windtone.CarBootReceiver

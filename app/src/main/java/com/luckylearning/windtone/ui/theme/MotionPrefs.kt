@@ -2,6 +2,7 @@ package com.luckylearning.windtone.ui.theme
 
 import android.provider.Settings
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -75,6 +76,16 @@ object MotionPrefs {
      */
     fun loopMs(base: Int, value: Float = scale): Int =
         if (value <= 0f) 86_400_000 else (base * value).roundToInt().coerceAtLeast(1)
+
+    /**
+     * 非组合上下文的统一动画规格（`transitionSpec` / 手势回调里用；时长走进程快照）。
+     * 业务屏不应再手写 `tween(motionMs(...))` + 各自曲线。
+     */
+    fun <T> spec(
+        baseMs: Int,
+        easing: Easing = AppVisual.Motion.Ease,
+        value: Float = scale,
+    ): FiniteAnimationSpec<T> = tween(ms(baseMs, value), easing = easing)
 }
 
 /** 组合内的缩放系数；在 `MusicPlayerTheme` 根部注入，子屏只读这一份。 */
@@ -117,3 +128,14 @@ fun motionTweenFloat(
     durationMs: Int,
     easing: Easing = AppVisual.Motion.Ease,
 ) = tween<Float>(motionMs(durationMs), easing = easing)
+
+/** 组合内取统一动画规格：时长走 [motionMs]，曲线走 [AppVisual.Motion]。 */
+@Composable
+fun <T> motionSpec(
+    baseMs: Int = AppVisual.Motion.FastMs,
+    easing: Easing = AppVisual.Motion.Ease,
+): FiniteAnimationSpec<T> = MotionPrefs.spec(baseMs, easing, LocalMotionScale.current)
+
+/** 系统「关闭动画」时为 true；所有循环 / 常驻动画都应据此冻结。 */
+@Composable
+fun motionOff(): Boolean = LocalMotionScale.current <= 0f

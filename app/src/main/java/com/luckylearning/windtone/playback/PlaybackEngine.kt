@@ -107,6 +107,7 @@ class PlaybackEngine(
             lyricScale = prefs.lyricScale,
             lyricTapSeeks = prefs.lyricTapSeeks,
             carHideVinyl = prefs.carHideVinyl,
+            lyricAutoHide = prefs.lyricAutoHide,
             playerPane = if (prefs.defaultLyricsPane) PlayerPane.LYRICS.index else prefs.playerPane,
             carMode = prefs.carMode,
             openPlayerOnLaunch = prefs.openPlayerOnLaunch,
@@ -266,6 +267,16 @@ class PlaybackEngine(
         override fun notifyQueueEntries(entries: List<QueueEntry>) =
             _player.update { it.copy(queue = entries, queueSize = entries.size) }
         override fun updateProgress(positionMs: Long) = _progress.update { it.copy(positionMs = positionMs) }
+        override fun beginQueueSwitch() {
+            // 新队列起播：旧队列在途的滑窗补链 / 续取直链一律作废（代次递增 + 取消作业），
+            // 否则它们可能在新队列显示后继续改播放器、seek/play，甚至因取址失败把新歌暂停。
+            queueEpoch++
+            onlineWindowJob?.cancel()
+            onlineWindowJob = null
+            aliyunWindowJob?.cancel()
+            aliyunWindowJob = null
+            nextTransitionIsSameItemReplace = false
+        }
         override fun postMessage(text: String) = messages.post(text)
         override fun persistQueue() = saveQueue()
         override fun onPlaybackStarted(currentIndex: Int, durationMs: Long, queueSize: Int) {
@@ -381,6 +392,14 @@ class PlaybackEngine(
     private var skippingAfterError = false
 
     internal var queueRestored = false
+
+    /**
+     * 队列代次：每次切到新队列（起播 / 清空）递增。
+     *
+     * 在线 / 云盘滑窗补链是耗时网络任务，跨代次的旧任务回来时绝不能碰当前控制器
+     * （replaceMediaItem / seekTo / pause）—— 否则新歌刚显示就被旧队列回调打断或暂停。
+     */
+    internal var queueEpoch = 0
 
     /** 恢复动作正在进行中：防止两次调用并发各恢复一遍（曲库缓存与扫描完成各调一次） */
     private var queueRestoreRunning = false
@@ -910,7 +929,6 @@ class PlaybackEngine(
                 buildString {
                     append(u.scheme).append("://").append(u.host)
                     u.path?.take(80)?.let { append(it) }
-                    if (u.fragment?.startsWith("wt=") == true) append(" #wt(网盘直链)")
                     if (!u.query.isNullOrBlank()) append(" ?(query 已隐藏)")
                 }
             } ?: "未知"
@@ -1127,6 +1145,13 @@ class PlaybackEngine(
             // 万一 current 缺失（状态被清过 / 未来重构换了归属），补一次同步。
             if (_player.value.current == null) syncCurrentSong(force = true)
             _player.value.current?.let { scheduleLyricsHeal(it.stableKey) }
+            // 上一次已经播到队尾（STATE_ENDED）：要续播就先回到当前曲开头，
+            // 否则 play() 停在末尾态，表现与「没继续播」一样。
+            val willPlay = forceAutoplayOnRestore ||
+                shouldAutoResume(prefs.autoResume, c.mediaItemCount, c.isPlaying)
+            if (willPlay && c.playbackState == Player.STATE_ENDED) {
+                runCatching { c.seekTo(0) }
+            }
             resumeIfWanted(c)
             return
         }
@@ -1665,6 +1690,12 @@ class PlaybackEngine(
     override fun setCarHideVinyl(hidden: Boolean) {
         settings.setCarHideVinyl(hidden)
         _player.update { it.copy(carHideVinyl = hidden) }
+    }
+
+    /** 歌词页自动隐藏开关（默认开）：只影响播放页沉浸态计时，不改播放状态 */
+    override fun setLyricAutoHide(enabled: Boolean) {
+        settings.setLyricAutoHide(enabled)
+        _player.update { it.copy(lyricAutoHide = enabled) }
     }
 
     /** 导出用的原始歌词：带双语副行（v1.2.2 起显示也固定为中英都显示） */

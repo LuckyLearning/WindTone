@@ -3,12 +3,6 @@ import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +32,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -287,7 +280,7 @@ internal fun SourceManagerPage(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                 ) {
                     if (catalogLoading) {
-                        CircularProgressIndicator(
+                        AppProgressIndicator(
                             modifier = Modifier.size(14.dp),
                             strokeWidth = 2.dp,
                         )
@@ -334,8 +327,8 @@ internal fun SourceManagerPage(
             val navInstant = LocalSmoothFlags.current.navInstant
             AnimatedVisibility(
                 visible = result != null,
-                enter = if (navInstant) EnterTransition.None else fadeIn() + expandVertically(),
-                exit = if (navInstant) ExitTransition.None else fadeOut() + shrinkVertically(),
+                enter = expandEnter(instant = navInstant),
+                exit = expandExit(instant = navInstant),
             ) {
                 if (result != null) {
                     val selectableIds = result.entries
@@ -423,7 +416,7 @@ internal fun SourceManagerPage(
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                         ) {
                                             if (busy) {
-                                                CircularProgressIndicator(
+                                                AppProgressIndicator(
                                                     modifier = Modifier.size(14.dp),
                                                     strokeWidth = 2.dp,
                                                 )
@@ -611,7 +604,7 @@ internal fun SourceManagerPage(
                     contentPadding = PaddingValues(vertical = 10.dp),
                 ) {
                     if (importing) {
-                        CircularProgressIndicator(
+                        AppProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             color = MaterialTheme.colorScheme.onPrimary,
                             strokeWidth = 2.dp,

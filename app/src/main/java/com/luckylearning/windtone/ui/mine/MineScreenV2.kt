@@ -57,6 +57,7 @@ import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.state.PlaylistInfo
 import com.luckylearning.windtone.state.VirtualPlaylist
+import com.luckylearning.windtone.ui.AnimatedTintText
 import com.luckylearning.windtone.ui.AppIcons
 import com.luckylearning.windtone.ui.NavigationMotion
 import com.luckylearning.windtone.ui.pressScale
@@ -262,11 +263,13 @@ internal fun MineScreenV2(
                                     .pressScale()
                                     .clickable(role = Role.Button, onClick = { onSegmentChange(index) }),
                             ) {
-                                Text(
+                                AnimatedTintText(
                                     text = stringResource(res),
-                                    fontSize = if (on) 15.sp else 13.sp,
-                                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (on) AccentPink else scheme.onSurfaceVariant,
+                                    active = on,
+                                    activeColor = AccentPink,
+                                    inactiveColor = scheme.onSurfaceVariant,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                                 Box(
                                     Modifier

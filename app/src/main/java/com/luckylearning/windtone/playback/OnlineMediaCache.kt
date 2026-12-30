@@ -78,22 +78,9 @@ object OnlineMediaCache {
     private var failed = false
 
     /**
-     * 历史百度网盘缓存键前缀（fragment `wt=<fsId>`）。产品面已删除百度，
-     * 仍保留解析以免旧缓存索引里的 `pan:` 键无法对上；新写入只用阿里云盘 `#ay=`。
-     */
-    private const val PAN_FRAGMENT_PREFIX = "wt="
-
-    fun panCacheKey(uri: Uri?): String? {
-        val frag = uri?.fragment ?: return null
-        if (!frag.startsWith(PAN_FRAGMENT_PREFIX)) return null
-        val fsId = frag.removePrefix(PAN_FRAGMENT_PREFIX).substringBefore('&').trim()
-        return if (fsId.isEmpty()) null else "pan:$fsId"
-    }
-
-    /**
      * 播放与预取共用的稳定键。
      *
-     * 优先阿里云盘 `#ay=`，其次在线音源 `#lx:源:id`，最后历史 `wt=`。
+     * 优先阿里云盘 `#ay=`，其次在线音源 `#lx:源:id`。
      * 在线这一支必须认 fragment 而不认 scheme：补链前的 `lx-pending://` 与
      * 补链后的 `https://…#lx:kw:1` 要落到同一个缓存键，否则每次换直链都会
      * 让 128MB 缓存里的旧数据永远命中不了。
@@ -101,7 +88,6 @@ object OnlineMediaCache {
     fun stableKey(uri: Uri?): String? =
         TrackFragment.cacheKey(uri?.fragment)
             ?: OnlineKeys.parse(uri?.fragment)?.let { OnlineKeys.of(it.sourceId, it.songId) }
-            ?: panCacheKey(uri)
 
     fun limitBytes(context: Context): Long {
         val stored = context.applicationContext
@@ -344,7 +330,7 @@ private class SchemeRoutingDataSource(
             }
             built.build()
         } else {
-            // 摘掉仅作缓存键的 fragment（含历史 `wt=`），不进真实 HTTP。
+            // 摘掉仅作缓存键的 fragment（阿里云盘 `#ay=` / 在线音源 `#lx:`），不进真实 HTTP。
             if (frag != null) {
                 dataSpec.buildUpon()
                     .setUri(dataSpec.uri.buildUpon().fragment(null).build())

@@ -60,6 +60,9 @@ object SettingsDefaults {
      */
     const val CAR_HIDE_VINYL = false
 
+    /** 歌词页无操作自动隐藏（收起顶栏 / 控制键，触摸立即恢复）：默认开，保留既有行为 */
+    const val LYRIC_AUTO_HIDE = true
+
     /**
      * 车机语音调试日志开关（默认关）。
      *
@@ -209,13 +212,6 @@ object SettingsDefaults {
     const val OVERLAY_FONT_MIN_SP = 1
 
     /**
-     * 旧「小 / 中 / 大」三档对应的 sp —— **只用于老用户迁移**，设置页不再出现。
-     *
-     * 数值取自 v1.1.50 的换算（20sp × 0.82 / 1 / 1.25），四舍五入到整 sp。
-     */
-    val OVERLAY_TEXT_SP_BY_SCALE = intArrayOf(16, OVERLAY_TEXT_SP, 25)
-
-    /**
      * 悬浮窗最上面是否显示「歌名 + 歌手」两行小字（v1.1.15）。
      *
      * 默认关闭：老用户看到的还是原来那块纯歌词字幕，不会因为升级突然多出两行。
@@ -233,14 +229,11 @@ object SettingsDefaults {
      */
     const val OVERLAY_TITLE_SP = 12
 
-    /** 旧「标题占正文的百分比」默认值 —— **只用于迁移与预设**，设置页不再出现 */
+    /** 标题占正文的百分比（v1.1.51 口径）—— 预设组合仍按它表达，设置页不再出现 */
     const val OVERLAY_TITLE_PERCENT = 62
 
-    /** 旧百分比的合法区间 —— 只用于读历史值，别在新代码里用 */
+    /** 百分比的合法区间（读历史值 / 预设时夹取） */
     val OVERLAY_TITLE_PERCENT_RANGE = 40..100
-
-    /** 旧「小 / 中 / 大」标题档对应的百分比 —— 只用于迁移（0.55 / 0.62 / 0.78） */
-    val OVERLAY_TITLE_PERCENT_BY_SCALE = intArrayOf(55, OVERLAY_TITLE_PERCENT, 78)
 
     /**
      * 悬浮歌词正文行数的合法区间（0..5）。
@@ -329,14 +322,6 @@ object SettingsDefaults {
      * 没动过设置的用户升级后看到的底板仍是同一块。
      */
     const val OVERLAY_BG_ALPHA_PERCENT = 55
-
-
-    /**
-     * 旧「无 / 半透明 / 实底」三档对应的不透明度 —— 只用于迁移。
-     *
-     * 三档当时的不透明度分别是 0 / 140 与 228（都在纯黑上），换算成百分比是 0 / 55 / 89。
-     */
-    val OVERLAY_BG_ALPHA_BY_BACKDROP = intArrayOf(0, OVERLAY_BG_ALPHA_PERCENT, 89)
 
     /** 悬浮歌词水平对齐：0 居中 / 1 居左（取值与 `overlay/OverlayPositioner` 的 ALIGN_* 一致） */
     const val OVERLAY_ALIGN = 0

@@ -505,6 +505,8 @@ data class PlayerUiState(
     val lyricTapSeeks: Boolean = SettingsDefaults.LYRIC_TAP_SEEKS,
     /** 车机播放页歌词页隐藏右侧旋转封面，让歌词占满宽度（默认关） */
     val carHideVinyl: Boolean = SettingsDefaults.CAR_HIDE_VINYL,
+    /** 歌词页无操作自动隐藏（收起顶栏与控制键，触摸立即恢复；默认开） */
+    val lyricAutoHide: Boolean = SettingsDefaults.LYRIC_AUTO_HIDE,
     /**
      * 双语歌词显示模式：0 中英都显示 / 1 只显示中文 / 2 只显示英文（v1.1.18）。
      *

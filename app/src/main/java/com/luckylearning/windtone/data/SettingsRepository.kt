@@ -99,6 +99,11 @@ class SettingsRepository(val prefs: Prefs) {
         prefs.carHideVinyl = hidden
     }
 
+    /** 歌词页无操作自动隐藏（收起顶栏与控制键） */
+    fun setLyricAutoHide(enabled: Boolean) {
+        prefs.lyricAutoHide = enabled
+    }
+
     /** 播放页中部页序号：0 信息 / 1 图片 / 2 歌词（v1.2.55）；越界夹回合法区间 */
     fun setPlayerPane(pane: PlayerPane) {
         prefs.playerPane = pane.index

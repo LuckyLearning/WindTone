@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +39,7 @@ import com.luckylearning.windtone.data.online.OnlineSonglists
 import com.luckylearning.windtone.diag.HomeLoadTrace
 import com.luckylearning.windtone.state.LibraryUiState
 import com.luckylearning.windtone.state.PlaylistInfo
+import com.luckylearning.windtone.ui.AppLinearProgress
 import com.luckylearning.windtone.ui.BoardsList
 import com.luckylearning.windtone.ui.HomeOnlineUiState
 import com.luckylearning.windtone.ui.MyListDetailPane
@@ -355,7 +355,7 @@ private fun HomeEmptyState(
             )
             if (scanning) {
                 Spacer(Modifier.height(Spacing.m))
-                LinearProgressIndicator(
+                AppLinearProgress(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(Radius.pill)),

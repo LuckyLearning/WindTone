@@ -26,7 +26,7 @@ import com.luckylearning.windtone.playback.SceneProfiles
 /**
  * 场景芯片的 string 资源映射（纯函数，便于单测；与 [SceneChipsRow] 一致）。
  *
- * 标签 / 说明均走 values + values-zh；id 与 [SceneProfiles] 对齐。
+ * 标签 / 说明均走 values 单份中文资源；id 与 [SceneProfiles] 对齐。
  */
 object SceneChipLabels {
     data class Chip(

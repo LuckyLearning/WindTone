@@ -5,7 +5,6 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,12 +69,14 @@ import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalLowPerformance
 import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import com.luckylearning.windtone.ui.theme.LocalMotionScale
-import com.luckylearning.windtone.ui.theme.motionMs
+import com.luckylearning.windtone.ui.theme.motionOff
+import com.luckylearning.windtone.ui.theme.motionSpec
 import com.luckylearning.windtone.ui.theme.LocalUiFormFactor
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.ui.theme.Spacing
 import com.luckylearning.windtone.ui.theme.UiFormFactor
-import com.luckylearning.windtone.ui.theme.motionMs
+import com.luckylearning.windtone.ui.theme.motionOff
+import com.luckylearning.windtone.ui.theme.motionSpec
 
 /**
  * 导航 V2：底部四 Tab + 左上角点击打开的贴左工具抽屉（手机与车机共用）。
@@ -124,14 +125,14 @@ internal fun BottomTabBar(
     // 滑块位置动画只在绘制阶段读取：避免 animateColorAsState 在组合期读值导致切 Tab 时
     // 整个 Tab 栏每帧重组（实测每帧多 6~14ms）。
     val knobPos = remember { Animatable(active.ordinal.toFloat()) }
-    val knobDuration = motionMs(AppVisual.Motion.FastMs)
+    val knobSpec = motionSpec<Float>(AppVisual.Motion.FastMs, AppVisual.Motion.Ease)
     LaunchedEffect(active.ordinal, navInstant) {
         if (navInstant) {
             knobPos.snapTo(active.ordinal.toFloat())
         } else {
             knobPos.animateTo(
                 targetValue = active.ordinal.toFloat(),
-                animationSpec = tween(knobDuration, easing = AppVisual.Motion.Ease),
+                animationSpec = knobSpec,
             )
         }
     }
@@ -199,12 +200,13 @@ internal fun BottomTabBar(
                             onClick = { onSelect(tab) },
                         ),
                 ) {
-                    Text(
+                    AnimatedTintText(
                         text = stringResource(tab.labelRes),
+                        active = selected,
+                        activeColor = scheme.primary,
+                        inactiveColor = scheme.onSurfaceVariant,
                         fontSize = if (car) 15.sp else 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) scheme.primary else scheme.onSurfaceVariant,
-                        maxLines = 1,
                     )
                 }
             }
@@ -235,29 +237,32 @@ internal fun Nav2SubTopBar(
             .padding(start = 6.dp, end = 6.dp),
     ) {
         IconButton(onClick = if (canPop) onBack else onOpenDrawer, modifier = Modifier.size(40.dp)) {
-            Icon(
-                imageVector = if (canPop) {
-                    Icons.AutoMirrored.Filled.ArrowBack
-                } else {
-                    AppIcons.Menu
-                },
+            AnimatedIcon(
+                icon = if (canPop) Icons.AutoMirrored.Filled.ArrowBack else AppIcons.Menu,
                 contentDescription = stringResource(
                     if (canPop) R.string.back else R.string.nav2_open_tools,
                 ),
                 tint = scheme.onBackground,
                 modifier = Modifier.size(24.dp),
+                instant = LocalSmoothFlags.current.navInstant || motionOff(),
             )
         }
         Spacer(Modifier.width(4.dp))
-        Text(
-            text = title,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = scheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        androidx.compose.animation.AnimatedContent(
+            targetState = title,
+            transitionSpec = { NavigationMotion.titleFade() },
+            label = "nav2-title",
             modifier = Modifier.weight(1f),
-        )
+        ) { text ->
+            Text(
+                text = text,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         actions()
     }
 }
@@ -279,95 +284,122 @@ internal fun NavMiniPlayer(
     onShowQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (song == null) return
-    val scheme = MaterialTheme.colorScheme
-    val lowPerf = LocalLowPerformance.current
-    val fxOff = LocalSmoothFlags.current.fxOff
-    val shape = RoundedCornerShape(28.dp)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
+    // 最后一首歌留作退场内容：没有播放内容时整条淡出下移，而不是一帧凭空消失。
+    var lastSong by remember { mutableStateOf(song) }
+    if (song != null) lastSong = song
+    val displaySong = song ?: lastSong
+    val instant = LocalSmoothFlags.current.navInstant || motionOff()
+    androidx.compose.animation.AnimatedVisibility(
+        visible = song != null,
+        enter = appearEnter(slideDp = 8, instant = instant),
+        exit = appearExit(slideDp = 8, instant = instant),
+        modifier = modifier,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        val current = displaySong ?: return@AnimatedVisibility
+        val scheme = MaterialTheme.colorScheme
+        val lowPerf = LocalLowPerformance.current
+        val fxOff = LocalSmoothFlags.current.fxOff
+        val shape = RoundedCornerShape(28.dp)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
-                .then(
-                    if (fxOff) Modifier
-                    else Modifier.shadow(elevation = if (lowPerf) 3.dp else 8.dp, shape = shape, clip = false)
-                )
-                .clip(shape)
-                .background(scheme.surface)
-                .clickable(onClick = onExpand)
-                .padding(start = 8.dp, end = 12.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF1E1E22))
-                    .swipeAndDoubleTap(
-                        onSwipeNext = onNext,
-                        onSwipePrevious = onPrevious,
-                        onDoubleTap = onToggle,
-                    ),
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .then(
+                        if (fxOff) Modifier
+                        else Modifier.shadow(elevation = if (lowPerf) 3.dp else 8.dp, shape = shape, clip = false)
+                    )
+                    .clip(shape)
+                    .background(scheme.surface)
+                    .clickable(onClick = onExpand)
+                    .padding(start = 8.dp, end = 12.dp),
             ) {
-                CoverArt(
-                    song = song,
-                    size = 40.dp,
-                    cornerRadius = 20.dp,
-                    circular = true,
-                )
-                // 黑胶中心孔：让真实封面也保留「唱片」观感
                 Box(
-                    Modifier
-                        .size(9.dp)
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFFFA2D48)),
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                val title = song.title
-                val artist = song.artistOrUnknown
-                Text(
-                    text = if (artist.isNotBlank() && artist != "未知歌手") "$title - $artist" else title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = scheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.app_name) + " · " + stringResource(
+                        .background(Color(0xFF1E1E22))
+                        .swipeAndDoubleTap(
+                            onSwipeNext = onNext,
+                            onSwipePrevious = onPrevious,
+                            onDoubleTap = onToggle,
+                        ),
+                ) {
+                    CoverArt(
+                        song = current,
+                        size = 40.dp,
+                        cornerRadius = 20.dp,
+                        circular = true,
+                    )
+                    // 黑胶中心孔：让真实封面也保留「唱片」观感
+                    Box(
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFA2D48)),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    val title = current.title
+                    val artist = current.artistOrUnknown
+                    val label = if (artist.isNotBlank() && artist != "未知歌手") "$title - $artist" else title
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = label,
+                        transitionSpec = { NavigationMotion.titleFade(instant = instant) },
+                        label = "mini-title",
+                    ) { text ->
+                        Text(
+                            text = text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onSurface,
+                        )
+                    }
+                    val status = stringResource(R.string.app_name) + " · " + stringResource(
                         if (isPlaying) R.string.tile_playing else R.string.tile_paused,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 11.sp,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onToggle, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    imageVector = if (isPlaying) AppIcons.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = stringResource(
-                        if (isPlaying) R.string.cd_pause else R.string.cd_play,
-                    ),
-                    tint = scheme.onSurface,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            IconButton(onClick = onShowQueue, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    imageVector = AppIcons.QueueMusic,
-                    contentDescription = stringResource(R.string.cd_queue),
-                    tint = scheme.onSurface,
-                    modifier = Modifier.size(24.dp),
-                )
+                    )
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = status,
+                        transitionSpec = { NavigationMotion.titleFade(instant = instant) },
+                        label = "mini-status",
+                    ) { text ->
+                        Text(
+                            text = text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 11.sp,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                IconButton(onClick = onToggle, modifier = Modifier.size(40.dp)) {
+                    AnimatedIcon(
+                        icon = if (isPlaying) AppIcons.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = stringResource(
+                            if (isPlaying) R.string.cd_pause else R.string.cd_play,
+                        ),
+                        tint = scheme.onSurface,
+                        modifier = Modifier.size(24.dp),
+                        instant = instant,
+                    )
+                }
+                IconButton(onClick = onShowQueue, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        imageVector = AppIcons.QueueMusic,
+                        contentDescription = stringResource(R.string.cd_queue),
+                        tint = scheme.onSurface,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
             }
         }
     }

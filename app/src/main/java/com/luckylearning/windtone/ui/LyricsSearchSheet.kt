@@ -22,10 +22,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -191,7 +189,7 @@ internal fun LyricsSearchSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (searching) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
+                AppLinearProgress(Modifier.fillMaxWidth().padding(top = 10.dp))
                 Text(
                     stringResource(R.string.lyrics_search_searching),
                     style = MaterialTheme.typography.labelSmall,
@@ -264,7 +262,7 @@ internal fun LyricsSearchSheet(
                             when (rowState) {
                                 SearchRowState.FETCHING,
                                 SearchRowState.SWITCHING,
-                                -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                -> AppProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 SearchRowState.APPLIED -> Text(
                                     stringResource(R.string.lyrics_search_current),
                                     style = MaterialTheme.typography.labelSmall,

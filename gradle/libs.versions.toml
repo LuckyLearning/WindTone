@@ -61,7 +61,7 @@ androidxTestExtJunit = "1.1.5"
 # runner/ext-junit 传递依赖 monitor 1.7.1，但本机缓存是 1.7.2；显式抬到缓存版本，
 # 让离线构建也能解析（Gradle 冲突默认取最高版本）。
 androidxTestMonitor = "1.7.2"
-# Macrobenchmark（性能回归基线，见 benchmark/ 与 docs/性能基线-基准测试.md）
+# Macrobenchmark（性能回归基线，见 benchmark/ 与 docs/reference/性能基线-基准测试.md）
 benchmark = "1.3.4"
 uiautomator = "2.3.0"
 
@@ -99,8 +99,6 @@ androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-
 androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
 androidx-media3-session = { group = "androidx.media3", name = "media3-session", version.ref = "media3" }
 androidx-media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
-# HLS（.m3u8）支持：在线电台 / 流媒体几乎都用 HLS，没有这个模块 m3u8 一律黑屏
-androidx-media3-exoplayer-hls = { group = "androidx.media3", name = "media3-exoplayer-hls", version.ref = "media3" }
 
 # ── Room（运行时 + 协程扩展 + KSP 注解处理器）──
 # room-compiler 走 ksp(...) 配置，**不是 kapt**。

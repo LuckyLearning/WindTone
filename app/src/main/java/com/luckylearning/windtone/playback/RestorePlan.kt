@@ -63,7 +63,8 @@ internal fun planRestore(
         if (restored.isNotEmpty()) {
             val index = restored.indexOfFirst { it.dbId == state?.currentSongId }
                 .takeIf { it >= 0 } ?: 0
-            return RestorePlan.Restore(restored, index, position, state, fromQueue = true)
+            val pos = restoredPositionMs(position, restored[index].durationMs)
+            return RestorePlan.Restore(restored, index, pos, state, fromQueue = true)
         }
     }
 
@@ -71,5 +72,23 @@ internal fun planRestore(
     val currentId = state?.currentSongId ?: return RestorePlan.NothingToRestore
     val idx = librarySongs.indexOfFirst { it.dbId == currentId }
     if (idx < 0) return RestorePlan.StaleState
-    return RestorePlan.Restore(librarySongs, idx, position, state, fromQueue = false)
+    val pos = restoredPositionMs(position, librarySongs[idx].durationMs)
+    return RestorePlan.Restore(librarySongs, idx, pos, state, fromQueue = false)
+}
+
+/**
+ * 恢复的进度落点：上次进度已经在曲尾（上一轮播完 / 退出前最后一刻）时从头播。
+ *
+ * 否则重启后会把最后一首的最后几十毫秒播完就停 —— 用户看到的是「点了播放、
+ * 队列摆好了却没声音」，也就是「重启后不能继续队列播放」（2026-12-30 实机复现：
+ * 进度 175060ms / 时长 175047ms，恢复后 0.2 秒即 STOPPED）。
+ *
+ * 时长未知（在线曲还没拿到 metadata）时不做判断，原样恢复。
+ */
+internal const val RESTORE_NEAR_END_MS = 1_500L
+
+internal fun restoredPositionMs(savedMs: Long, durationMs: Long): Long {
+    val pos = savedMs.coerceAtLeast(0L)
+    if (durationMs <= 0L) return pos
+    return if (pos >= durationMs - RESTORE_NEAR_END_MS) 0L else pos
 }

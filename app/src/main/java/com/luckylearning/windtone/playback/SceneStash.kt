@@ -8,17 +8,12 @@ package com.luckylearning.windtone.playback
  *
  * 编码：`v2` + 9 个字段（enabled / presetId / bands / bass / virtual /
  * loudness / reverbId / schemeId / sleepMs）。
- *
- * 兼容：老版本落盘的 `v1` 快照（11 个字段，多出 speed / pitch 两列）仍可解码，
- * 这两列直接忽略（速度与变调功能已移除）。
  */
 object SceneStash {
 
     private const val FIELD = '\u001f'
     private const val VERSION = "v2"
-    private const val VERSION_V1 = "v1"
     private const val FIELD_COUNT = 10 // version + 9
-    private const val V1_FIELD_COUNT = 12 // version + 11
 
     data class Snapshot(
         val enabled: Boolean,
@@ -50,11 +45,7 @@ object SceneStash {
     fun decode(raw: String): Snapshot? {
         if (raw.isBlank()) return null
         val f = raw.split(FIELD)
-        val sleepIndex = when {
-            f.size == FIELD_COUNT && f[0] == VERSION -> 9
-            f.size == V1_FIELD_COUNT && f[0] == VERSION_V1 -> 11
-            else -> return null
-        }
+        if (f.size != FIELD_COUNT || f[0] != VERSION) return null
         val enabled = when (f[1]) {
             "0" -> false
             "1" -> true
@@ -63,7 +54,7 @@ object SceneStash {
         val bass = f[4].toIntOrNull() ?: return null
         val virtual = f[5].toIntOrNull() ?: return null
         val loudness = f[6].toIntOrNull() ?: return null
-        val sleep = f[sleepIndex].toLongOrNull() ?: return null
+        val sleep = f[9].toLongOrNull() ?: return null
         return Snapshot(
             enabled = enabled,
             presetId = f[2],

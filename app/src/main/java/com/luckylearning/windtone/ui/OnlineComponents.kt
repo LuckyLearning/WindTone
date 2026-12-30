@@ -2,14 +2,7 @@ package com.luckylearning.windtone.ui
 import com.luckylearning.windtone.ui.theme.windGradientBrush
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -49,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
-import com.luckylearning.windtone.ui.theme.MotionPrefs
 import com.luckylearning.windtone.ui.theme.Radius
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.online.OnlineResolver
@@ -79,12 +71,8 @@ internal fun LxStackedDetail(
         AnimatedVisibility(
             visible = showDetail,
             modifier = Modifier.fillMaxSize(),
-            enter = if (navInstant) EnterTransition.None
-            else slideInHorizontally(tween(MotionPrefs.ms(SettingsMotion.SlideMs))) { width -> width } +
-                fadeIn(tween(MotionPrefs.ms(SettingsMotion.FadeMs))),
-            exit = if (navInstant) ExitTransition.None
-            else slideOutHorizontally(tween(MotionPrefs.ms(SettingsMotion.SlideMs))) { width -> width } +
-                fadeOut(tween(MotionPrefs.ms(SettingsMotion.FadeMs))),
+            enter = NavigationMotion.enterDrill(instant = navInstant),
+            exit = NavigationMotion.exitDrill(instant = navInstant),
         ) {
             Box(
                 Modifier

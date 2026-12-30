@@ -9,8 +9,7 @@ import com.luckylearning.windtone.R
  * 轻量本地过滤：条目表覆盖六大分区卡 + 各分区主要设置项的标题/分区名/关键词；
  * 不做全文索引、不改子页结构。空查询由 UI 显示原分类卡；无命中显示空态。
  *
- * 关键词进 `ss_kw_*`（i18n 第 23 批）：**中英同串**写在 values / values-zh，
- * 保证英文 ROM 也能用中文俗称命中、反之亦然。
+ * 关键词进 `ss_kw_*`：中文单份写在 values，同时保留英文同义词，中英文输入都能命中。
  */
 data class SettingsSearchEntry(
     @StringRes val titleRes: Int,
@@ -45,6 +44,7 @@ object SettingsSearchCatalog {
 
         SettingsSearchEntry(R.string.tap_lyrics_to_seek, SettingsPage.LYRICS, sectionRes = R.string.player_lyrics, keywordsRes = R.string.ss_kw_tap_lyrics),
         SettingsSearchEntry(R.string.car_hide_vinyl_title, SettingsPage.LYRICS, sectionRes = R.string.player_lyrics, keywordsRes = R.string.ss_kw_car_hide_vinyl),
+        SettingsSearchEntry(R.string.lyric_auto_hide_title, SettingsPage.LYRICS, sectionRes = R.string.player_lyrics, keywordsRes = R.string.ss_kw_lyric_auto_hide),
         SettingsSearchEntry(R.string.home_screen_floating_lyrics, SettingsPage.OVERLAY, sectionRes = R.string.floating_lyrics, keywordsRes = R.string.ss_kw_home_overlay),
         SettingsSearchEntry(R.string.floating_lyrics, SettingsPage.OVERLAY, keywordsRes = R.string.ss_kw_floating),
 

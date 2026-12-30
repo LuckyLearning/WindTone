@@ -5,7 +5,7 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 
-/** Soft-EQ Spike: RBJ peaking biquad. See docs/spike-软EQ.md */
+/** Soft-EQ Spike: RBJ peaking biquad. See docs/archive/spike-软EQ.md */
 internal data class SoftEqBiquad(
     val b0: Float, val b1: Float, val b2: Float, val a1: Float, val a2: Float,
 ) {

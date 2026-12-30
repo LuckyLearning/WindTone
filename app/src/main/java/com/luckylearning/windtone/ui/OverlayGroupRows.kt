@@ -1,7 +1,6 @@
 package com.luckylearning.windtone.ui
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,7 +31,8 @@ import com.luckylearning.windtone.data.SettingsDefaults
 import com.luckylearning.windtone.overlay.OverlayCollapseHelper
 import com.luckylearning.windtone.state.OverlayUiState
 import com.luckylearning.windtone.ui.theme.AppVisual
-import com.luckylearning.windtone.ui.theme.motionMs
+import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
+import com.luckylearning.windtone.ui.theme.motionSpec
 import com.luckylearning.windtone.ui.theme.windShadow
 
 /**
@@ -63,7 +63,7 @@ internal fun OverlayGroup(
     // 展开 / 收起的箭头转 180°，给一次明确的状态反馈（180ms，与全站转场同速，随系统动画缩放）
     val arrowAngle = animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(motionMs(AppVisual.Motion.FastMs)),
+        animationSpec = motionSpec<Float>(AppVisual.Motion.FastMs, AppVisual.Motion.EaseInOut),
         label = "overlayGroupArrow",
     )
     Surface(
@@ -104,7 +104,11 @@ internal fun OverlayGroup(
                     modifier = Modifier.graphicsLayer { rotationZ = arrowAngle.value },
                 )
             }
-            if (expanded) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = expanded,
+                enter = expandEnter(instant = LocalSmoothFlags.current.navInstant),
+                exit = expandExit(instant = LocalSmoothFlags.current.navInstant),
+            ) {
                 CompositionLocalProvider(LocalSettingsRowFlat provides true) {
                     Column(Modifier.padding(bottom = 10.dp)) { content() }
                 }

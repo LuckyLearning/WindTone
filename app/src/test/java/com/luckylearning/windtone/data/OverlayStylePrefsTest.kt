@@ -146,15 +146,6 @@ class OverlayStylePrefsTest {
     }
 
     @Test
-    fun `旧档位迁移在夜间也跟随白天的换算结果`() {
-        // 老用户：只写过 0/1/2 档（这是 v1.1.50 之前的数据）
-        raw.edit().putInt("lyric_overlay_text_scale", 2).commit()
-
-        prefs.themeMode = ThemeMode.DARK
-        assertEquals(SettingsDefaults.OVERLAY_TEXT_SP_BY_SCALE[2], prefs.lyricOverlayTextSp)
-    }
-
-    @Test
     fun `系统明暗靠配置回调喂入而非读资源`() {
         prefs.themeMode = ThemeMode.SYSTEM
         // 配置回调里拿到的 uiMode（夜间）：只有它算数，Resources 里还是旧值也不影响
@@ -280,5 +271,23 @@ class OverlayStylePrefsTest {
         prefs.themeMode = ThemeMode.LIGHT
         assertEquals("夜间单独改过，不影响白天", 1, prefs.lyricOverlayTitlePos)
         assertEquals("夜间单独改过，不影响白天", 26, prefs.lyricOverlayContextSp)
+    }
+
+    // ---- 360 全景隐藏开关（不分日夜，全局单份）----
+
+    /**
+     * v1.3.51 起 360 隐藏改走系统属性，开关默认开、零权限。
+     * 这里钉住「全新安装走默认」「用户写过的开关值不被覆盖」两条路径。
+     */
+    @Test
+    fun `360 隐藏开关默认是开的`() {
+        assertEquals(SettingsDefaults.OVERLAY_HIDE_WHEN_PANO, prefs.lyricOverlayHideWhenPano)
+    }
+
+    @Test
+    fun `用户关掉 360 隐藏开关后以新键为准`() {
+        raw.edit().putBoolean("lyric_overlay_hide_when_pano", false).commit()
+        Prefs.clearCacheForTest()
+        assertEquals(false, Prefs(context).lyricOverlayHideWhenPano)
     }
 }

@@ -278,12 +278,14 @@ private fun EqPageTabs(current: EqPage, onSelect: (EqPage) -> Unit, car: Boolean
                     .semantics(mergeDescendants = true) { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.bodySmall,
+                AnimatedTintText(
+                    text = label,
+                    active = selected,
+                    activeColor = Color.White,
+                    inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = if (car) 14.sp else 12.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
         }

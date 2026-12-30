@@ -10,8 +10,8 @@ parent: 开发文档
 
 > **读者**：在本仓库新开上下文接手的 AI 助手，也适用于新人开发者
 > **目标**：一份读完即可直接改代码、提交、发版
-> **当前版本**：v1.3.92（versionCode 266）
-> **最后更新**：2026-12-24（同步 arm64-v8a 双包发版、比亚迪车机版、默认播放方式、`.github-token` 脚本化 GitHub 操作、`docs/` 分类入库）
+> **当前版本**：v1.3.109（versionCode 283）
+> **最后更新**：2026-12-30（校准能力全景与前景检测链路；清理 HLS 依赖、proguard 死规则、Prefs 旧键迁移与 SceneStash v1 兼容）
 
 ---
 
@@ -61,7 +61,7 @@ LibraryViewModel   PlayerViewModel     UpdateViewModel    SettingsViewModel
 | 包名 / namespace | `com.luckylearning.windtone`（普通 debug 加 `.debug`；车机版固定伪装为 `com.netease.cloudmusic.iot`，debug 也不加后缀） |
 | 版本号定义 | **`app/build.gradle.kts` 顶部** `appVersionName` / `appVersionCode`（单一来源；CI 按固定文本格式解析） |
 | 依赖与插件版本 | **`gradle/libs.versions.toml`**（Version Catalog）；构建脚本只写 `libs.*` 访问器 |
-| 当前版本 | `1.3.92` / code `266` |
+| 当前版本 | `1.3.109` / code `283` |
 | minSdk / targetSdk / compileSdk | 24 / 35 / 35 |
 | Java / Kotlin / AGP / Gradle | Java 17 编译目标（**JDK 21 运行**，GraalVM 会挂）/ Kotlin 2.0.21 / AGP 8.7.2 / Wrapper 8.9 |
 | 签名库 | `.toolchain/keystore/windtone.jks`（alias `windtone`），本地与 CI 同一套；证书 SHA-256 `75EAECCD…6E7398` |
@@ -69,7 +69,7 @@ LibraryViewModel   PlayerViewModel     UpdateViewModel    SettingsViewModel
 | 本地 debug | 不分包，四 ABI 混合（arm64-v8a / armeabi-v7a / x86 / x86_64），车机版同理 |
 | 数据库 | `music_player.db`，Room **v10**，**12 张表 / 10 DAO**（schema 快照在 `app/schemas/`，入库；v10 新增 `disliked_songs`） |
 | 应用显示名 / 语言 | `听风`；**仅中文一份**（`values/strings.xml`，`resourceConfigurations = ["zh"]`） |
-| 单元测试 | **276 类 / 2190 项**（纯 JVM + Robolectric，含 Compose 冒烟）；另有真机仪器测试，用 `bash scripts/device-test.sh` |
+| 单元测试 | **286 类 / 2242 项**（纯 JVM + Robolectric，含 Compose 冒烟）；另有真机仪器测试，用 `bash scripts/device-test.sh` |
 | 文档站 | `docs/` 已入库公开，按 `guide/ features/ design/ reference/ ui/ archive/` 分类；`pages.yml` 自动部署 |
 
 ### 兼容口径（2026-10-14 起）
@@ -134,7 +134,7 @@ LibraryViewModel   PlayerViewModel     UpdateViewModel    SettingsViewModel
 |---|---|
 | 音乐库 | 三来源（MediaStore / SAF 目录 / 文件路径深度扫描）；五视图（歌曲·专辑·歌手·文件夹·歌单）；拼音与首字母搜索；6 种排序按视图分存；字母悬浮索引；扫描黑名单；默认不扫全盘 |
 | 歌词 | 同名 `.lrc`/`.krc`/`.yrc`/`.txt` 旁挂、音频内嵌标签、原文+翻译双语、逐曲偏移、逐字歌词、字号缩放、桌面悬浮歌词（单条 / 全屏两形态，样式预设化、按应用隐藏） |
-| 播放 | Media3 ExoPlayer + MediaLibraryService；后台播放、耳机/蓝牙控制；整队列与播放态持久化；默认播放方式（顺序/列表循环/单曲循环/随机）；队列播完暂停；静音时自动暂停并在恢复音量后续播；睡眠定时；音频焦点策略；A-B 循环；场景化模式 |
+| 播放 | Media3 ExoPlayer + MediaLibraryService；后台播放、耳机/蓝牙控制；整队列与播放态持久化；默认播放方式（顺序/列表循环/单曲循环/随机）；队列播完暂停；静音时自动暂停并在恢复音量后续播；睡眠定时；音频焦点策略；场景化模式 |
 | 音效 | 8 条音效方案、16 个内置预设 + 自定义 5/6/10 段 EQ、软 EQ、低音/环绕/响度/混响、立体声平衡、设备自动挂档、切歌淡入淡出 + 曲间响度平衡（ReplayGain 优先）+ A/B 对比原声；三页调音台 `EqSheet` |
 | 在线 | 搜索 / 歌单 / 排行榜 / 洛雪 v2 自定义源脚本（QuickJS）/ 阿里云盘扫码授权 / 并行分片下载 / 边播边存 / 订阅自动更新 |
 | 系统集成 | 桌面小组件、快捷设置磁贴、启动器快捷方式、桌面悬浮歌词、桌面歌词侧钮、崩溃日志与启动诊断、多队列快照 |
@@ -331,7 +331,7 @@ UI → PlayerViewModel（PlayerActions by playback）
 ### 5.5 悬浮歌词（`overlay/`）
 
 - 服务独立于界面存活；内容 / 排版 / 位置三层分工：`OverlayContentResolver.resolve()` → `Resolved`（**绝不含 positionMs**，否则去重失效）、`OverlayTextComposer.compose()` → `List<StyledLine>`、`OverlayPositioner.place()`（纯函数，夹取上限 = 屏宽 − 窗宽）。
-- 显隐唯一纯函数 `OverlayVisibility.show(...)`，按应用隐藏命中即硬隐藏；检测主通道为无障碍事件（`ForegroundAppService`），fallback 为 UsageStats 轮询，两通道都不可用时 **fail-open**（不隐藏）。
+- 显隐唯一纯函数 `OverlayVisibility.show(...)`，按应用隐藏命中即硬隐藏；按应用隐藏走 UsageStats 轮询（`ForegroundAppDetector`，需用户授权「使用情况访问」），360 全景隐藏读系统属性 `sys.byd.pano`（`PanoStateReader`，反射 getprop + 800ms 轮询）；检测不可用时 **fail-open**（不隐藏）。
 - 「调整位置」60 秒超时经 `LyricOverlayBus.requestExitEditing()` 回传播放域，是唯一的服务 → 播放域反向通道。
 - 服务被杀自愈：`PlaybackEngine.reviveOverlayIfNeeded()` 在进度 ticker 中 30 秒节流重建；灭屏广播只能在代码里动态注册，灭屏时直接置 INVISIBLE。
 - 自检入口：设置 → 关于与更新 → 诊断与排障 →「调试」区（默认隐藏，「关于」卡连点 5 次解锁）→ 悬浮歌词自检。

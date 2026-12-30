@@ -149,7 +149,7 @@ interface SongDao {
      * 一旦被这条 SQL 扫到就会被标成「文件不见了」→ 随后 `deleteMissing()` 连歌带收藏
      * 一起级联删掉。这不是理论风险：在线歌不在任何扫描结果里，所以「没见到」永远成立。
      * 加 `source IN (...)` 是本功能与既有扫描语义之间唯一的隔离点，改动前先读
-     * `docs/规划-在线音乐与音源接入.md` §4.3。
+     * `docs/archive/规划-在线音乐与音源接入.md` §4.3。
      */
     @Query(
         "UPDATE songs SET missingSince = :now WHERE missingSince = 0 AND excluded = 0 " +

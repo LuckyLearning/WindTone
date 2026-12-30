@@ -23,12 +23,11 @@ class PlayerLayoutSpecTest {
     )
 
     @Test
-    fun `车机版式：双栏同场 + 侧动作列 + 场景芯片`() {
+    fun `车机版式：双栏同场 + 侧动作列`() {
         val s = spec(UiFormFactor.CAR)
         assertTrue(s.isCar)
         assertTrue(s.vinylAlongsideLyrics)
         assertTrue(s.sideActions)
-        assertTrue(s.sceneChips)
         assertTrue(s.fillHeightOnly)
         assertEquals(40f, s.horizontalPadding.value, 0f)
     }
@@ -41,8 +40,6 @@ class PlayerLayoutSpecTest {
         assertFalse(phone.vinylAlongsideLyrics)
         assertTrue(phone.nowRowAlways)
         assertTrue(phone.seekJumpButtons)
-        // 场景芯片 2026-11-15 收回：手机端这一排 4 枚纯占地方，只在车机显示
-        assertFalse(phone.sceneChips)
         assertTrue(phone.statusRow)
         assertTrue(phone.queueInControls)
         assertEquals(20f, phone.horizontalPadding.value, 0f)
@@ -65,12 +62,10 @@ class PlayerLayoutSpecTest {
     }
 
     @Test
-    fun `快进快退全端可用，场景芯片仅车机`() {
+    fun `快进快退全端可用`() {
         UiFormFactor.entries.forEach { form ->
             val s = spec(form)
             assertTrue("$form ±10/15s 快进快退", s.seekJumpButtons)
-            // 2026-11-15 用户反馈：手机端不显示场景芯片
-            assertEquals("$form 场景芯片", s.isCar, s.sceneChips)
             assertTrue("$form 长按菜单", s.gesture.longPressMenu)
         }
     }
@@ -85,7 +80,6 @@ class PlayerLayoutSpecTest {
             assertEquals("queueInControls", !s.isCar, s.queueInControls)
             assertEquals("sideActions", s.isCar, s.sideActions)
             assertEquals("vinylAlongsideLyrics", s.isCar, s.vinylAlongsideLyrics)
-            assertEquals("sceneChips", s.isCar, s.sceneChips)
         }
     }
 

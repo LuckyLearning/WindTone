@@ -153,13 +153,18 @@ internal suspend fun PlaybackEngine.restoreAliyunQueue(c: MediaController): Bool
  * 那一类永远取不完。已有地址的不重复取（见各自的 pendingIndices）。
  */
 internal fun PlaybackEngine.schedulePendingWindow() {
+    // 先无条件取消上一轮两个补链作业：即使新队列不需要补链（本地歌单），
+    // 旧队列仍在跑的网络请求也必须作废，不能让它回头暂停/改写新队列。
+    onlineWindowJob?.cancel()
+    onlineWindowJob = null
+    aliyunWindowJob?.cancel()
+    aliyunWindowJob = null
+    val epoch = queueEpoch
     if (currentQueue.any { PendingUrls.isCloud(it.uri) }) {
-        aliyunWindowJob?.cancel()
-        aliyunWindowJob = scope.launch { fillAliyunWindow() }
+        aliyunWindowJob = scope.launch { fillAliyunWindow(epoch) }
     }
     if (currentQueue.any { PendingUrls.isOnline(it.uri) }) {
-        onlineWindowJob?.cancel()
-        onlineWindowJob = scope.launch { fillOnlineWindow() }
+        onlineWindowJob = scope.launch { fillOnlineWindow(epoch) }
     }
 }
 
@@ -172,7 +177,7 @@ internal fun PlaybackEngine.schedulePendingWindow() {
  *  3. 直链后挂 `#lx:源:id` fragment —— 让缓存键与 stableKey 在补链前后
  *     保持同一个值（Media3 的 CacheKeyFactory 与 replaceMediaItem 都依赖它）。
  */
-internal suspend fun PlaybackEngine.fillOnlineWindow() {
+internal suspend fun PlaybackEngine.fillOnlineWindow(epoch: Int = queueEpoch) {
     // 注册表空着时先等启动加载结束，避免把「还在加载」说成「没导入脚本」。
     if (OnlineSourceRegistry.isEmpty) {
         com.luckylearning.windtone.data.online.script.LxSourceManager.ensureLoaded(app)
@@ -222,16 +227,21 @@ internal suspend fun PlaybackEngine.fillOnlineWindow() {
             uri = Uri.parse(resolved.url).buildUpon().fragment(key).build(),
         )
     }
+    if (epoch != queueEpoch) return
     if (failed.isNotEmpty()) {
         failed.forEach { onlineFillFailures[it] = (onlineFillFailures[it] ?: 0) + 1 }
         // 一句都没补到 = 这一窗全废，必须让用户知道原因，不能静默重试
-        if (filled.isEmpty()) notifyOnlineUnavailable()
+        if (filled.isEmpty()) {
+            notifyOnlineUnavailable()
+            return
+        }
     }
     if (filled.isEmpty()) return
 
     // 与云盘同一条时序：replace 也要跨 Binder 过服务端的 resolve，
     // 备忘录里已有直链，不会被重建回占位地址（OnlineUrlMemo.remember 已在 resolver 内完成）。
     val c2 = controller ?: return
+    if (epoch != queueEpoch) return
     for ((key, song) in filled) {
         val at = (0 until c2.mediaItemCount).firstOrNull { c2.getMediaItemAt(it).mediaId == key }
             ?: continue
@@ -245,6 +255,7 @@ internal suspend fun PlaybackEngine.fillOnlineWindow() {
             if (c2.playWhenReady) c2.play()
         }
     }
+    if (epoch != queueEpoch) return
     currentQueue = currentQueue.map { filled[it.stableKey] ?: it }
     Log.i(TAG, "在线音源补链：${filled.size} 首")
 }
@@ -277,7 +288,8 @@ internal fun PlaybackEngine.notifyOnlineUnavailable() {
     }
 }
 
-internal suspend fun PlaybackEngine.fillAliyunWindow() {        val c = controller ?: return
+internal suspend fun PlaybackEngine.fillAliyunWindow(epoch: Int = queueEpoch) {
+    val c = controller ?: return
     val index = c.currentMediaItemIndex
     if (index < 0 || c.mediaItemCount == 0) return
     val ordered = (0 until c.mediaItemCount).map { i ->
@@ -288,12 +300,15 @@ internal suspend fun PlaybackEngine.fillAliyunWindow() {        val c = controll
     val songs = ordered.filterNotNull()
     if (AliyunPlaybackWindow.pendingIndices(songs.map { it.uri.scheme }, index).isEmpty()) return
     val filled = AliyunDrive(AliyunAuth(app)).fillWindow(songs, index)
+    // 补链期间可能已经切到别的歌单：旧窗口的结果不能再落到当前队列上
+    if (epoch != queueEpoch) return
     // ⚠️ 必须先把补到的直链记进备忘录，再 replaceMediaItem：
     // replace 也要跨 Binder 过服务端的 resolve，晚一步的话刚补的地址会被
     // resolve 重建回占位地址，补链等于白做（v1.1.72 的「上一曲回不去」）。
     filled.filter { !AliyunPlaybackWindow.isPending(it.uri.scheme) }
         .forEach { CloudUrlMemo.remember(it.stableKey, it.uri.toString()) }
     val c2 = controller ?: return
+    if (epoch != queueEpoch) return
     for (song in filled) {
         val before = songs.firstOrNull { it.stableKey == song.stableKey } ?: continue
         if (before.uri == song.uri) continue
@@ -311,12 +326,15 @@ internal suspend fun PlaybackEngine.fillAliyunWindow() {        val c = controll
     }
     val ready = filled.filter { !AliyunPlaybackWindow.isPending(it.uri.scheme) }
         .associateBy { it.stableKey }
+    if (epoch != queueEpoch) return
     currentQueue = currentQueue.map { ready[it.stableKey] ?: it }
 }
 
 internal suspend fun PlaybackEngine.refreshAliyunUrl(driveId: String, fileId: String) {
+    val epoch = queueEpoch
     val drive = AliyunDrive(AliyunAuth(app))
     val url = drive.downloadUrl(driveId, fileId).getOrNull() ?: return
+    if (epoch != queueEpoch) return
     val saved = aliyunTracks.get(driveId, fileId)
     val song = currentQueue.firstOrNull { it.stableKey == "aliyun:" + TrackFragment.of(driveId, fileId) }
         ?: return

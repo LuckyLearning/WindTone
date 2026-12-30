@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -160,8 +159,8 @@ internal fun SettingsOnlinePage(
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.padding(bottom = 8.dp),
     )
-    LinearProgressIndicator(
-        progress = { if (limit <= 0L) 0f else (used.toFloat() / limit).coerceIn(0f, 1f) },
+    AppLinearProgress(
+        progress = if (limit <= 0L) 0f else (used.toFloat() / limit).coerceIn(0f, 1f),
         modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
     )
     ActionRow(

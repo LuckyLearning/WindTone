@@ -14,10 +14,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -131,7 +127,6 @@ import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalLowPerformance
 import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
 import com.luckylearning.windtone.ui.theme.MotionPrefs
-import com.luckylearning.windtone.ui.theme.motionMs
 import com.luckylearning.windtone.ui.theme.adaptiveDensity
 import com.luckylearning.windtone.ui.theme.adaptiveFormFactor
 import com.luckylearning.windtone.ui.theme.windShadow
@@ -358,7 +353,8 @@ fun PlayerScreen(
     //  · [immersiveOn]：由协程置真、由交互置假，保证「任意触摸立即恢复」。
     var lastActionAt by remember { mutableLongStateOf(0L) }
     var immersiveOn by remember { mutableStateOf(false) }
-    val immersive = showLyrics && immersiveOn
+    // 设置里的「歌词页自动隐藏」开关（默认开）：关掉后不进入沉浸态，控件常驻。
+    val immersive = showLyrics && state.lyricAutoHide && immersiveOn
 
     // v1.1.98：车机版所有「块头」尺寸统一取自 CarMetrics。
     // UI v2 阶段七：提到布局查表之前，让尺寸也能进 PlayerLayoutSpec 一次算好。
@@ -422,13 +418,7 @@ fun PlayerScreen(
         if (layoutSpec.isCar) keepAwake()
     }
 
-    // 手机版同样有沉浸态：进入 / 切回歌词态时把计时起点重新种下。
-    // 否则 lastActionAt 恒为 0，手机端没人碰过屏幕就永远不会开始倒数。
-    LaunchedEffect(showLyrics) {
-        if (showLyrics) lastActionAt = System.currentTimeMillis()
-    }
-
-    // 空闲 5 秒 → 收起。
+    // 空闲 5 秒 → 收起（受「歌词页自动隐藏」开关控制：关掉时不进入沉浸态，已进入的立即恢复）。
     //
     // ⚠️ 2026-10-31：key **不能**带 [lastActionAt]。写在 key 里的状态是在组合期
     // 求值的，等于把它的「读取」登记进 PlayerScreen 自己的 recompose scope ——
@@ -438,8 +428,13 @@ fun PlayerScreen(
     //
     // 改成 snapshotFlow 在协程里读（不触发重组）+ collectLatest（新值到来取消
     // 上一段，正好等价于原来 LaunchedEffect 重启的语义）。
-    LaunchedEffect(showLyrics) {
-        if (!showLyrics) return@LaunchedEffect
+    LaunchedEffect(showLyrics, state.lyricAutoHide) {
+        // 关掉开关 / 不在歌词态：退出沉浸并停表（切回歌词或重新打开时从头计 5 秒）
+        if (!showLyrics || !state.lyricAutoHide) {
+            immersiveOn = false
+            return@LaunchedEffect
+        }
+        lastActionAt = System.currentTimeMillis()
         snapshotFlow { lastActionAt }.collectLatest { at ->
             if (at <= 0L) return@collectLatest
             delay(CAR_IMMERSIVE_DELAY_MS)
@@ -885,10 +880,16 @@ fun PlayerScreen(
                     // 每次切播放模式都会把整个播放页逐帧重组 180ms。
                     androidx.compose.animation.AnimatedVisibility(
                         visible = modeHintVisible,
-                        enter = if (smooth.navInstant) EnterTransition.None
-                        else fadeIn(tween(motionMs(AppVisual.Motion.FastMs))),
-                        exit = if (smooth.navInstant) ExitTransition.None
-                        else fadeOut(tween(motionMs(AppVisual.Motion.FastMs))),
+                        enter = appearEnter(
+                            slideDp = 0,
+                            instant = smooth.navInstant,
+                            baseMs = AppVisual.Motion.FastMs,
+                        ),
+                        exit = appearExit(
+                            slideDp = 0,
+                            instant = smooth.navInstant,
+                            baseMs = AppVisual.Motion.FastMs,
+                        ),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 34.dp),
@@ -960,8 +961,8 @@ fun PlayerScreen(
                     }
                     if (!immersive && song != null) {
                         IconButton(onClick = { onToggleFavorite(song); resetIdleTimer() }) {
-                            Icon(
-                                imageVector = if (isFavorite) AppIcons.Favorite
+                            AnimatedIcon(
+                                icon = if (isFavorite) AppIcons.Favorite
                                 else AppIcons.FavoriteBorder,
                                 contentDescription = if (isFavorite) stringResource(R.string.cd_unfavorite) else stringResource(R.string.cd_favorite),
                                 tint = if (isFavorite) scheme.primary else scheme.onSurfaceVariant,
@@ -971,12 +972,14 @@ fun PlayerScreen(
                             onClick = { onToggleDisliked(); resetIdleTimer() },
                             enabled = !dislikeChecking,
                         ) {
-                            Icon(
-                                imageVector = AppIcons.ThumbDown,
+                            AnimatedTintIcon(
+                                icon = AppIcons.ThumbDown,
+                                active = isDisliked,
+                                activeColor = scheme.primary,
+                                inactiveColor = scheme.onSurfaceVariant,
                                 contentDescription = stringResource(
                                     if (isDisliked) R.string.dislike_unmark else R.string.dislike_mark
                                 ),
-                                tint = if (isDisliked) scheme.primary else scheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -1000,8 +1003,8 @@ fun PlayerScreen(
                     }
                     if (!immersive && song != null) {
                         IconButton(onClick = { onToggleFavorite(song); resetIdleTimer() }) {
-                            Icon(
-                                imageVector = if (isFavorite) AppIcons.Favorite
+                            AnimatedIcon(
+                                icon = if (isFavorite) AppIcons.Favorite
                                 else AppIcons.FavoriteBorder,
                                 contentDescription = if (isFavorite) stringResource(R.string.cd_unfavorite) else stringResource(R.string.cd_favorite),
                                 tint = if (isFavorite) scheme.primary else scheme.onSurfaceVariant,
@@ -1011,12 +1014,14 @@ fun PlayerScreen(
                             onClick = { onToggleDisliked(); resetIdleTimer() },
                             enabled = !dislikeChecking,
                         ) {
-                            Icon(
-                                imageVector = AppIcons.ThumbDown,
+                            AnimatedTintIcon(
+                                icon = AppIcons.ThumbDown,
+                                active = isDisliked,
+                                activeColor = scheme.primary,
+                                inactiveColor = scheme.onSurfaceVariant,
                                 contentDescription = stringResource(
                                     if (isDisliked) R.string.dislike_unmark else R.string.dislike_mark
                                 ),
-                                tint = if (isDisliked) scheme.primary else scheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -1051,18 +1056,6 @@ fun PlayerScreen(
             // 用户 2026-10-18 反馈「播放按钮及上一曲下一曲等按钮应该居中，不应该居右」
             // → 恢复独立三段式控制行：播放模式左槽 / ⏮ ⏯ ⏭ 居中 / 队列右槽，
             // 与手机同一套结构，只是尺寸放大（车机尺寸分支保留至今）。
-                        // Car scene chips (large targets)
-            if (layoutSpec.sceneChips && !immersive) {
-                SceneChipsRow(
-                    // UI v2 阶段八：场景芯片全端可用，手机用小尺寸（36dp），车机用大触控目标。
-                    large = layoutSpec.isCar,
-                    showHint = false,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                )
-            }
-
             if (!immersive) {
                 // 三段式布局：左右两个等宽槽位夹住中间的「上一首 / 播放 / 下一首」，
                 // 保证主控按钮绝对居中；播放模式固定在左槽，不再把整排按钮挤偏。
@@ -1076,8 +1069,8 @@ fun PlayerScreen(
                             onClick = { onCyclePlayMode(); keepAwake() },
                             modifier = layoutSpec.secondaryButton?.let { Modifier.size(it) } ?: Modifier,
                         ) {
-                            Icon(
-                                imageVector = playMode.icon,
+                            AnimatedIcon(
+                                icon = playMode.icon,
                                 contentDescription = stringResource(
                                     R.string.cd_play_mode,
                                     playMode.displayName(),
@@ -1085,6 +1078,7 @@ fun PlayerScreen(
                                 modifier = layoutSpec.modeIcon?.let { Modifier.size(it) } ?: Modifier,
                                 tint = if (playMode == PlayMode.SEQUENTIAL) scheme.onSurfaceVariant
                                 else scheme.primary,
+                                instant = smooth.navInstant,
                             )
                         }
                     }
@@ -1119,11 +1113,12 @@ fun PlayerScreen(
                                 // 只靠 ripple 在渐变底上几乎看不出来。
                                 .pressScale(pressedScale = 0.94f),
                         ) {
-                            Icon(
-                                imageVector = if (state.isPlaying) AppIcons.Pause else Icons.Filled.PlayArrow,
+                            AnimatedIcon(
+                                icon = if (state.isPlaying) AppIcons.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = if (state.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
                                 tint = if (layoutSpec.isCar) AppVisual.Player.VinylHighlight else scheme.onPrimary,
                                 modifier = Modifier.size(layoutSpec.mainIcon),
+                                instant = smooth.navInstant,
                             )
                         }
                         IconButton(
@@ -1650,14 +1645,13 @@ private fun CarSideAction(
                 else scheme.onSurface.copy(alpha = 0.06f)
             ),
     ) {
-        Icon(
-            imageVector = icon,
+        AnimatedTintIcon(
+            icon = icon,
+            active = highlighted && enabled,
+            activeColor = scheme.primary,
+            inactiveColor = if (!enabled) scheme.onSurfaceVariant.copy(alpha = 0.38f)
+            else tint ?: scheme.onSurface,
             contentDescription = description,
-            tint = when {
-                !enabled -> scheme.onSurfaceVariant.copy(alpha = 0.38f)
-                highlighted -> scheme.primary
-                else -> tint ?: scheme.onSurface
-            },
             modifier = Modifier.size(if (m.compact) 24.dp else 30.dp),
         )
     }

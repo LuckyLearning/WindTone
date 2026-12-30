@@ -242,6 +242,10 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
     /** 冷启动：先展示曲库缓存（秒开），再按已选范围后台刷新；未选范围则完全不扫描 */
     private fun loadFromCacheThenScan() {
         scope.launch {
+            // 断点续播不依赖本地曲库：恢复会从数据库队列 / 播放态补齐歌曲，
+            // 纯在线队列、未授权扫描范围、最近 10 分钟内扫描过被节流的冷启动
+            // 都要能接着播上次的队列（2026-12-30 实机反馈：重启后队列没继续播）。
+            playback.restoreQueueIfNeeded()
             val (cached, states) = withContext(Dispatchers.IO) {
                 val rows = db.songStateDao().all()
                 val byId = rows.associateBy { it.songId }
@@ -295,6 +299,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
                     index.rebuild(onlineRows.mapNotNull { it.toSong(stateById[it.id]) })
                 }
                 session.playlists.refreshPlaylists()
+                playback.restoreQueueIfNeeded()
                 return@launch
             }
             scan(auto = true)
@@ -380,6 +385,8 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             if (auto && autoScanCanBeSkipped()) {
                 Log.i(TAG, "自动扫描跳过：距上次扫描不足 ${AUTO_SCAN_MIN_INTERVAL_MS / 60_000} 分钟且曲库指纹未变")
                 _library.update { it.copy(libraryLoaded = true) }
+                // 跳过扫描时也要走一次恢复（例如本地无缓存、队列只有在线曲的冷启动）
+                playback.restoreQueueIfNeeded()
                 return@launch
             }
             if (announce) pushMessage(AppStrings.s(R.string.lib_refresh_starting))

@@ -351,16 +351,20 @@ internal fun OverlayPresetCard(
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                preset.displayName,
+            AnimatedTintText(
+                text = preset.displayName,
+                active = selected,
+                activeColor = scheme.primary,
+                inactiveColor = scheme.onSurface,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = if (selected) scheme.primary else scheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (selected) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selected,
+                enter = checkEnter(),
+                exit = checkExit(),
+            ) {
                 Icon(
                     Icons.Filled.Check,
                     contentDescription = stringResource(R.string.current_preset),

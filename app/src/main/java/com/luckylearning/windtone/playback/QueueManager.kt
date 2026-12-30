@@ -50,6 +50,11 @@ class QueueManager(
         startPositionMs: Long = 0L,
     ) {
         if (queue.isEmpty()) return
+        // 先作废旧队列的异步补链 / 延后任务，避免它们回头改写新队列或把新歌暂停
+        host.beginQueueSwitch()
+        // 立刻掐断上一段声音：setMediaItems 跨 Binder 异步生效（在线曲还要现取直链），
+        // 不先停的话界面已显示新歌、耳朵里还是旧歌。
+        c.stop()
         // 先落定模式再起播：两个协程谁先跑完不确定，否则用户会听到半随机状态。
         // 显式「随机播放」仍走 SHUFFLE；其余起播一律按设置里的默认播放方式落定。
         c.applyPlayMode(if (shuffled) PlayMode.SHUFFLE else host.defaultPlayMode())
@@ -265,6 +270,7 @@ class QueueManager(
             host.postMessage(AppStrings.s(R.string.qm_queue_empty).ifEmpty { "播放队列是空的" })
             return@act
         }
+        host.beginQueueSwitch()
         c.setMediaItems(emptyList(), 0, 0L)
         host.setCurrentQueue(emptyList())
         host.notifyQueueSize(0)
@@ -319,6 +325,8 @@ class QueueManager(
         fun notifyQueueSize(size: Int)
         fun notifyQueueEntries(entries: List<QueueEntry>)
         fun updateProgress(positionMs: Long)
+        /** 起播新队列前作废旧队列的在途异步任务（补链 / 封面 / 歌词等），并递增队列代次 */
+        fun beginQueueSwitch() {}
         fun postMessage(text: String)
         fun persistQueue()
         fun onPlaybackStarted(currentIndex: Int, durationMs: Long, queueSize: Int)

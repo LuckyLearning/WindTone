@@ -78,4 +78,41 @@ class RestorePlanTest {
 
         assertEquals(0L, plan.positionMs)
     }
+
+    @Test
+    fun positionAtTrackEndRestartsCurrentTrackInsteadOfStoppingImmediately() {
+        // 2026-12-30 实机复现：上次进度停在曲尾（甚至比时长多几毫秒），
+        // 恢复后几十毫秒就播完 → 界面摆好队列却没有声音。
+        val state = PlayerStateEntity(currentSongId = 2L, positionMs = 180_050L)
+
+        val plan = planRestore(library, listOf(1L, 2L), state) as RestorePlan.Restore
+
+        assertEquals(1, plan.index)
+        assertEquals("曲尾进度应重置为从头播", 0L, plan.positionMs)
+    }
+
+    @Test
+    fun positionNearTrackEndResetsToZero() {
+        // 距结尾不足 RESTORE_NEAR_END_MS：同样视作已播完
+        val state = PlayerStateEntity(currentSongId = 1L, positionMs = 179_000L)
+
+        val plan = planRestore(library, emptyList(), state) as RestorePlan.Restore
+
+        assertEquals(0L, plan.positionMs)
+    }
+
+    @Test
+    fun positionBeyondTruncatedTailKeepsSavedProgress() {
+        // 离曲尾还远：原样恢复，不能因为夹取过猛把用户进度丢掉
+        val state = PlayerStateEntity(currentSongId = 1L, positionMs = 90_000L)
+
+        val plan = planRestore(library, emptyList(), state) as RestorePlan.Restore
+
+        assertEquals(90_000L, plan.positionMs)
+    }
+
+    @Test
+    fun unknownDurationKeepsSavedPosition() {
+        assertEquals(120_000L, restoredPositionMs(120_000L, 0L))
+    }
 }

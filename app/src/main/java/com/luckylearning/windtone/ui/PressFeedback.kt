@@ -2,7 +2,6 @@ package com.luckylearning.windtone.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.getValue
@@ -15,8 +14,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import com.luckylearning.windtone.ui.theme.AppVisual
 import com.luckylearning.windtone.ui.theme.LocalMotionScale
 import com.luckylearning.windtone.ui.theme.LocalSmoothFlags
+import com.luckylearning.windtone.ui.theme.motionMs
+import com.luckylearning.windtone.ui.theme.motionSpec
 import kotlin.math.hypot
 
 /**
@@ -35,19 +37,26 @@ import kotlin.math.hypot
 internal fun Modifier.pressScale(pressedScale: Float = 0.97f): Modifier = composed {
     // 流畅模式「关闭按压回弹」：直接返回原 Modifier，不挂 pointerInput / graphicsLayer，
     // 连动画状态都不创建。读 CompositionLocal 以支持子开关切换后立即恢复 / 关闭。
-    if (LocalSmoothFlags.current.pressOff) return@composed this
+    val smooth = LocalSmoothFlags.current
+    if (smooth.pressOff) return@composed this
+    val navInstant = smooth.navInstant
     val motionScale = LocalMotionScale.current
     var pressed by remember { mutableStateOf(false) }
     // 滚动取消按压时用 snap 回到 1，不能再走 spring：spring 会在手指已经滑走之后
     // 继续把这一行的图层缩放好几帧，列表开头就像粘在手指上。
     var snapBack by remember { mutableStateOf(false) }
-    // 读 State 而不 `by` 解包：只在 graphicsLayer 阶段读缩放值，按压回弹不触发组合期重组。
+    // 按下 90ms 干脆落位、抬起 180ms 无过冲回弹：苹果式克制手感，反复点按也不拖沓。
+    // 之前 spring(0.6, 420) 有明显回弹超调，快速连点会叠出「抖一下」。
+    // 读 State 而不 `by` 解包：只在 graphicsLayer 阶段读缩放值，按压反馈不触发组合期重组。
+    val instant = navInstant || motionScale <= 0f
     val scale = animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = if (motionScale <= 0f || snapBack) {
+        animationSpec = if (instant || snapBack) {
             snap<Float>()
+        } else if (pressed) {
+            motionSpec<Float>(AppVisual.Motion.TapMs, AppVisual.Motion.Ease)
         } else {
-            spring(dampingRatio = 0.6f, stiffness = 420f)
+            motionSpec<Float>(AppVisual.Motion.FastMs, AppVisual.Motion.Ease)
         },
         label = "pressScale",
     )

@@ -62,13 +62,10 @@ object ParallelDownloadRegistry {
     private var ticker: Job? = null
 
     /**
-     * 统一的「这是哪一首」判据。
-     *
-     * 网盘取 `pan:<fsId>`（dlink 每次签名都不同，不能拿整个 URI 当身份），
-     * 其它在线地址去掉 fragment 后用完整 URI。
+     * 统一的「这是哪一首」判据：在线地址去掉 fragment 后用完整 URI。
      */
     fun keyOf(uri: Uri): String =
-        OnlineMediaCache.panCacheKey(uri) ?: uri.buildUpon().fragment(null).build().toString()
+        uri.buildUpon().fragment(null).build().toString()
 
     fun isActive(): Boolean = active != null
 
@@ -216,7 +213,7 @@ object ParallelDownloadRegistry {
         }
     }
 
-    /** 摘掉只作缓存键的 fragment（阿里云盘 `#ay=` / 历史 `wt=`） */
+    /** 摘掉只作缓存键的 fragment（阿里云盘 `#ay=` / 在线音源 `#lx:`） */
     private fun requestUri(uri: Uri): Uri = uri.buildUpon().fragment(null).build()
 
     /**

@@ -39,7 +39,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -145,12 +144,12 @@ internal fun UpdateDialog(
                     )
                     Spacer(Modifier.height(10.dp))
                     if (update.progress >= 0) {
-                        LinearProgressIndicator(
-                            progress = { update.progress / 100f },
+                        AppLinearProgress(
+                            progress = update.progress / 100f,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        AppLinearProgress(progress = null, modifier = Modifier.fillMaxWidth())
                     }
                     if (update.totalBytes > 0) {
                         Spacer(Modifier.height(6.dp))

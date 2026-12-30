@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -112,7 +111,7 @@ fun DuplicateCleanupScreen(
 
                 when {
                     state.duplicatesScanning -> {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        AppLinearProgress(Modifier.fillMaxWidth())
                         Spacer(Modifier.height(8.dp))
                         Text(
                             stringResource(R.string.dup_scanning),

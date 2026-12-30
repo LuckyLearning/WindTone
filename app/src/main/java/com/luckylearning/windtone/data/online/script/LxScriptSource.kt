@@ -10,7 +10,7 @@ import org.json.JSONObject
  * 把一个脚本声明的 `musicUrl` 能力适配成 [MusicSource]。
  *
  * 注意这里**不实现 search**：洛雪 v2 规范里自定义源只被允许换直链，搜索/歌词/封面
- * 由客户端内置实现承担（见 docs/规划-在线音乐与音源接入.md §2.2.1）。
+ * 由客户端内置实现承担（见 docs/archive/规划-在线音乐与音源接入.md §2.2.1）。
  * 所以本类的 [capabilities] 不含 SEARCH，[search] 也不会被任何搜索入口调用。
  *
  * [OnlineTrack.raw] 是内置搜索结果按洛雪字段名生成的 JSON（songmid / strMediaMid /
