@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.voice
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -7,6 +8,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import com.luckylearning.windtone.BuildConfig
 import com.luckylearning.windtone.MainActivity
 import com.luckylearning.windtone.MusicApp
@@ -90,6 +92,18 @@ object BydVoiceBridge {
     const val EXTRA_ARTIST = "windtone.voice.artist"
     const val EXTRA_RAW_ACTION = "windtone.voice.action"
 
+    /** 这次服务启动是由 startForegroundService 拉起的：服务需在 5 秒内进入前台占位 */
+    const val EXTRA_FOREGROUND = "windtone.voice.fg"
+
+    /** 会拉起/恢复播放的指令：后台必须走 startForegroundService + 前台占位 */
+    private val PLAYBACK_COMMAND_TYPES = setOf(
+        VoiceCommandType.SearchPlay,
+        VoiceCommandType.Play,
+        VoiceCommandType.TogglePlay,
+        VoiceCommandType.PlayFavorite,
+        VoiceCommandType.PlayRandom,
+    )
+
     private const val PKG_AUTOVOICE = "com.byd.autovoice"
     private const val ACTION_FUNCTION_UPDATE = "com.byd.action.FUNCTION_UPDATE"
     private const val ACTION_NOTIFY_STATE = "com.byd.action.NOTIFY_AUTOVOICE_CURRENT_STATE"
@@ -128,34 +142,62 @@ object BydVoiceBridge {
             return
         }
         VoiceDebugLog.append("解析", describe(command))
+        val needsPlayback = command.type in PLAYBACK_COMMAND_TYPES
         val serviceIntent = serviceIntent(app, command)
-        val started = runCatching { app.startService(serviceIntent) }.onFailure {
-            VoiceDebugLog.append("转服务失败", it.message ?: it.javaClass.simpleName)
-        }.isSuccess
+        val started = if (needsPlayback) {
+            // 播放类指令必须走 startForegroundService：服务会立刻进入前台占位，
+            // 否则后台 Media3 起播刷新通知时会被 Android 12+ 拦截（ForegroundServiceStartNotAllowedException）。
+            // 若当前处于后台无豁免（如系统语音广播直接到接收器），下面会抛异常并转透明中转页。
+            serviceIntent.putExtra(EXTRA_FOREGROUND, true)
+            runCatching { ContextCompat.startForegroundService(app, serviceIntent) }.onFailure {
+                VoiceDebugLog.append("转服务失败", it.message ?: it.javaClass.simpleName)
+            }.isSuccess
+        } else {
+            runCatching { app.startService(serviceIntent) }.onFailure {
+                VoiceDebugLog.append("转服务失败", it.message ?: it.javaClass.simpleName)
+            }.isSuccess
+        }
         if (!started) {
+            // 后台接收器直接起前台服务会被系统拦截：改拉透明中转 Activity（类似 startActivity 类语音），
+            // 让应用短暂处于前台，再由 Activity 合法地 startForegroundService。
+            if (needsPlayback && context !is Activity) {
+                val relay = Intent(app, BydVoiceRelayActivity::class.java)
+                relay.action = action
+                if (extras != null) relay.putExtras(extras)
+                relay.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (runCatching { app.startActivity(relay) }.isSuccess) {
+                    VoiceDebugLog.append("中转页", "后台无法起前台服务，交由透明页处理")
+                    return
+                }
+            }
             // 直接执行兜底：引擎仍会通过 MediaController 拉起 PlaybackService
             executeCommand(app, command)
         }
     }
 
     /** 由 [PlaybackService.onStartCommand] 调用：在服务进程内执行已经解析好的指令。 */
-    fun executeServiceIntent(context: Context, intent: Intent) {
+    fun executeServiceIntent(context: Context, intent: Intent, onDone: (() -> Unit)? = null) {
         val command = commandFromIntent(intent)
         if (command == null) {
             VoiceDebugLog.append("忽略", "服务收到的语音指令缺少有效类型")
+            onDone?.invoke()
             return
         }
-        executeCommand(context.applicationContext, command)
+        executeCommand(context.applicationContext, command, onDone)
     }
 
-    private fun executeCommand(app: Context, command: VoiceCommand) {
+    private fun executeCommand(app: Context, command: VoiceCommand, onDone: (() -> Unit)? = null) {
         scope.launch {
-            runCatching {
-                val musicApp = app as? MusicApp ?: return@runCatching
-                executorFor(musicApp).execute(command)
-            }.onFailure {
-                VoiceDebugLog.append("执行失败", it.message ?: it.javaClass.simpleName)
-                diag("执行失败 ${it.javaClass.simpleName}")
+            try {
+                runCatching {
+                    val musicApp = app as? MusicApp ?: return@runCatching
+                    executorFor(musicApp).execute(command)
+                }.onFailure {
+                    VoiceDebugLog.append("执行失败", it.message ?: it.javaClass.simpleName)
+                    diag("执行失败 ${it.javaClass.simpleName}")
+                }
+            } finally {
+                onDone?.invoke()
             }
         }
     }

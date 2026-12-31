@@ -1,12 +1,24 @@
 package com.luckylearning.windtone.playback
 
+import android.app.ActivityManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import com.luckylearning.windtone.data.BootStatus
 import com.luckylearning.windtone.data.CoverRepository
+import java.lang.ref.WeakReference
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -17,9 +29,11 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
@@ -50,6 +64,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -81,6 +96,27 @@ class PlaybackService : MediaLibraryService() {
 
     private var mediaSession: MediaLibrarySession? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * 后台被拉起（开机 / 语音）时临时占据前台通知的类型。
+     *
+     * 这类入口在后台调了 startForegroundService：系统要求 5 秒内 startForeground，
+     * 且之后 Media3 再调 startForegroundService 时应用必须已经在前台服务状态，
+     * 否则 Android 12+ 会抛 ForegroundServiceStartNotAllowedException。
+     * 先用与 Media3 同 id/同渠道的「正在准备播放…」占位通知进入前台，
+     * 真正起播后由 Media3 的通知无缝顶替（[PlaceholderKind.NONE]）。
+     */
+    private enum class PlaceholderKind { NONE, BOOT, VOICE, NOTIFY }
+    private var placeholderKind = PlaceholderKind.NONE
+    private var placeholderWatchJob: Job? = null
+
+    /**
+     * 服务当前是否处于前台（占位通知或 Media3 的媒体通知在前台）。
+     *
+     * 只用来决定要不要在通知刷新前抢先进入前台：Media3 1.4.1 在异步通知回调里
+     * 直接调 `startForegroundService` 且没有 try/catch（见 [onUpdateNotification] 注释）。
+     */
+    private var serviceInForeground = false
 
     /** 收藏按钮刷新序号：后一次查询回来时丢弃先发出、后返回的旧结果。 */
     private var favoriteSerial = 0
@@ -135,6 +171,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        activeService = WeakReference(this)
 
         // E1 Soft EQ + #9 stereo balance: see PlaybackAudioProcessors (B2/B3 isActive unload).
         val renderersFactory = object : DefaultRenderersFactory(this) {
@@ -224,6 +261,12 @@ class PlaybackService : MediaLibraryService() {
 
         // H4：通知栏第二行优先显示 MediaMetadata.description（当前歌词）
         setMediaNotificationProvider(LyricMediaNotificationProvider(this))
+        // Media3 同步路径的后台前台服务限制会被 MediaSessionService 自己 catch 后走这里。
+        setListener(object : MediaSessionService.Listener {
+            override fun onForegroundServiceStartNotAllowedException() {
+                onForegroundStartBlocked("媒体会话", null)
+            }
+        })
 
         val session = MediaLibrarySession.Builder(this, player, LibraryCallback())
             .setSessionActivity(sessionActivity)
@@ -265,7 +308,44 @@ class PlaybackService : MediaLibraryService() {
                 MuteAutoPauseController.isAwaitingUnmute ||
                 AudioFocusController.isFocusHeldWhilePaused)
         if (waiting && !startInForegroundRequired) DiagLog.log("FOCUS", "等待续播或暂停保留焦点，保留前台播放服务")
-        super.onUpdateNotification(session, startInForegroundRequired || waiting)
+        val wantForeground = startInForegroundRequired || waiting
+        if (wantForeground && !serviceInForeground && !isAppInForeground()) {
+            // Media3 收到播放请求后，会在通知刷新里异步调用 startForegroundService
+            // （MediaNotificationManager.updateNotification → mainExecutor.execute），
+            // 这条异步路径没有 try/catch，Android 12+ 后台被拒时会直接崩主线程
+            // （用户截图里的 ForegroundServiceStartNotAllowedException）。
+            // 抢在它之前自己进入前台：成功则 Media3 随后的调用被允许（服务已在前台）；
+            // 失败说明系统明确不让后台起前台服务，就同步暂停并只让 Media3 发普通通知（不碰前台）。
+            if (!ensurePlaceholderForeground()) {
+                handleForegroundBlocked("通知刷新")
+                try {
+                    super.onUpdateNotification(session, false)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "降级通知刷新失败", t)
+                }
+                return
+            }
+            if (placeholderKind == PlaceholderKind.NONE) {
+                placeholderKind = PlaceholderKind.NOTIFY
+                startPlaceholderWatch()
+            }
+        }
+        if (wantForeground) {
+            serviceInForeground = true
+        } else if (session === mediaSession) {
+            // 暂停 / 清空队列后 Media3 会 stopForeground，同步把标记清掉
+            serviceInForeground = false
+        }
+        super.onUpdateNotification(session, wantForeground)
+    }
+
+    /** 是否有可见界面（有界面时应用处于前台，后台 FGS 启动限制不适用）。 */
+    private fun isAppInForeground(): Boolean {
+        val am = getSystemService(ActivityManager::class.java) ?: return true
+        val importance = runCatching {
+            am.runningAppProcesses?.firstOrNull { it.pid == Process.myPid() }?.importance
+        }.getOrNull() ?: return true
+        return importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
     }
 
     // ================================================================ 浏览树
@@ -577,6 +657,11 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         BydVoiceBridge.onServiceDestroyed()
+        if (activeService?.get() === this) activeService = null
+        placeholderKind = PlaceholderKind.NONE
+        placeholderWatchJob?.cancel()
+        placeholderWatchJob = null
+        serviceInForeground = false
         favoriteWatch?.cancel()
         runCatching { (application as com.luckylearning.windtone.MusicApp).container.playback.flushPendingListen() }
         AudioFx.release()
@@ -605,21 +690,194 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * 进前台占位：用与 Media3 相同的通知 id / 渠道贴一条「正在准备播放…」。
+     *
+     * 开机后台起播 / 语音点歌这类入口由 `startForegroundService` 拉起：
+     * ① 系统要求 5 秒内调用 `startForeground`；
+     * ② Media3 真正起播刷新通知时会再次调 `startForegroundService`，此时若服务还不是前台，
+     *    Android 12+ 会直接抛 `ForegroundServiceStartNotAllowedException`（用户看到报错框）。
+     * 先合法进入前台，Media3 随后的调用就被系统允许，通知也会按同 id 顶替占位通知。
+     *
+     * @return 是否成功进入前台；失败时调用方必须尽快 `stopSelf()`，避免 5 秒超时 ANR。
+     */
+    private fun ensurePlaceholderForeground(): Boolean = try {
+        ensurePlaceholderChannel()
+        val contentIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = NotificationCompat.Builder(
+            this,
+            DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID,
+        )
+            .setSmallIcon(R.drawable.ic_widget_music)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.playback_preparing))
+            .setContentIntent(contentIntent)
+            .setOngoing(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+        val id = DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } else {
+            startForeground(id, notification)
+        }
+        serviceInForeground = true
+        true
+    } catch (t: Throwable) {
+        Log.w(TAG, "进入前台占位通知失败", t)
+        DiagLog.log("PLAYBACK", "进入前台占位通知失败：${t.javaClass.simpleName}")
+        false
+    }
+
+    /** 与 Media3 默认媒体通知同 id 的渠道必须先建出来，否则 startForeground 会因渠道缺失被拒。 */
+    private fun ensurePlaceholderChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID) != null) return
+        nm.createNotificationChannel(
+            NotificationChannel(
+                DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID,
+                getString(R.string.notif_channel_name),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = getString(R.string.notif_channel_desc)
+            },
+        )
+    }
+
+    /**
+     * 占位通知看护：一旦 Media3 已经接管前台通知（isPlaybackOngoing 且真的在播）就交还；
+     * 超过时限仍未起播（例如语音没找到歌、开机队列为空）就撤掉占位通知并退出前台。
+     */
+    private fun startPlaceholderWatch() {
+        placeholderWatchJob?.cancel()
+        placeholderWatchJob = scope.launch {
+            val startedAt = SystemClock.elapsedRealtime()
+            while (placeholderKind != PlaceholderKind.NONE) {
+                val p = PlayerHandle.player
+                val playing = p != null && (p.playWhenReady || p.isPlaying)
+                if (isPlaybackOngoing() && playing) {
+                    placeholderKind = PlaceholderKind.NONE
+                    break
+                }
+                val timeout = when (placeholderKind) {
+                    PlaceholderKind.BOOT -> BOOT_PLACEHOLDER_TIMEOUT_MS
+                    PlaceholderKind.VOICE -> VOICE_PLACEHOLDER_TIMEOUT_MS
+                    else -> NOTIFY_PLACEHOLDER_TIMEOUT_MS
+                }
+                if (SystemClock.elapsedRealtime() - startedAt >= timeout) {
+                    cleanupPlaceholder(stopSelfIfIdle = true)
+                    break
+                }
+                delay(250L)
+            }
+        }
+    }
+
+    private fun cleanupPlaceholder(stopSelfIfIdle: Boolean) {
+        if (placeholderKind == PlaceholderKind.NONE) return
+        placeholderKind = PlaceholderKind.NONE
+        serviceInForeground = false
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        if (stopSelfIfIdle && !isPlaybackOngoing()) {
+            val p = PlayerHandle.player
+            if (p == null || (!p.playWhenReady && !p.isPlaying)) stopSelf()
+        }
+    }
+
+    /**
+     * 后台不允许进入前台时的统一降级：撤掉占位并**同步**暂停播放器。
+     *
+     * 同步暂停很重要：Media3 已经排队了一个异步 `startForeground` 任务（mainExecutor），
+     * 必须先把 playWhenReady 置 false，让它在执行时走到「普通通知」分支，不再尝试进前台。
+     */
+    private fun handleForegroundBlocked(source: String) {
+        Log.w(TAG, "系统不允许后台启动前台服务（$source），暂停播放以避免崩溃")
+        DiagLog.log("PLAYBACK", "后台启动前台服务受限（$source），已暂停播放")
+        serviceInForeground = false
+        val p = PlayerHandle.player
+        if (p != null && (p.playWhenReady || p.isPlaying)) runCatching { p.pause() }
+        if (placeholderKind != PlaceholderKind.NONE) cleanupPlaceholder(stopSelfIfIdle = true)
+    }
+
+    private fun handleBootPlaybackFinished(success: Boolean) {
+        if (placeholderKind != PlaceholderKind.BOOT) return
+        if (success) {
+            // 给 Media3 刷新通知留一点时间；确认它已接管后清掉占位标记
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (placeholderKind == PlaceholderKind.BOOT && isPlaybackOngoing()) {
+                    placeholderKind = PlaceholderKind.NONE
+                }
+            }, 500L)
+        } else {
+            cleanupPlaceholder(stopSelfIfIdle = true)
+        }
+    }
+
+    /** 语音指令执行完（可能没找到歌）：给起播留一点反应时间，仍没播就撤掉占位通知。 */
+    private fun onVoiceCommandFinished() {
+        if (placeholderKind != PlaceholderKind.VOICE) return
+        scope.launch {
+            delay(VOICE_POST_COMMAND_GRACE_MS)
+            if (placeholderKind != PlaceholderKind.VOICE) return@launch
+            val p = PlayerHandle.player
+            val active = p != null && (p.playWhenReady || p.isPlaying)
+            if (!isPlaybackOngoing() && !active) cleanupPlaceholder(stopSelfIfIdle = true)
+        }
+    }
+
+    /**
      * 开机广播专用的动作（v1.1.24）：后台恢复上次队列并起播，不涉及任何界面。
      *
      * 为什么走 `onStartCommand` 而不是在 Receiver 里直接操作播放器：
      * Receiver 的存活时间只有 10 秒且没有保活，恢复队列要读数据库、建 MediaController；
      * 交给服务做，链路与「用户在界面上点播放」完全一致，出问题也只在同一处。
+     *
+     * 两个后台入口（开机 / 语音）都先立刻进入前台占位，避免 Media3 起播时被系统拦截崩溃。
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == BydVoiceBridge.ACTION_BYD_VOICE) {
-            runCatching { BydVoiceBridge.executeServiceIntent(this, intent) }
-                .onFailure { Log.w(TAG, "车机语音指令执行失败", it) }
+            val needPlaceholder = intent.getBooleanExtra(BydVoiceBridge.EXTRA_FOREGROUND, false) &&
+                !isPlaybackOngoing()
+            if (needPlaceholder) {
+                if (!ensurePlaceholderForeground()) {
+                    DiagLog.log("PLAYBACK", "语音起播：系统限制后台启动前台服务，已放弃本次起播")
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                placeholderKind = PlaceholderKind.VOICE
+                startPlaceholderWatch()
+            }
+            runCatching {
+                BydVoiceBridge.executeServiceIntent(this, intent) { onVoiceCommandFinished() }
+            }.onFailure { Log.w(TAG, "车机语音指令执行失败", it) }
         }
         if (intent?.action == ACTION_AUTOPLAY) {
-            runCatching {
-                (application as MusicApp).container.playback.startPlaybackInBackground()
-            }.onFailure { Log.w(TAG, "开机后台播放启动失败", it) }
+            if (isPlaybackOngoing()) {
+                // 已经是前台（Media3 通知在）就无需占位，直接恢复
+                runCatching {
+                    (application as MusicApp).container.playback.startPlaybackInBackground()
+                }.onFailure { Log.w(TAG, "开机后台播放启动失败", it) }
+            } else {
+                if (!ensurePlaceholderForeground()) {
+                    BootStatus.markResult(this, false, "系统限制后台启动前台服务")
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                placeholderKind = PlaceholderKind.BOOT
+                startPlaceholderWatch()
+                runCatching {
+                    (application as MusicApp).container.playback.startPlaybackInBackground()
+                }.onFailure { Log.w(TAG, "开机后台播放启动失败", it) }
+            }
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -644,5 +902,53 @@ class PlaybackService : MediaLibraryService() {
 
         /** 开机后台起播（见 [onStartCommand]） */
         const val ACTION_AUTOPLAY = "com.luckylearning.windtone.action.AUTOPLAY"
+
+        /** 开机恢复最长等多久（0s/4s/10s 三次重试 + 起播确认，留出余量） */
+        private const val BOOT_PLACEHOLDER_TIMEOUT_MS = 25_000L
+
+        /** 语音点歌含在线搜索，给足时间；正常起播后由 Media3 接管立即结束占位 */
+        private const val VOICE_PLACEHOLDER_TIMEOUT_MS = 20_000L
+
+        /** 语音指令执行完（executor 返回）后，引擎异步起播还需要一点时间 */
+        private const val VOICE_POST_COMMAND_GRACE_MS = 5_000L
+
+        /** 通知刷新驱动的前台占位：秒级内就该被 Media3 的正式通知顶替，超时即撤 */
+        private const val NOTIFY_PLACEHOLDER_TIMEOUT_MS = 15_000L
+
+        @Volatile
+        private var activeService: WeakReference<PlaybackService>? = null
+
+        /**
+         * 后台无法启动前台服务（Android 12+ 的 FGS 启动限制）时的统一降级。
+         *
+         * 由三处调用：
+         *  - [LyricMediaNotificationProvider] 的异步通知回调（Media3 1.4.1 这里没 catch，会直接崩主线程）；
+         *  - [MediaSessionService.Listener.onForegroundServiceStartNotAllowedException]（同步路径，Media3 已 catch）；
+         *  - [PlaybackService.onUpdateNotification] 里抢先进入前台失败（覆盖 Media3 内部
+         *    `mainExecutor.execute` 的异步 startForeground 路径）。
+         *
+         * 既然系统不允许在后台把播放服务顶到前台，就不能硬播：立刻把播放器停回暂停态，
+         * 避免「没通知、没前台服务却还在出声」然后被系统杀掉，也绝不弹崩溃框。
+         * 用户重新打开应用后处于前台，再点播放即可正常起播。
+         */
+        internal fun onForegroundStartBlocked(source: String, error: Throwable?) {
+            Log.w(TAG, "系统不允许后台启动前台服务（$source），暂停播放以避免崩溃", error)
+            Handler(Looper.getMainLooper()).post {
+                val svc = activeService?.get()
+                if (svc != null) {
+                    svc.handleForegroundBlocked(source)
+                    return@post
+                }
+                DiagLog.log("PLAYBACK", "后台启动前台服务受限（$source），已暂停播放")
+                val p = PlayerHandle.player ?: return@post
+                if (p.playWhenReady || p.isPlaying) runCatching { p.pause() }
+            }
+        }
+
+        /** [PlaybackEngine.startPlaybackInBackground] 结束时回调：成功交还占位、失败撤掉占位。 */
+        internal fun onBootPlaybackFinished(success: Boolean) {
+            val svc = activeService?.get() ?: return
+            Handler(Looper.getMainLooper()).post { svc.handleBootPlaybackFinished(success) }
+        }
     }
 }

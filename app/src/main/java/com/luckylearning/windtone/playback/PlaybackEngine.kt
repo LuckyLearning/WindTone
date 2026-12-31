@@ -1069,12 +1069,14 @@ class PlaybackEngine(
                         if (attempt > 0) "第 ${attempt + 1} 次尝试成功" else "",
                     ).filter { it.isNotBlank() }.joinToString("；")
                     BootStatus.markResult(app, true, note)
+                    PlaybackService.onBootPlaybackFinished(true)
                     return@launch
                 }
                 lastReason = result.failure
                 Log.i(TAG, "开机后台播放：第 ${attempt + 1} 次未成功（${result.failure}）")
             }
             BootStatus.markResult(app, false, lastReason)
+            PlaybackService.onBootPlaybackFinished(false)
         }
     }
 

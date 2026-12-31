@@ -751,6 +751,7 @@
     <!-- 通知渠道 -->
     <string name="notif_channel_name">音乐播放</string>
     <string name="notif_channel_desc">播放控制与当前曲目信息</string>
+    <string name="playback_preparing">正在准备播放…</string>
 
     <!-- Debt 2026-10-25: lyrics empty + Aliyun chrome -->
     <string name="lyrics_none">暂无歌词</string>
