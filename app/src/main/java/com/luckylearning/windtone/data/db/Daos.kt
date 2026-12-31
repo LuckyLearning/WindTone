@@ -141,6 +141,13 @@ interface SongDao {
     suspend fun updateAll(rows: List<SongEntity>)
 
     /**
+     * 只更新一行的 `lrcUri`（本地曲目匹配下载歌词后回写）。
+     * 不走 [update] 整行覆盖：那条路会把用户的标签覆盖 / 同目录扫描时刚写入的其它列带回旧值。
+     */
+    @Query("UPDATE songs SET lrcUri = :lrcUri WHERE id = :id")
+    suspend fun updateLrcUri(id: Long, lrcUri: String?)
+
+    /**
      * 本轮扫描没有见到的歌：置为「暂不可见」而不是删除。
      * 收藏 / 歌单 / 播放统计因此全部保留，文件回来后自动恢复。
      * 已被用户排除（[SongEntity.excluded]）的行跳过——否则它们会被误标成「文件不见了」。

@@ -114,6 +114,7 @@
     <string name="lib_import_folder">导入音乐目录…</string>
     <string name="lib_grant_audio_permission">授予音频读取权限</string>
     <string name="lib_rematch_lyrics">重新匹配 .lrc 歌词</string>
+    <string name="lib_download_lyrics">匹配下载歌词</string>
     <string name="lib_deep_scan_on">深度扫描：已开启（点击管理）</string>
     <string name="lib_deep_scan_off">所有文件访问权限（深度扫描）</string>
     <string name="lib_listening_report">收听报告</string>
@@ -1975,6 +1976,13 @@
     <string name="fc_removed_one">已移除目录「%1$s」</string>
     <string name="fc_rematching_lyrics">正在重新匹配歌词…</string>
     <string name="fc_rematched_lyrics">已重新匹配歌词文件：%1$d 首</string>
+    <string name="fc_matching_lyrics">正在匹配下载歌词…</string>
+    <string name="fc_matching_lyrics_progress">正在匹配下载歌词 %1$d/%2$d…</string>
+    <string name="fc_matching_lyrics_busy">正在匹配下载歌词，请稍候…</string>
+    <string name="fc_matched_lyrics_saved">已匹配下载歌词 %1$d 首</string>
+    <string name="fc_matched_lyrics_app_only">，其中 %1$d 首无文件写入权限，仅保存在应用内</string>
+    <string name="fc_matched_lyrics_none_targets">没有需要匹配歌词的本地歌曲</string>
+    <string name="fc_matched_lyrics_no_result">没有找到可匹配的歌词</string>
     <string name="fc_no_audio_perm">没有读取音频的权限</string>
     <string name="fc_no_audio_perm_next">点「选择音乐目录」用文件选择器授权指定文件夹，或到系统设置授予音频权限</string>
     <string name="fc_removed_group_empty">已移除「%1$s」，导入目录已清空，请重新选择扫描范围</string>

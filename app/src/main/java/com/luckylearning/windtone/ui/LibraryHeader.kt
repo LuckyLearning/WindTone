@@ -167,6 +167,8 @@ internal fun LibraryHeader(
     onImportFolder: () -> Unit,
     onRescan: () -> Unit,
     onRefreshLyrics: () -> Unit,
+    /** 为缺少歌词的本地扫描歌曲在线匹配并下载同名 `.lrc` */
+    onDownloadLyrics: () -> Unit = {},
     onDeepScan: () -> Unit,
     /** 切换浏览视图（歌曲 / 专辑 / 歌手 / 流派 / 年份 / 文件夹） */
     onSelectView: (LibraryView) -> Unit,
@@ -361,6 +363,7 @@ internal fun LibraryHeader(
                         onImportFolder = onImportFolder,
                         onRequestPermission = onRequestPermission,
                         onRefreshLyrics = onRefreshLyrics,
+                        onDownloadLyrics = onDownloadLyrics,
                         onDeepScan = onDeepScan,
                         onOpenReport = onOpenReport,
                     ),

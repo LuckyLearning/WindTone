@@ -19,6 +19,8 @@ interface FolderActions {
     fun folderUris(): List<String>
     fun removeFolderScanResults(group: GroupInfo)
     fun refreshLyrics()
+    /** 为缺少歌词的本地扫描歌曲在线匹配并下载同目录同名 `.lrc` */
+    fun downloadLyrics()
     fun deepScanSettingsIntent(): Intent?
     fun notifyScanPermissionDenied()
     fun updateDeepScanFlag()

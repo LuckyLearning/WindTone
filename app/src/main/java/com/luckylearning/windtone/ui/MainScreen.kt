@@ -1294,6 +1294,7 @@ fun MainScreen(
                     onImportFolder = importFolder,
                     onRequestPermission = { permissionLauncher.launch(arrayOf(audioPermission)) },
                     onRefreshLyrics = lib::refreshLyrics,
+                    onDownloadLyrics = lib::downloadLyrics,
                     onDeepScan = { lib.deepScanSettingsIntent()?.let { context.startActivity(it) } },
                     onOpenReport = { showReport = true },
                 )

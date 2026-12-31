@@ -146,6 +146,7 @@ internal fun AdaptiveHeader(
             onImportFolder = tools.onImportFolder,
             onRescan = tools.onRescan,
             onRefreshLyrics = tools.onRefreshLyrics,
+            onDownloadLyrics = tools.onDownloadLyrics,
             onDeepScan = tools.onDeepScan,
             onSelectView = onSelectView,
             onSubmitSearch = onSubmitSearch,

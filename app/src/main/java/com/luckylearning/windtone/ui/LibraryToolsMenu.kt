@@ -28,6 +28,8 @@ internal data class LibraryToolsActions(
     val onImportFolder: () -> Unit,
     val onRequestPermission: () -> Unit,
     val onRefreshLyrics: () -> Unit,
+    /** 为缺少歌词的本地扫描歌曲在线匹配并下载同目录同名 `.lrc` */
+    val onDownloadLyrics: () -> Unit = {},
     val onDeepScan: () -> Unit,
     val onOpenReport: () -> Unit,
 )
@@ -91,6 +93,10 @@ internal fun LibraryToolsMenu(
         DropdownMenuItem(
             text = { Text(stringResource(R.string.lib_rematch_lyrics)) },
             onClick = { onDismiss(); actions.onRefreshLyrics() },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.lib_download_lyrics)) },
+            onClick = { onDismiss(); actions.onDownloadLyrics() },
         )
         DropdownMenuItem(
             text = {

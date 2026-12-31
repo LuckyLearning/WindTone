@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import com.luckylearning.windtone.data.CoverRepository
+import com.luckylearning.windtone.data.LocalLyricsMatcher
 import com.luckylearning.windtone.data.ScanScope
 import com.luckylearning.windtone.data.db.FolderEntity
 import com.luckylearning.windtone.data.docIdFullPath
@@ -17,7 +18,12 @@ import com.luckylearning.windtone.data.treeDisplayName
 import com.luckylearning.windtone.state.FolderItem
 import com.luckylearning.windtone.state.GroupInfo
 import com.luckylearning.windtone.state.LibraryView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -299,6 +305,141 @@ internal class FolderController(private val session: LibrarySession) : FolderAct
 
     private data class Quad4<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
+    /** 正在跑的「匹配下载歌词」任务：重复点菜单时不并发跑两份（歌词接口限流敏感） */
+    private var lyricsMatchJob: Job? = null
+
+    /**
+     * 为缺少歌词文件的本地扫描歌曲在线匹配并下载同目录同名 `.lrc`。
+     *
+     * 1. 先认领目录里已有的同名 `.lrc`（用户自己放进来的，不必联网）；
+     * 2. 其余 `lrcUri == null` 的本地曲按歌名 + 歌手走 [LocalLyricsMatcher.matchAndSave]，
+     *    每批并发 [LYRICS_MATCH_BATCH] 首，成功后回写 `Song.lrcUri` 与数据库；
+     * 3. 写不了同目录文件的媒体库曲目（未授予「所有文件访问权限」）退而保存在应用内，
+     *    播放页仍能显示歌词。
+     */
+    override fun downloadLyrics() {
+        if (lyricsMatchJob?.isActive == true) {
+            pushMessage(AppStrings.s(R.string.fc_matching_lyrics_busy).ifEmpty { "正在匹配下载歌词，请稍候…" })
+            return
+        }
+        lyricsMatchJob = scope.launch {
+            try {
+                runDownloadLyrics()
+            } catch (e: CancellationException) {
+                _library.update { it.copy(statusText = "") }
+                throw e
+            }
+        }
+    }
+
+    private suspend fun runDownloadLyrics() {
+        _library.update {
+            it.copy(statusText = AppStrings.s(R.string.fc_matching_lyrics).ifEmpty { "正在匹配下载歌词…" })
+        }
+        val snapshot = _library.value.songs
+        if (snapshot.isEmpty()) {
+            _library.update { it.copy(statusText = "") }
+            pushMessage(AppStrings.s(R.string.fc_matched_lyrics_none_targets).ifEmpty { "没有需要匹配歌词的本地歌曲" })
+            return
+        }
+        // 1) 先认领目录里已经存在的同名 .lrc（用户自己放的歌词，不必联网）
+        val sidecarByKey: Map<String, Uri> = withContext(Dispatchers.Default) {
+            repository.refreshSidecarLyrics(snapshot)
+                .mapNotNull { s -> s.lrcUri?.let { s.stableKey to it } }
+                .toMap()
+        }
+        val targets = snapshot.filter { it.isLocalFile && it.lrcUri == null && it.title.isNotBlank() }
+        if (targets.isEmpty()) {
+            finishLyricsMatch(sidecarByKey, emptyMap(), savedCount = 0, inAppCount = 0, targetCount = 0)
+            return
+        }
+
+        val updatedByKey = HashMap<String, Song>()
+        var savedCount = 0
+        var inAppCount = 0
+        var batchDone = 0
+        for (chunk in targets.chunked(LYRICS_MATCH_BATCH)) {
+            _library.update {
+                it.copy(
+                    statusText = AppStrings.s(R.string.fc_matching_lyrics_progress, batchDone, targets.size)
+                        .ifEmpty { "正在匹配下载歌词 $batchDone/${targets.size}…" },
+                )
+            }
+            val outcomes = withContext(Dispatchers.IO) {
+                coroutineScope {
+                    chunk.map { song -> async { song to LocalLyricsMatcher.matchAndSave(app, song) } }.awaitAll()
+                }.also { list ->
+                    val dao = db.songDao()
+                    for ((song, result) in list) {
+                        if (result is LocalLyricsMatcher.Result.FileSaved && song.dbId != 0L) {
+                            runCatching { dao.updateLrcUri(song.dbId, result.lrcUri.toString()) }
+                                .onFailure { Log.w(TAG, "回写歌词 URI 失败：${song.displayName}", it) }
+                        }
+                    }
+                }
+            }
+            for ((song, result) in outcomes) {
+                when (result) {
+                    is LocalLyricsMatcher.Result.FileSaved -> {
+                        updatedByKey[song.stableKey] = song.copy(lrcUri = result.lrcUri)
+                        savedCount++
+                    }
+                    LocalLyricsMatcher.Result.InAppSaved -> {
+                        savedCount++
+                        inAppCount++
+                    }
+                    LocalLyricsMatcher.Result.NoLyrics -> Unit
+                }
+            }
+            batchDone = minOf(batchDone + chunk.size, targets.size)
+        }
+        finishLyricsMatch(sidecarByKey, updatedByKey, savedCount, inAppCount, targets.size)
+    }
+
+    private suspend fun finishLyricsMatch(
+        sidecarByKey: Map<String, Uri>,
+        updatedByKey: Map<String, Song>,
+        savedCount: Int,
+        inAppCount: Int,
+        targetCount: Int,
+    ) {
+        val query = _library.value.query
+        // 合并到最新的曲库快照上：匹配期间用户可能已重扫 / 切视图，不能拿开始时那份旧列表覆盖
+        val merged = _library.value.songs.map { song ->
+            updatedByKey[song.stableKey]
+                ?: sidecarByKey[song.stableKey]?.let { uri -> if (song.lrcUri == null) song.copy(lrcUri = uri) else song }
+                ?: song
+        }
+        val (visible, letters) = withContext(Dispatchers.Default) {
+            val vis = session.core.searchSongs(merged, query)
+            vis to session.core.buildLetterIndex(vis)
+        }
+        playback.setLibrarySongs(merged)
+        _library.update {
+            it.copy(
+                songs = merged,
+                visible = visible,
+                letterIndex = letters,
+                lyricsCount = merged.count { s -> s.lrcUri != null },
+                statusText = "",
+            )
+        }
+        val message = when {
+            savedCount > 0 -> buildString {
+                append(AppStrings.s(R.string.fc_matched_lyrics_saved, savedCount).ifEmpty { "已匹配下载歌词 $savedCount 首" })
+                if (inAppCount > 0) {
+                    append(
+                        AppStrings.s(R.string.fc_matched_lyrics_app_only, inAppCount)
+                            .ifEmpty { "，其中 $inAppCount 首无文件写入权限，仅保存在应用内" },
+                    )
+                }
+            }
+            targetCount == 0 -> AppStrings.s(R.string.fc_matched_lyrics_none_targets).ifEmpty { "没有需要匹配歌词的本地歌曲" }
+            else -> AppStrings.s(R.string.fc_matched_lyrics_no_result).ifEmpty { "没有找到可匹配的歌词" }
+        }
+        pushMessage(message)
+    }
+
     override fun deepScanSettingsIntent(): Intent? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
@@ -396,5 +537,8 @@ internal class FolderController(private val session: LibrarySession) : FolderAct
 
     companion object {
         private const val TAG = "LibraryViewModel"
+
+        /** 匹配下载歌词的并发批大小：歌词接口对突发请求敏感，3 首一批兼顾速度与限流 */
+        private const val LYRICS_MATCH_BATCH = 3
     }
 }
