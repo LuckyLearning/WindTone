@@ -340,7 +340,7 @@ internal class FolderController(private val session: LibrarySession) : FolderAct
     private fun maybeGuideLyricsWritePermission() {
         val songs = _library.value.songs
         val sdk = Build.VERSION.SDK_INT
-        val allFiles = sdk >= Build.VERSION_CODES.R &&
+        val allFiles = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
             runCatching { android.os.Environment.isExternalStorageManager() }.getOrDefault(false)
         if (com.luckylearning.windtone.data.LocalLyricsWritePolicy.needsAllFilesPrompt(songs, sdk, allFiles)) {
             pushMessage(
