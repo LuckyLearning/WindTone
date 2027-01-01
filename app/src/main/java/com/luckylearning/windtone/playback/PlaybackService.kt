@@ -492,6 +492,46 @@ class PlaybackService : MediaLibraryService() {
                 safePos,
             )
         }
+
+        /**
+         * 系统 / 蓝牙 / 车机媒体键在服务被杀或设备重启后请求续播。
+         * 必须交回整队列，否则上一首 / 下一首无处可去。
+         * Media3 1.4.1 的回调没有 isForPlayback 参数；交回队列后由系统决定是否起播。
+         */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+            scope.launch {
+                try {
+                    val engine = (application as MusicApp).container.playback
+                    val playlist = engine.loadResumptionPlaylist()
+                    if (playlist == null || playlist.items.isEmpty()) {
+                        future.setException(UnsupportedOperationException("没有可恢复的播放队列"))
+                        return@launch
+                    }
+                    val exo = mediaSession.player
+                    exo.shuffleModeEnabled = playlist.shuffle
+                    exo.repeatMode = playlist.repeatMode
+                    future.set(
+                        MediaSession.MediaItemsWithStartPosition(
+                            playlist.items,
+                            playlist.startIndex,
+                            playlist.startPositionMs,
+                        ),
+                    )
+                    engine.restoreQueueIfNeeded()
+                } catch (t: CancellationException) {
+                    future.cancel(false)
+                    throw t
+                } catch (t: Throwable) {
+                    Log.w(TAG, "系统媒体恢复失败", t)
+                    future.setException(t)
+                }
+            }
+            return future
+        }
     }
 
     /**
@@ -648,6 +688,7 @@ class PlaybackService : MediaLibraryService() {
         // 用户划掉任务前先结算累计收听时长：ticker 每 30 秒才落库，
         // 不等这一步就销毁服务会永久丢掉最后一段（报告曲线偏短）。
         runCatching { (application as com.luckylearning.windtone.MusicApp).container.playback.flushPendingListen() }
+        runCatching { (application as com.luckylearning.windtone.MusicApp).container.playback.persistPlaybackNow() }
         val player = mediaSession?.player
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
             AudioFocusController.cancelPendingResume("移除任务")
@@ -664,6 +705,7 @@ class PlaybackService : MediaLibraryService() {
         serviceInForeground = false
         favoriteWatch?.cancel()
         runCatching { (application as com.luckylearning.windtone.MusicApp).container.playback.flushPendingListen() }
+        runCatching { (application as com.luckylearning.windtone.MusicApp).container.playback.persistPlaybackNow() }
         AudioFx.release()
         TrackVolume.release()
         AudioFocusController.release()

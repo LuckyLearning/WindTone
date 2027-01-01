@@ -146,6 +146,14 @@ class PlaybackStoreTest {
     }
 
     @Test
+    fun restoreLookupKeepsSoftDeletedLocalSongs() = runBlocking {
+        val id = db.songDao().insert(SongEntity(uri = "u-miss", source = "FOLDER", title = "暂隐", missingSince = 9L))
+        assertTrue(store.loadSongsByIds(listOf(id)).isEmpty())
+        val restored = store.loadSongsByIdsForRestore(listOf(id))
+        assertEquals("开机续播仍应取回被软删的本地歌", listOf(id), restored.map { it.dbId })
+    }
+
+    @Test
     fun setLyricOffsetPersists() = runBlocking {
         val id = newSong("u1")
         store.setLyricOffset(id, -350, 7L)

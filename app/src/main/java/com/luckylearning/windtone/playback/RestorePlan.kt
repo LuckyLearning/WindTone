@@ -45,8 +45,9 @@ internal sealed interface RestorePlan {
  *
  * 优先级：
  *  1. 持久化队列能映射出歌 → 按原顺序恢复（当前曲用 `currentSongId` 定位）；
- *  2. 队列不可用但记得当前曲 → 整库当队列，定位到那首；
- *  3. 当前曲也已不在曲库 → [RestorePlan.StaleState]，不再重试。
+ *  2. 队列主键还在但这一次映射不到歌 → 等待下一次（开机存储未就绪）；
+ *  3. 没有队列但记得当前曲 → 整库当队列，定位到那首；
+ *  4. 当前曲也已不在曲库 → [RestorePlan.StaleState]，不再重试。
  */
 internal fun planRestore(
     librarySongs: List<Song>,
@@ -66,6 +67,9 @@ internal fun planRestore(
             val pos = restoredPositionMs(position, restored[index].durationMs)
             return RestorePlan.Restore(restored, index, pos, state, fromQueue = true)
         }
+        // 队列主键还在，但这一次一首都映射不到：多半是开机存储未就绪 / 软删尚未恢复。
+        // 不能当成「歌已删」永久放弃，否则扫描恢复后也不会再续播。
+        return RestorePlan.WaitForLibrary
     }
 
     // 2) 退化为单曲恢复（只记得当前曲）：整库当队列

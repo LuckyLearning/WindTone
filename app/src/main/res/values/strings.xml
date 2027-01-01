@@ -1981,6 +1981,8 @@
     <string name="fc_matching_lyrics_busy">正在匹配下载歌词，请稍候…</string>
     <string name="fc_matched_lyrics_saved">已匹配下载歌词 %1$d 首</string>
     <string name="fc_matched_lyrics_app_only">，其中 %1$d 首无文件写入权限，仅保存在应用内</string>
+    <string name="fc_matched_lyrics_need_all_files">媒体库歌曲要把歌词写成同目录 .lrc，需要「所有文件访问权限」。未授权时歌词会先保存在应用内，播放页仍能显示。可到曲库菜单打开深度扫描授权。</string>
+    <string name="fc_matched_lyrics_need_write">这台系统要把歌词写到歌曲目录，需要存储写入权限。未授权时歌词会先保存在应用内。</string>
     <string name="fc_matched_lyrics_none_targets">没有需要匹配歌词的本地歌曲</string>
     <string name="fc_matched_lyrics_no_result">没有找到可匹配的歌词</string>
     <string name="fc_no_audio_perm">没有读取音频的权限</string>

@@ -23,5 +23,6 @@ interface FolderActions {
     fun downloadLyrics()
     fun deepScanSettingsIntent(): Intent?
     fun notifyScanPermissionDenied()
+    fun notifyLyricsWritePermissionDenied()
     fun updateDeepScanFlag()
 }

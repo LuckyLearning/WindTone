@@ -112,6 +112,21 @@ interface SongDao {
     }
 
     /**
+     * 断点续播专用：软删行也取回。
+     *
+     * 开机自动扫描若在存储未就绪时把本地歌标成 missingSince，按可见口径回表会把
+     * 上次队列滤空。排除（用户主动移出曲库）仍然丢掉。
+     */
+    @Query("SELECT * FROM songs WHERE id IN (:ids) AND excluded = 0")
+    suspend fun byIdsForRestoreChunk(ids: List<Long>): List<SongEntity>
+
+    suspend fun byIdsForRestore(ids: List<Long>): List<SongEntity> {
+        if (ids.isEmpty()) return emptyList()
+        if (ids.size <= SQLITE_MAX_BIND_PARAMS) return byIdsForRestoreChunk(ids)
+        return ids.chunked(SQLITE_MAX_BIND_PARAMS).flatMap { byIdsForRestoreChunk(it) }
+    }
+
+    /**
      * 「最近添加」虚拟歌单：按入库时间倒序。
      * `dateAdded = 0` 视为未知，不进列表（与 App 内 recentlyAddedSongs 口径一致）。
      */

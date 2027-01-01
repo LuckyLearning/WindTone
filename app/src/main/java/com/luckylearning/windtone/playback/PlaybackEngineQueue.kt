@@ -81,7 +81,15 @@ internal fun PlaybackEngine.saveQueue() {
                 idOf(mid)?.let { QueueSongEntity(position = i, songId = it) }
             }
             val state = stateSnapshot.toEntity(idOf)
-            runCatchingCancellable { store.saveQueueAndState(rows, state) }
+            // 解析全失败时不能 replaceAll(空)：那会把上次还能恢复的队列抹掉。
+            // 云盘曲不进 songs 表，纯云盘队列本来就是 rows 为空，这时仍要写下播放态，
+            // 完整顺序另存在 QueueKeyStore。
+            if (mediaIds.isNotEmpty() && rows.isEmpty() && mediaIds.none { TrackFragment.cacheKeyOfMediaId(it) }) {
+                Log.w(TAG, "队列落盘：${mediaIds.size} 首均未解析到主键，保留上次队列")
+            } else {
+                runCatchingCancellable { store.saveQueueAndState(rows, state) }
+            }
+            runCatchingCancellable { QueueKeyStore(app).save(mediaIds) }
             runCatchingCancellable {
                 if (aliyunItems.isEmpty()) aliyunTracks.saveQueue(null)
                 else aliyunTracks.saveQueue(
@@ -102,7 +110,7 @@ internal fun PlaybackEngine.saveQueue() {
  * 内存索引未命中的项按 stableKey 回表并写回 [SongIndex]，
  * 保证在线曲 / 车机浏览树起播的曲目也能正确落进 queue_songs 与 player_state。
  */
-private suspend fun PlaybackEngine.idResolverFor(mediaIds: Collection<String>): (String) -> Long? {
+internal suspend fun PlaybackEngine.idResolverFor(mediaIds: Collection<String>): (String) -> Long? {
     val missing = mediaIds.filter { it.isNotEmpty() && index.idOf(it) == null }.distinct()
     if (missing.isNotEmpty()) {
         runCatchingCancellable { store.findByMediaIds(missing) }
@@ -110,6 +118,59 @@ private suspend fun PlaybackEngine.idResolverFor(mediaIds: Collection<String>): 
             .forEach { (mid, ref) -> index.remember(mid, ref.id, ref.source) }
     }
     return { mid -> index.idOf(mid) }
+}
+
+/**
+ * 按落盘的稳定键顺序重建混合队列（本地 / 在线 / 云盘）。
+ * 云盘曲不在 songs 表，必须靠这份顺序才能回到关机前的位置。
+ */
+internal suspend fun PlaybackEngine.restoreOrderedQueue(
+    c: MediaController,
+    keys: List<String>,
+    state: PlayerStateEntity?,
+): Boolean {
+    val songs = rebuildSongsFromKeys(keys)
+    if (songs.isEmpty()) return false
+    val currentKey = keys.getOrNull(
+        songs.indexOfFirst { it.dbId != 0L && it.dbId == state?.currentSongId }.takeIf { it >= 0 }
+            ?: 0,
+    )
+    val startIndex = songs.indexOfFirst { it.stableKey == currentKey || it.dbId == state?.currentSongId }
+        .takeIf { it >= 0 } ?: 0
+    val position = restoredPositionMs(state?.positionMs ?: 0L, songs[startIndex].durationMs)
+    currentQueue = songs
+    index.remember(songs)
+    c.setMediaItems(songs.map { PlaybackConnection.toMediaItem(it) }, startIndex, position)
+    applyPersistedPlayMode(c, state)
+    c.prepare()
+    _progress.value = com.luckylearning.windtone.state.PlaybackProgress(position, songs[startIndex].durationMs, 0L)
+    syncCurrentSong(force = true)
+    scheduleLyricsHeal(songs[startIndex].stableKey)
+    schedulePendingWindow()
+    queueRestored = true
+    Log.i(TAG, "断点续播：按稳定键恢复混合队列 ${songs.size} 首，第 ${startIndex + 1} 首")
+    resumeIfWanted(c)
+    return true
+}
+
+internal suspend fun PlaybackEngine.rebuildSongsFromKeys(keys: List<String>): List<Song> {
+    if (keys.isEmpty()) return emptyList()
+    val found = withContext(Dispatchers.IO) { store.findByMediaIds(keys) }
+    val ids = keys.mapNotNull { found[it]?.id }
+    val byId = withContext(Dispatchers.IO) { store.loadSongsByIdsForRestore(ids) }.associateBy { it.stableKey }
+    val drive = AliyunDrive(AliyunAuth(app))
+    return keys.mapNotNull { key ->
+        byId[key] ?: librarySongs.firstOrNull { it.stableKey == key } ?: run {
+            val parsed = TrackFragment.parseMediaId(key) ?: return@mapNotNull null
+            val saved = aliyunTracks.get(parsed.first, parsed.second)
+            drive.pendingSong(
+                AliyunEntry(parsed.second, saved?.fileName?.ifBlank { saved.title } ?: parsed.second, false, 0L),
+                parsed.first,
+                saved?.folderName,
+                saved,
+            )
+        }
+    }
 }
 
 internal suspend fun PlaybackEngine.restoreAliyunQueue(c: MediaController): Boolean {
@@ -141,6 +202,7 @@ internal suspend fun PlaybackEngine.restoreAliyunQueue(c: MediaController): Bool
     c.prepare()
     queueRestored = true
     syncCurrentSong(force = true)
+    schedulePendingWindow()
     Log.i(TAG, "断点续播：恢复阿里云盘队列 ${songs.size} 首，第 ${index + 1} 首")
     resumeIfWanted(c)
     return true

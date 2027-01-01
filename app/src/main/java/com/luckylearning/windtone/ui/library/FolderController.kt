@@ -324,11 +324,42 @@ internal class FolderController(private val session: LibrarySession) : FolderAct
         }
         lyricsMatchJob = scope.launch {
             try {
+                maybeGuideLyricsWritePermission()
                 runDownloadLyrics()
             } catch (e: CancellationException) {
                 _library.update { it.copy(statusText = "") }
                 throw e
             }
+        }
+    }
+
+    /**
+     * 下载歌词前把写权限缺口说清楚。没有权限时仍继续匹配，写不了同目录就落到应用内，
+     * 播放页照样能显示；同时提示用户去授权，避免「点了没反应」。
+     */
+    private fun maybeGuideLyricsWritePermission() {
+        val songs = _library.value.songs
+        val sdk = Build.VERSION.SDK_INT
+        val allFiles = sdk >= Build.VERSION_CODES.R &&
+            runCatching { android.os.Environment.isExternalStorageManager() }.getOrDefault(false)
+        if (com.luckylearning.windtone.data.LocalLyricsWritePolicy.needsAllFilesPrompt(songs, sdk, allFiles)) {
+            pushMessage(
+                AppStrings.s(R.string.fc_matched_lyrics_need_all_files).ifEmpty {
+                    "媒体库歌曲要把歌词写成同目录 .lrc，需要「所有文件访问权限」。未授权时歌词会先保存在应用内，播放页仍能显示。可到曲库菜单打开深度扫描授权。"
+                },
+            )
+        }
+        val writeGranted = sdk > 28 ||
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                app,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (com.luckylearning.windtone.data.LocalLyricsWritePolicy.needsWriteStoragePrompt(sdk, writeGranted)) {
+            pushMessage(
+                AppStrings.s(R.string.fc_matched_lyrics_need_write).ifEmpty {
+                    "这台系统要把歌词写到歌曲目录，需要存储写入权限。未授权时歌词会先保存在应用内。"
+                },
+            )
         }
     }
 
@@ -448,6 +479,14 @@ internal class FolderController(private val session: LibrarySession) : FolderAct
         } else null
 
     /** 用户拒绝音频读取权限时的提示（不影响「指定目录」方式） */
+    override fun notifyLyricsWritePermissionDenied() {
+        pushMessage(
+            AppStrings.s(R.string.fc_matched_lyrics_need_write).ifEmpty {
+                "这台系统要把歌词写到歌曲目录，需要存储写入权限。未授权时歌词会先保存在应用内。"
+            },
+        )
+    }
+
     override fun notifyScanPermissionDenied() {
         pushMessage(UserFacingCopy.withNext(
             AppStrings.s(R.string.fc_no_audio_perm).ifEmpty { "没有读取音频的权限" },
