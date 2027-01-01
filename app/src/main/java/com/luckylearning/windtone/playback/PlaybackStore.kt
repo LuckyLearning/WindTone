@@ -78,6 +78,16 @@ class PlaybackStore(private val db: MusicDb) {
         return ids.mapNotNull { byId[it]?.toSong() }
     }
 
+    /**
+     * 断点续播按主键回表：软删行也取回，避免开机存储未就绪时队列被滤空。
+     * 用户主动移出曲库的歌仍然丢掉。
+     */
+    suspend fun loadSongsByIdsForRestore(ids: List<Long>): List<Song> {
+        if (ids.isEmpty()) return emptyList()
+        val byId = db.songDao().byIdsForRestore(ids).associateBy { it.id }
+        return ids.mapNotNull { byId[it]?.toSong() }
+    }
+
     /** 只推进播放进度（进度计时器每几秒一次，单行 UPDATE） */
     suspend fun updatePosition(positionMs: Long, now: Long) {
         db.playerStateDao().updatePosition(positionMs, now)

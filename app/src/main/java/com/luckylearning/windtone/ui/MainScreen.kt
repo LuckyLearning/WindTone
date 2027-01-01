@@ -276,6 +276,28 @@ fun MainScreen(
         if (ok) lib.startFullScan() else lib.notifyScanPermissionDenied()
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* 拒绝也不打断播放：通知栏控制会降级，音频本身仍可播 */ }
+
+    // 文档口径是「首次播放时」申请通知权限；以前只在扫描全盘时顺带申请，
+    // 只导入目录的用户会一直没有通知栏播放控制。
+    LaunchedEffect(playerIsPlaying) {
+        if (!playerIsPlaying) return@LaunchedEffect
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
+        if (hasPermission(context, Manifest.permission.POST_NOTIFICATIONS)) return@LaunchedEffect
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    val writeStorageLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { grantedWrite ->
+        if (!grantedWrite) {
+            lib.notifyLyricsWritePermissionDenied()
+        }
+        lib.downloadLyrics()
+    }
+
     // 用户是否正在通过「指定目录」路径挑文件夹（挑完要强制切换到目录范围）
     var pendingFolderScope by remember { mutableStateOf(false) }
 
@@ -1294,7 +1316,15 @@ fun MainScreen(
                     onImportFolder = importFolder,
                     onRequestPermission = { permissionLauncher.launch(arrayOf(audioPermission)) },
                     onRefreshLyrics = lib::refreshLyrics,
-                    onDownloadLyrics = lib::downloadLyrics,
+                    onDownloadLyrics = {
+                        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                            !hasPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        ) {
+                            writeStorageLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        } else {
+                            lib.downloadLyrics()
+                        }
+                    },
                     onDeepScan = { lib.deepScanSettingsIntent()?.let { context.startActivity(it) } },
                     onOpenReport = { showReport = true },
                 )

@@ -157,6 +157,10 @@ class MusicApp : Application() {
         if (level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
             runCatching { PinyinIndex.dropCaches() }
         }
+        // 进程可能马上被回收：把队列和进度刷下去，重启后才能续上。
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            runCatching { container.playback.persistPlaybackNow() }
+        }
         // 内存吃紧时留一份资源快照（v1.2.40）。
         // 车机上报过「长时间运行后崩溃」，而崩溃栈只指向最后一个倒霉的分配点，
         // 说明不了是谁把内存吃掉的。系统内存紧张是 OOM 的必经前兆，

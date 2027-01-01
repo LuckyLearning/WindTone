@@ -435,7 +435,7 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
             }
 
             // 先增量落库（保住既有主键与用户数据），拿到稳定的曲库主键后再上界面
-            val persisted = withContext(Dispatchers.IO) { persistSongs(result.songs, scanStart) }
+            val persisted = withContext(Dispatchers.IO) { persistSongs(result.songs, scanStart, auto) }
             applyLibrary(persisted, result.skippedUnsupported, fromCache = false)
             session.folders.rememberScannedFolders()
             rememberScanFingerprint(result.fingerprint)
@@ -506,12 +506,25 @@ internal class LibraryCore(private val session: LibrarySession) : LibraryActions
      *  3. 本轮没见到的行置 `missingSince`（软删），而不是删行——文件被移走又放回来、
      *     或外置存储暂时挂载失败时，用户数据不会丢。
      */
-    private suspend fun persistSongs(raw: List<Song>, scanStart: Long): List<Song> = withContext(Dispatchers.IO) {
+    private suspend fun persistSongs(raw: List<Song>, scanStart: Long, autoScan: Boolean): List<Song> = withContext(Dispatchers.IO) {
         val dao = db.songDao()
         // 在线音源行不在扫描结果里，也不再并入本地曲库：它们仍留在 songs 表，
         // 由收藏、歌单、播放统计与队列恢复按主键读取；本地音乐只展示真实文件。
         val now = System.currentTimeMillis()
         if (raw.isEmpty()) {
+            val previous = dao.localVisible().mapNotNull { row ->
+                row.toSong()
+            }
+            if (com.luckylearning.windtone.playback.ScanPersistPolicy.shouldKeepLibraryOnEmptyScan(
+                    autoScan = autoScan,
+                    scannedCount = 0,
+                    previousVisibleLocalCount = previous.size,
+                )
+            ) {
+                Log.i(TAG, "自动扫描结果为空且曲库仍有 ${previous.size} 首，保留现有曲库（存储可能尚未就绪）")
+                session.folders.refreshFolderCounts()
+                return@withContext previous
+            }
             db.withTransaction {
                 dao.markMissing(scanStart, now)
             }

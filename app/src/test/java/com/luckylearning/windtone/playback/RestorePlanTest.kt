@@ -60,12 +60,21 @@ class RestorePlanTest {
     }
 
     @Test
-    fun unusableQueueFallsBackToSingleSongFromWholeLibrary() {
+    fun unusableQueueWaitsInsteadOfFallingBackToWholeLibrary() {
         val state = PlayerStateEntity(currentSongId = 2L)
 
-        val plan = planRestore(library, listOf(99L), state) as RestorePlan.Restore
+        // 开机存储未就绪时队列主键暂时映射不到歌。若退化成整库当队列，
+        // 会把「上次那张歌单」换成整个曲库，而且 queueRestored 一旦置真就不再重试。
+        assertEquals(RestorePlan.WaitForLibrary, planRestore(library, listOf(99L), state))
+    }
 
-        assertEquals("队列全失效时应退化为整库当队列", library.map { it.dbId }, plan.songs.map { it.dbId })
+    @Test
+    fun emptyQueueStillFallsBackToSingleSongFromWholeLibrary() {
+        val state = PlayerStateEntity(currentSongId = 2L)
+
+        val plan = planRestore(library, emptyList(), state) as RestorePlan.Restore
+
+        assertEquals("没有持久化队列时才退化为整库当队列", library.map { it.dbId }, plan.songs.map { it.dbId })
         assertEquals(1, plan.index)
         assertFalse(plan.fromQueue)
     }

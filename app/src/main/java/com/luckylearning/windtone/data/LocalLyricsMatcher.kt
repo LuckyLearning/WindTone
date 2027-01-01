@@ -115,6 +115,12 @@ object LocalLyricsMatcher {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
             !runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
         ) return null
+        if (Build.VERSION.SDK_INT <= 28 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return null
         return runCatching {
             context.contentResolver.query(
                 song.uri,

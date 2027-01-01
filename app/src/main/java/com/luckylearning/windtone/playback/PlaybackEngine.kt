@@ -504,6 +504,7 @@ class PlaybackEngine(
         }
         TrackVolume.init(app)
         StereoBalanceFx.init(app) // #9
+        registerNetworkRetry()
         scope.launch {
             SleepTimer.remainingMs.collect { ms ->
                 _player.update { it.copy(sleepRemainingMs = ms) }
@@ -596,6 +597,52 @@ class PlaybackEngine(
         stats.flushListen()
     }
 
+    /**
+     * 立刻把队列、当前曲和进度落盘。
+     *
+     * 进度平时 15 秒才写一次；暂停、退后台、服务销毁、车机熄火前如果不再刷一次，
+     * 重启后续播会回到十几秒前，甚至丢掉刚切过的队列。
+     */
+    fun persistPlaybackNow() {
+        val c = controller ?: return
+        val mediaIds = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }
+        val stateSnapshot = playerStateSnapshot(c)
+        val currentMediaId = stateSnapshot.currentMediaId
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                val idOf = idResolverFor(mediaIds + listOfNotNull(currentMediaId))
+                val rows = mediaIds.mapIndexedNotNull { i, mid ->
+                    idOf(mid)?.let { com.luckylearning.windtone.data.db.QueueSongEntity(position = i, songId = it) }
+                }
+                val state = stateSnapshot.toEntity(idOf)
+                if (!(mediaIds.isNotEmpty() && rows.isEmpty() &&
+                        mediaIds.none { TrackFragment.cacheKeyOfMediaId(it) })
+                ) {
+                    runCatchingCancellable { store.saveQueueAndState(rows, state) }
+                } else {
+                    runCatchingCancellable { store.saveState(state) }
+                }
+                runCatchingCancellable { QueueKeyStore(app).save(mediaIds) }
+            }
+        }
+    }
+
+    /**
+     * 给 Media3 `onPlaybackResumption` 用：从数据库重建整队列、当前下标和进度。
+     * 不在这里起播——是否播放由系统回调的 `isForPlayback` 决定。
+     */
+    internal suspend fun loadResumptionPlaylist(): ResumptionPlaylist? {
+        val state = withContext(Dispatchers.IO) { store.loadPlayerState() }
+        val queueIds = withContext(Dispatchers.IO) { store.loadQueueSongIds() }
+        val songs = withContext(Dispatchers.IO) { store.loadSongsByIdsForRestore(queueIds) }
+        PlaybackResumption.fromSongs(songs, state?.currentSongId, state?.positionMs ?: 0L, state)
+            ?.let { return it }
+        val keys = withContext(Dispatchers.IO) { QueueKeyStore(app).load() }
+        if (keys.isEmpty()) return null
+        val rebuilt = rebuildSongsFromKeys(keys)
+        return PlaybackResumption.fromSongs(rebuilt, state?.currentSongId, state?.positionMs ?: 0L, state)
+    }
+
     /** 起播前把已入库的歌记进曲库索引，否则播放次数和最近播放都写不进去。 */
     private fun rememberForStats(songs: List<Song>) {
         index.remember(songs)
@@ -643,6 +690,7 @@ class PlaybackEngine(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _player.update { it.copy(isPlaying = isPlaying) }
             if (isPlaying) startPositionTicker()
+            else persistPlaybackNow()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -1159,18 +1207,22 @@ class PlaybackEngine(
         }
         val state = withContext(Dispatchers.IO) { store.loadPlayerState() }
         val queueIds = withContext(Dispatchers.IO) { store.loadQueueSongIds() }
+        val orderedKeys = withContext(Dispatchers.IO) { QueueKeyStore(app).load() }
+        if (orderedKeys.any { TrackFragment.cacheKeyOfMediaId(it) }) {
+            if (restoreOrderedQueue(c, orderedKeys, state)) return
+        }
         // 本地内存曲库只装本地歌，但持久化队列可能混有 ONLINE 曲：只把内存里没有的
         // 主键回表补齐，避免曲库快照只有本地行时把在线队列/当前曲误判成已失效。
         val memoryById = librarySongs.associateBy { it.dbId }
         val missingQueueIds = queueIds.filterNot { it in memoryById }
         val queuedSongs = if (missingQueueIds.isEmpty()) emptyList() else withContext(Dispatchers.IO) {
-            store.loadSongsByIds(missingQueueIds)
+            store.loadSongsByIdsForRestore(missingQueueIds)
         }
         val currentId = state?.currentSongId
         val currentSong = if (currentId != null && currentId !in memoryById &&
             queuedSongs.none { it.dbId == currentId }
         ) {
-            withContext(Dispatchers.IO) { store.loadSongsByIds(listOf(currentId)) }
+            withContext(Dispatchers.IO) { store.loadSongsByIdsForRestore(listOf(currentId)) }
         } else {
             emptyList()
         }
@@ -1210,6 +1262,7 @@ class PlaybackEngine(
                 _progress.value = PlaybackProgress(plan.positionMs, song.durationMs, 0L)
                 syncCurrentSong(force = true)
                 scheduleLyricsHeal(song.stableKey)
+                schedulePendingWindow()
                 queueRestored = true
                 val how = if (plan.fromQueue) "恢复队列" else "单曲恢复（整库当队列）"
                 Log.i(
@@ -1234,7 +1287,7 @@ class PlaybackEngine(
     }
 
     /** 恢复上次的随机 / 循环模式（界面状态由 Player.Listener 回调自动跟随） */
-    private fun applyPersistedPlayMode(c: MediaController, state: PlayerStateEntity?) {
+    internal fun applyPersistedPlayMode(c: MediaController, state: PlayerStateEntity?) {
         if (state == null) return
         c.repeatMode = state.repeatMode
         c.shuffleModeEnabled = state.shuffle
@@ -1964,7 +2017,10 @@ class PlaybackEngine(
 
     override fun canDrawOverlay(): Boolean = overlaySettings.canDrawOverlay()
     override fun setOverlayEditing(editing: Boolean) = overlaySettings.setOverlayEditing(editing)
-    override fun setAppForeground(foreground: Boolean) = overlaySettings.setAppForeground(foreground)
+    override fun setAppForeground(foreground: Boolean) {
+        overlaySettings.setAppForeground(foreground)
+        if (!foreground) persistPlaybackNow()
+    }
     override fun restoreLyricOverlay() = overlaySettings.restoreLyricOverlay()
     override fun previewOverlay() = overlaySettings.previewOverlay()
     override fun setDynamicTheme(enabled: Boolean) = overlaySettings.setDynamicTheme(enabled)
@@ -2068,6 +2124,27 @@ class PlaybackEngine(
         if (st.lyrics.lines.isNotEmpty()) return
         val song = st.current ?: return
         loadLyrics(song)
+    }
+
+    /**
+     * 车机开机后 4G / Wi-Fi 往往晚于应用启动。在线 / 云盘占位曲在断网时补链失败，
+     * 网络回来后必须再补一次，否则队列恢复了却一直停在未播放。
+     */
+    private fun registerNetworkRetry() {
+        val cm = app.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
+            as? android.net.ConnectivityManager ?: return
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                scope.launch {
+                    onlineFillFailures.clear()
+                    schedulePendingWindow()
+                    val c = controller ?: return@launch
+                    if (c.playWhenReady && !c.isPlaying) runCatching { c.play() }
+                }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(callback) }
+            .onFailure { Log.w(TAG, "注册网络恢复回调失败", it) }
     }
 
 }

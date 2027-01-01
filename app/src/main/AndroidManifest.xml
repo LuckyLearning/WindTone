@@ -7,7 +7,14 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
-    <!-- 可选：深度扫描（读取同目录 .lrc 歌词文件） -->
+    <!--
+      Android 9 及以下把歌词旁车写到音频同目录需要写存储权限。
+      API 29 走 requestLegacyExternalStorage；API 30+ 走所有文件访问或 SAF。
+    -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <!-- 可选：深度扫描（读取同目录 .lrc 歌词文件）以及把下载歌词写回同目录 -->
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
