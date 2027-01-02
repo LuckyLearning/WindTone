@@ -2440,6 +2440,7 @@
     <string name="pl_export_ready">备份已生成</string>
     <string name="pl_import_path_hint">粘贴备份 JSON 或输入文件路径</string>
     <string name="pl_import_pick_file">选择备份文件</string>
+    <string name="pl_import_read_failed">无法读取备份文件（文件损坏，或超过 8 MB 上限）</string>
     <string name="pl_import_apply">导入</string>
     <string name="pl_pin_short">置顶歌单</string>
     <string name="pl_unpin_short">取消置顶</string>

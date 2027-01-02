@@ -1002,9 +1002,8 @@ object UpdateChecker {
 
         // ---- 表格：HTML 与 Markdown 都折成「• 单元格 · 单元格」 ----
         // HTML 的 <tr>：表头（th）与数据（td）同等对待，否则两条通道对不上
-        s = Regex("<tr[^>]*>(.*?)</tr>", RegexOption.DOT_MATCHES_ALL).replace(s) { row ->
-            val cells = Regex("<t[hd][^>]*>(.*?)</t[hd]>", RegexOption.DOT_MATCHES_ALL)
-                .findAll(row.groupValues[1])
+        s = RE_HTML_ROW.replace(s) { row ->
+            val cells = RE_HTML_CELL.findAll(row.groupValues[1])
                 .map { stripTags(it.groupValues[1]).trim() }
                 .filter { it.isNotEmpty() }
                 .toList()
@@ -1012,44 +1011,44 @@ object UpdateChecker {
         }
         // Markdown 的 | a | b |：对齐行（| --- | --- |）整行丢掉，其余折成同一种形式
         // 行首行尾一律用 `[ \t]` 而不是 `\s`：`\s` 会吃掉换行，把两行粘成一行
-        s = Regex("(?m)^[ \\t]*\\|[ \\t:|-]*\\|[ \\t]*$").replace(s, "")
-        s = Regex("(?m)^[ \\t]*\\|(.+)\\|[ \\t]*$").replace(s) { row ->
+        s = RE_MD_ALIGN_ROW.replace(s, "")
+        s = RE_MD_TABLE_ROW.replace(s) { row ->
             val cells = row.groupValues[1].split('|').map { it.trim() }.filter { it.isNotEmpty() }
             if (cells.isEmpty()) "" else "• " + cells.joinToString(" · ")
         }
 
         // ---- HTML → 文本 ----
-        s = Regex("(?i)<br[^>]*>").replace(s, "\n")
-        s = Regex("(?i)</(p|div|h[1-6]|ul|ol|li|table|thead|tbody|tr|blockquote|pre)>").replace(s, "\n")
-        s = Regex("(?i)<li[^>]*>").replace(s, "• ")
+        s = RE_HTML_BR.replace(s, "\n")
+        s = RE_HTML_BLOCK_CLOSE.replace(s, "\n")
+        s = RE_HTML_LI.replace(s, "• ")
         // 先剥标签再解实体：反过来的话，正文里被转义的 &lt; 会变成尖括号被吃掉
         s = stripTags(s)
         s = decodeHtmlEntities(s)
 
         // ---- Markdown → 文本 ----
-        s = Regex("(?m)^[ \\t]*#{1,6}[ \\t]*").replace(s, "")
-        s = Regex("(?m)^[ \\t]*[-*+][ \\t]+").replace(s, "• ")
-        s = Regex("\\*\\*(.+?)\\*\\*").replace(s) { it.groupValues[1] }
-        s = Regex("__(.+?)__").replace(s) { it.groupValues[1] }
-        s = Regex("`([^`]+)`").replace(s) { it.groupValues[1] }
-        s = Regex("!?\\[([^\\]]*)]\\([^)]*\\)").replace(s) { it.groupValues[1] }
+        s = RE_MD_HEADING.replace(s, "")
+        s = RE_MD_BULLET.replace(s, "• ")
+        s = RE_MD_BOLD_STAR.replace(s) { it.groupValues[1] }
+        s = RE_MD_BOLD_UNDER.replace(s) { it.groupValues[1] }
+        s = RE_MD_CODE.replace(s) { it.groupValues[1] }
+        s = RE_MD_LINK.replace(s) { it.groupValues[1] }
 
         // ---- 收尾：去行首尾空白，连续空行压成一条 ----
-        s = Regex("[ \\t]+\\n").replace(s, "\n")
-        s = Regex("(?m)^[ \\t]+").replace(s, "")
-        s = Regex("\\n{2,}").replace(s, "\n")
+        s = RE_TRAILING_SPACE_BEFORE_NL.replace(s, "\n")
+        s = RE_LEADING_SPACE.replace(s, "")
+        s = RE_BLANK_LINES.replace(s, "\n")
         return s.trim()
     }
 
     /** 去掉 HTML 标签（单个 `<...>` 视为标签；Release 说明里不存在裸的 `<`） */
-    private fun stripTags(s: String): String = Regex("<[^>]*>").replace(s, "")
+    private fun stripTags(s: String): String = RE_ANY_TAG.replace(s, "")
 
     /**
      * 解码 HTML 实体。认不出的实体**原样保留** —— 宁可显示 `&foo;`，
      * 也不要因为不认识就直接吞掉（信息丢了更难查）。
      */
     private fun decodeHtmlEntities(s: String): String =
-        Regex("&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);").replace(s) { m ->
+        RE_ENTITY.replace(s) { m ->
             val body = m.groupValues[1]
             val decoded = when {
                 body.startsWith("#x") || body.startsWith("#X") ->
@@ -1071,6 +1070,27 @@ object UpdateChecker {
         "ndash" to "–", "times" to "×", "copy" to "©", "reg" to "®",
         "trade" to "™", "laquo" to "«", "raquo" to "»", "deg" to "°",
     )
+
+    // Release 说明排版用的正则：模式都是固定的，提升为常量，避免每次排版都重新编译十几遍
+    private val RE_HTML_ROW = Regex("<tr[^>]*>(.*?)</tr>", RegexOption.DOT_MATCHES_ALL)
+    private val RE_HTML_CELL = Regex("<t[hd][^>]*>(.*?)</t[hd]>", RegexOption.DOT_MATCHES_ALL)
+    private val RE_MD_ALIGN_ROW = Regex("(?m)^[ \\t]*\\|[ \\t:|-]*\\|[ \\t]*$")
+    private val RE_MD_TABLE_ROW = Regex("(?m)^[ \\t]*\\|(.+)\\|[ \\t]*$")
+    private val RE_HTML_BR = Regex("(?i)<br[^>]*>")
+    private val RE_HTML_BLOCK_CLOSE =
+        Regex("(?i)</(p|div|h[1-6]|ul|ol|li|table|thead|tbody|tr|blockquote|pre)>")
+    private val RE_HTML_LI = Regex("(?i)<li[^>]*>")
+    private val RE_MD_HEADING = Regex("(?m)^[ \\t]*#{1,6}[ \\t]*")
+    private val RE_MD_BULLET = Regex("(?m)^[ \\t]*[-*+][ \\t]+")
+    private val RE_MD_BOLD_STAR = Regex("\\*\\*(.+?)\\*\\*")
+    private val RE_MD_BOLD_UNDER = Regex("__(.+?)__")
+    private val RE_MD_CODE = Regex("`([^`]+)`")
+    private val RE_MD_LINK = Regex("!?\\[([^\\]]*)]\\([^)]*\\)")
+    private val RE_TRAILING_SPACE_BEFORE_NL = Regex("[ \\t]+\\n")
+    private val RE_LEADING_SPACE = Regex("(?m)^[ \\t]+")
+    private val RE_BLANK_LINES = Regex("\\n{2,}")
+    private val RE_ANY_TAG = Regex("<[^>]*>")
+    private val RE_ENTITY = Regex("&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);")
 
     /**
      * 把下载失败翻译成用户可操作的一句话。

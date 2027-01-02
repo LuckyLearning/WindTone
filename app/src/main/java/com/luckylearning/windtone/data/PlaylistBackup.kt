@@ -25,40 +25,74 @@ object PlaylistBackup {
     private const val MAX_COVER_BYTES = 4 * 1024 * 1024
     internal const val MAX_COVER_B64_CHARS = (MAX_COVER_BYTES * 4 / 3) + 64
 
+    /** 单份歌单备份 JSON 的字符上限：超过就拒绝读取，避免把超大文件整份读进内存。 */
+    internal const val MAX_IMPORT_JSON_CHARS = 8 * 1024 * 1024
+
+    /**
+     * 用户自选封面图的复制上限。
+     *
+     * 导出只带 ≤4MB 的封面，但用户选封面是自由挑图，手机原图常有十几 MB；
+     * 这里给一个宽裕的硬上限只为挡住「content provider 返回无底洞 / 误选超大文件」
+     * 把应用私有目录写满，而不是苛求小图。
+     */
+    internal const val MAX_COVER_COPY_BYTES = 32L * 1024 * 1024
+
     data class Result(val playlists: Int, val songs: Int)
 
     private class CoverStore(context: Context) {
         val dir: File = File(context.applicationContext.filesDir, "playlist_covers").also { it.mkdirs() }
 
-        fun copyFrom(uri: Uri, resolver: android.content.ContentResolver): String? {
-            val name = "cover_${UUID.randomUUID()}.img"
-            val out = File(dir, name)
-            return runCatching {
-                resolver.openInputStream(uri)?.use { input ->
-                    out.outputStream().use { sink -> input.copyTo(sink) }
-                } ?: return null
-                if (out.length() <= 0L) {
-                    out.delete()
-                    null
-                } else out.absolutePath
-            }.getOrNull()
+        fun copyFrom(uri: Uri, resolver: android.content.ContentResolver): String? =
+            saveCover({ resolver.openInputStream(uri) })
+
+        fun importFile(
+            input: java.io.InputStream,
+            maxBytes: Long = MAX_COVER_COPY_BYTES,
+        ): String? = saveCover({ input }, maxBytes)
+
+        /**
+         * 把封面流写进私有目录；空文件 / 超限 / 写入异常一律返回 null，
+         * 并且**删掉写了一半的孤儿文件**（旧实现失败时会把半截文件永久留在目录里）。
+         */
+        private fun saveCover(
+            open: () -> java.io.InputStream?,
+            maxBytes: Long = MAX_COVER_COPY_BYTES,
+        ): String? {
+            val out = File(dir, "cover_${UUID.randomUUID()}.img")
+            val ok = runCatching {
+                open()?.use { src ->
+                    out.outputStream().use { dst -> copyCapped(src, dst, maxBytes) }
+                } ?: false
+            }.getOrDefault(false)
+            if (ok && out.length() > 0L) return out.absolutePath
+            out.delete()
+            return null
         }
 
-        fun importFile(input: java.io.InputStream): String? {
-            val out = File(dir, "cover_${UUID.randomUUID()}.img")
-            return runCatching {
-                input.use { src -> out.outputStream().use { dst -> src.copyTo(dst) } }
-                if (out.length() <= 0L) {
-                    out.delete()
-                    null
-                } else out.absolutePath
-            }.getOrNull()
+        /** 有界复制；超过 [maxBytes] 立刻停下返回 false（已写的部分由调用方清理）。 */
+        private fun copyCapped(
+            input: java.io.InputStream,
+            out: java.io.OutputStream,
+            maxBytes: Long,
+        ): Boolean {
+            val buf = ByteArray(16 * 1024)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) return true
+                total += n
+                if (total > maxBytes) return false
+                out.write(buf, 0, n)
+            }
         }
     }
 
     /** 把用户选中的图片复制进应用私有目录，返回持久路径；失败返回 null。 */
-    fun importCoverImage(context: Context, input: java.io.InputStream): String? =
-        CoverStore(context).importFile(input)
+    fun importCoverImage(
+        context: Context,
+        input: java.io.InputStream,
+        maxBytes: Long = MAX_COVER_COPY_BYTES,
+    ): String? = CoverStore(context).importFile(input, maxBytes)
 
     /** 把 content:// 图片复制进应用私有目录。 */
     fun copyCoverUri(context: Context, uri: Uri): String? =

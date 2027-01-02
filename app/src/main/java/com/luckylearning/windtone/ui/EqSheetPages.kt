@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luckylearning.windtone.R
+import com.luckylearning.windtone.data.readUtf8Capped
 import com.luckylearning.windtone.playback.AudioFx
 import com.luckylearning.windtone.playback.EqPresets
 import com.luckylearning.windtone.playback.EqTone
@@ -80,6 +81,9 @@ import com.luckylearning.windtone.playback.StereoBalance
 import com.luckylearning.windtone.playback.StereoBalanceFx
 import com.luckylearning.windtone.playback.TrackVolume
 import com.luckylearning.windtone.playback.UserEqPresets
+
+/** 用户 EQ 预设导入文件的字符上限：预设 JSON 只有几 KB，超限基本是选错文件。 */
+private const val MAX_EQ_IMPORT_CHARS = 1024 * 1024
 
 // ================================================================ R1 快速听感
 
@@ -346,7 +350,9 @@ private fun EqPresetManagerDialog(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         val raw = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            context.contentResolver.openInputStream(uri)?.use {
+                readUtf8Capped(it, MAX_EQ_IMPORT_CHARS)
+            }
         }.getOrNull()
         if (raw == null) {
             postNotice(context.getString(R.string.eq_user_preset_import_read_fail))

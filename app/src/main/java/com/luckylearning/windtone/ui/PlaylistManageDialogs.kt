@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.PlaylistBackup
+import com.luckylearning.windtone.data.readUtf8Capped
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.state.PlaylistInfo
 import kotlinx.coroutines.Dispatchers
@@ -269,17 +270,26 @@ internal fun PlaylistImportDialog(
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         loading = true
+        error = null
         scope.launch {
             val content = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    context.contentResolver.openInputStream(uri)?.use {
+                        readUtf8Capped(it, PlaylistBackup.MAX_IMPORT_JSON_CHARS)
+                    }
                 }.getOrNull()
             }
             loading = false
-            if (!content.isNullOrBlank()) text = content
+            if (content.isNullOrBlank()) {
+                // 读失败或超过上限：明确提示，不要把「没反应」留给用户猜
+                error = context.getString(R.string.pl_import_read_failed)
+            } else {
+                text = content
+            }
         }
     }
     AppDialog(
@@ -291,6 +301,13 @@ internal fun PlaylistImportDialog(
                     onClick = { fileLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                     enabled = !loading,
                 ) { Text(stringResource(R.string.pl_import_pick_file)) }
+                error?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },

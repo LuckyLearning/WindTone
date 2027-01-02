@@ -19,6 +19,7 @@ import com.luckylearning.windtone.data.model.SongSource
 import com.luckylearning.windtone.data.online.OnlineLibrary
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.runCatchingCancellable
+import com.luckylearning.windtone.lyrics.Lyrics
 import com.luckylearning.windtone.overlay.LyricOverlayBus
 import com.luckylearning.windtone.playback.CurrentDislikeState
 import com.luckylearning.windtone.playback.PlayerActions
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /**
  * 播放域 ViewModel：界面与 [com.luckylearning.windtone.playback.PlaybackEngine] 之间的那一层。
@@ -215,24 +217,7 @@ class PlayerViewModel(private val app: Application) :
                 messages.post("当前歌曲没有歌词")
                 return@launch
             }
-            val text = buildString {
-                appendLine("[ti:${state.current?.title.orEmpty()}]")
-                appendLine("[ar:${state.current?.artistOrUnknown.orEmpty()}]")
-                if (!lyrics.synced) {
-                    lyrics.lines.forEach { appendLine(it.text) }
-                } else {
-                    lyrics.lines.forEach { line ->
-                        val t = line.timeMs.coerceAtLeast(0)
-                        val mm = t / 60_000
-                        val ss = (t % 60_000) / 1000
-                        val xx = (t % 1000) / 10
-                        appendLine("[%02d:%02d.%02d]%s".format(mm, ss, xx, line.text))
-                        line.translation?.let { tr ->
-                            appendLine("[%02d:%02d.%02d]%s".format(mm, ss, xx, tr))
-                        }
-                    }
-                }
-            }
+            val text = buildExportLrc(lyrics, state.current?.title.orEmpty(), state.current?.artistOrUnknown.orEmpty())
             runCatching {
                 app.contentResolver.openOutputStream(target)?.use {
                     it.write(text.toByteArray(Charsets.UTF_8))
@@ -312,4 +297,32 @@ class PlayerViewModel(private val app: Application) :
     fun cancelPendingDislikePlay() {
         _pendingDislikePlay.value = null
     }
+}
+
+/**
+ * 把歌词拼成可导出的 LRC 文本（带翻译行的双语歌词会把译文作为同时间戳的第二行写出）。
+ *
+ * 时间戳必须固定 [java.util.Locale.US]：阿拉伯语 / 波斯语等默认语言下 `String.format`
+ * 会把 `%02d` 输出成当地数字（٠١٢…），导出的 `.lrc` 时间轴任何解析器都认不出
+ * （与 `OnlineSongSaver.lyricsToLrc` 同一口径）。
+ */
+internal fun buildExportLrc(lyrics: Lyrics, title: String, artist: String): String {
+    val sb = StringBuilder()
+    sb.append("[ti:").append(title).append("]\n")
+    sb.append("[ar:").append(artist).append("]\n")
+    if (!lyrics.synced) {
+        lyrics.lines.forEach { sb.append(it.text).append('\n') }
+        return sb.toString()
+    }
+    for (line in lyrics.lines) {
+        val t = line.timeMs.coerceAtLeast(0L)
+        val mm = t / 60_000
+        val ss = (t % 60_000) / 1000
+        val xx = (t % 1000) / 10
+        sb.append(String.format(Locale.US, "[%02d:%02d.%02d]%s", mm, ss, xx, line.text)).append('\n')
+        line.translation?.let { tr ->
+            sb.append(String.format(Locale.US, "[%02d:%02d.%02d]%s", mm, ss, xx, tr)).append('\n')
+        }
+    }
+    return sb.toString()
 }

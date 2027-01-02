@@ -97,4 +97,27 @@ class PlaylistBackupTest {
         val imported = db.playlistDao().all().single()
         assertEquals("", imported.coverUri)
     }
+
+    @Test
+    fun coverCopyRejectsOversizedInputAndLeavesNoOrphanFile() {
+        val coversDir = File(context.filesDir, "playlist_covers").apply { mkdirs() }
+        coversDir.listFiles()?.forEach { it.delete() }
+
+        // 超限：必须失败，且不能在私有目录留下写了一半的文件
+        val tooBig = PlaylistBackup.importCoverImage(context, ByteArray(64) { 1 }.inputStream(), maxBytes = 16)
+        assertNull("超过上限的封面必须拒绝", tooBig)
+        assertEquals("失败后不得留下孤儿文件", 0, coversDir.listFiles()?.size ?: 0)
+
+        // 流中途抛异常：同样要清理半截文件
+        val failing = object : java.io.InputStream() {
+            private var served = 0
+            override fun read(): Int {
+                if (served >= 8) throw java.io.IOException("boom")
+                served++
+                return 1
+            }
+        }
+        assertNull(PlaylistBackup.importCoverImage(context, failing, maxBytes = 64))
+        assertEquals("写入异常后不得留下孤儿文件", 0, coversDir.listFiles()?.size ?: 0)
+    }
 }

@@ -3,6 +3,7 @@ package com.luckylearning.windtone.data
 import com.luckylearning.windtone.data.db.SongStateEntity
 import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.data.model.SongSource
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 曲库的**内存索引**：`uri → 主键` 与「每曲状态」两张表的常驻副本。
@@ -14,12 +15,16 @@ import com.luckylearning.windtone.data.model.SongSource
  * 放在 ViewModel 里会让「播放引擎」反过来依赖 ViewModel；放在这里，
  * 两侧都只依赖它一个纯数据组件（不持有 Context、不认识界面）。
  *
- * 线程约定：`idByUri` 只在主线程改（曲库刷新/删歌都在主线程发起），
- * `states` 用整表替换（`@Volatile`）保证读侧永远看到一致快照。
+ * 线程约定：
+ *  - `idByUri` 的写侧（`rebuild` / `remember` / `remove*`）都在主线程调用，但读侧
+ *    [idOf] 会从 IO 线程（队列恢复、批量收藏）并发读，所以用 [ConcurrentHashMap]，
+ *    避免无锁读 `HashMap` 撞上并发写（旧实现会读到损坏桶 / 死循环）；
+ *  - `states` 用整表替换（`@Volatile`）保证读侧永远看到一致快照；所有「读旧表 → 写新表」
+ *    的方法都 `@Synchronized`，否则主线程的播放计数与 IO 线程的批量收藏会互相覆盖丢更新。
  */
 class SongIndex {
 
-    private val idByUri = HashMap<String, Long>()
+    private val idByUri = ConcurrentHashMap<String, Long>()
 
     /** 每首歌的来源（v6 收听报告分类型用）；与 idByUri 在 rebuild 时一起建 */
     @Volatile
@@ -104,11 +109,13 @@ class SongIndex {
     /** 统计概览 / 最近 / 最常用它遍历全部状态 */
     fun allStates(): Collection<SongStateEntity> = states.values
 
+    @Synchronized
     fun replaceStates(rows: List<SongStateEntity>) {
         states = rows.associateBy { it.songId }
     }
 
     /** 整表变换（如「清空播放统计」把所有行的计数归零） */
+    @Synchronized
     fun transformStates(transform: (SongStateEntity) -> SongStateEntity) {
         states = states.mapValues { (_, v) -> transform(v) }
     }
@@ -117,16 +124,19 @@ class SongIndex {
      * 就地更新一首歌的状态。
      * 统计写入走这里而不是重查整张表——播放计数是按次发生的，重查代价不划算。
      */
+    @Synchronized
     fun bump(songId: Long, transform: (SongStateEntity) -> SongStateEntity) {
         val cur = states[songId] ?: SongStateEntity(songId = songId)
         states = states + (songId to transform(cur))
     }
 
     /** 歌曲从曲库彻底删除（数据库行已被 CASCADE 清掉） */
+    @Synchronized
     fun dropStates(ids: Collection<Long>) {
         if (ids.isNotEmpty()) states = states - ids.toSet()
     }
 
+    @Synchronized
     fun clearStates() {
         states = emptyMap()
     }
