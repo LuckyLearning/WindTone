@@ -112,4 +112,10 @@ class QueuePoliciesTest {
         assertTrue(cur in 0..2)
         assertEquals(2, order[cur])
     }
+
+    @Test
+    fun `playNext 插入位：负下标不产生负数插入位`() {
+        assertEquals(0, QueuePolicies.playNextInsertIndex(-5, 4))
+        assertEquals(0, QueuePolicies.playNextInsertIndex(-1, 4))
+    }
 }

@@ -76,9 +76,17 @@ class SceneLoadControl : LoadControl {
 
     private fun syncSceneFromParameters(parameters: LoadControl.Parameters) {
         val timeline = parameters.timeline
+        val periodId = parameters.mediaPeriodId ?: return
         if (timeline.isEmpty) return
-        val period = timeline.getPeriodByUid(parameters.mediaPeriodId.periodUid, Timeline.Period())
-        val window = timeline.getWindow(period.windowIndex, Timeline.Window())
+        // 批量替换 / 清空队列时，timeline 与 mediaPeriodId 可能短暂来自不同版本：
+        // 直接 getPeriodByUid 会在 uid 不在 timeline 时抛 IndexOutOfBoundsException，
+        // 把正在加载的播放器打崩。先查到合法下标再取窗口。
+        val periodIndex = timeline.getIndexOfPeriod(periodId.periodUid)
+        if (periodIndex < 0) return
+        val period = timeline.getPeriod(periodIndex, Timeline.Period())
+        val windowIndex = period.windowIndex
+        if (windowIndex < 0 || windowIndex >= timeline.windowCount) return
+        val window = timeline.getWindow(windowIndex, Timeline.Window())
         updateFromMediaItem(window.mediaItem)
     }
 
@@ -96,9 +104,14 @@ class SceneLoadControl : LoadControl {
         trackSelections: Array<ExoTrackSelection>,
     ) {
         if (!timeline.isEmpty) {
-            val period = timeline.getPeriodByUid(mediaPeriodId.periodUid, Timeline.Period())
-            val window = timeline.getWindow(period.windowIndex, Timeline.Window())
-            updateFromMediaItem(window.mediaItem)
+            val periodIndex = timeline.getIndexOfPeriod(mediaPeriodId.periodUid)
+            if (periodIndex >= 0) {
+                val period = timeline.getPeriod(periodIndex, Timeline.Period())
+                val windowIndex = period.windowIndex
+                if (windowIndex in 0 until timeline.windowCount) {
+                    updateFromMediaItem(timeline.getWindow(windowIndex, Timeline.Window()).mediaItem)
+                }
+            }
         }
         remote.onTracksSelected(playerId, timeline, mediaPeriodId, renderers, trackGroups, trackSelections)
         local.onTracksSelected(playerId, timeline, mediaPeriodId, renderers, trackGroups, trackSelections)

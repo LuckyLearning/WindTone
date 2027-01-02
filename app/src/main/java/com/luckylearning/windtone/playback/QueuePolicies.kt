@@ -13,7 +13,7 @@ object QueuePolicies {
 
     /** `playNext` 的插入位：当前项下一项；队列空则 0。 */
     fun playNextInsertIndex(currentIndex: Int, count: Int): Int =
-        if (count == 0) 0 else (currentIndex + 1).coerceAtMost(count)
+        if (count == 0) 0 else (currentIndex + 1).coerceIn(0, count)
 
     /**
      * 若歌曲已在队列，返回「移动到目标位」的落点：

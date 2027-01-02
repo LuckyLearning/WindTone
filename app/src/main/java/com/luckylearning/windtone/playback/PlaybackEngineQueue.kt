@@ -131,11 +131,10 @@ internal suspend fun PlaybackEngine.restoreOrderedQueue(
 ): Boolean {
     val songs = rebuildSongsFromKeys(keys)
     if (songs.isEmpty()) return false
-    val currentKey = keys.getOrNull(
-        songs.indexOfFirst { it.dbId != 0L && it.dbId == state?.currentSongId }.takeIf { it >= 0 }
-            ?: 0,
-    )
-    val startIndex = songs.indexOfFirst { it.stableKey == currentKey || it.dbId == state?.currentSongId }
+    // 直接在 songs 中按主键定位当前曲：keys 是原始稳定键、songs 是映射成功的子集，
+    // 二者下标并不一一对应。用 songs 的下标去 keys 取 currentKey 再反查，
+    // 只要队列里有失效键就会取错当前曲（甚至把云盘曲定位成第一首）。
+    val startIndex = songs.indexOfFirst { it.dbId == state?.currentSongId }
         .takeIf { it >= 0 } ?: 0
     val position = restoredPositionMs(state?.positionMs ?: 0L, songs[startIndex].durationMs)
     currentQueue = songs

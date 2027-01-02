@@ -124,4 +124,20 @@ class RestorePlanTest {
     fun unknownDurationKeepsSavedPosition() {
         assertEquals(120_000L, restoredPositionMs(120_000L, 0L))
     }
+
+    @Test
+    fun shortTrackDoesNotResetMidProgressToZero() {
+        // 时长 <= 尾判窗口时 `durationMs - RESTORE_NEAR_END_MS` 为负数，
+        // 旧实现会把任意进度误判成「已到曲尾」而从头播。
+        assertEquals(300L, restoredPositionMs(300L, 1_000L))
+        assertEquals(1_499L, restoredPositionMs(1_499L, 1_500L))
+        assertEquals(0L, restoredPositionMs(0L, 1_000L))
+    }
+
+    @Test
+    fun longTrackStillResetsAtTail() {
+        assertEquals(0L, restoredPositionMs(178_600L, 180_000L))
+        assertEquals(0L, restoredPositionMs(178_500L, 180_000L))
+        assertEquals(178_499L, restoredPositionMs(178_499L, 180_000L))
+    }
 }

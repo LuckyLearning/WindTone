@@ -93,6 +93,8 @@ internal const val RESTORE_NEAR_END_MS = 1_500L
 
 internal fun restoredPositionMs(savedMs: Long, durationMs: Long): Long {
     val pos = savedMs.coerceAtLeast(0L)
-    if (durationMs <= 0L) return pos
+    // 只有时长超过尾判窗口的曲目才谈得上「停在曲尾」：对更短的片段，
+    // `durationMs - RESTORE_NEAR_END_MS` 是负数，任何进度都会被误判成已播完。
+    if (durationMs <= RESTORE_NEAR_END_MS) return pos
     return if (pos >= durationMs - RESTORE_NEAR_END_MS) 0L else pos
 }
