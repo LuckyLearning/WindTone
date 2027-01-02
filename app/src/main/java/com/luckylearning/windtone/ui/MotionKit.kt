@@ -25,6 +25,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
@@ -155,21 +157,6 @@ internal fun checkExit(instant: Boolean = false): ExitTransition = if (instant) 
     ExitTransition.None
 } else {
     fadeOut(MotionPrefs.spec(AppVisual.Motion.TapMs, AppVisual.Motion.Ease))
-}
-
-/** 对话框：淡入 + 微缩落位，比弹层更克制，避免模态框抢戏。 */
-internal fun dialogEnter(instant: Boolean = false): EnterTransition = if (instant) {
-    EnterTransition.None
-} else {
-    val spec = MotionPrefs.spec<Float>(AppVisual.Motion.FastMs, AppVisual.Motion.Ease)
-    fadeIn(spec) + scaleIn(spec, initialScale = 0.94f)
-}
-
-internal fun dialogExit(instant: Boolean = false): ExitTransition = if (instant) {
-    ExitTransition.None
-} else {
-    val spec = MotionPrefs.spec<Float>(AppVisual.Motion.TapMs + 40, AppVisual.Motion.EaseInOut)
-    fadeOut(spec) + scaleOut(spec, targetScale = 0.96f)
 }
 
 /**
@@ -362,6 +349,7 @@ internal fun AppLinearProgress(
     progress: Float? = null,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    testTag: String? = null,
 ) {
     val animated by animateFloatAsState(
         targetValue = progress?.coerceIn(0f, 1f) ?: 0f,
@@ -383,24 +371,35 @@ internal fun AppLinearProgress(
             label = "appLinearSweepValue",
         )
     }
-    Canvas(modifier) {
-        val h = (2.5.dp).toPx().coerceAtMost(size.height)
-        val y = (size.height - h) / 2f
-        drawRoundRect(
-            color = trackColor,
-            topLeft = Offset(0f, y),
-            size = androidx.compose.ui.geometry.Size(size.width, h),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f, h / 2f),
-        )
-        val fraction = progress?.let { animated } ?: sweep.value
-        val w = size.width * fraction
-        if (w > 0.5f) {
+    // Canvas 底层是 Spacer，其高度等于约束的 minHeight。调用点普遍只传
+    // Modifier.fillMaxWidth()（minHeight = 0），不补默认高度进度条会被压成 0 高、
+    // 完全不可见 —— 下载更新弹窗的进度条就是这么「消失」的。
+    // 用 Box 承载尺寸与语义标签，再让 Canvas 填满它：defaultMinSize 只在调用方
+    // 未指定高度时生效，显式 .height(3.dp) 等仍以调用方为准。
+    Box(
+        modifier
+            .defaultMinSize(minHeight = 4.dp)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            val h = size.height.coerceAtMost(4.dp.toPx())
+            val y = (size.height - h) / 2f
             drawRoundRect(
-                color = color,
+                color = trackColor,
                 topLeft = Offset(0f, y),
-                size = androidx.compose.ui.geometry.Size(w, h),
+                size = androidx.compose.ui.geometry.Size(size.width, h),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f, h / 2f),
             )
+            val fraction = progress?.let { animated } ?: sweep.value
+            val w = size.width * fraction
+            if (w > 0.5f) {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(0f, y),
+                    size = androidx.compose.ui.geometry.Size(w, h),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f, h / 2f),
+                )
+            }
         }
     }
 }

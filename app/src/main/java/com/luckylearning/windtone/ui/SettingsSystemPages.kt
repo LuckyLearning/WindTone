@@ -1045,7 +1045,12 @@ internal fun SettingsUpdatePage(
             onDismissRequest = { showRouteDialog = false },
             title = { Text(stringResource(R.string.download_route)) },
             text = {
-                Column {
+                // 5 条线路 + 说明 + 「测试延迟」，长内容限高滚动，避免底部「完成」被挤出屏幕。
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = DialogMaxHeight.regular)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     Text(
                         stringResource(R.string.both_checking_and_downloading_use),
                         style = MaterialTheme.typography.bodySmall,

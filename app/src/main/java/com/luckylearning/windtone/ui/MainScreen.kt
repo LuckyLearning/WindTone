@@ -11,7 +11,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1363,31 +1362,25 @@ fun MainScreen(
                             else Modifier.clearAndSetSemantics { }
                         )
                 ) {
-                    androidx.compose.animation.AnimatedContent(
-                        targetState = selecting,
-                        transitionSpec = {
-                            appearEnter(slideDp = 12, instant = navInstant) togetherWith
-                                appearExit(slideDp = 6, instant = navInstant)
-                        },
-                        contentAlignment = Alignment.BottomCenter,
-                        label = "library-selection",
-                    ) { inSelection ->
-                        if (inSelection) {
-                            SelectionBar(
-                                count = selectionCount,
-                                onExit = lib::exitSelection,
-                                onSelectAll = lib::selectAllVisible,
-                                onInvert = lib::invertSelection,
-                                onAddToPlaylist = { showBulkAddToPlaylist = true },
-                                onFavorite = { lib.bulkSetFavorite(true) },
-                                onEnqueue = lib::bulkAddToQueue,
-                                onRemoveFromLibrary = { lib.bulkRemoveFromLibrary() },
-                                onDeleteFiles = { bulkDeleteConfirm = true },
-                                carMode = carMode,
-                            )
-                        } else {
-                            listArea()
-                        }
+                    // 曲库主内容（含 LazyColumn 与列表状态）不参与进场/退场动效：
+                    // v1.3.110 曾用 AnimatedContent 包住整棵 listArea，切换选择态时
+                    // 过渡期会同时组合两份重内容树，掉帧与状态冲突风险都不可控。
+                    // 回到硬切，符合流畅模式「即时切换、不留拖影」的目标。
+                    if (selecting) {
+                        SelectionBar(
+                            count = selectionCount,
+                            onExit = lib::exitSelection,
+                            onSelectAll = lib::selectAllVisible,
+                            onInvert = lib::invertSelection,
+                            onAddToPlaylist = { showBulkAddToPlaylist = true },
+                            onFavorite = { lib.bulkSetFavorite(true) },
+                            onEnqueue = lib::bulkAddToQueue,
+                            onRemoveFromLibrary = { lib.bulkRemoveFromLibrary() },
+                            onDeleteFiles = { bulkDeleteConfirm = true },
+                            carMode = carMode,
+                        )
+                    } else {
+                        listArea()
                     }
                 }
                         }

@@ -148,7 +148,9 @@ private fun FixedBottomSheet(
     var shown by remember { mutableStateOf(false) }
     val dismissLatest = rememberUpdatedState(onDismissRequest)
     LaunchedEffect(Unit) { shown = true }
-    LaunchedEffect(shown, navInstant) {
+    // 只以 shown 为 key：若把 navInstant 也放进 key，退场动画途中切换流畅开关
+    // 会重启这条协程，再次 delay 后重复回调 onDismissRequest。
+    LaunchedEffect(shown) {
         if (!shown) {
             delay(MotionPrefs.ms(AppVisual.Motion.BaseMs + 40).toLong())
             dismissLatest.value()

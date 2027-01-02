@@ -103,7 +103,13 @@ internal fun UpdateDialog(
             onDismissRequest = { },
             title = { Text(stringResource(R.string.downloading_the_new_version)) },
             text = {
-                Column {
+                // 展开「切换线路」后会有 5 条线路 + 测试延迟 + 进度条，长内容自行限高滚动，
+                // 否则小屏 / 车机横屏下底部进度条会被挤出对话框且无法滚动到。
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = DialogMaxHeight.regular)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     Text(
                         stringResource(R.string.download_route_2, update.route.label),
                         style = MaterialTheme.typography.labelSmall,
@@ -147,9 +153,14 @@ internal fun UpdateDialog(
                         AppLinearProgress(
                             progress = update.progress / 100f,
                             modifier = Modifier.fillMaxWidth(),
+                            testTag = "update-download-progress",
                         )
                     } else {
-                        AppLinearProgress(progress = null, modifier = Modifier.fillMaxWidth())
+                        AppLinearProgress(
+                            progress = null,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "update-download-progress",
+                        )
                     }
                     if (update.totalBytes > 0) {
                         Spacer(Modifier.height(6.dp))
