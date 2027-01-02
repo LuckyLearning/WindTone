@@ -17,6 +17,7 @@ import com.luckylearning.windtone.data.model.Song
 import com.luckylearning.windtone.diag.DiagLog
 import com.luckylearning.windtone.playback.PlaybackService
 import com.luckylearning.windtone.ui.loadFavorites
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -189,12 +190,15 @@ object BydVoiceBridge {
     private fun executeCommand(app: Context, command: VoiceCommand, onDone: (() -> Unit)? = null) {
         scope.launch {
             try {
-                runCatching {
-                    val musicApp = app as? MusicApp ?: return@runCatching
+                val musicApp = app as? MusicApp ?: return@launch
+                // 不用 runCatching：它会连 CancellationException 一起吞掉，把取消误记成「执行失败」
+                try {
                     executorFor(musicApp).execute(command)
-                }.onFailure {
-                    VoiceDebugLog.append("执行失败", it.message ?: it.javaClass.simpleName)
-                    diag("执行失败 ${it.javaClass.simpleName}")
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    VoiceDebugLog.append("执行失败", t.message ?: t.javaClass.simpleName)
+                    diag("执行失败 ${t.javaClass.simpleName}")
                 }
             } finally {
                 onDone?.invoke()

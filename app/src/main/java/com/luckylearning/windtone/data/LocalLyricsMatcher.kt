@@ -149,6 +149,7 @@ object LocalLyricsMatcher {
         val name = sidecarName(song.displayName.ifBlank { song.title })
         return try {
             val existingId = findChildId(resolver, childrenUri, name)
+            val createdNew = existingId == null
             val docUri = if (existingId != null) {
                 DocumentsContract.buildDocumentUriUsingTree(treeUri, existingId)
             } else {
@@ -156,9 +157,18 @@ object LocalLyricsMatcher {
                     DocumentsContract.createDocument(resolver, parentUri, SIDECAR_MIME, name)
                 }.getOrNull() ?: return null
             }
-            val out = resolver.openOutputStream(docUri, "w") ?: return null
-            out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-            docUri
+            var ok = false
+            try {
+                val out = resolver.openOutputStream(docUri, "w") ?: return null
+                out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                ok = true
+                docUri
+            } finally {
+                // 写入失败时别把刚新建的空 .lrc 留在目录里：后续扫描 / 「认领已有歌词」会把它当有效歌词
+                if (!ok && createdNew) {
+                    runCatching { DocumentsContract.deleteDocument(resolver, docUri) }
+                }
+            }
         } catch (t: Throwable) {
             Log.d(TAG, "写 SAF 歌词文件失败：${song.displayName}", t)
             null

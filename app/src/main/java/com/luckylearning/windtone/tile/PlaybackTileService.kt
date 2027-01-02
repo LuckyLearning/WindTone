@@ -1,27 +1,20 @@
 package com.luckylearning.windtone.tile
 
 import android.app.PendingIntent
-import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
 import com.luckylearning.windtone.MainActivity
 import com.luckylearning.windtone.R
-import com.luckylearning.windtone.playback.PlaybackService
+import com.luckylearning.windtone.playback.MediaControllerSession
 import com.luckylearning.windtone.ui.AppShortcut
-import com.google.common.util.concurrent.ListenableFuture
-import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 快捷设置磁贴：下拉通知面板一键播放 / 暂停。
@@ -49,9 +42,9 @@ class PlaybackTileService : TileService() {
     override fun onClick() {
         super.onClick()
         scope.launch {
-            val conn = connect(4000L) ?: return@launch
+            val session = MediaControllerSession.connect(this@PlaybackTileService, 4000L) ?: return@launch
             try {
-                val c = conn.first
+                val c = session.controller
                 if (c.mediaItemCount == 0) {
                     // 队列是空的：`play()` 会静默什么都不做，用户以为磁贴坏了。
                     // 拉起应用并走「播放全部」（曲库装载完后由 MainScreen 执行）。
@@ -62,7 +55,7 @@ class PlaybackTileService : TileService() {
                     c.play()
                 }
             } finally {
-                runCatching { MediaController.releaseFuture(conn.second) }
+                session.release()
                 refreshTile()
             }
         }
@@ -97,8 +90,8 @@ class PlaybackTileService : TileService() {
     private fun refreshTile() {
         val tile = qsTile ?: return
         scope.launch {
-            val conn = connect(3000L)
-            if (conn == null) {
+            val session = MediaControllerSession.connect(this@PlaybackTileService, 3000L)
+            if (session == null) {
                 tile.state = Tile.STATE_INACTIVE
                 tile.label = getString(R.string.tile_label)
                 tile.setSubtitleCompat(getString(R.string.tile_idle))
@@ -106,7 +99,7 @@ class PlaybackTileService : TileService() {
                 return@launch
             }
             try {
-                val c = conn.first
+                val c = session.controller
                 val md = c.currentMediaItem?.mediaMetadata
                 tile.state = if (c.isPlaying) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
                 tile.label = md?.title?.toString()?.takeIf { it.isNotBlank() }
@@ -125,41 +118,8 @@ class PlaybackTileService : TileService() {
                 tile.state = Tile.STATE_INACTIVE
                 tile.setSubtitleCompat(getString(R.string.tile_idle))
             } finally {
-                runCatching { MediaController.releaseFuture(conn.second) }
+                session.release()
                 tile.updateTile()
-            }
-        }
-    }
-
-    private suspend fun connect(timeoutMs: Long): Pair<MediaController, ListenableFuture<MediaController>>? {
-        val deferred = CompletableDeferred<MediaController>()
-        val token = SessionToken(applicationContext, ComponentName(applicationContext, PlaybackService::class.java))
-        val future = MediaController.Builder(applicationContext, token).buildAsync()
-        future.addListener(
-            {
-                try {
-                    deferred.complete(future.get())
-                } catch (t: Throwable) {
-                    deferred.completeExceptionally(t)
-                }
-            },
-            MoreExecutors.directExecutor(),
-        )
-        var handedOff = false
-        return try {
-            val controller = withTimeoutOrNull(timeoutMs) { deferred.await() }
-            if (controller != null) {
-                handedOff = true
-                controller to future
-            } else {
-                null
-            }
-        } catch (t: Throwable) {
-            if (t is CancellationException) throw t
-            null
-        } finally {
-            if (!handedOff) {
-                runCatching { MediaController.releaseFuture(future) }
             }
         }
     }

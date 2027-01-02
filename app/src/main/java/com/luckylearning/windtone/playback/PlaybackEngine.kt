@@ -868,7 +868,7 @@ class PlaybackEngine(
             if (failKey != null && !onlineFailoverRunning && onlineFailoverTried.add(failKey)) {
                 onlineFailoverRunning = true
                 scope.launch {
-                    val ok = runCatching { failoverOnlineTrack(failKey) }.getOrDefault(false)
+                    val ok = runCatchingCancellable { failoverOnlineTrack(failKey) }.getOrDefault(false)
                     onlineFailoverRunning = false
                     if (!ok) handlePlaybackFailure(error, expectedMediaId = failKey)
                 }

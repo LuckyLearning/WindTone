@@ -1,5 +1,7 @@
 package com.luckylearning.windtone.voice
 
+import com.luckylearning.windtone.data.runCatchingCancellable
+
 /**
  * 车机语音指令执行器（与 Android / 播放器解耦，泛型 + 注入依赖，便于单测）。
  *
@@ -85,7 +87,8 @@ class BydVoiceExecutor<T>(
         val online = onlineSearch
         if (online != null) {
             onLog("本地未命中：$name${if (artist.isEmpty()) "" else " / $artist"}，尝试在线搜索")
-            val onlineHits = runCatching {
+            // runCatchingCancellable：取消必须原样抛出，否则已取消的语音请求还会继续走「未找到」提示
+            val onlineHits = runCatchingCancellable {
                 online(keyword.ifEmpty { null }, artist.ifEmpty { null })
             }.onFailure {
                 onLog("在线搜索异常：${it.message ?: it.javaClass.simpleName}")

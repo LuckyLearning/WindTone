@@ -288,6 +288,26 @@ class BydVoiceExecutorTest {
     }
 
     @Test
+    fun `在线搜索被取消时取消异常必须原样抛出，不能当成未找到`() = runBlocking {
+        val actions = FakeActions()
+        val notFound = mutableListOf<String>()
+        val executor = build(
+            actions,
+            onlineSearch = { _, _ -> throw kotlinx.coroutines.CancellationException("cancelled") },
+            notFound = notFound,
+        )
+        var thrown: Throwable? = null
+        try {
+            executor.execute(VoiceCommand(VoiceCommandType.SearchPlay, "无人知晓", ""))
+        } catch (t: Throwable) {
+            thrown = t
+        }
+        assertTrue("取消异常应原样抛出（实际：$thrown）", thrown is kotlinx.coroutines.CancellationException)
+        assertTrue("取消不是未找到：不应触发 notFound 提示", notFound.isEmpty())
+        assertTrue(actions.queued.isEmpty())
+    }
+
+    @Test
     fun `缺少关键词与歌手时不执行也不报错`() = runBlocking {
         val actions = FakeActions()
         val notFound = mutableListOf<String>()

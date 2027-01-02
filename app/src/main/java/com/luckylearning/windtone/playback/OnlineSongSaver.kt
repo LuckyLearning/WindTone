@@ -40,6 +40,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.util.Locale
 
 /**
  * 边播边存：在线歌曲在播放缓存补齐后，复制一份完整音频到用户授权的 SAF 目录。
@@ -59,6 +60,9 @@ object OnlineSongSaver {
 
     /** 歌词 `.lrc` 旁车的 MIME：不能用 `text/plain`，否则 SAF 会自动补成 `.lrc.txt`。 */
     private const val SIDECAR_MIME = "application/octet-stream"
+
+    /** 文件名非法字符：逐首保存都会用到，编译一次复用 */
+    private val UNSAFE_FILE_CHARS = Regex("[\\\\/:*?\"<>|\r\n\t]")
 
     /** 落盘 / 重写标签时的搬运缓冲：128KB 在顺序 IO 上已经能打满，同时只占一份小内存。 */
     private const val BUFFER_SIZE = 128 * 1024
@@ -553,27 +557,29 @@ object OnlineSongSaver {
             return null
         }
 
-        val mime = mimeTypeOf(name, song.mimeType)
-        val docUri = runCatching {
-            DocumentsContract.createDocument(resolver, parentUri, mime, name)
-        }.getOrNull() ?: runCatching {
-            // 少数 Provider 不支持 createDocument，但接受往 children 里 insert
-            val values = ContentValues().apply {
-                put(DocumentsContract.Document.COLUMN_DISPLAY_NAME, name)
-                put(DocumentsContract.Document.COLUMN_MIME_TYPE, mime)
-            }
-            resolver.insert(children, values)
-        }.getOrNull() ?: return null
-
+        // 缓存不可用要在创建目标文档之前就返回：否则会在下载目录里留下一个 0 字节的同名文件，
+        // 下一次保存看到「文件已存在」就把它当已下载，此后一直补标签 / 记索引，用户拿到空文件
         val cache = OnlineMediaCache.cacheForPrefetch(context) ?: return null
-        var ok = false
+        val mime = mimeTypeOf(name, song.mimeType)
         // 临时文件承载「拼接 → 打标签」两步：全程流式，内存占用与文件大小无关。
         // 旧实现把整首读进 ByteArray，超过 maxMemory/8 就整段跳过标签 —— 无损文件
         // （20~50MB）因此全部落成「未知歌手 + 没有封面」，这是 v1.3.38 修的核心 bug。
         context.cacheDir.mkdirs()
         val raw = File.createTempFile("wt_save_", ".tmp", context.cacheDir)
         val tagged = File.createTempFile("wt_save_", ".tmp", context.cacheDir)
+        var docUri: Uri? = null
+        var ok = false
         try {
+            docUri = runCatching {
+                DocumentsContract.createDocument(resolver, parentUri, mime, name)
+            }.getOrNull() ?: runCatching {
+                // 少数 Provider 不支持 createDocument，但接受往 children 里 insert
+                val values = ContentValues().apply {
+                    put(DocumentsContract.Document.COLUMN_DISPLAY_NAME, name)
+                    put(DocumentsContract.Document.COLUMN_MIME_TYPE, mime)
+                }
+                resolver.insert(children, values)
+            }.getOrNull() ?: return null
             val bytes = raw.outputStream().buffered(BUFFER_SIZE).use { out ->
                 copyCachedSpans(cache, key, out)
             }
@@ -607,7 +613,7 @@ object OnlineSongSaver {
         } finally {
             raw.delete()
             tagged.delete()
-            if (!ok) runCatching { DocumentsContract.deleteDocument(resolver, docUri) }
+            if (!ok) docUri?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
         }
     }
 
@@ -668,6 +674,7 @@ object OnlineSongSaver {
         return runCatching {
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentDocId)
             val existingId = findDocId(resolver, children, sidecarName)
+            val createdNew = existingId == null
             val docUri = if (existingId != null) {
                 DocumentsContract.buildDocumentUriUsingTree(tree, existingId)
             } else {
@@ -686,9 +693,15 @@ object OnlineSongSaver {
                     },
                 )
             } ?: return false
-            resolver.openOutputStream(docUri, "w")?.use { it.write(lrc.toByteArray(Charsets.UTF_8)) }
-                ?: return false
-            true
+            val bytes = lrc.toByteArray(Charsets.UTF_8)
+            val wrote = runCatching {
+                resolver.openOutputStream(docUri, "w")?.use { it.write(bytes) } != null
+            }.getOrDefault(false)
+            // 新建的空 .lrc 不能留在目录里：后续「认领已有歌词」会把它当成有效歌词文件
+            if (!wrote && createdNew) {
+                runCatching { DocumentsContract.deleteDocument(resolver, docUri) }
+            }
+            wrote
         }.onFailure { Log.d(TAG, "歌词文件写入失败：$sidecarName", it) }.getOrDefault(false)
     }
 
@@ -916,12 +929,14 @@ object OnlineSongSaver {
         val minutes = safe / 60_000
         val seconds = (safe % 60_000) / 1000
         val hundredths = (safe % 1000) / 10
-        return "[%02d:%02d.%02d]".format(minutes, seconds, hundredths)
+        // 必须固定 Locale.US：阿拉伯语 / 波斯语等默认语言下 String.format 会把 %02d 输出成
+        // 本地数字（٠١٢…），写进 .lrc 后任何 LRC 解析器都认不出时间轴
+        return String.format(Locale.US, "[%02d:%02d.%02d]", minutes, seconds, hundredths)
     }
 
     /** 去掉文件系统与 SAF 都不友好的字符；保留中文，尽量贴近歌名。 */
     internal fun sanitizeFileName(raw: String, maxLength: Int = 80): String {
-        val cleaned = raw.replace(Regex("[\\\\/:*?\"<>|\r\n\t]"), "_")
+        val cleaned = raw.replace(UNSAFE_FILE_CHARS, "_")
             .trim()
             .trim('.')
         if (cleaned.isBlank() || cleaned.all { it == '_' || it.isWhitespace() }) return "song"

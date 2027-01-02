@@ -48,8 +48,7 @@ object LockScreenLyricPublisher {
         originalArtist = null
         btApplied = ""
         // 换歌：整段 LRC 缓存必须作废，否则会把上一首的歌词发给下一个接收方
-        lrcCacheKey = Int.MIN_VALUE
-        lrcCache = ""
+        lrcCache = null
     }
 
     /** 开关切换后调用：下一 tick 强制重发一次（否则「文案未变」会直接 return） */
@@ -172,8 +171,18 @@ object LockScreenLyricPublisher {
     // 整段 LRC 只在「歌词对象换了」时序列化一次：ticker 每 500ms 走一遍，
     // 每句都重建几千字的字符串纯属浪费，而同一首歌里行表根本不会变。
 
-    private var lrcCacheKey: Int = Int.MIN_VALUE
-    private var lrcCache: String = ""
+    /** 上一次序列化的歌词对象与结果；不可变对保证读到的 key / 文本永远配套 */
+    private class LrcCache(val lyrics: Lyrics, val text: String)
+
+    /**
+     * 用**对象身份**而不是哈希值拼缓存键。
+     *
+     * 原实现用「对象哈希 × 31 + 行数」：本来就有碰撞可能，而碰撞的后果是把上一首的
+     * 整段 LRC 发给下一个接收方 —— 又因为缓存检查在「换歌 reset」之前就命中，
+     * 单靠 reset 兜不住。整首歌词的行表在对象存活期间不变，直接比引用即可。
+     */
+    @Volatile
+    private var lrcCache: LrcCache? = null
 
     /**
      * 写进 `MediaMetadata.extras` 的歌词字段。
@@ -201,8 +210,7 @@ object LockScreenLyricPublisher {
      */
     internal fun lrcTextOf(lyrics: Lyrics): String {
         if (lyrics.isEmpty) return ""
-        val key = System.identityHashCode(lyrics) * 31 + lyrics.lines.size
-        if (key == lrcCacheKey) return lrcCache
+        lrcCache?.let { if (it.lyrics === lyrics) return it.text }
         val sb = StringBuilder(1024)
         for (line in lyrics.lines) {
             val t = line.timeMs
@@ -215,9 +223,9 @@ object LockScreenLyricPublisher {
             }
             sb.append(line.text).append('\n')
         }
-        lrcCacheKey = key
-        lrcCache = sb.toString()
-        return lrcCache
+        val text = sb.toString()
+        lrcCache = LrcCache(lyrics, text)
+        return text
     }
 
     /**

@@ -66,6 +66,25 @@ class LockScreenLyricLrcTextTest {
     }
 
     @Test
+    fun `同一歌词对象命中缓存，换对象后未 reset 也不复用旧文本`() {
+        val first = Lyrics(
+            lines = listOf(LyricLine(timeMs = 0, text = "旧的")),
+            synced = true,
+        )
+        val firstText = LockScreenLyricPublisher.lrcTextOf(first)
+        assertEquals("同一歌词对象应命中缓存", firstText, LockScreenLyricPublisher.lrcTextOf(first))
+
+        // 没有调用 reset()（例如歌词在线更新后替换了状态里的对象）：新对象必须重新序列化
+        val second = Lyrics(
+            lines = listOf(LyricLine(timeMs = 0, text = "新的")),
+            synced = true,
+        )
+        val text = LockScreenLyricPublisher.lrcTextOf(second)
+        assertTrue("新歌词对象仍返回旧文本：$text", text.contains("新的"))
+        assertTrue("新歌词对象混入旧文本：$text", !text.contains("旧的"))
+    }
+
+    @Test
     fun `毫秒向下取整到百分秒`() {
         val lyrics = Lyrics(
             lines = listOf(LyricLine(timeMs = 1_009, text = "边界")),

@@ -1,6 +1,7 @@
 package com.luckylearning.windtone.data.online
 
 import android.content.Context
+import android.util.Log
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.source.Quality
 import kotlinx.coroutines.Dispatchers
@@ -143,6 +144,11 @@ class OnlineTrackStore(
         }
     }
 
+    /** 测试专用：清掉进程内共享状态，模拟进程重启后从磁盘重新装载。 */
+    internal fun clearSharedStateForTest() {
+        shared.clear()
+    }
+
     /** 清空存档：直接重写空快照并删日志（清空时更划算，也不必为每条记一行删除日志） */
     suspend fun clear() {
         val st = state
@@ -174,8 +180,13 @@ class OnlineTrackStore(
                     ops += Op.Del(oldest)
                 }
                 if (ops.isNotEmpty()) {
-                    appendLocked(st, ops)
-                    if (journal.length() >= compactBytes || st.journalRecords >= compactRecords) {
+                    val appended = appendLocked(st, ops)
+                    // 日志写失败（磁盘满 / 无权限）时退回整表快照，至少保证内存里的改动落盘；
+                    // 不能假装写成功：否则重启后这些条目全部消失且没有任何线索。
+                    if (!appended ||
+                        journal.length() >= compactBytes ||
+                        st.journalRecords >= compactRecords
+                    ) {
                         compactLocked(st)
                     } else {
                         st.stamp = fileStamp()
@@ -261,8 +272,8 @@ class OnlineTrackStore(
         }
     }
 
-    /** 追加日志：一次批量写（putAll 一页只写一次），`<crc32> <json>\n`，UTF-8 */
-    private fun appendLocked(st: SharedState, ops: List<Op>) {
+    /** 追加日志：一次批量写（putAll 一页只写一次），`<crc32> <json>\n`，UTF-8。返回是否落盘成功。 */
+    private fun appendLocked(st: SharedState, ops: List<Op>): Boolean {
         val sb = StringBuilder()
         for (op in ops) {
             st.seq += 1L
@@ -276,13 +287,15 @@ class OnlineTrackStore(
             val json = rec.toString()
             sb.append(crc32Hex(json)).append(' ').append(json).append('\n')
         }
-        runCatching {
+        val ok = runCatching {
             FileOutputStream(journal, true).use { out ->
                 out.write(sb.toString().toByteArray(Charsets.UTF_8))
                 out.flush()
             }
-        }
-        st.journalRecords += ops.size
+        }.onFailure { Log.w(TAG, "追加在线曲目日志失败", it) }.isSuccess
+        // 只有真的写进去了才计条数：写失败时调用方会退回快照，不能先记成功
+        if (ok) st.journalRecords += ops.size
+        return ok
     }
 
     /**
@@ -292,23 +305,31 @@ class OnlineTrackStore(
      * 重放阶段按 seq 过滤掉即可；若先删日志再改名，快照还是旧的，这段时间的写入就丢了。
      */
     private fun compactLocked(st: SharedState) {
-        runCatching {
+        val wrote = runCatching {
             val array = JSONArray()
             st.map.values.forEach { array.put(encodeTrack(it)) }
             val root = JSONObject()
                 .put(KEY_VERSION, SNAPSHOT_VERSION)
                 .put(KEY_SEQ, st.seq)
                 .put(KEY_TRACKS, array)
+            val text = root.toString()
             val tmp = File(file.parentFile, "$FILE_NAME.tmp")
-            tmp.writeText(root.toString())
+            tmp.writeText(text)
             if (!tmp.renameTo(file)) {
                 // Windows / 个别文件系统上 rename 不能覆盖已存在目标，退回直接写
-                file.writeText(root.toString())
+                file.writeText(text)
                 tmp.delete()
             }
-            runCatching { if (journal.exists()) journal.delete() }
+        }.onFailure { Log.w(TAG, "写在线曲目快照失败", it) }.isSuccess
+        if (!wrote) {
+            // 快照没写成：日志是唯一持久副本，不能清零条数（否则下次压缩判据失灵）
+            st.stamp = fileStamp()
+            return
         }
-        st.journalRecords = 0
+        runCatching { if (journal.exists()) journal.delete() }
+            .onFailure { Log.w(TAG, "删在线曲目日志失败", it) }
+        // 日志没删掉时保留计数：下次写入会再次触发压缩并重试删除
+        if (!journal.exists()) st.journalRecords = 0
         st.stamp = fileStamp()
     }
 
@@ -359,6 +380,7 @@ class OnlineTrackStore(
     }
 
     private companion object {
+        const val TAG = "OnlineTrackStore"
         const val FILE_NAME = "online_tracks.json"
         const val JOURNAL_NAME = "online_tracks.journal"
         const val KEY_VERSION = "v"

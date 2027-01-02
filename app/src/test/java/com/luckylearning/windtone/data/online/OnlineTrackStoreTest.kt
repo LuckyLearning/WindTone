@@ -252,6 +252,41 @@ class OnlineTrackStoreTest {
     }
 
     @Test
+    fun `日志写失败时退回整表快照，重启后数据不丢`() = runBlocking {
+        // 用同名目录占住日志路径：FileOutputStream(journal, true) 必然失败
+        assertTrue("占位目录应创建成功", journalFile().mkdirs())
+        val store = OnlineTrackStore(context)
+        store.put(track("1"))
+
+        assertTrue("日志写不进时必须写出快照兜底", snapshotFile().isFile)
+        assertEquals(1L, JSONObject(snapshotFile().readText()).getLong("seq"))
+
+        // 模拟进程重启：清掉共享状态后只能从磁盘重新装载
+        store.clearSharedStateForTest()
+        val reloaded = OnlineTrackStore(context)
+        assertEquals(1, reloaded.size())
+        assertEquals(track("1"), reloaded.get("lx:kw:1"))
+    }
+
+    @Test
+    fun `快照写失败时保留日志与计数，不丢已写入的记录`() = runBlocking {
+        // 用同名目录占住快照路径：压缩写快照必然失败
+        assertTrue("占位目录应创建成功", snapshotFile().mkdirs())
+        val store = OnlineTrackStore(context, compactRecords = 2)
+        store.put(track("1"))
+        store.put(track("2")) // 触发压缩，但快照写失败
+        store.put(track("3"))
+
+        assertTrue("压缩失败不得删日志", journalFile().isFile)
+        assertEquals("三条记录都应在日志里", 3, journalFile().readLines().size)
+
+        store.clearSharedStateForTest()
+        val reloaded = OnlineTrackStore(context)
+        assertEquals("快照写失败后重启只能重放日志，三条都必须还在", 3, reloaded.size())
+        assertEquals(track("3"), reloaded.get("lx:kw:3"))
+    }
+
+    @Test
     fun `日志被截断到任意字节都不抛异常且只丢掉残缺尾巴`() = runBlocking {
         val store = OnlineTrackStore(context)
         store.put(track("1"))

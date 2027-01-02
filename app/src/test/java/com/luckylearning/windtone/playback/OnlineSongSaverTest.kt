@@ -133,6 +133,28 @@ class OnlineSongSaverTest {
     }
 
     @Test
+    fun `LRC 时间戳在任何默认语言下都输出 ASCII 数字`() {
+        val previous = java.util.Locale.getDefault()
+        try {
+            // 阿拉伯语 / 波斯语默认语言下 String.format("%02d") 会输出本地数字（٠١٢…），
+            // 写进 .lrc 后所有解析器都认不出时间轴
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG"))
+            val lyrics = Lyrics(
+                lines = listOf(LyricLine(63_500L, "第二句")),
+                synced = true,
+            )
+            val lrc = OnlineSongSaver.lyricsToLrc(lyrics)
+            assertTrue("时间轴必须是 ASCII 数字：$lrc", lrc.contains("[01:03.50]第二句"))
+            assertTrue(
+                "时间轴不得混入本地数字：$lrc",
+                Regex("\\[[0-9]{2}:[0-9]{2}\\.[0-9]{2}]").containsMatchIn(lrc),
+            )
+        } finally {
+            java.util.Locale.setDefault(previous)
+        }
+    }
+
+    @Test
     fun `来源备注取自在线身份并映射为中文平台名`() {
         val kg = song("https://cdn.example.com/track#lx:kg:123").copy(
             uri = Uri.parse("lx:kg:123"),
