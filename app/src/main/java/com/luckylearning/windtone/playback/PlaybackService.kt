@@ -110,6 +110,9 @@ class PlaybackService : MediaLibraryService() {
     private var placeholderKind = PlaceholderKind.NONE
     private var placeholderWatchJob: Job? = null
 
+    /** 开机起播成功后延迟清占位标记的待执行任务（onDestroy 时要撤掉，避免服务销毁后回调仍跑） */
+    private var bootFinishCleanup: Runnable? = null
+
     /**
      * 服务当前是否处于前台（占位通知或 Media3 的媒体通知在前台）。
      *
@@ -702,10 +705,26 @@ class PlaybackService : MediaLibraryService() {
         placeholderKind = PlaceholderKind.NONE
         placeholderWatchJob?.cancel()
         placeholderWatchJob = null
+        bootFinishCleanup?.let { runCatching { Handler(Looper.getMainLooper()).removeCallbacks(it) } }
+        bootFinishCleanup = null
         serviceInForeground = false
         favoriteWatch?.cancel()
         runCatching { (application as com.luckylearning.windtone.MusicApp).container.playback.flushPendingListen() }
         runCatching { (application as com.luckylearning.windtone.MusicApp).container.playback.persistPlaybackNow() }
+
+        // 顺序：**先释放播放器与会话，再释放挂在它上面的缓存 / 效果器 / 并行通道**。
+        // ExoPlayer 的 MediaSourceFactory 持有 OnlineMediaCache（SimpleCache），
+        // 数据源链还套着 ParallelRouting 与 AudioProcessors；若像旧版那样先
+        // OnlineMediaCache.release() / AudioFx.release()，播放器销毁线程上的最后一次
+        // flush / read / close 会打到已释放对象，可能抛异常甚至 native 崩溃。
+        PlayerHandle.player = null
+        val session = mediaSession
+        mediaSession = null
+        if (session != null) {
+            runCatching { session.player.release() }
+            runCatching { session.release() }
+        }
+
         AudioFx.release()
         TrackVolume.release()
         AudioFocusController.release()
@@ -720,14 +739,8 @@ class PlaybackService : MediaLibraryService() {
         // 句柄悬空（与上面两条 native 资源同一口径）
         ParallelDownloadRegistry.setCurrentKey(null)
         SleepTimer.cancel()
-        PlayerHandle.player = null
         browseScope.cancel()
         scope.cancel()
-        mediaSession?.run {
-            player.release()
-            release()
-        }
-        mediaSession = null
         super.onDestroy()
     }
 
@@ -854,11 +867,14 @@ class PlaybackService : MediaLibraryService() {
         if (placeholderKind != PlaceholderKind.BOOT) return
         if (success) {
             // 给 Media3 刷新通知留一点时间；确认它已接管后清掉占位标记
-            Handler(Looper.getMainLooper()).postDelayed({
+            val cleanup = Runnable {
+                bootFinishCleanup = null
                 if (placeholderKind == PlaceholderKind.BOOT && isPlaybackOngoing()) {
                     placeholderKind = PlaceholderKind.NONE
                 }
-            }, 500L)
+            }
+            bootFinishCleanup = cleanup
+            Handler(Looper.getMainLooper()).postDelayed(cleanup, 500L)
         } else {
             cleanupPlaceholder(stopSelfIfIdle = true)
         }

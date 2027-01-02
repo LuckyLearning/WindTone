@@ -105,4 +105,32 @@ class ParallelDownloadTest {
         download.reap()
         assertFalse(file.exists())
     }
+
+    @Test
+    fun `构造时不打开文件，父目录不可用也不在构造阶段抛异常`() {
+        // 旧实现在构造器里就地 RandomAccessFile(file, "rw")：父目录不可写 / 尚未创建时
+        // 会直接把 FileNotFoundException 抛到播放器的 DataSource 打开路径上，
+        // 让原本「退回单连接」的降级变成播放失败。现在延迟到 start() 才打开。
+        val blocker = File.createTempFile("wt-blocker", ".bin")
+        val impossible = File(blocker, "child.part")
+        try {
+            val segments = SegmentPlanner.plan(payload.size.toLong())
+            assertTrue("3MB 应切成多段", segments.size > 1)
+            val download = ParallelDownload(
+                key = "test",
+                uri = Uri.parse("http://127.0.0.1:${ranged.port}/file"),
+                headers = emptyMap(),
+                userAgent = "WindToneTest",
+                file = impossible,
+                totalBytes = payload.size.toLong(),
+                segments = segments,
+            )
+            val started = runCatching { download.start() }
+            assertTrue("父路径是普通文件，start 应失败而不是崩溃", started.isFailure)
+            // 失败后收尾也必须安全
+            download.reap()
+        } finally {
+            blocker.delete()
+        }
+    }
 }

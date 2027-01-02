@@ -892,7 +892,8 @@ object UpdateChecker {
      * 失败 / 超时 / 非 2xx 一律返回 `null`（界面显示「超时」）。
      */
     fun measureLatency(route: DownloadRoute): Long? {
-        val url = checkCandidates(route).first()
+        // 候选为空（例如 jsDelivr 重排失败）时直接视为测不通，不让 first() 抛 NoSuchElementException。
+        val url = checkCandidates(route).firstOrNull() ?: return null
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {

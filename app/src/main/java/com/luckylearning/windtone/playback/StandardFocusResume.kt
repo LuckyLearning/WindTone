@@ -39,6 +39,7 @@ internal class StandardFocusResume(
     private var pendingId: String? = null
     private var pausingForFocus = false
     private var quietSince: Long? = null
+    private var noisyRegistered = false
 
     val isPending: Boolean get() = pendingId != null
 
@@ -65,6 +66,7 @@ internal class StandardFocusResume(
             context, noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        noisyRegistered = true
         pausingForFocus = true
         pendingId = id
         quietSince = null
@@ -147,14 +149,21 @@ internal class StandardFocusResume(
         manager.mode != AudioManager.MODE_NORMAL || manager.isMusicActive
 
     fun cancel(reason: String = "外部取消") {
-        if (pendingId == null) return
+        val wasPending = pendingId != null
+        if (!wasPending && !noisyRegistered) return
         pendingId = null
         pausingForFocus = false
         quietSince = null
         handler.removeCallbacks(this)
-        context.unregisterReceiver(noisyReceiver)
-        DiagLog.log("FOCUS", "结束等待：$reason")
-        onFinished()
+        if (noisyRegistered) {
+            noisyRegistered = false
+            // 系统/测试环境可能已先行注销（如进程重建），注销失败不能反过来把取消流程打断。
+            runCatching { context.unregisterReceiver(noisyReceiver) }
+        }
+        if (wasPending) {
+            DiagLog.log("FOCUS", "结束等待：$reason")
+            onFinished()
+        }
     }
 
     private companion object {

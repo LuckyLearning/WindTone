@@ -4,8 +4,6 @@ import android.content.Context
 import com.luckylearning.windtone.data.online.source.OnlineTrack
 import com.luckylearning.windtone.data.online.source.Quality
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,76 +27,107 @@ import java.io.File
 class OnlineTrackStore(context: Context) {
 
     private val file = File(context.applicationContext.filesDir, FILE_NAME)
-    private val mutex = Mutex()
 
-    /** 只在 [mutex] 内访问；LinkedHashMap 保持插入顺序用于淘汰 */
-    private var loaded = false
-    private val map = LinkedHashMap<String, OnlineTrack>()
+    /**
+     * 进程内按文件路径共享一份状态。
+     *
+     * 旧实现每个 `OnlineTrackStore(context)` 各自持有一份 `map` 与 `Mutex`；调用方遍布
+     * 播放页、订阅刷新、整单下载，每次都是新实例。两个实例先后落盘时，**后写者会拿它
+     * 加载时的旧快照覆盖前者新增的条目**（丢曲目 raw，之后取不到直链），而且还会并发
+     * 抢同一个 `.tmp`。共享状态 + 同一把锁把「读→改→写」串成一条线；mtime + 长度的
+     * 指纹用于外部改动（单测写坏文件等）后重新装载。
+     */
+    private val state: SharedState get() = sharedState(file.absolutePath)
 
-    suspend fun put(track: OnlineTrack) = mutate { map[track.stableKey] = track }
-
-    suspend fun putAll(tracks: List<OnlineTrack>) = mutate {
-        tracks.forEach { map[it.stableKey] = it }
+    suspend fun put(track: OnlineTrack) {
+        val st = state
+        mutate(st) { st.map[track.stableKey] = track }
     }
 
-    suspend fun get(stableKey: String): OnlineTrack? = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            ensureLoaded()
-            map[stableKey]
+    suspend fun putAll(tracks: List<OnlineTrack>) {
+        val st = state
+        mutate(st) { tracks.forEach { st.map[it.stableKey] = it } }
+    }
+
+    suspend fun get(stableKey: String): OnlineTrack? {
+        val st = state
+        return withContext(Dispatchers.IO) {
+            synchronized(st.lock) {
+                ensureLoadedLocked(st)
+                st.map[stableKey]
+            }
         }
     }
 
-    suspend fun remove(stableKey: String) = mutate { map.remove(stableKey) }
-
+    suspend fun remove(stableKey: String) {
+        val st = state
+        mutate(st) { st.map.remove(stableKey) }
+    }
 
     /**
      * 只保留 [keep] 里的条目。音源被删除或曲目被移出曲库后调用，
      * 防止失效条目无限堆积（用户看不见它们，但会一直占文件）。
      */
-    suspend fun prune(keep: Set<String>) = mutate {
-        val it = map.keys.iterator()
-        while (it.hasNext()) if (it.next() !in keep) it.remove()
-    }
-
-    suspend fun size(): Int = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            ensureLoaded()
-            map.size
+    suspend fun prune(keep: Set<String>) {
+        val st = state
+        mutate(st) {
+            val it = st.map.keys.iterator()
+            while (it.hasNext()) if (it.next() !in keep) it.remove()
         }
     }
 
-    suspend fun clear() = mutate { map.clear() }
-
-    // ---------------------------------------------------------------- 内部
-
-    private suspend fun mutate(block: () -> Unit) {
-        withContext(Dispatchers.IO) {
-            mutex.withLock {
-                ensureLoaded()
-                block()
-                while (map.size > MAX_ENTRIES) map.remove(map.keys.first())
-                persist()
+    suspend fun size(): Int {
+        val st = state
+        return withContext(Dispatchers.IO) {
+            synchronized(st.lock) {
+                ensureLoadedLocked(st)
+                st.map.size
             }
         }
     }
 
-    private fun ensureLoaded() {
-        if (loaded) return
-        loaded = true
+    suspend fun clear() {
+        val st = state
+        mutate(st) { st.map.clear() }
+    }
+
+    // ---------------------------------------------------------------- 内部
+
+    private suspend fun mutate(st: SharedState, block: () -> Unit) {
+        withContext(Dispatchers.IO) {
+            synchronized(st.lock) {
+                ensureLoadedLocked(st)
+                block()
+                while (st.map.size > MAX_ENTRIES) st.map.remove(st.map.keys.first())
+                persistLocked(st)
+            }
+        }
+    }
+
+    /** 外部改动指纹：mtime + 文件长度（外部覆盖/损坏文件后需要重新装载） */
+    private fun fileStamp(): Long =
+        if (file.exists()) file.lastModified() * 1_000_003L + file.length() else 0L
+
+    private fun ensureLoadedLocked(st: SharedState) {
+        val stamp = fileStamp()
+        if (st.loaded && st.stamp == stamp) return
+        st.loaded = true
+        st.stamp = stamp
+        st.map.clear()
         val text = runCatching { file.readText() }.getOrNull() ?: return
         val array = runCatching { JSONObject(text).optJSONArray(KEY_TRACKS) }.getOrNull() ?: return
         for (i in 0 until array.length()) {
             val row = runCatching { array.getJSONObject(i) }.getOrNull() ?: continue
             val track = runCatching { read(row) }.getOrNull() ?: continue
-            map[track.stableKey] = track
+            st.map[track.stableKey] = track
         }
     }
 
     /** 先写临时文件再改名：写到一半被杀进程不会留下半个 JSON（下次启动直接读不出来） */
-    private fun persist() {
+    private fun persistLocked(st: SharedState) {
         runCatching {
             val array = JSONArray()
-            map.values.forEach { array.put(write(it)) }
+            st.map.values.forEach { array.put(write(it)) }
             val root = JSONObject().put(KEY_VERSION, 1).put(KEY_TRACKS, array)
             val tmp = File(file.parentFile, "$FILE_NAME.tmp")
             tmp.writeText(root.toString())
@@ -107,6 +136,7 @@ class OnlineTrackStore(context: Context) {
                 tmp.delete()
             }
         }
+        st.stamp = fileStamp()
     }
 
     private fun write(t: OnlineTrack): JSONObject = JSONObject().apply {
@@ -143,10 +173,23 @@ class OnlineTrackStore(context: Context) {
         )
     }
 
+    private class SharedState {
+        val lock = Any()
+        var loaded = false
+        var stamp = -1L
+        /** LinkedHashMap 保持插入顺序用于淘汰 */
+        val map = LinkedHashMap<String, OnlineTrack>()
+    }
+
     private companion object {
         const val FILE_NAME = "online_tracks.json"
         const val KEY_VERSION = "v"
         const val KEY_TRACKS = "tracks"
         const val MAX_ENTRIES = 3000
+
+        private val shared = java.util.concurrent.ConcurrentHashMap<String, SharedState>()
+
+        private fun sharedState(path: String): SharedState =
+            shared.computeIfAbsent(path) { SharedState() }
     }
 }

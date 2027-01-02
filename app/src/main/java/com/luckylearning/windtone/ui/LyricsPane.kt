@@ -399,7 +399,12 @@ private fun SyncedLyrics(
                             }
                         }
                     }
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    // 协程取消（切歌 / 离开页面）必须继续向上传播，否则滚动协程被吞掉后
+                    // LaunchedEffect 无法及时结束，下一次挂载还会沿用旧的 programmatic 状态。
+                    throw ce
                 } catch (_: Throwable) {
+                    // 滚动被用户手势打断（MutatePriority 抢占）等：保持锚点即可，不打断自动跟随。
                 } finally {
                     programmatic = false
                 }

@@ -1324,7 +1324,30 @@ fun MainScreen(
                             lib.downloadLyrics()
                         }
                     },
-                    onDeepScan = { lib.deepScanSettingsIntent()?.let { context.startActivity(it) } },
+                    onDeepScan = {
+                        // 部分车机 ROM 裁掉「所有文件访问」系统页：直接 startActivity 抛
+                        // ActivityNotFoundException 会把界面直接崩掉。打不开时退回应用详情页。
+                        lib.deepScanSettingsIntent()?.let { intent ->
+                            val opened = runCatching {
+                                context.startActivity(
+                                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }.isSuccess
+                            if (!opened) {
+                                runCatching {
+                                    context.startActivity(
+                                        android.content.Intent(
+                                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        )
+                                            .setData(
+                                                android.net.Uri.fromParts("package", context.packageName, null),
+                                            )
+                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                            }
+                        }
+                    },
                     onOpenReport = { showReport = true },
                 )
                 LibraryV2Header(

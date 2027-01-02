@@ -379,7 +379,12 @@ internal fun SettingsDiagnosisPage(
             // logcat 实测：用户最初想要的「日志监听」路线要 READ_LOGS（adb）——
             // 这里留一个实测按钮，万一迪丽放松了限制，报告里会显示「可读」。
             TextButton(onClick = {
-                scope.launch { logcatProbe = ForegroundAppDetector.logcatReadable() }
+                scope.launch {
+                    // 探测会 fork logcat 并 waitFor()，必须放 IO；放在 Main 作用域里点一下仍会卡帧。
+                    logcatProbe = withContext(Dispatchers.IO) {
+                        ForegroundAppDetector.logcatReadable()
+                    }
+                }
             }) { Text(stringResource(R.string.log_readability)) }
         }
         // 路径向导：车机没有「使用情况访问」页时的出口。
@@ -578,10 +583,18 @@ internal fun SettingsDiagnosisPage(
             title = stringResource(R.string.diag_probe_title),
             subtitle = stringResource(R.string.diag_probe_subtitle),
             onClick = {
-                val facts = ForegroundProbe.collect(context)
-                val report = ForegroundProbe.buildReport(facts)
-                probePath = ForegroundProbe.saveToFile(context, report)
-                probeReport = report
+                // collect 内含 logcat 子进程 waitFor()、getprop 子进程与包管理查询，
+                // buildReport / saveToFile 还有数 MB 文本构建与写盘 —— 与上面的「诊断包」
+                // 同一类重活，必须整体挪到 IO，否则在车机主线程上会直接卡到 ANR。
+                scope.launch {
+                    val (report, path) = withContext(Dispatchers.IO) {
+                        val facts = ForegroundProbe.collect(context)
+                        val text = ForegroundProbe.buildReport(facts)
+                        text to ForegroundProbe.saveToFile(context, text)
+                    }
+                    probePath = path
+                    probeReport = report
+                }
             },
             chevron = true,
         )

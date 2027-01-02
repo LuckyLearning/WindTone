@@ -161,15 +161,22 @@ object ParallelDownloadRegistry {
                 return null
             }
 
-            val download = ParallelDownload(
-                key = key,
-                uri = target,
-                headers = headers,
-                userAgent = userAgent,
-                file = File(dir, sha1(key) + ".part"),
-                totalBytes = total,
-                segments = segments,
-            )
+            val download = runCatching {
+                ParallelDownload(
+                    key = key,
+                    uri = target,
+                    headers = headers,
+                    userAgent = userAgent,
+                    file = File(dir, sha1(key) + ".part"),
+                    totalBytes = total,
+                    segments = segments,
+                )
+            }.getOrNull()
+            if (download == null) {
+                // 缓存目录不可写 / 临时文件建不出来：退回单连接，绝不让异常冒到播放器打开路径
+                _status.value = "并行分片初始化失败，已退回单连接"
+                return null
+            }
             val started = runCatching { download.start() }
                 .onFailure { Log.w(TAG, "启动并行分片失败", it) }
                 .isSuccess

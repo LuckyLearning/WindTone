@@ -77,6 +77,21 @@ class OnlineTrackStoreTest {
     }
 
     @Test
+    fun `两个实例先后写入不会互相覆盖`() = runBlocking {
+        // 复现旧实现的数据竞争：b 先装载（拿到空快照并缓存在自己的内存里），
+        // a 再写入 10，最后 b 写入 11 —— 旧实现会用 b 的旧快照整文件覆盖，10 被悄悄抹掉。
+        val b = OnlineTrackStore(context)
+        assertNull(b.get("lx:kw:10"))
+        val a = OnlineTrackStore(context)
+        a.put(track("10"))
+        b.put(track("11"))
+
+        val fresh = OnlineTrackStore(context)
+        assertEquals("a 写入的条目不能被 b 的旧快照覆盖", track("10"), fresh.get("lx:kw:10"))
+        assertEquals("b 自己的写入也要在", track("11"), fresh.get("lx:kw:11"))
+    }
+
+    @Test
     fun `文件损坏时不抛异常，按空存档处理`() = runBlocking {
         java.io.File(context.filesDir, "online_tracks.json").writeText("{ 这不是 json")
 

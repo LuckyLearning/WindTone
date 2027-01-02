@@ -195,6 +195,9 @@ internal fun SourceManagerPage(
         scope.launch {
             val outcome = try {
                 onImport(input, isUrl)
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                // 离开页面导致的取消必须原样抛出，否则协程被吞后仍会回写已销毁的状态。
+                throw ce
             } catch (t: Throwable) {
                 ImportOutcome.Failure(t.message ?: networkErrMsg)
             }

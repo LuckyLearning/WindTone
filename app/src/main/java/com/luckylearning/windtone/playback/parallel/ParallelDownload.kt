@@ -56,8 +56,11 @@ class ParallelDownload(
     private var failure: Throwable? = null
 
     // 读句柄只在播放线程用；写句柄每段各自持有（RandomAccessFile 的 seek 位置是实例级的，
-    // 共享一个句柄会让 5 个线程互相抢文件指针，是这类实现最常见的错）
-    private val reader = RandomAccessFile(file, "rw")
+    // 共享一个句柄会让 5 个线程互相抢文件指针，是这类实现最常见的错）。
+    // 延迟到 start() 里再打开：父目录在构造时可能尚未创建（mkdirs 失败 / 被系统清缓存），
+    // 构造器里直接 open 会把 FileNotFoundException 泄露到播放器的 DataSource 打开路径上，
+    // 使本应「退回单连接」的降级变成播放失败。
+    private var reader: RandomAccessFile? = null
     private var readerClosed = false
 
     val segmentCount: Int
@@ -68,7 +71,11 @@ class ParallelDownload(
 
     fun start() {
         file.parentFile?.mkdirs()
-        reader.setLength(totalBytes)
+        lock.withLock {
+            if (readerClosed) throw IOException("并行下载已关闭")
+            val r = reader ?: RandomAccessFile(file, "rw").also { reader = it }
+            r.setLength(totalBytes)
+        }
         segments.forEach { seg ->
             val t = Thread({ runSegment(seg) }, "wt-seg-${seg.index}")
             t.isDaemon = true
@@ -91,7 +98,9 @@ class ParallelDownload(
         lock.withLock {
             if (!readerClosed) {
                 readerClosed = true
-                runCatching { reader.close() }
+                val r = reader
+                reader = null
+                runCatching { r?.close() }
             }
         }
         runCatching { file.delete() }
@@ -124,8 +133,10 @@ class ParallelDownload(
         val canRead = minOf(length.toLong(), availableEnd - position, totalBytes - position).toInt()
         if (canRead <= 0) return -1
         lock.withLock {
-            reader.seek(position)
-            reader.readFully(buffer, offset, canRead)
+            if (readerClosed) throw IOException("并行下载已关闭")
+            val r = reader ?: throw IOException("并行下载未启动")
+            r.seek(position)
+            r.readFully(buffer, offset, canRead)
         }
         return canRead
     }
