@@ -1,8 +1,6 @@
 package com.luckylearning.windtone.data.online
 
 import android.content.Context
-import com.luckylearning.windtone.data.online.source.OnlineTrack
-import com.luckylearning.windtone.data.online.source.Quality
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -175,7 +173,7 @@ object OnlineDiscoverCache {
 
     fun loadSheetDetail(key: String): OnlineSonglists.Detail? = synchronized(this) {
         val entry = root().optJSONObject(KEY_DETAILS)?.optJSONObject(key) ?: return null
-        val tracks = readTracks(entry.optJSONArray("tracks"))
+        val tracks = OnlineTrackJson.decodeList(entry.optJSONArray("tracks"))
         val sheet = entry.optJSONObject("sheet")?.let { readSheet(it) }
         if (tracks.isEmpty() && sheet == null) return null
         OnlineSonglists.Detail(
@@ -214,7 +212,7 @@ object OnlineDiscoverCache {
             put("hasMore", detail.hasMore)
             put("partial", detail.partial)
             detail.sheet?.let { put("sheet", writeSheet(it)) }
-            put("tracks", JSONArray().apply { detail.tracks.forEach { put(writeTrack(it)) } })
+            put("tracks", OnlineTrackJson.encodeList(detail.tracks))
         })
         persist(r)
     }
@@ -226,46 +224,6 @@ object OnlineDiscoverCache {
         if (remove.isEmpty()) return
         remove.forEach { details.remove(it) }
         persist(root())
-    }
-
-    private fun writeTrack(t: OnlineTrack): JSONObject = JSONObject().apply {
-        put("s", t.sourceId)
-        put("i", t.songId)
-        put("t", t.title)
-        put("a", t.artist)
-        t.album?.let { put("al", it) }
-        put("d", t.durationMs)
-        put("q", JSONArray().apply { t.qualities.forEach { put(it.id) } })
-        put("raw", t.raw)
-        t.coverUrl?.let { put("img", it) }
-        put("vip", t.vip)
-    }
-
-    private fun readTracks(arr: JSONArray?): List<OnlineTrack> {
-        if (arr == null) return emptyList()
-        val out = ArrayList<OnlineTrack>()
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val s = o.optString("s")
-            val id = o.optString("i")
-            if (s.isBlank() || id.isBlank()) continue
-            val qualities = o.optJSONArray("q")?.let { qa ->
-                (0 until qa.length()).mapNotNull { Quality.of(qa.optString(it)) }
-            }.orEmpty()
-            out += OnlineTrack(
-                sourceId = s,
-                songId = id,
-                title = o.optString("t"),
-                artist = o.optString("a"),
-                album = o.optString("al").takeIf { it.isNotBlank() },
-                durationMs = o.optLong("d"),
-                qualities = qualities,
-                raw = o.optString("raw"),
-                coverUrl = o.optString("img").takeIf { it.isNotBlank() },
-                vip = o.optBoolean("vip", false),
-            )
-        }
-        return out
     }
 
     private fun readSheet(o: JSONObject): OnlineSonglists.Sheet? {

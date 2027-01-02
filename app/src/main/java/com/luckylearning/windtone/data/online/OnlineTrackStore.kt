@@ -3,7 +3,6 @@ package com.luckylearning.windtone.data.online
 import android.content.Context
 import android.util.Log
 import com.luckylearning.windtone.data.online.source.OnlineTrack
-import com.luckylearning.windtone.data.online.source.Quality
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -223,7 +222,7 @@ class OnlineTrackStore(
         val array = root.optJSONArray(KEY_TRACKS) ?: return
         for (i in 0 until array.length()) {
             val row = runCatching { array.getJSONObject(i) }.getOrNull() ?: continue
-            val track = runCatching { decodeTrack(row) }.getOrNull() ?: continue
+            val track = runCatching { OnlineTrackJson.decode(row) }.getOrNull() ?: continue
             st.map[track.stableKey] = track
         }
     }
@@ -255,7 +254,7 @@ class OnlineTrackStore(
                 when (rec.optString("o")) {
                     "p" -> {
                         val row = rec.optJSONObject("t")
-                        val track = row?.let { runCatching { decodeTrack(it) }.getOrNull() }
+                        val track = row?.let { runCatching { OnlineTrackJson.decode(it) }.getOrNull() }
                         if (track != null) st.map[track.stableKey] = track
                     }
                     "d" -> {
@@ -280,7 +279,7 @@ class OnlineTrackStore(
             val rec = when (op) {
                 is Op.Put -> JSONObject()
                     .put("o", "p").put(KEY_SEQ_RECORD, st.seq)
-                    .put("k", op.track.stableKey).put("t", encodeTrack(op.track))
+                    .put("k", op.track.stableKey).put("t", OnlineTrackJson.encode(op.track))
                 is Op.Del -> JSONObject()
                     .put("o", "d").put(KEY_SEQ_RECORD, st.seq).put("k", op.key)
             }
@@ -307,7 +306,7 @@ class OnlineTrackStore(
     private fun compactLocked(st: SharedState) {
         val wrote = runCatching {
             val array = JSONArray()
-            st.map.values.forEach { array.put(encodeTrack(it)) }
+            st.map.values.forEach { array.put(OnlineTrackJson.encode(it)) }
             val root = JSONObject()
                 .put(KEY_VERSION, SNAPSHOT_VERSION)
                 .put(KEY_SEQ, st.seq)
@@ -331,40 +330,6 @@ class OnlineTrackStore(
         // 日志没删掉时保留计数：下次写入会再次触发压缩并重试删除
         if (!journal.exists()) st.journalRecords = 0
         st.stamp = fileStamp()
-    }
-
-    private fun encodeTrack(t: OnlineTrack): JSONObject = JSONObject().apply {
-        put("s", t.sourceId)
-        put("i", t.songId)
-        put("t", t.title)
-        put("a", t.artist)
-        put("al", t.album ?: "")
-        put("d", t.durationMs)
-        put("q", JSONArray().apply { t.qualities.forEach { put(it.id) } })
-        put("vip", t.vip)
-        put("raw", t.raw)
-        // 新增字段一律「有值才写」：旧存档里没有它，读的时候按 null 处理即可，
-        // 不需要升 KEY_VERSION（升了反而要在 read 里区分两套结构）
-        t.coverUrl?.let { put("img", it) }
-    }
-
-    private fun decodeTrack(o: JSONObject): OnlineTrack {
-        val qualities = o.optJSONArray("q")?.let { arr ->
-            (0 until arr.length()).mapNotNull { Quality.of(arr.optString(it)) }
-        }.orEmpty()
-        return OnlineTrack(
-            sourceId = o.getString("s"),
-            songId = o.getString("i"),
-            title = o.optString("t"),
-            artist = o.optString("a"),
-            album = o.optString("al").takeIf { it.isNotBlank() },
-            durationMs = o.optLong("d"),
-            qualities = qualities,
-            raw = o.optString("raw"),
-            // 旧存档（本次改动前入库）没有这个键 → 空 → 由 OnlineCover 按源现取
-            coverUrl = o.optString("img").takeIf { it.startsWith("http") },
-            vip = o.optBoolean("vip"),
-        )
     }
 
     private class SharedState {

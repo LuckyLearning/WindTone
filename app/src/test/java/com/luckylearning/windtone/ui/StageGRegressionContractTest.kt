@@ -72,7 +72,7 @@ class StageGRegressionContractTest {
         assertTrue("只有真的写进日志才计条数", s.contains("if (ok) st.journalRecords += ops.size"))
 
         val compactStart = s.indexOf("private fun compactLocked(")
-        val compactEnd = s.indexOf("private fun encodeTrack(", compactStart)
+        val compactEnd = s.indexOf("private class SharedState", compactStart)
         assertTrue("找不到 compactLocked", compactStart > 0 && compactEnd > compactStart)
         val compact = s.substring(compactStart, compactEnd)
         assertTrue("快照写失败不得清零日志计数", compact.contains("if (!wrote)"))
