@@ -28,4 +28,9 @@ include(":app")
 if (providers.gradleProperty("benchmark").isPresent) {
     include(":benchmark")
 }
+
+// Baseline Profile 生成器模块：`com.android.test` 工程，内含 BaselineProfileRule 生成器测试。
+// 它必须**始终 include** —— :app 用 `baselineProfile(project(":baselineprofile"))` 声明了依赖，
+// 依赖解析发生在配置期，条件 include 会让常规构建找不到工程。该模块不参与 assembleRelease / 发版链。
+include(":baselineprofile")
 // AnyLyric 已独立为 standalone 仓库：https://github.com/LuckyLearning/anylyric

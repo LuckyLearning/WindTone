@@ -84,6 +84,27 @@ class StageERegressionContractTest {
     }
 
     @Test
+    fun songlistFieldRegexIsCachedInsteadOfRecompiled() {
+        // 歌单解析：固定模式提升为对象级常量；key/prop 是拼进模式的，按取值缓存编译结果
+        val s = src("data/online/OnlineSonglists.kt")
+        assertTrue("歌单信息固定模式应提升为对象级常量", s.contains("private val KG_SHEET_STRICT = Regex("))
+        assertTrue(s.contains("private val KG_SHEET_BLOCK = Regex("))
+        assertTrue(s.contains("private val KG_HTML_TITLE = Regex("))
+        assertTrue(
+            "字段 key 的模式应按取值缓存（同一 key 只编译一次）",
+            s.contains("private val KG_FIELD_REGEX = java.util.concurrent.ConcurrentHashMap"),
+        )
+        val start = s.indexOf("internal fun extractKgSheetInfo(")
+        val end = s.indexOf("internal fun parseKgDetail(", start)
+        assertTrue("找不到 extractKgSheetInfo", start > 0 && end > start)
+        val body = s.substring(start, end)
+        assertFalse(
+            "extractKgSheetInfo 内不得再现场编译正则",
+            body.contains("Regex(\"\"\""),
+        )
+    }
+
+    @Test
     fun uiCollectsStateWithLifecycle() {
         // 后台（STOPPED）时仍持续收集 StateFlow 会白白唤醒主线程做无意义的重组 / 状态更新。
         // 页面级状态统一改为 collectAsStateWithLifecycle（回到前台会自动恢复收集）。

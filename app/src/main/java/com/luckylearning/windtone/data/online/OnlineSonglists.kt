@@ -958,6 +958,35 @@ object OnlineSonglists {
         Regex(""""data"\s*:\s*(\[[\s\S]*?\])\s*[,}]"""),
     )
 
+    /**
+     * 歌单页取歌单名 / 封面的固定模式（原先每次解析都新建，一个歌单页要编译 6–10 条）。
+     */
+    private val KG_SHEET_STRICT = Regex("""global = \{[\s\S]+?name: "(.+)"[\s\S]+?pic: "(.+)"[\s\S]+?\};""")
+    private val KG_SHEET_BLOCK = Regex("""global\s*=\s*\{([\s\S]*?)\};""")
+    private val KG_HTML_TITLE = Regex("""<title[^>]*>([^<]+)</title>""")
+
+    /**
+     * 字段名 / meta 属性只在固定取值（`name` / `pic` 与 `og:title` / `og:image`）上出现，
+     * 模式里需要拼进去。按 key 缓存编译结果：同一个 key 全进程只编译一次。
+     */
+    private val KG_FIELD_REGEX = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+    private val KG_META_FIRST = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+    private val KG_META_SECOND = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
+    private fun kgFieldRegex(key: String): Regex = KG_FIELD_REGEX.computeIfAbsent(key) {
+        Regex("""\b${java.util.regex.Pattern.quote(it)}\s*:\s*["']([^"']*)["']""")
+    }
+
+    private fun kgMetaRegex(prop: String): Pair<Regex, Regex> {
+        val first = KG_META_FIRST.computeIfAbsent(prop) {
+            Regex("""<meta[^>]+property=["']${java.util.regex.Pattern.quote(it)}["'][^>]+content=["']([^"']*)["']""")
+        }
+        val second = KG_META_SECOND.computeIfAbsent(prop) {
+            Regex("""<meta[^>]+content=["']([^"']*)["'][^>]+property=["']${java.util.regex.Pattern.quote(it)}["']""")
+        }
+        return first to second
+    }
+
     internal fun extractKgData(text: String): JSONArray? {
         for (re in KG_DATA_PATTERNS) {
             val raw = re.find(text)?.groupValues?.get(1) ?: continue
@@ -972,17 +1001,17 @@ object OnlineSonglists {
      * 最后退到 og:title / og:image 与 `<title>`，避免样式微调就整张空白。
      */
     internal fun extractKgSheetInfo(text: String): Pair<String, String> {
-        val strict = Regex("""global = \{[\s\S]+?name: "(.+)"[\s\S]+?pic: "(.+)"[\s\S]+?\};""").find(text)
+        val strict = KG_SHEET_STRICT.find(text)
         if (strict != null) return strict.groupValues[1] to strict.groupValues[2]
-        val block = Regex("""global\s*=\s*\{([\s\S]*?)\};""").find(text)?.groupValues?.get(1).orEmpty()
+        val block = KG_SHEET_BLOCK.find(text)?.groupValues?.get(1).orEmpty()
         fun field(src: String, key: String): String =
-            Regex("""\b$key\s*:\s*["']([^"']*)["']""").find(src)?.groupValues?.get(1).orEmpty()
-        fun meta(prop: String): String =
-            Regex("""<meta[^>]+property=["']$prop["'][^>]+content=["']([^"']*)["']""")
-                .find(text)?.groupValues?.get(1)
-                ?: Regex("""<meta[^>]+content=["']([^"']*)["'][^>]+property=["']$prop["']""")
-                    .find(text)?.groupValues?.get(1).orEmpty()
-        val title = Regex("""<title[^>]*>([^<]+)</title>""").find(text)?.groupValues?.get(1).orEmpty()
+            kgFieldRegex(key).find(src)?.groupValues?.get(1).orEmpty()
+        fun meta(prop: String): String {
+            val (first, second) = kgMetaRegex(prop)
+            return first.find(text)?.groupValues?.get(1)
+                ?: second.find(text)?.groupValues?.get(1).orEmpty()
+        }
+        val title = KG_HTML_TITLE.find(text)?.groupValues?.get(1).orEmpty()
         val name = field(block, "name").ifBlank { meta("og:title") }.ifBlank { title }
         val pic = field(block, "pic").ifBlank { meta("og:image") }
         return name to pic

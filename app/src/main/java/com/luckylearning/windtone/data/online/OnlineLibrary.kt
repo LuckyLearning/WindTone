@@ -43,9 +43,9 @@ class OnlineLibrary(context: Context) {
     /**
      * 批量入库（搜索结果整页入队时用）。
      *
-     * 与逐条调用 [upsert] 的区别只在**写盘次数**：`OnlineTrackStore` 每次 `put`
-     * 都会把整份 JSON 重写一遍，30 首逐条写就是 30 次全量序列化（O(n²)）；
-     * 这里改成全部写库后一次 `putAll`。播放行为完全一致。
+     * 与逐条调用 [upsert] 的区别只在**落盘次数**：`OnlineTrackStore` 一次 `putAll`
+     * 只追加一批日志（一次 write、一次加锁、一次压缩判定），30 首逐条写就是 30 次。
+     * 播放行为完全一致。
      */
     suspend fun upsertAll(tracks: List<OnlineTrack>): List<Song> = withContext(Dispatchers.IO) {
         if (tracks.isEmpty()) return@withContext emptyList()

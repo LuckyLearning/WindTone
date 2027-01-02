@@ -7,6 +7,9 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    // Baseline Profile 生成：提供 generate<Variant>BaselineProfile 任务，
+    // 并把 :baselineprofile 模块跑出来的规则并入基线文件（见文件尾部 baselineProfile 块）
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 
@@ -18,8 +21,8 @@ plugins {
  * `.github/release-notes` 渲染器都用 `grep` 按这个固定文本格式解析它们，
  * 搬到 TOML 会连带改掉整条发版链路。第三方依赖版本在 catalog 里，产品版本在这里。
  */
-val appVersionName = "1.3.116"
-val appVersionCode = 290
+val appVersionName = "1.3.117"
+val appVersionCode = 291
 
 /**
  * ABI 分包开关。
@@ -331,6 +334,26 @@ android {
 }
 
 /**
+ * Baseline Profile（ART 预编译规则）配置。
+ *
+ * 为什么需要：没有它时，用户冷启动 / 首次进入每个页面走的都是解释执行 + JIT，
+ * 启动与首帧要等 JIT 热起来。基线规则随 APK 发布，由 `profileinstaller` 在设备上
+ * 首次启动后触发后台 dexopt，把那批关键方法提前 AOT 编译 —— 这是不重写代码的前提下
+ * 启动与首帧最大的一笔确定收益。
+ *
+ * 生成（需要一台 API 28+ 的设备 / 模拟器，本仓库用 `wt_phone` AVD 验证过）：
+ *   ./gradlew :app:generateReleaseBaselineProfile -Pbenchmark
+ * 产出写入 `app/src/release/generated/baselineProfiles/baseline-prof.txt`（`saveInSrc = true`），
+ * 入库后 release 构建自动带上。规则由 `:baselineprofile` 模块里的生成器测试采集，
+ * 只跑它需要 `settings.gradle.kts` 里 `:baselineprofile` 被 include。
+ *
+ * `saveInSrc` 的意义：产物进源码树（可审阅、可 diff），而不是只躺在 build/ 里随清理消失。
+ */
+baselineProfile {
+    saveInSrc = true
+}
+
+/**
  * APK 产物命名。
  *
  *  - 不分包（本地调试）：`WindTone-v<版本>.apk`（debug 追加 `-debug`，四 ABI 混合包）
@@ -437,4 +460,10 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.monitor)
+
+    // Baseline Profile 运行时安装器：随包发布，首次启动后异步校验并安装基线规则
+    implementation(libs.androidx.profileinstaller)
+
+    // Baseline Profile 规则生成器（独立测试模块，只在跑 generate*BaselineProfile 时用到）
+    baselineProfile(project(":baselineprofile"))
 }

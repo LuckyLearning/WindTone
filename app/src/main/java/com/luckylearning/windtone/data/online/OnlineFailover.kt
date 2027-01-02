@@ -67,8 +67,8 @@ object OnlineFailover {
         for (track in candidates.take(maxCandidates.coerceAtLeast(1))) {
             val resolved = OnlineResolver.resolve(track, preferred) ?: continue
             // 换源结果也要进源内档案：后续队列恢复 / 重播按稳定键还能取到 raw。
-            // 只在**解析成功**后才落盘：每 put 一次都会整份重写 online_tracks.json
-            // （上千首时数 MB），给一个根本取不到直链的候选写 raw 只有成本没有收益。
+            // 只在**解析成功**后才落盘：落盘虽已降为追加一行日志，但给一个根本取不到直链的
+            // 候选写 raw 仍只会让容量上限提前淘汰真正有用的条目。
             runCatching { store.put(track) }
             return Hit(track, resolved)
         }

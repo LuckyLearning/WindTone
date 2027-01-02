@@ -41,9 +41,15 @@ class LxRepoScriptDeviceTest {
 
     private data class RepoScript(val name: String, val path: String)
 
-    /** 仓库里带 musicUrl 能力的脚本（按实测可播率排序，fish 放最前） */
+    /**
+     * 仓库里带 musicUrl 能力的脚本（按实测可播率排序，fish 放最前）。
+     *
+     * 2027-01-02 起含用户指定的三份：`fish` / `feichangdao`(非常刀) / `flower`(野花)。
+     */
     private val repoScripts = listOf(
         RepoScript("fish", "fish/latest.js"),
+        RepoScript("feichangdao", "feichangdao/latest.js"),
+        RepoScript("flower", "flower/latest.js"),
         RepoScript("changqing", "changqing/latest.js"),
         RepoScript("xinghai", "xinghai/latest.js"),
         RepoScript("yuningxi", "yuningxi/latest.js"),

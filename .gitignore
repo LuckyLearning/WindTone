@@ -51,6 +51,12 @@ captures/
 *.class
 *.hprof
 release/
+# Baseline Profile 产物必须入库：release 构建会读 app/src/release/generated/baselineProfiles/，
+# 上面 `release/` 会把它一并忽略，导致 CI 全新 checkout 打出的包没有 AOT 规则。
+!/app/src/release/
+!/app/src/release/generated/
+!/app/src/release/generated/baselineProfiles/
+!/app/src/release/generated/baselineProfiles/*.txt
 logs/
 
 # ============================================================
