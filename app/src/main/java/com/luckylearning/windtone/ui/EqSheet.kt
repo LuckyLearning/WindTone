@@ -27,7 +27,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +42,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.playback.AudioFx
 import com.luckylearning.windtone.playback.ReplayGainMode
@@ -78,10 +78,10 @@ import com.luckylearning.windtone.ui.theme.glassContainerColor
  */
 @Composable
 fun EqSheet(onClose: () -> Unit) {
-    val state by AudioFx.state.collectAsState()
-    val trackVolume by TrackVolume.state.collectAsState()
-    val stereoBalance by StereoBalanceFx.state.collectAsState()
-    val softEq by SoftEqPath.state.collectAsState()
+    val state by AudioFx.state.collectAsStateWithLifecycle()
+    val trackVolume by TrackVolume.state.collectAsStateWithLifecycle()
+    val stereoBalance by StereoBalanceFx.state.collectAsStateWithLifecycle()
+    val softEq by SoftEqPath.state.collectAsStateWithLifecycle()
     EqSheetBody(state, trackVolume, stereoBalance, softEq, onClose = onClose)
 }
 

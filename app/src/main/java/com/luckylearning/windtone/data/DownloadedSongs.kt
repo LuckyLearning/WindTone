@@ -30,6 +30,9 @@ object DownloadedSongs {
     private const val TAG = "DownloadedSongs"
     private const val MAX_SONGS = 500
     private const val CACHE_MS = 2_000L
+
+    /** 边播边存追加的身份短哈希后缀；只编译一次（displayTitle 对每个文件都会调） */
+    private val HASH_SUFFIX = Regex("-[0-9a-fA-F]{8}$")
     // 歌词旁车是下载目录里唯一的附加文件；.lrc.txt 兼容老版本被 SAF 补后缀的文件。
     private val LRC_EXTENSIONS = listOf(".lrc", ".lrc.txt", ".krc", ".yrc", ".txt")
 
@@ -300,6 +303,6 @@ object DownloadedSongs {
      */
     internal fun displayTitle(name: String): String {
         val base = name.substringBeforeLast('.', name).trim()
-        return base.replace(Regex("-[0-9a-fA-F]{8}$"), "").trim().ifBlank { base.ifBlank { name } }
+        return base.replace(HASH_SUFFIX, "").trim().ifBlank { base.ifBlank { name } }
     }
 }

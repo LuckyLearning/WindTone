@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.formatByteSize
@@ -62,7 +62,7 @@ internal fun PlaylistDownloadSheet(
     var treeUri by remember { mutableStateOf(prefs.onlineSaveDirectoryUri) }
     var quality by remember { mutableStateOf(Quality.of(prefs.onlineQuality) ?: Quality.Q320) }
     var wifiOnly by remember { mutableStateOf(prefs.onlinePlaylistDownloadWifiOnly) }
-    val tasks by PlaylistDownloadManager.tasks.collectAsState()
+    val tasks by PlaylistDownloadManager.tasks.collectAsStateWithLifecycle()
     val task = tasks[sheet.key]
     var usageBytes by remember { mutableLongStateOf(0L) }
     var cacheBytes by remember { mutableLongStateOf(0L) }

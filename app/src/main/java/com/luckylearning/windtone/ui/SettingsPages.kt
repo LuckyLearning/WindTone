@@ -70,7 +70,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -534,7 +533,7 @@ internal fun SettingsPlaybackPage(
     // 档位与 FocusLossMode 枚举同序；状态与切换直接走 AudioFocusController
     // （同进程单例，与 EqSheet 调 TrackVolume 同一先例），不穿透 PlayerUiState。
     val focusModes = FocusLossMode.entries
-    val focusMode by AudioFocusController.mode.collectAsState()
+    val focusMode by AudioFocusController.mode.collectAsStateWithLifecycle()
     ChoiceRow(
         title = stringResource(R.string.focus_loss_mode),
         subtitle = stringResource(R.string.focus_loss_mode_desc),
@@ -549,7 +548,7 @@ internal fun SettingsPlaybackPage(
         },
     )
     // 暂停时保留焦点：车机默认开，防止一暂停就被车机默认音乐软件接管媒体会话
-    val holdFocusWhenPaused by AudioFocusController.holdFocusWhenPaused.collectAsState()
+    val holdFocusWhenPaused by AudioFocusController.holdFocusWhenPaused.collectAsStateWithLifecycle()
     SwitchRow(
         title = stringResource(R.string.pause_hold_focus_title),
         subtitle = stringResource(R.string.pause_hold_focus_sub),

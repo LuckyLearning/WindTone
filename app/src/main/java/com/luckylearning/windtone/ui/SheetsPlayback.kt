@@ -5,6 +5,7 @@
 
 package com.luckylearning.windtone.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.Prefs
 import com.luckylearning.windtone.data.model.Song
@@ -68,7 +69,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -465,7 +465,7 @@ fun SleepSheet(
     onAfterSongs: (Int) -> Unit,
     onCancel: () -> Unit,
 ) {
-    val remaining by SleepTimer.remainingMs.collectAsState()
+    val remaining by SleepTimer.remainingMs.collectAsStateWithLifecycle()
     // G5：自定义分钟输入状态（放 composable 顶层，避免跟 forEach 同层抖动）
     var customMinutesText by remember { mutableStateOf("") }
     var customMinutesError by remember { mutableStateOf(false) }

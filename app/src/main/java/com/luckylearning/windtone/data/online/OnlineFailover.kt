@@ -21,6 +21,12 @@ object OnlineFailover {
     /** 换源尝试的候选上限：再多就是几轮 8 秒超时，用户会觉得卡死 */
     const val MAX_CANDIDATES = 3
 
+    // 归一化与分词的正则只编译一次。原实现每次调用都 `Regex(...)` 新建：
+    // 换源是「播放失败 → 立刻找替代」的用户等待路径，几十个候选会触发上百次重复编译。
+    private val BRACKET_SUBTITLE = Regex("[\\(（\\[【].*?[\\)）\\]】]")
+    private val PUNCT_SPACE = Regex("[\\s\\p{Punct}·、，,。.!！?？'\"“”‘’~～-]")
+    private val ARTIST_SEPARATOR = Regex("[、,/&;；\\s]+")
+
     data class Hit(
         val track: OnlineTrack,
         val resolved: ResolvedUrl,
@@ -59,9 +65,11 @@ object OnlineFailover {
             durationMs = durationMs,
         )
         for (track in candidates.take(maxCandidates.coerceAtLeast(1))) {
-            // 换源结果也要进源内档案：后续队列恢复 / 重播按稳定键还能取到 raw
-            runCatching { store.put(track) }
             val resolved = OnlineResolver.resolve(track, preferred) ?: continue
+            // 换源结果也要进源内档案：后续队列恢复 / 重播按稳定键还能取到 raw。
+            // 只在**解析成功**后才落盘：每 put 一次都会整份重写 online_tracks.json
+            // （上千首时数 MB），给一个根本取不到直链的候选写 raw 只有成本没有收益。
+            runCatching { store.put(track) }
             return Hit(track, resolved)
         }
         return null
@@ -86,27 +94,56 @@ object OnlineFailover {
         val normTitle = normalize(title)
         if (normTitle.isBlank()) return emptyList()
         val artistTokens = tokens(artist)
-        return candidates
-            .asSequence()
-            .filter { it.stableKey != excludeKey && !it.vip }
-            .filter { titleScore(it.title, normTitle) > 0 }
-            .filter { artistTokens.isEmpty() || tokens(it.artist).any { t -> t in artistTokens || artistTokens.any { a -> a.contains(t) || t.contains(a) } } }
-            .sortedWith(
-                compareByDescending<OnlineTrack> { titleScore(it.title, normTitle) }
-                    .thenByDescending { tokens(it.artist).count { t -> t in artistTokens } }
-                    .thenByDescending { if (it.sourceId != excludePlatform) 1 else 0 }
-                    .thenBy {
-                        // 时长越接近原曲越可能是同一版本；没有时长信息的排最后
-                        when {
-                            durationMs <= 0L -> 0L
-                            it.durationMs <= 0L -> Long.MAX_VALUE
-                            else -> kotlin.math.abs(it.durationMs - durationMs)
-                        }
-                    }
+        // 归一化（两次正则替换）与歌手切分都是正则运算。原实现把 titleScore / tokens
+        // 写在 filter 与 compareBy 的 lambda 里：每个候选只进一次 filter，但排序比较器
+        // 每次比较都会重新触发，n 个候选约 n·log n 次。这里每个候选只算一次，
+        // 排序退化成纯数值比较 —— 换源是用户点下播放后的阻塞路径，省掉的正是这条路上的 CPU。
+        val ranked = ArrayList<Ranked>(candidates.size)
+        for (c in candidates) {
+            if (c.stableKey == excludeKey || c.vip) continue
+            val score = titleScore(c.title, normTitle)
+            if (score <= 0) continue
+            val candidateTokens = tokens(c.artist)
+            if (artistTokens.isNotEmpty() && candidateTokens.none { t ->
+                    t in artistTokens || artistTokens.any { a -> a.contains(t) || t.contains(a) }
+                }
+            ) {
+                continue
+            }
+            ranked += Ranked(
+                track = c,
+                score = score,
+                artistHits = candidateTokens.count { t -> t in artistTokens },
+                otherPlatform = if (c.sourceId != excludePlatform) 1 else 0,
+                // 时长越接近原曲越可能是同一版本；没有时长信息的排最后
+                durationDelta = when {
+                    durationMs <= 0L -> 0L
+                    c.durationMs <= 0L -> Long.MAX_VALUE
+                    else -> kotlin.math.abs(c.durationMs - durationMs)
+                },
             )
-            .distinctBy { it.stableKey }
-            .toList()
+        }
+        ranked.sortWith(
+            compareByDescending<Ranked> { it.score }
+                .thenByDescending { it.artistHits }
+                .thenByDescending { it.otherPlatform }
+                .thenBy { it.durationDelta },
+        )
+        // distinctBy 放在排序之后：同一稳定键只留排名最高的那条
+        val seen = HashSet<String>(ranked.size)
+        val out = ArrayList<OnlineTrack>(ranked.size)
+        for (r in ranked) if (seen.add(r.track.stableKey)) out += r.track
+        return out
     }
+
+    /** 排序用的中间结果：把每个候选的排序键预先算好，避免比较器里重复做正则 */
+    private class Ranked(
+        val track: OnlineTrack,
+        val score: Int,
+        val artistHits: Int,
+        val otherPlatform: Int,
+        val durationDelta: Long,
+    )
 
     private fun titleScore(candidate: String, normTitle: String): Int {
         val n = normalize(candidate)
@@ -121,15 +158,15 @@ object OnlineFailover {
     internal fun normalize(raw: String): String {
         var s = raw.lowercase()
         // 去掉括号类副标题：（Live）/ (伴奏) / [DJ版] 等不参与「是不是同一首」的判断
-        s = s.replace(Regex("[\\(（\\[【].*?[\\)）\\]】]"), "")
-        s = s.replace(Regex("[\\s\\p{Punct}·、，,。.!！?？'\"“”‘’~～-]"), "")
+        s = s.replace(BRACKET_SUBTITLE, "")
+        s = s.replace(PUNCT_SPACE, "")
         return s
     }
 
     /** 歌手拆 token：多名歌手用 、 / , & 空格分隔 */
     private fun tokens(raw: String): Set<String> =
         raw.lowercase()
-            .split(Regex("[、,/&;；\\s]+"))
+            .split(ARTIST_SEPARATOR)
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .toSet()

@@ -106,10 +106,13 @@ internal object OnlineCoverUrls {
      * （实测 `stdmusic\/{size}\/x.jpg` → `stdmusic//{size}//x.jpg`，scheme 也变成 `http:////`）。
      * 先把转义与重复斜杠收拢回正常形态，再交给 [normalizeImage] 展开模板、升 https。
      */
+    /** 转义折叠：多个连续斜杠收成一个。封面地址逐条解析，正则只编译一次 */
+    private val MULTI_SLASH = Regex("/{2,}")
+
     private fun kugouJsonUrl(raw: String?): String? {
         val s = raw?.trim().orEmpty()
         if (s.isEmpty()) return null
-        val collapsed = s.replace("\\/", "/").replace(Regex("/{2,}"), "/")
+        val collapsed = s.replace("\\/", "/").replace(MULTI_SLASH, "/")
         val fixed = when {
             collapsed.startsWith("https:/") -> "https://" + collapsed.removePrefix("https:/")
             collapsed.startsWith("http:/") -> "http://" + collapsed.removePrefix("http:/")

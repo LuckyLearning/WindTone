@@ -1,5 +1,6 @@
 package com.luckylearning.windtone.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.luckylearning.windtone.data.runCatchingCancellable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -31,7 +32,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -281,7 +281,7 @@ internal fun OnlinePage(
     /** 批量下载所选曲目时用独立的合成歌单，避免覆盖整单下载任务 */
     var downloadRequest by remember { mutableStateOf<Pair<OnlineSonglists.Sheet, List<OnlineTrack>>?>(null) }
     var offlineKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val downloadTasks by PlaylistDownloadManager.tasks.collectAsState()
+    val downloadTasks by PlaylistDownloadManager.tasks.collectAsStateWithLifecycle()
     var sheetSimilar by remember { mutableStateOf<List<OnlineSonglists.Sheet>>(emptyList()) }
     var sheetSimilarLoading by remember { mutableStateOf(false) }
     var replaceTarget by remember { mutableStateOf<OnlineTrack?>(null) }

@@ -43,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.luckylearning.windtone.R
 import com.luckylearning.windtone.data.DownloadedIndex
 import com.luckylearning.windtone.data.DownloadedSongs
@@ -122,8 +122,8 @@ internal fun DownloadManagerPage(
     var selected by remember { mutableStateOf(setOf<String>()) }
     var pendingDelete by remember { mutableStateOf<List<Song>>(emptyList()) }
 
-    val tasks by PlaylistDownloadManager.tasks.collectAsState()
-    val changes by DownloadsBus.changes.collectAsState()
+    val tasks by PlaylistDownloadManager.tasks.collectAsStateWithLifecycle()
+    val changes by DownloadsBus.changes.collectAsStateWithLifecycle()
 
     val dirPermissionOk = treeUri.isNotBlank() && app.contentResolver.persistedUriPermissions.any {
         it.uri.toString() == treeUri && it.isWritePermission

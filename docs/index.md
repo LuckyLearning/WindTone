@@ -103,6 +103,7 @@ Android 原生本地音乐播放器。**数据全部留在本机**，只在你�
 - [数据层重构规划](archive/数据层重构规划.md) · [联网播放架构评审](archive/架构评审-联网播放可行性.md)
 - [重构 · 架构收口 v1.3.35](archive/重构-架构收口-v1.3.35.md) —— 状态流拆分 / DataStore 移除 / 元数据入 Room / 在线错误语义 / Capability 裁剪 / OkHttp 收敛
 - [性能基线 · 基准测试](reference/性能基线-基准测试.html) —— `:benchmark` 模块怎么跑、怎么读
+- [方案 · 极致打磨-审查结论与重构路线](design/方案-极致打磨-审查结论与重构路线.html) —— 性能×100 / 代码−90% 为何不可达、剩余优化 ROI 表、目标模块架构
 - [文档盘点](guide/DOC_INVENTORY.html) · [删除/归档记录](guide/DELETIONS.html)
 
 ### 功能规划

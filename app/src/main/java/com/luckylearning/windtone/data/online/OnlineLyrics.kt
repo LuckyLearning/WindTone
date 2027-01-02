@@ -391,13 +391,18 @@ object OnlineLyrics {
         return unescapeHtml(lyric)
     }
 
+    // 反转义用的两条正则只编译一次：unescapeHtml 每取一份歌词都会跑，原文里
+    // 数字实体并不少见；原实现每次调用新建 Regex，等于每份歌词多两次正则编译。
+    private val HTML_DEC_ENTITY = Regex("&#(\\d+);")
+    private val HTML_HEX_ENTITY = Regex("&#x([0-9a-fA-F]+);")
+
     private fun unescapeHtml(value: String): String = value
         .replace("&apos;", "'").replace("&quot;", "\"")
         .replace("&lt;", "<").replace("&gt;", ">")
         .replace("&nbsp;", " ").replace("&amp;", "&")
         .replace("&#39;", "'")
-        .replace(Regex("&#(\\d+);")) { m -> m.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: m.value }
-        .replace(Regex("&#x([0-9a-fA-F]+);")) { m ->
+        .replace(HTML_DEC_ENTITY) { m -> m.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: m.value }
+        .replace(HTML_HEX_ENTITY) { m ->
             m.groupValues[1].toIntOrNull(16)?.toChar()?.toString() ?: m.value
         }
 
