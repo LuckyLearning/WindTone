@@ -10,6 +10,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -145,6 +146,14 @@ internal fun iconSwapTransform(instant: Boolean = false): ContentTransform {
         (fadeOut(spec) + scaleOut(spec, targetScale = 0.86f))
 }
 
+/**
+ * 流畅模式「即时切换」或系统关闭动画时，控件级状态变化一律直接落位。
+ * 与 [NavigationMotion] 的 navInstant 同源：图标交换、颜色插值、指示条缩放都不该在
+ * 流畅模式下仍跑一整段交叉淡入淡出（v1.3.107 明确要求不能有卡顿和拖影）。
+ */
+@Composable
+private fun instantSwap(): Boolean = motionOff() || LocalSmoothFlags.current.navInstant
+
 /** 完成勾选 / 徽标出现：从 0.7 倍弹入，退场只淡出，不反向缩没。 */
 internal fun checkEnter(instant: Boolean = false): EnterTransition = if (instant) {
     EnterTransition.None
@@ -173,9 +182,10 @@ internal fun AnimatedIcon(
     modifier: Modifier = Modifier,
     instant: Boolean = false,
 ) {
+    val instantNow = instantSwap()
     androidx.compose.animation.AnimatedContent(
         targetState = icon,
-        transitionSpec = { iconSwapTransform(instant || MotionPrefs.scale <= 0f) },
+        transitionSpec = { iconSwapTransform(instant || instantNow) },
         label = "animatedIcon",
     ) { target ->
         Icon(
@@ -204,9 +214,11 @@ internal fun AnimatedTintText(
     overflow: TextOverflow = TextOverflow.Ellipsis,
     style: TextStyle = TextStyle.Default,
 ) {
+    val instantNow = instantSwap()
     val blend by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
-        animationSpec = motionSpec<Float>(AppVisual.Motion.FastMs, AppVisual.Motion.Ease),
+        animationSpec = if (instantNow) snap() else
+            motionSpec<Float>(AppVisual.Motion.FastMs, AppVisual.Motion.Ease),
         label = "tintText",
     )
     val color = lerp(inactiveColor, activeColor, blend)
@@ -233,9 +245,11 @@ internal fun AnimatedTabIndicator(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
+    val instantNow = instantSwap()
     val p by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
-        animationSpec = motionSpec<Float>(AppVisual.Motion.FastMs, AppVisual.Motion.Ease),
+        animationSpec = if (instantNow) snap() else
+            motionSpec<Float>(AppVisual.Motion.FastMs, AppVisual.Motion.Ease),
         label = "tabIndicator",
     )
     Box(
@@ -261,9 +275,11 @@ internal fun AnimatedTintIcon(
     contentDescription: String?,
     modifier: Modifier = Modifier,
 ) {
+    val instantNow = instantSwap()
     val blend by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
-        animationSpec = motionSpec<Float>(AppVisual.Motion.FastMs, AppVisual.Motion.Ease),
+        animationSpec = if (instantNow) snap() else
+            motionSpec<Float>(AppVisual.Motion.FastMs, AppVisual.Motion.Ease),
         label = "tintIcon",
     )
     Icon(

@@ -84,4 +84,33 @@ class DialogRegressionContractTest {
         )
         assertTrue("曲库主内容必须仍常驻组合", src.contains("listArea()"))
     }
+
+    @Test
+    fun controlLevelMotionsHonorSmoothInstant() {
+        val kit = ui("MotionKit.kt")
+        assertTrue(
+            "控件级动效必须统一读流畅即时标志（v1.3.107 要求全端起效、无卡顿拖影）",
+            kit.contains("private fun instantSwap()"),
+        )
+        assertTrue(
+            "AnimatedIcon 的图标交换必须收敛到即时",
+            kit.contains("iconSwapTransform(instant || instantNow)"),
+        )
+        val branches = Regex("val instantNow = instantSwap\\(\\)").findAll(kit).count()
+        assertTrue(
+            "AnimatedIcon / AnimatedTintText / AnimatedTabIndicator / AnimatedTintIcon 均需即时分支，实际 $branches",
+            branches >= 4,
+        )
+        val snaps = Regex("if \\(instantNow\\) snap\\(\\)").findAll(kit).count()
+        assertTrue(
+            "颜色 / 指示条插值必须有即时 snap 分支，不能只依赖系统动画缩放，实际 $snaps",
+            snaps >= 3,
+        )
+        val parts = ui("MainScreenParts.kt")
+        assertFalse(
+            "选中计数高频变化不得用 AnimatedContent 交叉淡入淡出（文字缩放重影 + 行抖动）",
+            parts.contains("label = \"selection-count\""),
+        )
+        assertTrue("选中计数必须仍是稳定单行文本", parts.contains("ms_selected_count"))
+    }
 }

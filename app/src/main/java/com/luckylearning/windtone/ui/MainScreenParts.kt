@@ -176,19 +176,13 @@ internal fun SelectionBar(
                         tint = scheme.onSurface,
                     )
                 }
-                val countLabel = if (hasSelection) stringResource(R.string.ms_selected_count, count)
-                else stringResource(R.string.ms_select_songs)
-                androidx.compose.animation.AnimatedContent(
-                    targetState = countLabel,
-                    transitionSpec = { iconSwapTransform() },
-                    label = "selection-count",
-                ) { label ->
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                // 选中数量随连点高频变化：不做交叉淡入淡出 / 缩放，避免文字重影与整行抖动。
+                Text(
+                    if (hasSelection) stringResource(R.string.ms_selected_count, count)
+                    else stringResource(R.string.ms_select_songs),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onSelectAll) { Text(stringResource(R.string.ms_select_all)) }
                 TextButton(onClick = onInvert) { Text(stringResource(R.string.ms_invert_selection)) }
